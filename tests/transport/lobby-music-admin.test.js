@@ -8,7 +8,7 @@ import { WebSocket } from 'ws';
 import { setupRoutes } from '../../src/transport/http.js';
 import { setupWebSocket } from '../../src/transport/ws-adapter.js';
 import { RoomManager } from '../../src/session/manager.js';
-import { createLobbyMusicStore, MAX_UPLOAD_BYTES } from '../../src/music/lobby-store.js';
+import { createLobbyMusicStore, createGameMusicManager, MAX_UPLOAD_BYTES } from '../../src/music/lobby-store.js';
 
 function fakeMp3(withXing = true, size = 128) {
   const buf = Buffer.alloc(size, 0);
@@ -26,6 +26,7 @@ describe('Admin lobby music routes & live host WS sync', () => {
   let uploadsDir;
   let configFile;
   let store;
+  let gameMusicManager;
   let manager;
   let server;
   let wss;
@@ -47,20 +48,37 @@ describe('Admin lobby music routes & live host WS sync', () => {
     await fs.writeFile(path.join(builtinDir, 'Looks-good-to-me-remix.mp3'), fakeMp3(true));
     await fs.writeFile(path.join(builtinDir, 'The Final Stretch.mp3'), fakeMp3(true));
 
+    const defaultGameDir = path.join(root, 'music', 'quiz-card');
+    const palaceDir = path.join(root, 'music', 'Palace');
+    await fs.mkdir(defaultGameDir, { recursive: true });
+    await fs.mkdir(palaceDir, { recursive: true });
+    await fs.writeFile(path.join(defaultGameDir, 'quiz-and-cards.mp3'), fakeMp3(true));
+    await fs.writeFile(path.join(palaceDir, 'palace-theme.mp3'), fakeMp3(true));
+
+    const ffmpegRunner = async (inPath, outPath) => {
+      const raw = await fs.readFile(inPath);
+      await fs.writeFile(outPath, fakeMp3(true, Math.max(128, raw.length)));
+    };
+
     store = createLobbyMusicStore({
       builtinDir,
       uploadsDir,
       configFile,
-      ffmpegRunner: async (inPath, outPath) => {
-        const raw = await fs.readFile(inPath);
-        await fs.writeFile(outPath, fakeMp3(true, Math.max(128, raw.length)));
-      },
+      ffmpegRunner,
+    });
+
+    gameMusicManager = createGameMusicManager({
+      musicRootDir: path.join(root, 'music'),
+      uploadsRootDir: path.join(root, 'data', 'music', 'games'),
+      configRootDir: path.join(root, 'data', 'admin', 'game-music'),
+      lobbyMusicStore: store,
+      ffmpegRunner,
     });
 
     manager = new RoomManager();
     const app = express();
     app.use(express.json());
-    setupRoutes(app, manager, { lobbyMusicStore: store });
+    setupRoutes(app, manager, { lobbyMusicStore: store, gameMusicManager });
     server = http.createServer(app);
     ({ wss } = setupWebSocket(server, manager));
 
@@ -306,6 +324,90 @@ describe('Admin lobby music routes & live host WS sync', () => {
 
     const wsAfterDel = await hostWs.waitFor('LOBBY_MUSIC_UPDATED');
     expect(wsAfterDel.tracks).not.toContain('/music/lobby/uploads/Night%20Opener.mp3');
+
+    hostWs.close();
+  });
+
+  it('views per-game songs, falls back to Default when a game has none, and applies or uploads songs to a particular game', async () => {
+    const room = manager.createRoom();
+    const hostWs = await connectWs(`/ws/host/${room.code}`);
+
+    // 1. Palace has its own built-in folder (music/Palace/palace-theme.mp3), while Quiz falls back to Default (music/quiz-card/quiz-and-cards.mp3)
+    const palacePub = await (await fetch(`${baseUrl}/api/game-music?game=card-palace`)).json();
+    expect(palacePub).toEqual({
+      scope: 'card-palace',
+      usingDefault: false,
+      tracks: ['/music/Palace/palace-theme.mp3'],
+    });
+
+    const quizPubBefore = await (await fetch(`${baseUrl}/api/game-music?game=quiz`)).json();
+    expect(quizPubBefore).toEqual({
+      scope: 'quiz',
+      usingDefault: true,
+      tracks: ['/music/quiz-card/quiz-and-cards.mp3'],
+    });
+
+    // 2. View Quiz in /admin/api/game-music?scope=quiz -> 0 dedicated tracks, usingDefault: true, library lists available songs
+    const quizOverview = await (await fetch(`${baseUrl}/admin/api/game-music?scope=quiz`, { headers: authHeaders })).json();
+    expect(quizOverview.selectedScope).toBe('quiz');
+    expect(quizOverview.usingDefault).toBe(true);
+    expect(quizOverview.tracks).toEqual([]);
+    expect(quizOverview.library.some(item => item.sourceScope === 'lobby' && item.id === 'builtin:LGTM-remix.mp3')).toBe(true);
+
+    // 3. Apply an existing song from Lobby to Quiz
+    const applyRes = await fetch(`${baseUrl}/admin/api/game-music/quiz/apply`, {
+      method: 'POST',
+      headers: { ...authHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sourceScope: 'lobby',
+        trackId: 'builtin:LGTM-remix.mp3',
+        position: 'first',
+      }),
+    });
+    expect(applyRes.status).toBe(201);
+    const applied = await applyRes.json();
+    expect(applied.usingDefault).toBe(false);
+    expect(applied.tracks.map(t => t.id)).toEqual(['upload:LGTM-remix.mp3']);
+
+    const wsApply = await hostWs.waitFor('GAME_MUSIC_UPDATED');
+    expect(wsApply).toMatchObject({
+      type: 'GAME_MUSIC_UPDATED',
+      scope: 'quiz',
+      usingDefault: false,
+      tracks: ['/music/games/uploads/quiz/LGTM-remix.mp3'],
+    });
+
+    // Now /api/game-music?game=quiz serves Quiz's applied song
+    const quizPubAfter = await (await fetch(`${baseUrl}/api/game-music?game=quiz`)).json();
+    expect(quizPubAfter).toEqual({
+      scope: 'quiz',
+      usingDefault: false,
+      tracks: ['/music/games/uploads/quiz/LGTM-remix.mp3'],
+    });
+
+    // 4. Upload a brand-new song directly to Sjuan (card-sjuan)
+    const rawMp3 = fakeMp3(true, 160);
+    const upInit = await (await fetch(`${baseUrl}/admin/api/game-music/card-sjuan/uploads`, {
+      method: 'POST',
+      headers: { ...authHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: 'Sjuan Groove.mp3', size: rawMp3.length, position: 'first' }),
+    })).json();
+    await fetch(`${baseUrl}/admin/api/game-music/card-sjuan/uploads/${upInit.uploadId}`, {
+      method: 'PUT',
+      headers: { ...authHeaders, 'Content-Type': 'application/octet-stream', 'X-Chunk-Offset': '0' },
+      body: rawMp3,
+    });
+    const upFin = await fetch(`${baseUrl}/admin/api/game-music/card-sjuan/uploads/${upInit.uploadId}/finish`, {
+      method: 'POST',
+      headers: authHeaders,
+    });
+    expect(upFin.status).toBe(201);
+    const wsSjuan = await hostWs.waitFor('GAME_MUSIC_UPDATED');
+    expect(wsSjuan.scope).toBe('card-sjuan');
+    expect(wsSjuan.tracks).toEqual(['/music/games/uploads/card-sjuan/Sjuan%20Groove.mp3']);
+
+    const dlSjuan = await fetch(`${baseUrl}/music/games/uploads/card-sjuan/Sjuan%20Groove.mp3`);
+    expect(dlSjuan.status).toBe(200);
 
     hostWs.close();
   });

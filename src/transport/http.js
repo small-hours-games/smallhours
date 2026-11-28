@@ -14,7 +14,7 @@ import { API_CARD_CLIENT_DIR } from '../games/paths.js';
 import { BUILD_INFO } from '../version.js';
 import { setupAdminRoutes } from './admin-routes.js';
 import { setupApiV1Routes } from './api-v1.js';
-import { defaultLobbyMusicStore } from '../music/lobby-store.js';
+import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,19 +42,8 @@ async function servePage(res, file) {
   }
 }
 
-export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicStore } = {}) {
-  // Each folder in music/ is one playlist; lobby music supports admin ordering and uploads.
-  const playlist = folder => async (_req, res) => {
-    try {
-      const entries = await fs.promises.readdir(path.join(MUSIC_DIR, folder), { withFileTypes: true });
-      const tracks = entries.filter(entry => entry.isFile() && /\.(mp3|ogg|m4a|wav)$/i.test(entry.name))
-        .map(entry => `/music/${folder}/${encodeURIComponent(entry.name)}`).sort();
-      res.json({ tracks });
-    } catch (err) {
-      if (err.code === 'ENOENT') return res.json({ tracks: [] });
-      res.status(500).json({ error: 'Could not load music' });
-    }
-  };
+export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager } = {}) {
+  // Each folder in music/ is one playlist; lobby and per-game music support admin ordering and uploads.
   app.get('/api/lobby-music', async (_req, res) => {
     try {
       const tracks = await lobbyMusicStore.getActiveUrls();
@@ -63,8 +52,29 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
       res.status(500).json({ error: 'Could not load music' });
     }
   });
-  app.get('/api/game-music', playlist('quiz-card'));
+  app.get('/api/game-music', async (req, res) => {
+    try {
+      const rawGame = typeof req.query?.game === 'string' ? req.query.game.trim() : '';
+      const gameEntry = rawGame && rawGame !== '_default' && rawGame !== 'default' && rawGame !== 'quiz-card'
+        ? getGame(rawGame)
+        : null;
+      const scope = gameEntry ? gameEntry.id : '_default';
+      const result = await gameMusicManager.getPlaylistForGame(scope, gameEntry);
+      res.json({ tracks: result.tracks, scope: result.scope, usingDefault: result.usingDefault });
+    } catch {
+      res.status(500).json({ error: 'Could not load music' });
+    }
+  });
   app.use('/music/lobby/uploads', express.static(lobbyMusicStore.uploadsDir, { index: false, dotfiles: 'deny' }));
+  app.use('/music/games/uploads/:scope', (req, res, next) => {
+    const rawScope = String(req.params.scope || '').trim();
+    const isDefault = rawScope === '_default';
+    const gameEntry = !isDefault && rawScope ? getGame(rawScope) : null;
+    if (!isDefault && !gameEntry) return res.status(404).json({ error: 'Not found' });
+    const store = gameMusicManager.getStore(isDefault ? '_default' : gameEntry.id, gameEntry);
+    if (!store) return res.status(404).json({ error: 'Not found' });
+    return express.static(store.uploadsDir, { index: false, dotfiles: 'deny' })(req, res, next);
+  });
   app.use('/music', express.static(MUSIC_DIR, { index: false, dotfiles: 'deny' }));
 
   // Health check
@@ -137,7 +147,7 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
     return express.static(dir, { index: false })(req, res, next);
   });
 
-  setupAdminRoutes(app, manager, { lobbyMusicStore });
+  setupAdminRoutes(app, manager, { lobbyMusicStore, gameMusicManager });
   setupSwishRoutes(app, manager);
   setupPotRoutes(app, manager);
   setupApiV1Routes(app, manager);

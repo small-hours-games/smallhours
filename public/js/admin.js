@@ -599,4 +599,495 @@ if (musicDropzone) {
   });
 }
 
-Promise.all([loadMe(), loadKeys(), loadGames(), loadLobbyMusic()]).catch(() => {});
+// --- Per-Game Music management, ordering, preview, library assignment, and chunked uploads ---
+let gameMusicScope = '_default';
+let gameMusicScopes = [];
+let gameMusicTracks = [];
+let gameMusicLibrary = [];
+let gameMusicUsingDefault = true;
+let gameMusicEffectiveTracks = [];
+let lastConfirmedGameTracks = null;
+let gameMusicSaveSeq = 0;
+let draggedGameTrackId = null;
+
+function setGameMusicStatus(message, tone = 'muted') {
+  const el = document.getElementById('gameMusicStatus');
+  if (!el) return;
+  el.textContent = message;
+  el.className =
+    tone === 'error'
+      ? 'text-xs text-rose-400'
+      : tone === 'ok'
+        ? 'text-xs text-emerald-400'
+        : 'text-xs text-slate-400';
+}
+
+function setGameUploadStatus(message, tone = 'muted') {
+  const el = document.getElementById('gameMusicUploadStatus');
+  if (!el) return;
+  el.textContent = message;
+  el.className =
+    tone === 'error'
+      ? 'w-full text-xs text-rose-400'
+      : tone === 'warn'
+        ? 'w-full text-xs text-amber-300'
+        : tone === 'ok'
+          ? 'w-full text-xs text-emerald-400'
+          : 'w-full text-xs text-slate-400';
+}
+
+function renderGameMusic() {
+  const selectEl = document.getElementById('gameMusicScopeSelect');
+  const pillsEl = document.getElementById('gameMusicScopePills');
+  const badgeEl = document.getElementById('gameMusicScopeBadge');
+  const targetLabelEl = document.getElementById('gameMusicTargetLabel');
+  const libSelectEl = document.getElementById('gameMusicLibrarySelect');
+  const listEl = document.getElementById('gameMusicList');
+
+  const currentScopeMeta = gameMusicScopes.find(s => s.scope === gameMusicScope) || {
+    scope: gameMusicScope,
+    label: gameMusicScope === '_default' ? 'Default / Shared (All Games)' : gameMusicScope,
+    icon: '🎵',
+  };
+
+  if (targetLabelEl) {
+    targetLabelEl.textContent = currentScopeMeta.label;
+  }
+
+  if (selectEl && gameMusicScopes.length) {
+    selectEl.innerHTML = gameMusicScopes.map(s => {
+      const countText = s.scope === '_default'
+        ? `(${s.activeCount || 0} active)`
+        : s.activeCount > 0
+          ? `(${s.activeCount} custom song${s.activeCount === 1 ? '' : 's'})`
+          : '(uses Default)';
+      return `<option value="${esc(s.scope)}" ${s.scope === gameMusicScope ? 'selected' : ''}>${esc(s.icon || '🎮')} ${esc(s.label)} ${esc(countText)}</option>`;
+    }).join('');
+    selectEl.value = gameMusicScope;
+  }
+
+  if (pillsEl && gameMusicScopes.length) {
+    pillsEl.innerHTML = gameMusicScopes.map(s => {
+      const active = s.scope === gameMusicScope;
+      const hasCustom = s.scope === '_default' || s.activeCount > 0;
+      return `<button type="button" data-game-music-scope="${esc(s.scope)}"
+        class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
+          active
+            ? 'bg-sky-600 border-sky-400 text-white'
+            : hasCustom
+              ? 'bg-slate-800/90 hover:bg-slate-700 border-emerald-500/40 text-slate-100'
+              : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-400'
+        }">
+        ${esc(s.icon || '🎮')} ${esc(s.scope === '_default' ? 'Default' : s.label)}${s.activeCount > 0 ? ` <span class="text-[10px] opacity-80">(${s.activeCount})</span>` : ''}
+      </button>`;
+    }).join('');
+  }
+
+  if (badgeEl) {
+    if (gameMusicScope === '_default') {
+      badgeEl.textContent = `${gameMusicTracks.filter(t => t.enabled).length} active fallback song(s) for games without their own playlist`;
+    } else if (gameMusicUsingDefault) {
+      badgeEl.textContent = `No game-specific song active — currently falls back to Default (${gameMusicEffectiveTracks.length} track${gameMusicEffectiveTracks.length === 1 ? '' : 's'})`;
+    } else {
+      const activeCnt = gameMusicTracks.filter(t => t.enabled).length;
+      badgeEl.textContent = `Playing ${activeCnt} game-specific song${activeCnt === 1 ? '' : 's'} for ${currentScopeMeta.label}`;
+    }
+  }
+
+  if (libSelectEl) {
+    if (!gameMusicLibrary.length) {
+      libSelectEl.innerHTML = '<option value="">No songs in library</option>';
+    } else {
+      libSelectEl.innerHTML = gameMusicLibrary.map(item => (
+        `<option value="${esc(item.key)}">${esc(item.title || item.filename)} — [${esc(item.sourceLabel)}]</option>`
+      )).join('');
+    }
+  }
+
+  if (!listEl) return;
+  if (!gameMusicTracks.length) {
+    const fallbackNote = gameMusicScope === '_default'
+      ? 'No default game tracks yet. Upload or apply a song below.'
+      : `No dedicated songs assigned to ${esc(currentScopeMeta.label)} yet — it currently plays the Default / Shared Game Music. Upload a new song or apply one from the library below.`;
+    listEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-xs text-slate-400">${fallbackNote}</div>`;
+    return;
+  }
+
+  let enabledRank = 0;
+  listEl.innerHTML = gameMusicTracks.map((t, idx) => {
+    if (t.enabled) enabledRank += 1;
+    const isFirst = t.enabled && enabledRank === 1;
+    const previewKey = `game:${gameMusicScope}:${t.id}`;
+    const isPreviewing = previewTrackId === previewKey && previewAudio && !previewAudio.paused;
+    const rankLabel = t.enabled ? `#${enabledRank}` : '—';
+    const badges = [
+      isFirst ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">First</span>' : '',
+      t.source === 'upload'
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/40">Uploaded / Applied</span>'
+        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-500/20 text-violet-200 border border-violet-400/40">Game Folder</span>',
+      t.xingWarning ? '<span title="MP3 lacks a Xing header — browser end-of-track fade may trigger early" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-900/60 text-amber-200 border border-amber-500/40">No Xing</span>' : '',
+    ].filter(Boolean).join(' ');
+
+    return `
+      <div draggable="true" data-game-music-row-id="${esc(t.id)}"
+        class="rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 border transition ${t.enabled ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-950/60 border-slate-800 opacity-60'}">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <span class="cursor-grab text-slate-500 hover:text-slate-300 select-none text-sm" title="Drag to reorder" aria-hidden="true">⋮⋮</span>
+          <span class="w-7 text-center font-mono text-xs font-bold ${isFirst ? 'text-emerald-300' : 'text-slate-400'}">${rankLabel}</span>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-sm font-semibold truncate ${t.enabled ? 'text-white' : 'text-slate-400'}">${esc(t.title || t.filename)}</span>
+              ${badges}
+            </div>
+            <div class="text-[11px] text-slate-400 truncate">${esc(t.filename)} · ${esc(formatBytes(t.sizeBytes))}</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-game-music-preview="${esc(t.id)}" title="${isPreviewing ? 'Stop preview' : 'Preview track'}"
+            class="px-2.5 py-1 rounded-lg text-xs font-semibold ${isPreviewing ? 'bg-sky-600 text-white' : 'bg-slate-900 hover:bg-slate-700 text-slate-200'}">${isPreviewing ? '■' : '▶'}</button>
+          <button type="button" data-game-music-up="${esc(t.id)}" ${idx === 0 ? 'disabled' : ''} title="Move up"
+            class="px-2 py-1 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-700 text-slate-200 disabled:opacity-35">↑</button>
+          <button type="button" data-game-music-down="${esc(t.id)}" ${idx === gameMusicTracks.length - 1 ? 'disabled' : ''} title="Move down"
+            class="px-2 py-1 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-700 text-slate-200 disabled:opacity-35">↓</button>
+          <button type="button" data-game-music-toggle="${esc(t.id)}"
+            class="px-2.5 py-1 rounded-lg text-xs font-semibold ${t.enabled ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-slate-800 hover:bg-slate-700 text-slate-400'}">${t.enabled ? 'On' : 'Off'}</button>
+          ${t.source === 'upload'
+            ? `<button type="button" data-game-music-delete="${esc(t.id)}" title="Remove uploaded/applied track from this game" class="px-2 py-1 rounded-lg bg-rose-900/60 hover:bg-rose-800 text-rose-200 text-xs font-semibold">✕</button>`
+            : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function applyGameMusicOverview(data) {
+  if (!data || typeof data !== 'object') return;
+  if (data.selectedScope) gameMusicScope = data.selectedScope;
+  if (Array.isArray(data.scopes)) gameMusicScopes = data.scopes;
+  if (Array.isArray(data.tracks)) gameMusicTracks = data.tracks;
+  if (Array.isArray(data.library)) gameMusicLibrary = data.library;
+  if (typeof data.usingDefault === 'boolean') gameMusicUsingDefault = data.usingDefault;
+  if (Array.isArray(data.effectiveTracks)) gameMusicEffectiveTracks = data.effectiveTracks;
+  lastConfirmedGameTracks = gameMusicTracks.map(t => ({ ...t }));
+  renderGameMusic();
+}
+
+async function loadGameMusic(scope = gameMusicScope) {
+  const seq = gameMusicSaveSeq;
+  const data = await api(`/admin/api/game-music?scope=${encodeURIComponent(scope || '_default')}`);
+  if (seq !== gameMusicSaveSeq) return gameMusicTracks;
+  applyGameMusicOverview(data);
+  return gameMusicTracks;
+}
+
+async function selectGameMusicScope(nextScope) {
+  if (!nextScope) return;
+  gameMusicScope = nextScope;
+  setGameMusicStatus('Loading…');
+  try {
+    await loadGameMusic(nextScope);
+    setGameMusicStatus('');
+  } catch (err) {
+    setGameMusicStatus(err.message || 'Could not load game songs', 'error');
+  }
+}
+
+async function saveGameMusicOrder(nextTracks, previousTracks) {
+  if (!lastConfirmedGameTracks) {
+    lastConfirmedGameTracks = previousTracks.map(t => ({ ...t }));
+  }
+  const seq = ++gameMusicSaveSeq;
+  const targetScope = gameMusicScope;
+  gameMusicTracks = nextTracks;
+  renderGameMusic();
+  setGameMusicStatus('Saving…');
+  try {
+    const payload = { tracks: nextTracks.map(t => ({ id: t.id, enabled: Boolean(t.enabled) })) };
+    const data = await api(`/admin/api/game-music/${encodeURIComponent(targetScope)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (seq !== gameMusicSaveSeq) return;
+    applyGameMusicOverview(data);
+    setGameMusicStatus('Saved · live TVs updated', 'ok');
+  } catch (err) {
+    if (seq !== gameMusicSaveSeq) return;
+    gameMusicTracks = (lastConfirmedGameTracks || previousTracks).map(t => ({ ...t }));
+    renderGameMusic();
+    setGameMusicStatus(err.message || 'Could not save game playlist', 'error');
+  }
+}
+
+async function moveGameTrack(id, delta) {
+  const idx = gameMusicTracks.findIndex(t => t.id === id);
+  const nextIdx = idx + delta;
+  if (idx === -1 || nextIdx < 0 || nextIdx >= gameMusicTracks.length) return;
+  const previous = gameMusicTracks.map(t => ({ ...t }));
+  const next = previous.slice();
+  const [moved] = next.splice(idx, 1);
+  next.splice(nextIdx, 0, moved);
+  await saveGameMusicOrder(next, previous);
+}
+
+async function reorderGameTrack(fromId, toId) {
+  if (!fromId || !toId || fromId === toId) return;
+  const fromIdx = gameMusicTracks.findIndex(t => t.id === fromId);
+  const toIdx = gameMusicTracks.findIndex(t => t.id === toId);
+  if (fromIdx === -1 || toIdx === -1) return;
+  const previous = gameMusicTracks.map(t => ({ ...t }));
+  const next = previous.slice();
+  const [moved] = next.splice(fromIdx, 1);
+  next.splice(toIdx, 0, moved);
+  await saveGameMusicOrder(next, previous);
+}
+
+async function toggleGameTrack(id) {
+  const idx = gameMusicTracks.findIndex(t => t.id === id);
+  if (idx === -1) return;
+  const previous = gameMusicTracks.map(t => ({ ...t }));
+  const next = previous.map((t, i) => (i === idx ? { ...t, enabled: !t.enabled } : t));
+  await saveGameMusicOrder(next, previous);
+}
+
+function toggleGamePreview(id) {
+  const track = gameMusicTracks.find(t => t.id === id);
+  if (!track) return;
+  const previewKey = `game:${gameMusicScope}:${id}`;
+  if (!previewAudio) {
+    previewAudio = new Audio();
+    previewAudio.addEventListener('ended', () => { previewTrackId = null; renderLobbyMusic(); renderGameMusic(); });
+    previewAudio.addEventListener('error', () => { previewTrackId = null; renderLobbyMusic(); renderGameMusic(); });
+  }
+  if (previewTrackId === previewKey && !previewAudio.paused) {
+    stopLobbyPreview();
+    renderLobbyMusic();
+    renderGameMusic();
+    return;
+  }
+  previewAudio.pause();
+  previewAudio.currentTime = 0;
+  previewAudio.src = track.url;
+  previewTrackId = previewKey;
+  previewAudio.play().catch(() => {
+    previewTrackId = null;
+    renderLobbyMusic();
+    renderGameMusic();
+  });
+  renderLobbyMusic();
+  renderGameMusic();
+}
+
+async function deleteGameTrack(id) {
+  const track = gameMusicTracks.find(t => t.id === id);
+  if (!track || track.source !== 'upload') return;
+  if (typeof confirm === 'function' && !confirm(`Remove "${track.filename}" from this game?`)) return;
+  const previewKey = `game:${gameMusicScope}:${id}`;
+  if (previewTrackId === previewKey) stopLobbyPreview();
+  try {
+    const data = await api(`/admin/api/game-music/${encodeURIComponent(gameMusicScope)}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    gameMusicSaveSeq += 1;
+    applyGameMusicOverview(data);
+    setGameMusicStatus(`Removed ${track.filename}`, 'ok');
+  } catch (err) {
+    setGameMusicStatus(err.message || 'Delete failed', 'error');
+  }
+}
+
+async function applyLibrarySongToGame() {
+  const libSelectEl = document.getElementById('gameMusicLibrarySelect');
+  const rawKey = libSelectEl?.value || '';
+  const sep = rawKey.indexOf('::');
+  if (sep === -1) return;
+  const sourceScope = rawKey.slice(0, sep);
+  const trackId = rawKey.slice(sep + 2);
+  const addFirst = Boolean(document.getElementById('gameMusicAddFirst')?.checked);
+  setGameMusicStatus('Applying song…');
+  try {
+    const data = await api(`/admin/api/game-music/${encodeURIComponent(gameMusicScope)}/apply`, {
+      method: 'POST',
+      body: JSON.stringify({
+        sourceScope,
+        trackId,
+        position: addFirst ? 'first' : 'end',
+      }),
+    });
+    gameMusicSaveSeq += 1;
+    applyGameMusicOverview(data);
+    setGameMusicStatus(`Applied "${data.appliedTrack?.title || data.appliedTrack?.filename || 'song'}" to ${data.selectedLabel || gameMusicScope}`, 'ok');
+  } catch (err) {
+    setGameMusicStatus(err.message || 'Could not apply song', 'error');
+  }
+}
+
+async function uploadSingleGameFile(file, position, targetScope = gameMusicScope) {
+  const init = await api(`/admin/api/game-music/${encodeURIComponent(targetScope)}/uploads`, {
+    method: 'POST',
+    body: JSON.stringify({ filename: file.name, size: file.size, position }),
+  });
+  const uploadId = init.uploadId;
+  const chunkSize = init.chunkSize || (2 * 1024 * 1024);
+
+  try {
+    let offset = 0;
+    while (offset < file.size) {
+      const end = Math.min(file.size, offset + chunkSize);
+      const buf = await file.slice(offset, end).arrayBuffer();
+      const res = await fetch(`/admin/api/game-music/${encodeURIComponent(targetScope)}/uploads/${encodeURIComponent(uploadId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-Chunk-Offset': String(offset),
+        },
+        body: buf,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        window.location.href = '/admin/login';
+        throw new Error('Unauthorized');
+      }
+      if (!res.ok) throw new Error(data.error || `Chunk upload failed (HTTP ${res.status})`);
+      offset = end;
+      const pct = Math.min(100, Math.round((offset / Math.max(1, file.size)) * 100));
+      setGameUploadStatus(`Uploading ${file.name}… ${pct}%`);
+    }
+
+    const done = await api(`/admin/api/game-music/${encodeURIComponent(targetScope)}/uploads/${encodeURIComponent(uploadId)}/finish`, {
+      method: 'POST',
+    });
+    gameMusicSaveSeq += 1;
+    applyGameMusicOverview(done);
+    return done;
+  } catch (err) {
+    await fetch(`/admin/api/game-music/${encodeURIComponent(targetScope)}/uploads/${encodeURIComponent(uploadId)}`, {
+      method: 'DELETE',
+    }).catch(() => {});
+    throw err;
+  }
+}
+
+async function uploadGameFiles(files) {
+  const list = Array.from(files || []);
+  if (!list.length) return;
+  const addFirst = Boolean(document.getElementById('gameMusicAddFirst')?.checked);
+  let uploadedCount = 0;
+  let sawXingWarning = false;
+
+  for (let i = 0; i < list.length; i++) {
+    const file = list[i];
+    setGameUploadStatus(`Uploading ${file.name} (${i + 1}/${list.length})… 0%`);
+    try {
+      const done = await uploadSingleGameFile(file, addFirst ? 'first' : 'end', gameMusicScope);
+      uploadedCount += 1;
+      if (done.xingWarning) sawXingWarning = true;
+    } catch (err) {
+      setGameUploadStatus(`Upload failed for ${file.name}: ${err.message}`, 'error');
+      return;
+    }
+  }
+
+  if (sawXingWarning) {
+    setGameUploadStatus(`Uploaded ${uploadedCount} track${uploadedCount === 1 ? '' : 's'} (note: MP3 missing Xing header)`, 'warn');
+  } else {
+    setGameUploadStatus(`Uploaded ${uploadedCount} track${uploadedCount === 1 ? '' : 's'} and synced to live TVs`, 'ok');
+  }
+}
+
+async function restartLiveGameMusic() {
+  try {
+    const data = await api(`/admin/api/game-music/${encodeURIComponent(gameMusicScope)}/restart`, { method: 'POST' });
+    const n = Number(data.notifiedHosts || 0);
+    setGameMusicStatus(
+      n > 0 ? `Sent #1 to ${n} live TV${n === 1 ? '' : 's'}` : 'No live TVs connected',
+      n > 0 ? 'ok' : 'muted'
+    );
+  } catch (err) {
+    setGameMusicStatus(err.message || 'Could not update live TVs', 'error');
+  }
+}
+
+document.getElementById('gameMusicScopeSelect')?.addEventListener('change', e => {
+  if (e.target?.value) selectGameMusicScope(e.target.value);
+});
+
+document.getElementById('gameMusicScopePills')?.addEventListener('click', e => {
+  const btn = e.target?.closest?.('[data-game-music-scope]');
+  if (btn?.dataset?.gameMusicScope) selectGameMusicScope(btn.dataset.gameMusicScope);
+});
+
+document.getElementById('gameMusicApplyBtn')?.addEventListener('click', applyLibrarySongToGame);
+document.getElementById('gameMusicRestartBtn')?.addEventListener('click', restartLiveGameMusic);
+
+const gameMusicListEl = document.getElementById('gameMusicList');
+if (gameMusicListEl) {
+  gameMusicListEl.addEventListener('click', e => {
+    const btn = e.target?.closest?.('button');
+    if (!btn) return;
+    if (btn.dataset.gameMusicPreview) toggleGamePreview(btn.dataset.gameMusicPreview);
+    else if (btn.dataset.gameMusicUp) moveGameTrack(btn.dataset.gameMusicUp, -1);
+    else if (btn.dataset.gameMusicDown) moveGameTrack(btn.dataset.gameMusicDown, 1);
+    else if (btn.dataset.gameMusicToggle) toggleGameTrack(btn.dataset.gameMusicToggle);
+    else if (btn.dataset.gameMusicDelete) deleteGameTrack(btn.dataset.gameMusicDelete);
+  });
+  gameMusicListEl.addEventListener('dragstart', e => {
+    const row = e.target?.closest?.('[data-game-music-row-id]');
+    if (!row) return;
+    draggedGameTrackId = row.dataset.gameMusicRowId;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', draggedGameTrackId);
+    }
+  });
+  gameMusicListEl.addEventListener('dragover', e => {
+    const row = e.target?.closest?.('[data-game-music-row-id]');
+    if (!row || !draggedGameTrackId) return;
+    e.preventDefault();
+    row.classList?.add('border-sky-400');
+  });
+  gameMusicListEl.addEventListener('dragleave', e => {
+    const row = e.target?.closest?.('[data-game-music-row-id]');
+    row?.classList?.remove('border-sky-400');
+  });
+  gameMusicListEl.addEventListener('drop', e => {
+    const row = e.target?.closest?.('[data-game-music-row-id]');
+    if (!row || !draggedGameTrackId) return;
+    e.preventDefault();
+    row.classList?.remove('border-sky-400');
+    const targetId = row.dataset.gameMusicRowId;
+    const fromId = draggedGameTrackId;
+    draggedGameTrackId = null;
+    reorderGameTrack(fromId, targetId);
+  });
+  gameMusicListEl.addEventListener('dragend', () => {
+    draggedGameTrackId = null;
+  });
+}
+
+const gameMusicFileInput = document.getElementById('gameMusicFileInput');
+if (gameMusicFileInput) {
+  gameMusicFileInput.addEventListener('change', async e => {
+    const files = e.target?.files;
+    if (files && files.length) await uploadGameFiles(files);
+    if (e.target) e.target.value = '';
+  });
+}
+
+const gameMusicDropzone = document.getElementById('gameMusicDropzone');
+if (gameMusicDropzone) {
+  gameMusicDropzone.addEventListener('dragover', e => {
+    e.preventDefault();
+    gameMusicDropzone.classList?.add('border-sky-400', 'bg-slate-900');
+  });
+  gameMusicDropzone.addEventListener('dragleave', () => {
+    gameMusicDropzone.classList?.remove('border-sky-400', 'bg-slate-900');
+  });
+  gameMusicDropzone.addEventListener('drop', async e => {
+    e.preventDefault();
+    gameMusicDropzone.classList?.remove('border-sky-400', 'bg-slate-900');
+    const files = e.dataTransfer?.files;
+    if (files && files.length) await uploadGameFiles(files);
+  });
+}
+
+Promise.all([loadMe(), loadKeys(), loadGames(), loadLobbyMusic(), loadGameMusic()]).catch(() => {});
