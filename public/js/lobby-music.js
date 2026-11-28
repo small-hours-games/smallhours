@@ -1,5 +1,6 @@
 // TV speakers provide the lobby soundtrack; phones stay quiet.
-function createLobbyMusic(audio, onPlaybackChange = () => {}, { playlistUrl = '/api/lobby-music' } = {}) {
+function createLobbyMusic(audio, onPlaybackChange = () => {}, { playlistUrl: initialPlaylistUrl = '/api/lobby-music' } = {}) {
+  let playlistUrl = initialPlaylistUrl;
   const volume = 0.12;
   const fadeInMs = 1500;
   const fadeOutMs = 1200;
@@ -186,6 +187,23 @@ function createLobbyMusic(audio, onPlaybackChange = () => {}, { playlistUrl = '/
     }).catch(() => {}).finally(() => { loading = null; });
     return loading;
   }
+  function setPlaylistUrl(nextUrl, { restart = false } = {}) {
+    if (!nextUrl || typeof nextUrl !== 'string') return Promise.resolve();
+    if (nextUrl === playlistUrl && loaded && !restart) return Promise.resolve();
+    playlistUrl = nextUrl;
+    loaded = false;
+    loading = null;
+    const startVersion = ++playlistVersion;
+    loading = fetch(playlistUrl).then(response => {
+      if (!response.ok) throw new Error('Music unavailable');
+      return response.json();
+    }).then(data => {
+      if (playlistVersion === startVersion) {
+        setTracks(data.tracks || [], { restart: Boolean(restart) });
+      }
+    }).catch(() => {}).finally(() => { loading = null; });
+    return loading;
+  }
   return {
     setActive(value) {
       // Broadcasts may repeat the same state; keep the current envelope intact.
@@ -251,6 +269,7 @@ function createLobbyMusic(audio, onPlaybackChange = () => {}, { playlistUrl = '/
       tick();
     },
     setTracks,
+    setPlaylistUrl,
     reload,
     retry,
   };

@@ -19,6 +19,10 @@ export const DEFAULT_BUILTIN_DIR = path.resolve(__dirname, '../../music/lobby');
 export const DEFAULT_UPLOADS_DIR = path.resolve(__dirname, '../../data/music/lobby');
 export const DEFAULT_CONFIG_FILE = path.resolve(__dirname, '../../data/admin/lobby-music.json');
 
+export const DEFAULT_MUSIC_ROOT_DIR = path.resolve(__dirname, '../../music');
+export const DEFAULT_GAME_UPLOADS_ROOT_DIR = path.resolve(__dirname, '../../data/music/games');
+export const DEFAULT_GAME_CONFIG_ROOT_DIR = path.resolve(__dirname, '../../data/admin/game-music');
+
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
 
@@ -177,7 +181,7 @@ async function readConfig(configFile) {
   }
 }
 
-async function scanAudioDir(dir, source) {
+async function scanAudioDir(dir, source, { urlPrefix, enableLiveShow = true, idPrefix = source } = {}) {
   let entries;
   try {
     entries = await fsp.readdir(dir, { withFileTypes: true });
@@ -191,6 +195,7 @@ async function scanAudioDir(dir, source) {
     .map(entry => entry.name)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
+  const resolvedPrefix = urlPrefix || (source === 'builtin' ? '/music/lobby/' : '/music/lobby/uploads/');
   const tracks = [];
   for (const filename of audioFiles) {
     const fullPath = path.join(dir, filename);
@@ -207,17 +212,17 @@ async function scanAudioDir(dir, source) {
       xingWarning = false;
     }
 
-    const urlPrefix = source === 'builtin' ? '/music/lobby/' : '/music/lobby/uploads/';
     tracks.push({
-      id: `${source}:${filename}`,
+      id: `${idPrefix}:${filename}`,
       filename,
       title: titleFromFilename(filename),
-      url: `${urlPrefix}${encodeURIComponent(filename)}`,
+      url: `${resolvedPrefix}${encodeURIComponent(filename)}`,
       source,
       enabled: true,
-      liveShow: source === 'builtin' && Object.prototype.hasOwnProperty.call(LIVE_SHOW_TRACKS, filename),
+      liveShow: Boolean(enableLiveShow && source === 'builtin' && Object.prototype.hasOwnProperty.call(LIVE_SHOW_TRACKS, filename)),
       sizeBytes,
       xingWarning,
+      filePath: fullPath,
     });
   }
   return tracks;
@@ -244,13 +249,23 @@ async function uniqueFilename(dir, filename) {
 
 export function createLobbyMusicStore({
   builtinDir = DEFAULT_BUILTIN_DIR,
+  builtinDirs = null,
   uploadsDir = DEFAULT_UPLOADS_DIR,
   configFile = DEFAULT_CONFIG_FILE,
+  builtinUrlPrefix = '/music/lobby/',
+  uploadsUrlPrefix = '/music/lobby/uploads/',
+  enableLiveShow = true,
   ffmpegRunner = defaultFfmpegRunner,
   uploadTtlMs = 10 * 60 * 1000,
   maxSessions = 8,
 } = {}) {
   const resolvedBuiltinDir = path.resolve(builtinDir);
+  const resolvedBuiltinSpecs = Array.isArray(builtinDirs) && builtinDirs.length
+    ? builtinDirs.map(spec => ({
+      dir: path.resolve(spec.dir),
+      urlPrefix: spec.urlPrefix,
+    }))
+    : [{ dir: resolvedBuiltinDir, urlPrefix: builtinUrlPrefix }];
   const resolvedUploadsDir = path.resolve(uploadsDir);
   const resolvedConfigFile = path.resolve(configFile);
   const stagingDir = path.join(resolvedUploadsDir, '.uploads');
@@ -262,6 +277,11 @@ export function createLobbyMusicStore({
     const run = configQueue.then(fn, fn);
     configQueue = run.catch(() => {});
     return run;
+  }
+
+  function stripInternalFields(track) {
+    const { filePath, ...publicTrack } = track;
+    return publicTrack;
   }
 
   async function removeSession(uploadId) {
@@ -281,10 +301,30 @@ export function createLobbyMusicStore({
     }
   }
 
-  async function listTracks() {
+  async function scanAllBuiltins() {
+    const seenFiles = new Set();
+    const out = [];
+    for (const spec of resolvedBuiltinSpecs) {
+      const scanned = await scanAudioDir(spec.dir, 'builtin', {
+        urlPrefix: spec.urlPrefix,
+        enableLiveShow,
+      });
+      for (const track of scanned) {
+        if (seenFiles.has(track.id)) continue;
+        seenFiles.add(track.id);
+        out.push(track);
+      }
+    }
+    return out;
+  }
+
+  async function listTracksWithPaths() {
     const [builtins, uploads, saved] = await Promise.all([
-      scanAudioDir(resolvedBuiltinDir, 'builtin'),
-      scanAudioDir(resolvedUploadsDir, 'upload'),
+      scanAllBuiltins(),
+      scanAudioDir(resolvedUploadsDir, 'upload', {
+        urlPrefix: uploadsUrlPrefix,
+        enableLiveShow: false,
+      }),
       readConfig(resolvedConfigFile),
     ]);
 
@@ -311,6 +351,11 @@ export function createLobbyMusicStore({
       ordered.push({ ...track, enabled: true });
     }
     return ordered;
+  }
+
+  async function listTracks() {
+    const tracks = await listTracksWithPaths();
+    return tracks.map(stripInternalFields);
   }
 
   async function getActiveUrls() {
@@ -580,11 +625,45 @@ export function createLobbyMusicStore({
     return removed;
   }
 
+  async function importTrackFile({ sourcePath, filename, position = 'end' } = {}) {
+    const clean = sanitizeAudioFilename(filename || path.basename(String(sourcePath || '')));
+    if (!clean.ok) return { ok: false, status: 400, error: clean.error };
+    if (!sourcePath) return { ok: false, status: 400, error: 'Source file required' };
+
+    try {
+      await fsp.access(sourcePath, fs.constants.R_OK);
+    } catch {
+      return { ok: false, status: 404, error: 'Source audio file not found' };
+    }
+
+    return withConfigLock(async () => {
+      await fsp.mkdir(resolvedUploadsDir, { recursive: true });
+      const finalFilename = await uniqueFilename(resolvedUploadsDir, clean.filename);
+      const finalPath = path.join(resolvedUploadsDir, finalFilename);
+      if (!isInsideDir(resolvedUploadsDir, finalPath)) {
+        return { ok: false, status: 400, error: 'Invalid target path' };
+      }
+      await fsp.copyFile(sourcePath, finalPath);
+
+      const newId = `upload:${finalFilename}`;
+      const current = await listTracks();
+      const withoutNew = current.filter(t => t.id !== newId).map(t => ({ id: t.id, enabled: t.enabled }));
+      const nextEntries =
+        position === 'first'
+          ? [{ id: newId, enabled: true }, ...withoutNew]
+          : [...withoutNew, { id: newId, enabled: true }];
+      const tracks = await saveConfigUnlocked(nextEntries);
+      const track = tracks.find(t => t.id === newId);
+      return { ok: true, track, tracks };
+    });
+  }
+
   return {
     builtinDir: resolvedBuiltinDir,
     uploadsDir: resolvedUploadsDir,
     configFile: resolvedConfigFile,
     listTracks,
+    listTracksWithPaths,
     getActiveUrls,
     saveConfig,
     startUpload,
@@ -592,8 +671,181 @@ export function createLobbyMusicStore({
     finishUpload,
     abortUpload,
     deleteUpload,
+    importTrackFile,
     cleanupStaleUploads,
   };
 }
 
 export const defaultLobbyMusicStore = createLobbyMusicStore();
+
+const SCOPE_SLUG_RE = /^[a-z0-9_-]{1,64}$/i;
+
+export function createGameMusicManager({
+  musicRootDir = DEFAULT_MUSIC_ROOT_DIR,
+  uploadsRootDir = DEFAULT_GAME_UPLOADS_ROOT_DIR,
+  configRootDir = DEFAULT_GAME_CONFIG_ROOT_DIR,
+  lobbyMusicStore = defaultLobbyMusicStore,
+  ffmpegRunner = defaultFfmpegRunner,
+} = {}) {
+  const resolvedMusicRoot = path.resolve(musicRootDir);
+  const resolvedUploadsRoot = path.resolve(uploadsRootDir);
+  const resolvedConfigRoot = path.resolve(configRootDir);
+  const stores = new Map();
+
+  function normalizeScope(rawScope, gameEntry = null) {
+    const clean = String(rawScope || '').trim();
+    if (!clean || clean === '_default' || clean === 'default' || clean === 'quiz-card') {
+      return '_default';
+    }
+    if (gameEntry && gameEntry.id) return gameEntry.id;
+    if (!SCOPE_SLUG_RE.test(clean)) return null;
+    return clean;
+  }
+
+  function builtinSpecsForScope(scope, gameEntry = null) {
+    if (scope === '_default') {
+      return [{
+        dir: path.join(resolvedMusicRoot, 'quiz-card'),
+        urlPrefix: '/music/quiz-card/',
+      }];
+    }
+    const candidates = new Set([scope]);
+    if (gameEntry) {
+      if (gameEntry.id) candidates.add(gameEntry.id);
+      if (gameEntry.folder) candidates.add(gameEntry.folder);
+      if (gameEntry.label) candidates.add(gameEntry.label);
+      if (Array.isArray(gameEntry.aliases)) {
+        for (const alias of gameEntry.aliases) {
+          if (alias) candidates.add(alias);
+        }
+      }
+      // Common display names on disk (e.g. music/Palace, music/Gin Rummy)
+      if (gameEntry.id === 'card-palace') candidates.add('Palace');
+      if (gameEntry.id === 'card-gin-rummy') candidates.add('Gin Rummy');
+    }
+    const specs = [];
+    for (const folderName of candidates) {
+      if (!folderName || /[/\\\0]/.test(folderName) || folderName.includes('..')) continue;
+      const dir = path.join(resolvedMusicRoot, folderName);
+      if (!isInsideDir(resolvedMusicRoot, dir)) continue;
+      specs.push({
+        dir,
+        urlPrefix: `/music/${encodeURIComponent(folderName)}/`,
+      });
+    }
+    return specs;
+  }
+
+  function getStore(rawScope, gameEntry = null) {
+    const scope = normalizeScope(rawScope, gameEntry);
+    if (!scope) return null;
+    const key = scope;
+    if (stores.has(key)) return stores.get(key);
+
+    const uploadsDir = scope === '_default'
+      ? path.join(resolvedUploadsRoot, '_default', 'uploads')
+      : path.join(resolvedUploadsRoot, scope, 'uploads');
+    const uploadsUrlPrefix = `/music/games/uploads/${encodeURIComponent(scope)}/`;
+    const configFile = path.join(resolvedConfigRoot, `${scope}.json`);
+    const builtinDirs = builtinSpecsForScope(scope, gameEntry);
+
+    const store = createLobbyMusicStore({
+      builtinDir: builtinDirs[0]?.dir || path.join(resolvedMusicRoot, scope),
+      builtinDirs,
+      uploadsDir,
+      configFile,
+      builtinUrlPrefix: builtinDirs[0]?.urlPrefix || `/music/${encodeURIComponent(scope)}/`,
+      uploadsUrlPrefix,
+      enableLiveShow: false,
+      ffmpegRunner,
+    });
+    stores.set(key, store);
+    return store;
+  }
+
+  async function getPlaylistForGame(rawScope, gameEntry = null) {
+    const scope = normalizeScope(rawScope, gameEntry);
+    const defaultStore = getStore('_default');
+    if (!scope || scope === '_default') {
+      const tracks = await defaultStore.getActiveUrls();
+      return { scope: '_default', usingDefault: true, tracks };
+    }
+    const gameStore = getStore(scope, gameEntry);
+    const gameTracks = gameStore ? await gameStore.getActiveUrls() : [];
+    if (gameTracks.length > 0) {
+      return { scope, usingDefault: false, tracks: gameTracks };
+    }
+    const fallbackTracks = await defaultStore.getActiveUrls();
+    return { scope, usingDefault: true, tracks: fallbackTracks };
+  }
+
+  async function listLibraryTracks(games = []) {
+    const seenUrls = new Set();
+    const library = [];
+    const addFrom = async (sourceScope, sourceLabel, store) => {
+      if (!store) return;
+      const tracks = await store.listTracksWithPaths();
+      for (const t of tracks) {
+        if (seenUrls.has(t.url)) continue;
+        seenUrls.add(t.url);
+        library.push({
+          key: `${sourceScope}::${t.id}`,
+          sourceScope,
+          sourceLabel,
+          id: t.id,
+          filename: t.filename,
+          title: t.title,
+          url: t.url,
+          sizeBytes: t.sizeBytes,
+          filePath: t.filePath,
+        });
+      }
+    };
+
+    await addFrom('lobby', 'Lobby Music', lobbyMusicStore);
+    await addFrom('_default', 'Default Game Music', getStore('_default'));
+    for (const g of games) {
+      await addFrom(g.id, g.label || g.id, getStore(g.id, g));
+    }
+    return library;
+  }
+
+  async function applyExistingTrack({ targetScope, targetGame, sourceScope, trackId, position = 'end', games = [] } = {}) {
+    const destStore = getStore(targetScope, targetGame);
+    if (!destStore) return { ok: false, status: 400, error: 'Invalid target game scope' };
+
+    let srcStore = null;
+    if (sourceScope === 'lobby') {
+      srcStore = lobbyMusicStore;
+    } else {
+      const srcGame = games.find(g => g.id === sourceScope) || null;
+      srcStore = getStore(sourceScope, srcGame);
+    }
+    if (!srcStore || typeof srcStore.listTracksWithPaths !== 'function') {
+      return { ok: false, status: 404, error: 'Source playlist not found' };
+    }
+    const srcTracks = await srcStore.listTracksWithPaths();
+    const found = srcTracks.find(t => t.id === trackId);
+    if (!found || !found.filePath) {
+      return { ok: false, status: 404, error: 'Source track not found' };
+    }
+    return destStore.importTrackFile({
+      sourcePath: found.filePath,
+      filename: found.filename,
+      position,
+    });
+  }
+
+  return {
+    musicRootDir: resolvedMusicRoot,
+    uploadsRootDir: resolvedUploadsRoot,
+    configRootDir: resolvedConfigRoot,
+    normalizeScope,
+    getStore,
+    getPlaylistForGame,
+    listLibraryTracks,
+    applyExistingTrack,
+  };
+}
+
+export const defaultGameMusicManager = createGameMusicManager();

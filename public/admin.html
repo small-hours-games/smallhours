@@ -121,6 +121,60 @@
       </div>
     </section>
 
+    <!-- Game Music (Per-Game Songs & Shared Fallback) -->
+    <section id="gameMusicSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">Game Music (Per-Game Songs)</h2>
+          <p class="text-xs text-slate-400">View, preview, reorder, upload, or apply songs to each individual game. Games without their own active songs automatically play the Default / Shared Game Music.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="gameMusicStatus" class="text-xs text-slate-400"></span>
+          <button id="gameMusicRestartBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-semibold transition-colors whitespace-nowrap">Play from #1 on live TVs</button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+        <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+          <label for="gameMusicScopeSelect" class="text-xs font-semibold text-slate-300 whitespace-nowrap">Selected game:</label>
+          <select id="gameMusicScopeSelect" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-500"></select>
+          <span id="gameMusicScopeBadge" class="text-xs text-slate-400"></span>
+        </div>
+        <div id="gameMusicScopePills" class="flex flex-wrap items-center gap-1.5"></div>
+      </div>
+
+      <div id="gameMusicList" class="space-y-2"></div>
+
+      <!-- Apply existing song from library to this game -->
+      <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-0.5 min-w-0">
+          <div class="text-sm font-semibold text-slate-200">Apply an existing song to this game</div>
+          <p class="text-xs text-slate-400">Pick any track from the catalog (Default or another game) and assign it to the selected game.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="gameMusicLibrarySelect" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 max-w-xs focus:outline-none focus:border-sky-500"></select>
+          <button id="gameMusicApplyBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors whitespace-nowrap">Apply song to game</button>
+        </div>
+      </div>
+
+      <!-- Upload new song directly to this game -->
+      <div id="gameMusicDropzone" class="rounded-xl border border-dashed border-slate-700 bg-slate-950/70 p-4 flex flex-wrap items-center justify-between gap-3 transition-colors">
+        <div class="space-y-1 min-w-0">
+          <div class="text-sm font-semibold text-slate-200">Add new audio files for <span id="gameMusicTargetLabel" class="text-sky-300">this game</span></div>
+          <p class="text-xs text-slate-400">Drop audio files here (<code>.mp3</code>, <code>.ogg</code>, <code>.m4a</code>, <code>.wav</code> · max 25 MB each). Sent in 2 MB chunks and persisted in <code>data/music/games/</code>.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="gameMusicAddFirst" type="checkbox" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
+            <span>Add at #1 (play first)</span>
+          </label>
+          <input id="gameMusicFileInput" type="file" accept=".mp3,.ogg,.m4a,.wav,audio/*" multiple class="hidden">
+          <label for="gameMusicFileInput" class="cursor-pointer px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors whitespace-nowrap">Choose files</label>
+        </div>
+        <div id="gameMusicUploadStatus" class="w-full text-xs text-slate-400"></div>
+      </div>
+    </section>
+
     <!-- Custom Games -->
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">

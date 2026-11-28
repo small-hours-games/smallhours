@@ -40,6 +40,10 @@ function createHarness(fetchImpl, { confirmResult = true } = {}) {
     'gameJsonStatus', 'curlExample',
     'lobbyMusicSection', 'lobbyMusicList', 'lobbyMusicStatus', 'lobbyMusicRestartBtn',
     'lobbyMusicDropzone', 'lobbyMusicFileInput', 'lobbyMusicAddFirst', 'lobbyMusicUploadStatus',
+    'gameMusicSection', 'gameMusicScopeSelect', 'gameMusicScopeBadge', 'gameMusicScopePills',
+    'gameMusicList', 'gameMusicStatus', 'gameMusicRestartBtn', 'gameMusicLibrarySelect',
+    'gameMusicApplyBtn', 'gameMusicDropzone', 'gameMusicTargetLabel', 'gameMusicFileInput',
+    'gameMusicAddFirst', 'gameMusicUploadStatus',
   ];
   const elements = Object.fromEntries(ids.map(id => [id, makeEl(id)]));
 
@@ -137,6 +141,29 @@ function defaultResponder(tracksRef, overrides = {}) {
     if (url === '/admin/api/games') return { ok: true, status: 200, json: async () => ({ custom: [], builtIn: [] }) };
     if (url === '/admin/api/lobby-music' && (!opts.method || opts.method === 'GET')) {
       return { ok: true, status: 200, json: async () => ({ tracks: tracksRef.current, activeCount: tracksRef.current.filter(t => t.enabled).length }) };
+    }
+    if (url.startsWith('/admin/api/game-music') && (!opts.method || opts.method === 'GET')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          selectedScope: '_default',
+          selectedLabel: 'Default / Shared (All Games)',
+          selectedIcon: '🎵',
+          usingDefault: true,
+          effectiveTracks: ['/music/quiz-card/quiz-and-cards.mp3'],
+          tracks: [],
+          activeCount: 0,
+          scopes: [
+            { scope: '_default', label: 'Default / Shared (All Games)', icon: '🎵', activeCount: 1, trackCount: 1 },
+            { scope: 'card-palace', label: 'Palace', icon: '🏰', activeCount: 1, trackCount: 1 },
+            { scope: 'quiz', label: 'Quiz', icon: '❓', activeCount: 0, trackCount: 0 },
+          ],
+          library: [
+            { key: 'lobby::builtin:LGTM-remix.mp3', sourceScope: 'lobby', sourceLabel: 'Lobby Music', id: 'builtin:LGTM-remix.mp3', filename: 'LGTM-remix.mp3', title: 'LGTM remix' },
+          ],
+        }),
+      };
     }
     return { ok: true, status: 200, json: async () => ({ ok: true, tracks: tracksRef.current }) };
   };
@@ -348,5 +375,80 @@ describe('/admin Lobby Music UI', () => {
     pendingPuts[0].resolve({ ok: false, status: 500, json: async () => ({ error: 'Stale error' }) });
     await p1;
     expect(elements.lobbyMusicList.innerHTML).toBe(htmlAfterNewest);
+  });
+
+  it('lets admin select a particular game, view its songs, and apply an existing library song to that game', async () => {
+    for (const id of [
+      'gameMusicSection',
+      'gameMusicScopeSelect',
+      'gameMusicScopePills',
+      'gameMusicList',
+      'gameMusicLibrarySelect',
+      'gameMusicApplyBtn',
+      'gameMusicDropzone',
+      'gameMusicFileInput',
+    ]) {
+      expect(adminHtml).toContain(`id="${id}"`);
+    }
+
+    const tracksRef = { current: sampleTracks() };
+    const appliedCalls = [];
+    const { context, elements } = createHarness(
+      defaultResponder(tracksRef, {
+        'GET /admin/api/game-music?scope=card-palace': async () => ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            selectedScope: 'card-palace',
+            selectedLabel: 'Palace',
+            selectedIcon: '🏰',
+            usingDefault: false,
+            effectiveTracks: ['/music/Palace/MegaChip.wav'],
+            tracks: [{ id: 'builtin:MegaChip.wav', filename: 'MegaChip.wav', title: 'MegaChip', url: '/music/Palace/MegaChip.wav', source: 'builtin', enabled: true, sizeBytes: 1024 }],
+            activeCount: 1,
+            scopes: [
+              { scope: '_default', label: 'Default / Shared (All Games)', icon: '🎵', activeCount: 2 },
+              { scope: 'card-palace', label: 'Palace', icon: '🏰', activeCount: 1 },
+            ],
+            library: [
+              { key: 'lobby::builtin:LGTM-remix.mp3', sourceScope: 'lobby', sourceLabel: 'Lobby Music', id: 'builtin:LGTM-remix.mp3', filename: 'LGTM-remix.mp3', title: 'LGTM remix' },
+            ],
+          }),
+        }),
+        'POST /admin/api/game-music/card-palace/apply': async (_url, opts) => {
+          const body = JSON.parse(opts.body);
+          appliedCalls.push(body);
+          return {
+            ok: true,
+            status: 201,
+            json: async () => ({
+              selectedScope: 'card-palace',
+              selectedLabel: 'Palace',
+              usingDefault: false,
+              appliedTrack: { id: 'upload:LGTM-remix.mp3', title: 'LGTM remix', filename: 'LGTM-remix.mp3' },
+              tracks: [
+                { id: 'upload:LGTM-remix.mp3', filename: 'LGTM-remix.mp3', title: 'LGTM remix', url: '/music/games/uploads/card-palace/LGTM-remix.mp3', source: 'upload', enabled: true, sizeBytes: 2048 },
+                { id: 'builtin:MegaChip.wav', filename: 'MegaChip.wav', title: 'MegaChip', url: '/music/Palace/MegaChip.wav', source: 'builtin', enabled: true, sizeBytes: 1024 },
+              ],
+            }),
+          };
+        },
+      })
+    );
+
+    await context.selectGameMusicScope('card-palace');
+    expect(elements.gameMusicTargetLabel.textContent).toBe('Palace');
+    expect(elements.gameMusicList.innerHTML).toContain('MegaChip.wav');
+
+    elements.gameMusicLibrarySelect.value = 'lobby::builtin:LGTM-remix.mp3';
+    elements.gameMusicAddFirst.checked = true;
+    await context.applyLibrarySongToGame();
+    expect(appliedCalls).toEqual([{
+      sourceScope: 'lobby',
+      trackId: 'builtin:LGTM-remix.mp3',
+      position: 'first',
+    }]);
+    expect(elements.gameMusicList.innerHTML).toContain('LGTM-remix.mp3');
+    expect(elements.gameMusicStatus.textContent).toContain('Applied');
   });
 });

@@ -358,10 +358,25 @@ describe('Lobby soundtrack fades', () => {
     expect(audio.volume).toBeCloseTo(0.12);
   });
 
-  it('wires LOBBY_MUSIC_UPDATED and DISPLAY_OK reload in public/host.html', () => {
+  it('wires LOBBY_MUSIC_UPDATED, GAME_MUSIC_UPDATED, per-game setPlaylistUrl, and DISPLAY_OK reload in public/host.html', async () => {
     const hostHtml = readFileSync(new URL('../../public/host.html', import.meta.url), 'utf8');
     expect(hostHtml).toContain("case 'LOBBY_MUSIC_UPDATED':");
+    expect(hostHtml).toContain("case 'GAME_MUSIC_UPDATED':");
     expect(hostHtml).toContain('lobbyMusic.setTracks');
     expect(hostHtml).toContain('lobbyMusic.reload');
+    expect(hostHtml).toContain('/api/game-music?game=');
+
+    const fetcher = vi.fn(async url => ({
+      ok: true,
+      json: async () => ({
+        tracks: url.includes('card-palace') ? ['/music/Palace/palace.mp3'] : ['/music/quiz-card/default.mp3'],
+      }),
+    }));
+    const { music, audio } = setup(fetcher, { playlistUrl: '/api/game-music' });
+    await music.setPlaylistUrl('/api/game-music?game=card-palace');
+    music.setActive(true);
+    await settle();
+    expect(fetcher).toHaveBeenCalledWith('/api/game-music?game=card-palace');
+    expect(audio.src).toBe('/music/Palace/palace.mp3');
   });
 });

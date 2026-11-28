@@ -29,13 +29,14 @@ import {
   listGames,
   bumpCatalogVersion,
 } from '../games/registry.js';
-import { isGameVisibleInLobby, setGameLobbyVisibility } from '../games/visibility.js';
-import { parsePotConfig, makePotRoom, potAdminState, POT_GAMES } from '../pot/pot-room.js';
+import { isGameVisibleInLobby, isGameDefaultHidden, setGameLobbyVisibility } from '../games/visibility.js';
+import { resolveGamesDirs } from '../games/paths.js';
+import { parsePotConfig, makePotRoom, potAdminState, getPotGames } from '../pot/pot-room.js';
 import { mountPotActions } from './pot-routes.js';
 import { rateLimit } from './rate-limit.js';
 import { getPotStore } from '../pot/store.js';
 import { DEFAULT_BANK_PCT, MIN_POT_PLAYERS } from '../pot/payout.js';
-import { defaultLobbyMusicStore } from '../music/lobby-store.js';
+import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url));
 
@@ -164,7 +165,7 @@ function buildTablesSnapshot(manager) {
   };
 }
 
-export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore } = {}) {
+export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager } = {}) {
   const pageLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
 
   app.get('/admin', pageLimiter, async (req, res) => {
@@ -302,20 +303,24 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       id: g.id,
       label: g.label,
       icon: g.icon,
+      category: g.category || 'party',
+      folder: g.folder || g.id,
+      aliases: g.aliases || [],
+      status: g.status || (g.category === 'dev' ? 'dev' : g.hidden ? 'no-ui' : 'ready'),
       min: g.min,
       max: g.max,
       builtIn: true,
-      defaultHidden: Boolean(g.hidden),
+      defaultHidden: isGameDefaultHidden(g),
       visibleInLobby: isGameVisibleInLobby(g),
     }));
-    res.json({ custom, builtIn });
+    res.json({ custom, builtIn, gamesDirs: resolveGamesDirs() });
   });
 
   app.patch('/admin/api/lobby-visibility/:id', requireAdminSession, express.json(), async (req, res) => {
     const game = getGame(req.params.id);
     if (!game) return res.status(404).json({ error: 'Game not found' });
     const visible = req.body?.visible === null ? null : Boolean(req.body?.visible);
-    await setGameLobbyVisibility(game.id, visible);
+    await setGameLobbyVisibility(game.id, visible, undefined, { aliases: game.aliases || [] });
     bumpCatalogVersion();
     res.json({ id: game.id, visibleInLobby: isGameVisibleInLobby(game) });
   });
@@ -358,7 +363,7 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       res.json({
         rooms,
         history: getPotStore().listPots(20),
-        defaults: { payee: process.env.POT_SWISH_NUMBER || '', bankPct: DEFAULT_BANK_PCT, games: POT_GAMES, minPlayers: MIN_POT_PLAYERS },
+        defaults: { payee: process.env.POT_SWISH_NUMBER || '', bankPct: DEFAULT_BANK_PCT, games: getPotGames(), minPlayers: MIN_POT_PLAYERS },
       });
     } catch (err) {
       res.status(500).json({ error: `Pot store: ${err.message}` });
@@ -502,6 +507,244 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
         ok: true,
         tracks: result.tracks,
         activeCount: result.tracks.filter(t => t.enabled).length,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not delete track' });
+    }
+  });
+
+  // --- Per-game music playlists, existing-song assignment, chunked uploads, and live TV sync ---
+
+  function resolveGameMusicTarget(rawScope) {
+    const clean = String(rawScope || '').trim();
+    if (!clean || clean === '_default' || clean === 'default' || clean === 'quiz-card') {
+      const store = gameMusicManager.getStore('_default');
+      return { scope: '_default', label: 'Default / Shared (Quiz & Cards)', icon: '🎵', game: null, store };
+    }
+    const game = getGame(clean);
+    if (!game) return null;
+    const store = gameMusicManager.getStore(game.id, game);
+    if (!store) return null;
+    return {
+      scope: game.id,
+      label: game.label || game.id,
+      icon: game.icon || '🎮',
+      aliases: game.aliases || [],
+      game,
+      store,
+    };
+  }
+
+  async function buildGameMusicOverview(selectedScope = '_default') {
+    const allGames = listGames();
+    const scopes = [
+      {
+        scope: '_default',
+        label: 'Default / Shared (All Games)',
+        icon: '🎵',
+        category: 'shared',
+        musicEnabled: true,
+      },
+      ...allGames.map(g => ({
+        scope: g.id,
+        label: g.label || g.id,
+        icon: g.icon || '🎮',
+        category: g.category || 'party',
+        aliases: g.aliases || [],
+        musicEnabled: g.music !== false,
+      })),
+    ];
+
+    for (const item of scopes) {
+      const gameEntry = item.scope === '_default' ? null : getGame(item.scope);
+      const store = gameMusicManager.getStore(item.scope, gameEntry);
+      const tracks = store ? await store.listTracks() : [];
+      const activeCount = tracks.filter(t => t.enabled).length;
+      item.trackCount = tracks.length;
+      item.activeCount = activeCount;
+      item.usingDefault = item.scope !== '_default' && activeCount === 0;
+    }
+
+    const target = resolveGameMusicTarget(selectedScope) || resolveGameMusicTarget('_default');
+    const tracks = target?.store ? await target.store.listTracks() : [];
+    const effective = await gameMusicManager.getPlaylistForGame(target.scope, target.game);
+    const library = (await gameMusicManager.listLibraryTracks(allGames)).map(({ filePath, ...pub }) => pub);
+
+    return {
+      selectedScope: target.scope,
+      selectedLabel: target.label,
+      selectedIcon: target.icon,
+      usingDefault: effective.usingDefault,
+      effectiveTracks: effective.tracks,
+      tracks,
+      activeCount: tracks.filter(t => t.enabled).length,
+      scopes,
+      library,
+    };
+  }
+
+  async function broadcastGameMusic(target, { restart = false } = {}) {
+    if (!target) return 0;
+    const effective = await gameMusicManager.getPlaylistForGame(target.scope, target.game);
+    return manager.wsControls?.broadcastHosts?.({
+      type: 'GAME_MUSIC_UPDATED',
+      scope: target.scope,
+      aliases: target.aliases || [],
+      usingDefault: effective.usingDefault,
+      tracks: effective.tracks,
+      restart: Boolean(restart),
+    }) || 0;
+  }
+
+  app.get('/admin/api/game-music', requireAdminSession, async (req, res) => {
+    try {
+      const requested = typeof req.query?.scope === 'string' ? req.query.scope : '_default';
+      if (requested && requested !== '_default' && !resolveGameMusicTarget(requested)) {
+        return res.status(404).json({ error: 'Game not found' });
+      }
+      res.json(await buildGameMusicOverview(requested));
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not load game music' });
+    }
+  });
+
+  app.put('/admin/api/game-music/:scope', requireAdminSession, express.json(), async (req, res) => {
+    const target = resolveGameMusicTarget(req.params.scope);
+    if (!target) return res.status(404).json({ error: 'Game not found' });
+    if (!Array.isArray(req.body?.tracks)) {
+      return res.status(400).json({ error: 'tracks array is required' });
+    }
+    try {
+      await target.store.saveConfig(req.body.tracks);
+      await broadcastGameMusic(target, { restart: false });
+      res.json(await buildGameMusicOverview(target.scope));
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not save game music' });
+    }
+  });
+
+  app.post('/admin/api/game-music/:scope/apply', requireAdminSession, express.json(), async (req, res) => {
+    const target = resolveGameMusicTarget(req.params.scope);
+    if (!target) return res.status(404).json({ error: 'Game not found' });
+    const { sourceScope, trackId, position = 'end' } = req.body || {};
+    if (!sourceScope || !trackId) {
+      return res.status(400).json({ error: 'sourceScope and trackId are required' });
+    }
+    try {
+      const result = await gameMusicManager.applyExistingTrack({
+        targetScope: target.scope,
+        targetGame: target.game,
+        sourceScope: String(sourceScope),
+        trackId: String(trackId),
+        position: position === 'first' ? 'first' : 'end',
+        games: listGames(),
+      });
+      if (!result.ok) return res.status(result.status || 400).json({ error: result.error });
+      await broadcastGameMusic(target, { restart: false });
+      const overview = await buildGameMusicOverview(target.scope);
+      res.status(201).json({ ...overview, appliedTrack: result.track });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not apply song to game' });
+    }
+  });
+
+  app.post('/admin/api/game-music/:scope/uploads', requireAdminSession, express.json(), async (req, res) => {
+    const target = resolveGameMusicTarget(req.params.scope);
+    if (!target) return res.status(404).json({ error: 'Game not found' });
+    try {
+      const result = await target.store.startUpload(req.body || {});
+      if (!result.ok) return res.status(result.status || 400).json({ error: result.error });
+      res.status(201).json({ uploadId: result.uploadId, chunkSize: result.chunkSize, scope: target.scope });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not start upload' });
+    }
+  });
+
+  app.put(
+    '/admin/api/game-music/:scope/uploads/:uploadId',
+    requireAdminSession,
+    express.raw({ type: () => true, limit: '4mb' }),
+    async (req, res) => {
+      const target = resolveGameMusicTarget(req.params.scope);
+      if (!target) return res.status(404).json({ error: 'Game not found' });
+      try {
+        const uploadId = String(req.params.uploadId || '');
+        if (!UPLOAD_ID_RE.test(uploadId)) {
+          return res.status(404).json({ error: 'Upload session not found or expired' });
+        }
+        if (!Buffer.isBuffer(req.body)) {
+          return res.status(400).json({ error: 'Binary audio chunk required' });
+        }
+        const offsetHeader = req.get('X-Chunk-Offset');
+        const offset = typeof offsetHeader === 'string' && offsetHeader.trim() !== '' ? Number(offsetHeader) : NaN;
+        const result = await target.store.appendUploadChunk(uploadId, offset, req.body);
+        if (!result.ok) return res.status(result.status || 400).json({ error: result.error });
+        res.json({ receivedBytes: result.receivedBytes });
+      } catch (err) {
+        res.status(500).json({ error: err.message || 'Could not append upload chunk' });
+      }
+    }
+  );
+
+  app.post('/admin/api/game-music/:scope/uploads/:uploadId/finish', requireAdminSession, async (req, res) => {
+    const target = resolveGameMusicTarget(req.params.scope);
+    if (!target) return res.status(404).json({ error: 'Game not found' });
+    try {
+      const uploadId = String(req.params.uploadId || '');
+      if (!UPLOAD_ID_RE.test(uploadId)) {
+        return res.status(404).json({ error: 'Upload session not found or expired' });
+      }
+      const result = await target.store.finishUpload(uploadId);
+      if (!result.ok) return res.status(result.status || 400).json({ error: result.error });
+      await broadcastGameMusic(target, { restart: false });
+      const overview = await buildGameMusicOverview(target.scope);
+      res.status(201).json({
+        ...overview,
+        track: result.track,
+        xingNormalized: result.xingNormalized,
+        xingWarning: result.xingWarning,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not finalize upload' });
+    }
+  });
+
+  app.delete('/admin/api/game-music/:scope/uploads/:uploadId', requireAdminSession, async (req, res) => {
+    const target = resolveGameMusicTarget(req.params.scope);
+    if (!target) return res.status(404).json({ error: 'Game not found' });
+    try {
+      const uploadId = String(req.params.uploadId || '');
+      if (!UPLOAD_ID_RE.test(uploadId)) {
+        return res.json({ ok: true });
+      }
+      await target.store.abortUpload(uploadId);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not abort upload' });
+    }
+  });
+
+  app.post('/admin/api/game-music/:scope/restart', requireAdminSession, async (req, res) => {
+    const target = resolveGameMusicTarget(req.params.scope);
+    if (!target) return res.status(404).json({ error: 'Game not found' });
+    try {
+      const notifiedHosts = await broadcastGameMusic(target, { restart: true });
+      res.json({ ok: true, notifiedHosts, scope: target.scope });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not restart game music' });
+    }
+  });
+
+  app.delete('/admin/api/game-music/:scope/:id', requireAdminSession, async (req, res) => {
+    const target = resolveGameMusicTarget(req.params.scope);
+    if (!target) return res.status(404).json({ error: 'Game not found' });
+    try {
+      const result = await target.store.deleteUpload(req.params.id);
+      if (!result.ok) return res.status(result.status || 400).json({ error: result.error });
+      await broadcastGameMusic(target, { restart: false });
+      res.json({
+        ok: true,
+        ...(await buildGameMusicOverview(target.scope)),
       });
     } catch (err) {
       res.status(500).json({ error: err.message || 'Could not delete track' });

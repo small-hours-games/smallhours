@@ -261,8 +261,22 @@
     const mascotDuel = typeof createMascotDuel === 'function' ? createMascotDuel() : null;
     document.addEventListener('pointerdown', () => lobbyMusic.retry());
     document.addEventListener('keydown', () => lobbyMusic.retry());
-    // Games with music: true in their manifest share these songs.
+    // Games with music: true in their manifest play their own playlist (or fallback to shared game music).
     const gameMusic = createLobbyMusic(new Audio(), undefined, { playlistUrl: '/api/game-music' });
+    let activeGameMusicScope = null;
+    function syncGameMusic(gameType, shouldPlay) {
+      const info = gameType ? shGame(gameType) : null;
+      const canonical = (info && info.type) || gameType || '';
+      if (!shouldPlay || !info || !info.music) {
+        gameMusic.setActive(false);
+        return;
+      }
+      if (canonical && canonical !== activeGameMusicScope && typeof gameMusic.setPlaylistUrl === 'function') {
+        activeGameMusicScope = canonical;
+        gameMusic.setPlaylistUrl('/api/game-music?game=' + encodeURIComponent(canonical));
+      }
+      gameMusic.setActive(true);
+    }
     document.addEventListener('pointerdown', () => gameMusic.retry());
     document.addEventListener('keydown', () => gameMusic.retry());
     SH.duckMusic = speaking => gameMusic.setDucked(speaking);
@@ -451,6 +465,22 @@
         case 'LOBBY_MUSIC_UPDATED':
           lobbyMusic.setTracks(msg.tracks || [], { restart: Boolean(msg.restart) });
           break;
+
+        case 'GAME_MUSIC_UPDATED': {
+          const curInfo = state.gameType ? shGame(state.gameType) : null;
+          const curScope = (curInfo && curInfo.type) || state.gameType || '';
+          const aliases = Array.isArray(msg.aliases) ? msg.aliases : [];
+          if (curScope && (msg.scope === curScope || aliases.includes(curScope) || aliases.includes(state.gameType))) {
+            gameMusic.setTracks(msg.tracks || [], { restart: Boolean(msg.restart) });
+          } else if (msg.scope === '_default' && curScope) {
+            if (typeof gameMusic.setPlaylistUrl === 'function') {
+              gameMusic.setPlaylistUrl('/api/game-music?game=' + encodeURIComponent(curScope), { restart: Boolean(msg.restart) });
+            } else {
+              gameMusic.reload();
+            }
+          }
+          break;
+        }
 
         case 'LOBBY_UPDATE':
           hideRoundCountdownUI();
@@ -665,7 +695,7 @@
       if (mascotDuel) mascotDuel.setLobbyActive(false);
       placePartyChat(true);
       lobbyMusic.setActive(false);
-      gameMusic.setActive(!!shGame(state.gameType).music);
+      syncGameMusic(state.gameType, true);
       state.gameEvents = [];
       document.getElementById('lobbyView').style.display = 'none';
       document.getElementById('gameView').style.display = 'flex';
@@ -727,8 +757,9 @@
       const lbl = document.getElementById('roundCountdownLabel');
       const num = document.getElementById('roundCountdownNum');
       if (!ov || !lbl || !num) return;
-      const unit = gameType === 'gin-rummy' ? 'Hand ' : 'Round ';
-      lbl.textContent = (round && round > 1 ? unit + round : shGame(gameType).label) + ' — Get Ready';
+      const info = shGame(gameType);
+      const unit = (info.roundUnit || (gameType === 'gin-rummy' || gameType === 'card-gin-rummy' ? 'Hand' : 'Round')) + ' ';
+      lbl.textContent = (round && round > 1 ? unit + round : info.label) + ' — Get Ready';
       let left = Math.max(1, Number(seconds) || 3);
       const show = (val, go) => {
         num.classList.remove('rc-go');
@@ -795,7 +826,7 @@
         return;
       }
       if (!state.gameType) return;
-      gameMusic.setActive(!!shGame(state.gameType).music && msg.phase !== 'finished');
+      syncGameMusic(state.gameType, msg.phase !== 'finished');
 
       if (msg.lastEvent || (msg.events && msg.events.some(e => e.type !== 'error'))) closeStory();
       const game = SH.game(state.gameType);
