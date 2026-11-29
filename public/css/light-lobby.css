@@ -424,6 +424,22 @@
   box-shadow: none;
 }
 
+/* The join QR is read from the sofa, often by a phone two or three metres from the TV:
+   it fills the invite panel's width (about 300 layout px, twice the old 180) and stays square. */
+.qr-stage-frame {
+  width: 100%;
+  max-width: 340px;
+}
+.host-screen .qr-stage-frame #qrContainer {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  height: auto;
+}
+.qr-scan-ribbon {
+  font-size: 0.85rem;
+  padding: 5px 14px;
+}
+
 .join-steps-row {
   display: flex;
   flex-wrap: wrap;

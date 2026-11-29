@@ -95,7 +95,7 @@
         <div class="studio-room-code font-mono font-bold text-6xl tracking-[0.2em] text-sky-900 bg-white border-2 border-sky-200 rounded-2xl px-5 py-3 mt-1.5" id="roomCode">----</div>
         <div class="qr-stage-frame mt-3">
           <span class="qr-scan-ribbon">📱 SCAN WITH PHONE</span>
-          <div id="qrContainer" class="bg-white p-1 rounded-2xl border border-sky-200 shadow-sm w-[180px] h-[180px] flex items-center justify-center"></div>
+          <div id="qrContainer" class="bg-white p-1 rounded-2xl border border-sky-200 shadow-sm flex items-center justify-center"></div>
         </div>
         <p class="text-sm font-bold text-sky-900 break-all mt-2" id="joinUrl"></p>
         <div class="join-steps-row" aria-hidden="true">
@@ -369,7 +369,8 @@
       if (typeof renderBrandedQr === 'function') {
         renderBrandedQr(qrContainer, joinUrl);
       } else if (typeof QRCode !== 'undefined') {
-        new QRCode(qrContainer, { text: joinUrl, width: 164, height: 164, colorDark: '#0b1530', colorLight: '#ffffff' });
+        const size = Math.max(164, Math.round(qrContainer.clientWidth || 164));
+        new QRCode(qrContainer, { text: joinUrl, width: size, height: size, colorDark: '#0b1530', colorLight: '#ffffff' });
       }
 
       if (mascotDuel) mascotDuel.start();

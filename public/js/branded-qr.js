@@ -171,10 +171,12 @@
       }
     }
     container.setAttribute('data-qr-mode', 'fallback');
+    // The fallback draws a bitmap: size it to the box so it is as big as the branded one.
+    var box = Math.max(164, Math.round(container.clientWidth || 164));
     new root.QRCode(container, {
       text: String(text),
-      width: 164,
-      height: 164,
+      width: box,
+      height: box,
       colorDark: COLORS.ink,
       colorLight: COLORS.plate,
       correctLevel: levelH,
