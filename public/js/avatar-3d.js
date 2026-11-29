@@ -384,5 +384,53 @@
     };
   }
 
-  if (typeof SH !== 'undefined') SH.avatarRig = avatarRig;
+  // The AI cast's own 3D robots from the topbar show (Nova-7, Glitch, Prof. Byte, Turbo), so an
+  // AI opponent on court looks like the robot the lobby shows. Persona name → show robot kind.
+  var ROBOT_KIND = { 'Nova-7': 'boot', Glitch: 'glitch', 'Prof. Byte': 'dizzy', Turbo: 'zoom' };
+  var ROBOT_RIM = { boot: '#38bdf8', glitch: '#a78bfa', dizzy: '#facc15', zoom: '#fb7185' };
+
+  /**
+   * Builds the persona's show robot in the same shape as avatarRig (stands on y = 0, faces +z,
+   * about 1.75 high, same named parts), or returns null when the persona has no show robot or the
+   * topbar show script is not on this page; callers then fall back to avatarRig.
+   * Materials are always converted to Lambert: the court has no environment map, and the TV chip
+   * rules (AGENTS.md) want Lambert or Basic.
+   */
+  function aiRobotRig(THREE, personaName) {
+    var kind = ROBOT_KIND[personaName];
+    if (!kind || typeof tbsBuildCastRobot3d !== 'function') return null;
+    var lowPower = typeof tbsIsLowPowerTv === 'function' ? tbsIsLowPowerTv() : true;
+    var bot;
+    try {
+      bot = tbsBuildCastRobot3d(THREE, kind, { lowPower: lowPower });
+    } catch (e) {
+      return null;
+    }
+    if (!bot || !bot.group) return null;
+    if (typeof tbsConvertToLambert === 'function') tbsConvertToLambert(THREE, bot.group);
+    if (bot.flame) bot.flame.visible = false; // show-only jet flame; on court it would look like a bug
+
+    // Normalise to the avatar size: 1.75 high with the feet on y = 0.
+    var root = new THREE.Group();
+    root.add(bot.group);
+    var box = new THREE.Box3().setFromObject(root);
+    var h = box.max.y - box.min.y;
+    if (!(h > 0.01) || !isFinite(box.min.y)) return null; // a broken model must not break the court
+    var k = 1.75 / h;
+    bot.group.scale.multiplyScalar(k);
+    bot.group.position.y -= box.min.y * k;
+    var rim = ROBOT_RIM[kind];
+    return {
+      group: root, head: bot.head, body: bot.group,
+      legL: bot.legL, legR: bot.legR, armL: bot.armL, armR: bot.armR,
+      shoulderY: 1.0,
+      meta: { id: 'robot-' + kind, rim: rim, accent: rim },
+      robotKind: kind,
+    };
+  }
+
+  if (typeof SH !== 'undefined') {
+    SH.avatarRig = avatarRig;
+    SH.aiRobotRig = aiRobotRig;
+  }
 })();

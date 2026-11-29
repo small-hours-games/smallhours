@@ -220,60 +220,52 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
     expect(recentered.roll).toBeCloseTo(0, 2);
   });
 
-  it('tracks peak velocity over the swing window for true 1:1 soft vs power swing speeds', () => {
+  /**
+   * Plays a recorded real swing (tests/frontend/fixtures/tennis-swings, Swing Lab, ~60 Hz) through
+   * the phone controller with its own timestamps and returns the swings it sent to the TV.
+   */
+  function replaySwing(name) {
+    const { events } = JSON.parse(readFileSync(new URL(`./fixtures/tennis-swings/${name}.json`, import.meta.url), 'utf8'));
     const h = setupTennisPhone();
     h.registered.render({ phase: 'playing', players: ['p1', 'p2'], serverId: 'p2' });
     h.openDataChannel();
+    for (const e of events) {
+      h.setTime(1000 + e[0]);
+      if (e[1] === 'o') h.windowObj.emit('deviceorientation', { alpha: e[2], beta: e[3], gamma: e[4] });
+      else h.windowObj.emit('devicemotion', { acceleration: { x: e[2], y: e[3], z: e[4] }, rotationRate: { alpha: e[5], beta: e[6], gamma: e[7] } });
+    }
+    return h.dcSent.filter(m => m.type === 'swing');
+  }
 
-    // 1. Gentle wrist swing (onset -> slight peak -> decay)
-    h.windowObj.emit('devicemotion', {
-      acceleration: { x: 3.5, y: 0.4, z: 2.5 },
-      rotationRate: { alpha: 80, beta: 20, gamma: 110 },
-    });
-    h.advanceTime(15);
-    h.windowObj.emit('devicemotion', {
-      acceleration: { x: 5.2, y: 0.6, z: 3.8 },
-      rotationRate: { alpha: 110, beta: 30, gamma: 155 },
-    });
-    h.advanceTime(18);
-    h.windowObj.emit('devicemotion', {
-      acceleration: { x: 2.0, y: 0.2, z: 1.5 },
-      rotationRate: { alpha: 40, beta: 10, gamma: 60 },
-    });
+  it('reads real recorded swings as one hit each, with the right wing, shot and power', () => {
+    const cases = {
+      'fh-drive': { side: 'forehand', shotType: 'flat' },
+      'fh-topspin': { side: 'forehand', shotType: 'topspin' },
+      'fh-slice': { side: 'forehand', shotType: 'slice' },
+      'bh-drive': { side: 'backhand' },
+      'bh-topspin': { side: 'backhand', shotType: 'topspin' },
+      'bh-slice': { side: 'backhand', shotType: 'slice' },
+      lob: { side: 'forehand', shotType: 'lob' },
+      smash: { shotType: 'smash' },
+    };
+    for (const [name, want] of Object.entries(cases)) {
+      const [first] = replaySwing(name);
+      expect(first, `${name} is detected`).toBeDefined();
+      if (want.side) expect(first.side, `${name} wing`).toBe(want.side);
+      if (want.shotType) expect(first.shotType, `${name} shot`).toBe(want.shotType);
+    }
+    // One movement is one hit, not a burst of them (the old 28 ms window fired 8-12 times).
+    expect(replaySwing('fh-drive')).toHaveLength(1);
+    expect(replaySwing('smash')).toHaveLength(1);
+    expect(replaySwing('still')).toHaveLength(0);
+  });
 
-    const softSwing = h.dcSent.find(m => m.type === 'swing');
-    expect(softSwing).toBeDefined();
-    expect(softSwing.speed).toBeGreaterThanOrEqual(0.6);
-    expect(softSwing.speed).toBeLessThan(0.95);
-    expect(softSwing.side).toBe('backhand');
-
-    // 2. Fast power forehand whip (starts with a moderate onset sample, then peaks high 14ms later)
-    h.dcSent.length = 0;
-    h.advanceTime(300);
-    // Moderate onset sample that old code would have locked in at ~0.95x
-    h.windowObj.emit('devicemotion', {
-      acceleration: { x: -5.5, y: 1.2, z: 3.5 },
-      rotationRate: { alpha: -130, beta: 45, gamma: -160 },
-    });
-    expect(h.dcSent.find(m => m.type === 'swing')).toBeUndefined();
-
-    // Peak whip sample 14ms later
-    h.advanceTime(14);
-    h.windowObj.emit('devicemotion', {
-      acceleration: { x: -22.0, y: 4.5, z: 14.0 },
-      rotationRate: { alpha: -460, beta: 160, gamma: -540 },
-    });
-    // Window completes 16ms later
-    h.advanceTime(16);
-    h.windowObj.emit('devicemotion', {
-      acceleration: { x: -8.0, y: 1.5, z: 5.0 },
-      rotationRate: { alpha: -180, beta: 60, gamma: -200 },
-    });
-
-    const fastSwing = h.dcSent.find(m => m.type === 'swing');
-    expect(fastSwing).toBeDefined();
-    expect(fastSwing.speed).toBeGreaterThan(1.55);
-    expect(fastSwing.side).toBe('forehand');
+  it('maps a gentle real swing to a soft shot and a full real swing to a hard one', () => {
+    const [soft] = replaySwing('fh-soft');
+    const [hard] = replaySwing('fh-hard');
+    expect(soft.speed).toBeLessThan(0.85);
+    expect(hard.speed).toBeGreaterThan(1.7);
+    expect(replaySwing('smash')[0].speed).toBeGreaterThan(1.5);
   });
 
   it('strips gravity accurately when only accelerationIncludingGravity is available and never misfires toss mid-rally', () => {
@@ -284,6 +276,7 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
 
     // Settle gravity baseline at ~45 deg tilt (gy=6.9, gz=6.9)
     for (let i = 0; i < 12; i++) {
+      h.advanceTime(16);
       h.windowObj.emit('devicemotion', {
         acceleration: null,
         accelerationIncludingGravity: { x: 0, y: 6.9, z: 6.9 },
@@ -291,35 +284,36 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
       });
     }
 
-    // Upward topspin swing during rally (ay > 18, az near gravity=6.9 so |lz| < 2) must emit SWING, never TOSS
-    h.advanceTime(250);
-    h.windowObj.emit('devicemotion', {
-      acceleration: null,
-      accelerationIncludingGravity: { x: -12, y: 19, z: 7.2 },
-      rotationRate: { alpha: -240, beta: 210, gamma: -260 },
-    });
-    h.advanceTime(32);
-    h.windowObj.emit('devicemotion', {
-      acceleration: null,
-      accelerationIncludingGravity: { x: -2, y: 7.1, z: 6.9 },
-      rotationRate: { alpha: -30, beta: 20, gamma: -40 },
-    });
+    // A real-strength upward swing during the rally must emit SWING, never TOSS
+    for (const [dt, a] of [[200, { x: -20, y: 30, z: 7 }], [16, { x: -45, y: 60, z: 8 }], [25, { x: -4, y: 8, z: 7 }]]) {
+      h.advanceTime(dt);
+      h.windowObj.emit('devicemotion', {
+        acceleration: null,
+        accelerationIncludingGravity: a,
+        rotationRate: { alpha: -240, beta: 210, gamma: -260 },
+      });
+    }
 
     expect(h.dcSent.some(m => m.type === 'toss')).toBe(false);
     const rallySwing = h.dcSent.find(m => m.type === 'swing');
     expect(rallySwing).toBeDefined();
-    expect(rallySwing.side).toBe('forehand');
+    expect(rallySwing.side).toBe('forehand'); // no orientation sensor: the sideways push decides
   });
 
-  /** One swing: onset, peak 14 ms later, then the window closes on a decay sample. */
-  function swing(h, peak, onsetScale = 0.4) {
+  /** One synthetic swing at real strength: calm, onset, peak 14 ms later, then decay past the peak. */
+  function swing(h, peak) {
     const scale = (v, k) => ({ x: v.x * k, y: v.y * k, z: v.z * k });
-    h.advanceTime(400);
-    h.windowObj.emit('devicemotion', { acceleration: scale(peak, onsetScale), rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
-    h.advanceTime(14);
-    h.windowObj.emit('devicemotion', { acceleration: peak, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+    const still = { alpha: 0, beta: 0, gamma: 0 };
+    for (let i = 0; i < 3; i++) {
+      h.advanceTime(100);
+      h.windowObj.emit('devicemotion', { acceleration: { x: 0.2, y: -0.1, z: 0.3 }, rotationRate: still }); // at rest (sensor noise)
+    }
     h.advanceTime(16);
-    h.windowObj.emit('devicemotion', { acceleration: scale(peak, 0.2), rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+    h.windowObj.emit('devicemotion', { acceleration: scale(peak, 0.6), rotationRate: still });
+    h.advanceTime(14);
+    h.windowObj.emit('devicemotion', { acceleration: peak, rotationRate: still });
+    h.advanceTime(25);
+    h.windowObj.emit('devicemotion', { acceleration: scale(peak, 0.2), rotationRate: still });
     const sent = h.dcSent.filter(m => m.type === 'swing');
     return sent[sent.length - 1];
   }
@@ -330,12 +324,12 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
     h.openDataChannel();
 
     h.windowObj.emit('deviceorientation', { alpha: 0, beta: 10, gamma: 5 }); // screen to the sky
-    const fore = swing(h, { x: 14, y: 2, z: 1 }); // pushed to the left: the old rule said backhand
+    const fore = swing(h, { x: 70, y: 10, z: 5 }); // pushed to the left: the old rule said backhand
     expect(fore.side).toBe('forehand');
     expect(fore.faceUp).toBeGreaterThan(0.8);
 
     h.windowObj.emit('deviceorientation', { alpha: 0, beta: 170, gamma: 5 }); // screen to the ground
-    const back = swing(h, { x: -14, y: 2, z: 1 }); // pushed to the right: the old rule said forehand
+    const back = swing(h, { x: -70, y: 10, z: 5 }); // pushed to the right: the old rule said forehand
     expect(back.side).toBe('backhand');
     expect(back.faceUp).toBeLessThan(-0.8);
   });
@@ -346,25 +340,28 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
     h.openDataChannel();
     h.windowObj.emit('deviceorientation', { alpha: 0, beta: 0, gamma: 0 }); // flat: world up is the screen normal
 
-    const lob = swing(h, { x: 4, y: 3, z: 15 }); // brushed upwards
+    const lob = swing(h, { x: 16, y: 12, z: 60 }); // slow and brushed steeply upwards
     expect(lob.shotType).toBe('lob');
     expect(lob.lift).toBeGreaterThan(0.8);
     expect(lob.spin).toBeGreaterThan(0);
 
-    const slice = swing(h, { x: 12, y: 4, z: -7 }); // chopped down
+    const topspin = swing(h, { x: 120, y: 30, z: 70 }); // fast and upwards
+    expect(topspin.shotType).toBe('topspin');
+
+    const slice = swing(h, { x: 48, y: 16, z: -28 }); // chopped down
     expect(slice.shotType).toBe('slice');
     expect(slice.spin).toBeLessThan(0);
 
-    const smash = swing(h, { x: 8, y: 4, z: -30 }); // hard and steeply down
+    const smash = swing(h, { x: 56, y: 28, z: -210 }); // hard and steeply down
     expect(smash.shotType).toBe('smash');
     expect(smash.speed).toBeGreaterThan(1.3);
 
-    const flat = swing(h, { x: 15, y: 3, z: 0.5 }); // level
+    const flat = swing(h, { x: 60, y: 12, z: 2 }); // level
     expect(flat.shotType).toBe('flat');
 
     // Picking Topspin by hand wins over what the swing looked like, but the lift still travels.
     h.shotBtns.find(b => b.dataset.tnShot === 'topspin').trigger('click');
-    const forced = swing(h, { x: 4, y: 3, z: 15 });
+    const forced = swing(h, { x: 16, y: 12, z: 60 });
     expect(forced.shotType).toBe('topspin');
     expect(forced.lift).toBeGreaterThan(0.8);
   });

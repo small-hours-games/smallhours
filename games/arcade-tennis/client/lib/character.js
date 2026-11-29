@@ -7,13 +7,14 @@
 
   const SCALE = 1.13;
 
-  function createTennisCharacter(THREE, { avatar, isNear }) {
+  function createTennisCharacter(THREE, { avatar, isNear, persona }) {
     const root = new THREE.Group();
     // Larger than life: from the broadcast camera a true-to-scale player is a few pixels of animal.
     root.scale.setScalar(1.4);
     const side = isNear ? 0x38bdf8 : 0xfb7185;
 
-    const rig = SH.avatarRig(THREE, avatar);
+    // AI opponents play as their own show robot when it is available on this page.
+    const rig = (persona && SH.aiRobotRig && SH.aiRobotRig(THREE, persona)) || SH.avatarRig(THREE, avatar);
     rig.group.scale.setScalar(SCALE);
     root.add(rig.group);
     // The racket arm replaces the avatar's own right arm.

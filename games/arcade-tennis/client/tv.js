@@ -11,6 +11,20 @@
   // Spin bends the flight: topspin pulls the ball down, slice holds it up a little.
   const SPIN_GRAVITY = 7.5;
   const SHOT_TYPES = ['topspin', 'slice', 'lob', 'smash', 'flat'];
+  // The serve toss floats like a real one: a person needs ~0.8 s from toss to hit (measured
+  // with Swing Lab), and at full gravity the ball had already dropped out of reach by 0.68 s.
+  const TOSS_START_Y = 1.5;
+  const TOSS_VY = 6.0;
+  const TOSS_GRAVITY = -11.5;
+  const SERVE_MIN_Y = 0.9;
+  const SERVE_MAX_Y = 3.8;
+  const SERVE_SWEET = [1.9, 3.0];
+  const QUICK_SERVE_SPEED = 1.15; // a swing this hard while waiting to serve tosses and hits at once
+
+  /** Ball height t seconds into the serve toss (pure, for tests). */
+  function tossHeight(t) {
+    return TOSS_START_Y + TOSS_VY * t + 0.5 * TOSS_GRAVITY * t * t;
+  }
 
   function clampN(v, min, max, fallback = 0) {
     const n = Number(v);
@@ -117,7 +131,7 @@
     ball.spin = spin * 0.85;
   }
 
-  window.SH_TENNIS_PHYSICS = { wingFor, shotVelocity, serveVelocity, botMissChance, stepBall, bounceBall, GRAVITY, HALF_L, HALF_W };
+  window.SH_TENNIS_PHYSICS = { wingFor, shotVelocity, serveVelocity, botMissChance, tossHeight, SERVE_MIN_Y, SERVE_MAX_Y, SERVE_SWEET, stepBall, bounceBall, GRAVITY, HALF_L, HALF_W };
 
   let sim = null;
   let lastMsg = null;
@@ -235,6 +249,11 @@
 
     if (sim.phase === 'serve_wait' && sim.serverId === playerId) {
       startServeToss();
+      // A hard swing without a toss first is a quick serve: toss and hit in one go (not a power serve).
+      if (!actor.isBot && speed >= QUICK_SERVE_SPEED) {
+        sim.ball.pos.y = SERVE_SWEET[0] - 0.2;
+        attemptServeHit(actor, actor.pendingShot);
+      }
       return;
     }
 
@@ -253,8 +272,8 @@
     const srv = sim.actors[sim.serverId];
     if (!srv) return;
     sim.phase = 'serve_toss';
-    sim.ball.pos.set(srv.pos.x + (srv.isNear ? 0.32 : -0.32), 1.4, srv.pos.z + (srv.isNear ? -0.4 : 0.4));
-    sim.ball.vel.set(0, 6.2, 0);
+    sim.ball.pos.set(srv.pos.x + (srv.isNear ? 0.32 : -0.32), TOSS_START_Y, srv.pos.z + (srv.isNear ? -0.4 : 0.4));
+    sim.ball.vel.set(0, TOSS_VY, 0);
     sim.ball.active = true;
     window.SH_TENNIS_AUDIO?.toss();
     showCallout('SWING TO SERVE!', '');
@@ -263,8 +282,8 @@
   function attemptServeHit(actor, shot) {
     if (!sim || sim.phase !== 'serve_toss') return;
     const h = sim.ball.pos.y;
-    if (h < 1.1 || h > 3.6) return;
-    const isSweet = h >= 2.0 && h <= 2.95;
+    if (h < SERVE_MIN_Y || h > SERVE_MAX_Y) return;
+    const isSweet = h >= SERVE_SWEET[0] && h <= SERVE_SWEET[1];
     const v = serveVelocity({ shot, ballPos: sim.ball.pos, isNear: actor.isNear, serverX: actor.pos.x, isSweet });
     const power = Math.abs(v.vz);
 
@@ -272,6 +291,7 @@
     sim.ball.spin = v.spin;
     sim.ball.lastHitter = actor.id;
     sim.ball.shotSerial = (sim.ball.shotSerial || 0) + 1;
+    sim.ballHist.count = 0;
     sim.ball.bounces = 0;
     sim.phase = 'rally';
     window.SH_TENNIS_AUDIO?.[isSweet ? 'smash' : 'hit'](shot.speed);
@@ -283,21 +303,28 @@
   function tryHitBall(actor, shot) {
     if (!sim || sim.phase !== 'rally') return false;
     if (sim.ball.lastHitter === actor.id) return false;
-    const dx = sim.ball.pos.x - actor.pos.x;
-    const dz = sim.ball.pos.z - actor.pos.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > 2.75 || sim.ball.pos.y > 3.4) return false;
+    const reach = p => Math.hypot(p.x - actor.pos.x, p.z - actor.pos.z) <= 2.75 && p.y <= 3.4;
+    let late = false;
+    if (!reach(sim.ball.pos)) {
+      // A phone swing reaches the TV a little after the real contact (sensing + network), so a
+      // person may still hit a ball that was in reach during the last ~0.2 s. Bots don't need it.
+      if (actor.isBot || !ballWasInReach(reach)) return false;
+      late = true;
+    }
+    const dist = Math.hypot(sim.ball.pos.x - actor.pos.x, sim.ball.pos.z - actor.pos.z);
 
     const needed = wingFor(actor, sim.ball.pos.x);
     // Only an explicit wrong wing counts against the player; no side reported means "the right one".
-    const wingOk = !shot.side || shot.side === needed || Math.abs(sim.ball.pos.x - actor.pos.x) < 0.35;
-    const isSweet = wingOk && dist < 1.55 && sim.ball.pos.y >= 0.55 && sim.ball.pos.y <= 1.85;
+    // A smash is overhead, where the screen faces down whatever the wing, so it is never "wrong".
+    const wingOk = !shot.side || shot.shotType === 'smash' || shot.side === needed || Math.abs(sim.ball.pos.x - actor.pos.x) < 0.35;
+    const isSweet = !late && wingOk && dist < 1.55 && sim.ball.pos.y >= 0.55 && sim.ball.pos.y <= 1.85;
     const v = shotVelocity({ shot, ballPos: sim.ball.pos, isNear: actor.isNear, isSweet, wingOk });
 
     sim.ball.vel.set(v.vx, v.vy, v.vz);
     sim.ball.spin = v.spin;
     sim.ball.lastHitter = actor.id;
     sim.ball.shotSerial = (sim.ball.shotSerial || 0) + 1;
+    sim.ballHist.count = 0;
     sim.ball.bounces = 0;
     actor.swingWindow = 0;
 
@@ -307,9 +334,25 @@
 
     const kmh = Math.round(Math.hypot(v.vx, v.vz) * 6.4);
     const wing = (shot.side || needed).toUpperCase();
-    const label = !wingOk ? `LATE ${wing}` : `${isSweet ? 'PERFECT ' : ''}${v.type.toUpperCase()} ${wing}`;
+    const label = !wingOk || late ? `LATE ${wing}` : `${isSweet ? 'PERFECT ' : ''}${v.type.toUpperCase()} ${wing}`;
     showCallout(label, `${kmh} KM/H`);
     return true;
+  }
+
+  const BALL_HISTORY = 12; // frames, about 0.2 s at 60 fps
+
+  function rememberBall() {
+    const h = sim.ballHist;
+    const slot = h.items[h.next];
+    slot.x = sim.ball.pos.x; slot.y = sim.ball.pos.y; slot.z = sim.ball.pos.z;
+    h.next = (h.next + 1) % BALL_HISTORY;
+    h.count = Math.min(BALL_HISTORY, h.count + 1);
+  }
+
+  function ballWasInReach(reach) {
+    const h = sim.ballHist;
+    for (let i = 0; i < h.count; i++) if (reach(h.items[i])) return true;
+    return false;
   }
 
   function awardPoint(winnerId, call) {
@@ -358,6 +401,7 @@
     sim.ball.bounces = 0;
     sim.ball.spin = 0;
     sim.ball.lastHitter = null;
+    sim.ballHist.count = 0;
     const srv = sim.actors[sim.serverId];
     if (srv) {
       sim.ball.pos.set(srv.pos.x + (srv.isNear ? 0.35 : -0.35), 1.15, srv.pos.z + (srv.isNear ? -0.35 : 0.35));
@@ -649,6 +693,7 @@
       const char = window.SH_TENNIS_CHAR.createTennisCharacter(THREE, {
         avatar: avatarFor(id, msg),
         isNear,
+        persona: String(id).startsWith('bot_') ? nameFor(id, msg) : null,
       });
       char.root.rotation.y = isNear ? Math.PI : 0;
       scene.add(char.root);
@@ -678,6 +723,7 @@
       finished: msg.phase === 'finished',
       actors,
       ball: { pos: new THREE.Vector3(0, 1.2, HALF_L), vel: new THREE.Vector3(), spin: 0, active: false, bounces: 0, lastHitter: null },
+      ballHist: { items: Array.from({ length: BALL_HISTORY }, () => ({ x: 0, y: 0, z: 0 })), next: 0, count: 0 },
     };
     resetForNextPoint(msg);
 
@@ -789,15 +835,19 @@
 
     // Ball physics
     if (sim.phase === 'serve_toss') {
-      sim.ball.vel.y += GRAVITY * dt;
+      sim.ball.vel.y += TOSS_GRAVITY * dt;
       sim.ball.pos.addScaledVector(sim.ball.vel, dt);
       if (sim.ball.pos.y <= 0.18) {
+        // Missed the toss: say so instead of silently starting over.
+        showCallout('TOSS AGAIN', 'Swing while the ball is up');
+        sendToPhone(sim.serverId, { type: 'haptic', kind: 'fault' });
         sim.phase = 'serve_wait';
         resetForNextPoint(lastMsg || { players: pIds, serverId: sim.serverId, pointSerial: sim.pointSerial });
       }
     } else if (sim.phase === 'rally') {
       const prevZ = sim.ball.pos.z;
       stepBall(sim.ball, dt);
+      rememberBall();
 
       // Net collision
       if ((prevZ < 0 && sim.ball.pos.z >= 0) || (prevZ > 0 && sim.ball.pos.z <= 0)) {

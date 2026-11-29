@@ -2390,7 +2390,8 @@ function tbsCreateTurbo(THREE, opts) {
   for (var i = 0; i <= 24; i++) {
     var t = i / 24, y = t * 1.86, r;
     if (t < 0.70) r = 0.44 + Math.sin((t / 0.70) * Math.PI * 0.82) * 0.16;
-    else r = 0.51 * Math.pow(1 - (t - 0.70) / 0.30, 0.74);
+    // max(0, …): at t = 1 rounding gives a tiny negative base, and pow() of it is NaN.
+    else r = 0.51 * Math.pow(Math.max(0, 1 - (t - 0.70) / 0.30), 0.74);
     fusePts.push(new THREE.Vector2(Math.max(0.005, r), y));
   }
   torsoGroup.add(new THREE.Mesh(new THREE.LatheGeometry(fusePts, 24), matHull));

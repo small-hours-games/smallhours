@@ -2,15 +2,23 @@
 (function () {
   'use strict';
 
+  // Tuned on real swings recorded with Swing Lab (Android phone, ~60 Hz): a human swing lasts
+  // 230-550 ms with several acceleration peaks, and peaks reach 70 (soft) to 230 (hard) m/s².
   const SWING_COOLDOWN_MS = 190;
-  const SWING_WINDOW_MS = 28;
   const POSE_INTERVAL_MS = 25;
-  const SWING_ONSET_V = 8.0;
-  const SWING_MAX_V = 40.0;
+  const SWING_ONSET_A = 25;      // m/s² of racket acceleration that starts a swing
+  const SWING_MIN_PEAK_A = 40;   // a capture whose peak stays below this is not a swing
+  const SWING_SOFT_A = 60;       // peak of a gentle swing → slowest shot
+  const SWING_HARD_A = 220;      // peak of a full-power swing → fastest shot
+  const SWING_MAX_MS = 500;      // fire anyway if the swing never drops off its peak
+  const CALM_A = 15;             // below this the racket is at rest again …
+  const CALM_MS = 150;           // … for this long before the next swing can start
+  const RELOCK_MAX_MS = 700;     // never stay locked longer than this after a swing
   const MIN_SWING_SPEED = 0.60;
   const MAX_SWING_SPEED = 1.85;
-  // Screen facing: up (towards the sky) is the forehand, down is the backhand.
-  const FACE_SIDE_THRESHOLD = 0.25;
+  // Screen facing at the moment of the hit: towards the sky is the forehand. Real forehands
+  // read +0.49…+0.88 and backhands +0.22…-0.97, so the line sits at 0.35.
+  const FACE_SIDE_THRESHOLD = 0.35;
 
   const tn = {
     active: false,
@@ -32,6 +40,10 @@
     gravity: { x: 0, y: 0, z: 9.81, init: false },
     swingCapture: null,
     swingFlushTimer: null,
+    swingLockUntilCalm: false,
+    swingLockedAt: 0,
+    calmSince: 0,
+    lastMotionAt: 0,
     lastSwingAt: -1000,
     lastPoseSentAt: -1000,
     pc: null,
@@ -56,9 +68,22 @@
     return a;
   }
 
-  function mapSwingSpeed(vRacket) {
-    const norm = clamp((vRacket - SWING_ONSET_V) / (SWING_MAX_V - SWING_ONSET_V), 0, 1);
+  function mapSwingSpeed(peakAccel) {
+    const norm = clamp((peakAccel - SWING_SOFT_A) / (SWING_HARD_A - SWING_SOFT_A), 0, 1);
     return Number((MIN_SWING_SPEED + norm * (MAX_SWING_SPEED - MIN_SWING_SPEED)).toFixed(2));
+  }
+
+  /** Device-frame vector to world frame (x east, y north, z up) for W3C alpha/beta/gamma. */
+  function toWorld(v, o) {
+    const a = (Number(o.alpha) || 0) * Math.PI / 180;
+    const b = (Number(o.beta) || 0) * Math.PI / 180;
+    const g = (Number(o.gamma) || 0) * Math.PI / 180;
+    const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
+    return {
+      x: (ca * cg - sa * sb * sg) * v.x - cb * sa * v.y + (ca * sg + cg * sa * sb) * v.z,
+      y: (cg * sa + ca * sb * sg) * v.x + ca * cb * v.y + (sa * sg - ca * cg * sb) * v.z,
+      z: -cb * sg * v.x + sb * v.y + cb * cg * v.z,
+    };
   }
 
   /**
@@ -72,36 +97,41 @@
   }
 
   function sideFromFace(faceUp) {
-    if (faceUp >= FACE_SIDE_THRESHOLD) return 'forehand';
-    if (faceUp <= -FACE_SIDE_THRESHOLD) return 'backhand';
-    return null;
+    return faceUp >= FACE_SIDE_THRESHOLD ? 'forehand' : 'backhand';
   }
 
   /**
-   * Reads the shot from the swing: vertRatio is world-vertical over horizontal racket
-   * acceleration at the peak (+ low-to-high, - high-to-low), rollRate the wrist roll (deg/s).
+   * Reads the shot from the swing. lift is the racket's world-vertical over horizontal speed
+   * when it moves fastest (+ low-to-high, - high-to-low). With sensor data, peakAccel (m/s²) and
+   * vmax (m/s, integrated) separate a slow lob from a topspin drive and a smash from a slice;
+   * without them (touch pad) the shot speed does that job.
    */
-  function classifySwing({ speed = 1, vertRatio = 0, rollRate = 0 } = {}) {
-    const vr = clamp(Number(vertRatio) || 0, -3, 3);
+  function classifySwing({ speed = 1, lift, vertRatio = 0, peakAccel, vmax = 0, rollRate = 0 } = {}) {
+    const vr = clamp(Number(lift ?? vertRatio) || 0, -3, 3);
     const roll = Math.min(Math.abs(Number(rollRate) || 0) / 600, 0.3);
+    const sensed = Number.isFinite(peakAccel);
     let shotType = 'flat';
-    if (vr < -0.8 && speed >= 1.3) shotType = 'smash';
+    if (sensed) {
+      if (vr < -0.3) shotType = peakAccel >= 190 || vmax >= 10.5 ? 'smash' : 'slice';
+      else if (vr > 0.5 && peakAccel < 120) shotType = 'lob';
+      else if (vr > 0.3) shotType = 'topspin';
+    } else if (vr < -0.8 && speed >= 1.3) shotType = 'smash';
     else if (vr > 0.9 && speed <= 1.35) shotType = 'lob';
     else if (vr < -0.25) shotType = 'slice';
     else if (vr > 0.2) shotType = 'topspin';
-    const lift = clamp(vr, -1, 1);
+    const liftOut = clamp(vr, -1, 1);
     let spin = 0;
     if (shotType === 'topspin' || shotType === 'lob') spin = clamp(0.35 + vr * 0.4 + roll, 0, 1);
     else if (shotType === 'slice') spin = -clamp(0.35 + Math.abs(vr) * 0.4 + roll, 0, 1);
     return {
       shotType,
-      lift: Number(lift.toFixed(2)),
+      lift: Number(liftOut.toFixed(2)),
       spin: Number(spin.toFixed(2)),
     };
   }
 
   if (typeof window !== 'undefined') {
-    window.SH_TENNIS_SENSOR = { upVector, sideFromFace, classifySwing, FACE_SIDE_THRESHOLD };
+    window.SH_TENNIS_SENSOR = { upVector, toWorld, sideFromFace, classifySwing, mapSwingSpeed, FACE_SIDE_THRESHOLD };
   }
 
   function setLinkBadge(isP2p) {
@@ -149,7 +179,7 @@
       dirX,
       lift,
       spin,
-      faceUp: Number(tn.faceUp.toFixed(2)),
+      faceUp: Number((opts.faceUp != null ? opts.faceUp : tn.faceUp).toFixed(2)),
     });
 
     const ro = document.getElementById('tnSensorReadout');
@@ -271,25 +301,34 @@
     const cap = tn.swingCapture;
     tn.swingCapture = null;
     if (!cap) return;
+    // One swing per movement: stay locked through the follow-through until the racket is calm.
+    tn.swingLockUntilCalm = true;
+    tn.swingLockedAt = performance.now();
+    tn.calmSince = 0;
+    if (cap.peakA < SWING_MIN_PEAK_A) return;
 
-    const speed = mapSwingSpeed(cap.peakV);
-    // Screen up = forehand, screen down = backhand, read at the start of the swing
-    // because the wrist rolls through contact. Side-on phones fall back to the sideways push.
+    const speed = mapSwingSpeed(cap.peakA);
+    // Screen facing at the hit decides the wing (the wrist turns the phone during the swing).
+    // Without an orientation sensor, fall back to the sideways push.
     const lateralSide = cap.peakLateral < -1.8 ? 'backhand' : cap.peakLateral > 1.8 ? 'forehand' : null;
-    const side = (cap.hasFace && sideFromFace(cap.faceUp)) || lateralSide;
-    const swingDirX = clamp(-cap.peakLateral / 20, -0.75, 0.75);
+    const side = cap.hasFace ? sideFromFace(cap.faceAtPeak) : lateralSide;
+    const swingDirX = clamp(-cap.peakLateral / 60, -0.75, 0.75);
     const dirX = clamp(tn.aim * 0.65 + swingDirX * 0.55, -1, 1);
 
-    const vertRatio = cap.peakVert / Math.max(cap.peakHoriz, 1);
-    const shot = classifySwing({ speed, vertRatio, rollRate: cap.peakRoll });
+    const v = cap.vAtMax;
+    const lift = cap.hasFace
+      ? v.z / Math.max(0.3, Math.hypot(v.x, v.y))
+      : cap.peakVert / Math.max(cap.peakHoriz, 1);
+    const shot = classifySwing({ speed, lift, peakAccel: cap.peakA, vmax: cap.vmax, rollRate: cap.peakRoll });
 
-    emitSwing({ speed, side, dirX, shotType: shot.shotType, lift: shot.lift, spin: shot.spin });
+    emitSwing({ speed, side, dirX, shotType: shot.shotType, lift: shot.lift, spin: shot.spin, faceUp: cap.hasFace ? cap.faceAtPeak : null });
   }
 
   function onDeviceMotion(e) {
     if (!tn.active) return;
     const now = performance.now();
-    if (now - tn.lastSwingAt < SWING_COOLDOWN_MS) return;
+    const dt = clamp(tn.lastMotionAt ? (now - tn.lastMotionAt) / 1000 : 0.016, 0.001, 0.05);
+    tn.lastMotionAt = now;
 
     const lin = extractLinearAccel(e);
     if (!lin) return;
@@ -302,11 +341,20 @@
     const rGamma = Number(rot.gamma) || 0;
     const rotMag = Math.hypot(rAlpha, rBeta, rGamma);
 
-    // Combined 1:1 physical racket head speed metric (m/s² + scaled deg/s)
-    const vRacket = linMag + rotMag * 0.045;
+    if (tn.swingLockUntilCalm) {
+      if (linMag < CALM_A) {
+        if (!tn.calmSince) tn.calmSince = now;
+        if (now - tn.calmSince >= CALM_MS) tn.swingLockUntilCalm = false;
+      } else {
+        tn.calmSince = 0;
+      }
+      if (now - tn.swingLockedAt > RELOCK_MAX_MS) tn.swingLockUntilCalm = false;
+      if (tn.swingLockUntilCalm) return;
+    }
+    if (now - tn.lastSwingAt < SWING_COOLDOWN_MS) return;
 
     // Gentle upward toss gesture is ONLY recognized when waiting to serve, never mid-rally
-    if (!tn.swingCapture && tn.isMyServe && tn.canToss && ly > 10.5 && Math.abs(lx) < 6 && Math.abs(lz) < 7 && rotMag < 210) {
+    if (!tn.swingCapture && tn.isMyServe && tn.canToss && ly > 10.5 && linMag < SWING_ONSET_A && Math.abs(lx) < 6 && Math.abs(lz) < 7 && rotMag < 210) {
       tn.canToss = false;
       tn.lastSwingAt = now - SWING_COOLDOWN_MS * 0.5;
       sendInput({ type: 'toss' });
@@ -326,38 +374,55 @@
     const horizScore = Math.sqrt(Math.max(0, linMag * linMag - vertScore * vertScore));
 
     if (!tn.swingCapture) {
-      if (vRacket < SWING_ONSET_V) return;
+      if (linMag < SWING_ONSET_A) return;
       tn.swingCapture = {
         startedAt: now,
-        peakV: vRacket,
+        armedAt: 0,
+        peakA: 0,
+        peakAt: now,
         peakLateral: lateralScore,
         peakVert: vertScore,
         peakHoriz: horizScore,
         peakRoll: rGamma,
         hasFace: tn.hasOrient,
-        faceUp: tn.faceUp,
+        faceAtPeak: tn.faceUp,
+        v: { x: 0, y: 0, z: 0 },
+        vmax: 0,
+        vAtMax: { x: 0, y: 0, z: 0 },
       };
-      tn.swingFlushTimer = setTimeout(finalizeCapturedSwing, SWING_WINDOW_MS + 4);
-      return;
+      // Safety net when the motion events stop mid-swing (tab hidden, sensor hiccup).
+      tn.swingFlushTimer = setTimeout(finalizeCapturedSwing, SWING_MAX_MS * 2);
     }
 
     const cap = tn.swingCapture;
-    if (vRacket > cap.peakV) {
-      cap.peakV = vRacket;
+    // Integrate the racket's world velocity over the swing; its direction at top speed is the
+    // swing path (up for a lob or topspin, down for a slice or smash).
+    if (cap.hasFace) {
+      const w = toWorld({ x: lx, y: ly, z: lz }, tn.rawOrient);
+      cap.v.x += w.x * dt; cap.v.y += w.y * dt; cap.v.z += w.z * dt;
+      const sp = Math.hypot(cap.v.x, cap.v.y, cap.v.z);
+      if (sp > cap.vmax) { cap.vmax = sp; cap.vAtMax = { ...cap.v }; }
     }
-    if (Math.abs(lateralScore) > Math.abs(cap.peakLateral)) {
-      cap.peakLateral = lateralScore;
+    if (linMag > cap.peakA) {
+      cap.peakA = linMag;
+      cap.peakAt = now;
+      cap.faceAtPeak = tn.faceUp;
     }
-    if (Math.abs(vertScore) > Math.abs(cap.peakVert)) {
-      cap.peakVert = vertScore;
+    if (!cap.armedAt && cap.peakA >= SWING_MIN_PEAK_A) cap.armedAt = now;
+    // A slow wind-up that never becomes a swing: drop it quietly, no lock.
+    if (!cap.armedAt && linMag < SWING_ONSET_A * 0.8) {
+      if (tn.swingFlushTimer) { clearTimeout(tn.swingFlushTimer); tn.swingFlushTimer = null; }
+      tn.swingCapture = null;
+      return;
     }
+    if (Math.abs(lateralScore) > Math.abs(cap.peakLateral)) cap.peakLateral = lateralScore;
+    if (Math.abs(vertScore) > Math.abs(cap.peakVert)) cap.peakVert = vertScore;
     if (horizScore > cap.peakHoriz) cap.peakHoriz = horizScore;
     if (Math.abs(rGamma) > Math.abs(cap.peakRoll)) cap.peakRoll = rGamma;
 
-    const elapsed = now - cap.startedAt;
-    if (elapsed >= SWING_WINDOW_MS || (elapsed >= 12 && vRacket < cap.peakV * 0.62)) {
-      finalizeCapturedSwing();
-    }
+    // Fire just after the main peak: that is the moment of contact, so the TV gets it in time.
+    const pastPeak = cap.peakA >= SWING_MIN_PEAK_A && now - cap.peakAt >= 20 && linMag < cap.peakA * 0.7;
+    if (pastPeak || (cap.armedAt && now - cap.armedAt >= SWING_MAX_MS)) finalizeCapturedSwing();
   }
 
   function updateSensorUi() {
@@ -593,7 +658,7 @@
       if (msg.phase === 'finished') {
         statusEl.textContent = msg.winner === myId ? '🏆 You won the match!' : 'Match finished!';
       } else {
-        statusEl.textContent = msg.serverId === myId ? 'Your serve — Toss & Swing!' : 'Return the rally — swing 1:1!';
+        statusEl.textContent = msg.serverId === myId ? 'Your serve — toss, then swing (or one hard swing)' : 'Return the rally — swing 1:1!';
       }
     }
   }

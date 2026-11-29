@@ -99,6 +99,19 @@ describe('Tennis TV shot physics', () => {
     }
   });
 
+  it('the serve toss stays hittable for a human toss-then-swing (measured ~0.8 s)', () => {
+    // Swing Lab: toss motion fired at 0.80 s, the serve swing at 1.58 s → 0.78 s plus network.
+    for (let t = 0.3; t <= 1.05; t += 0.05) {
+      const h = P.tossHeight(t);
+      expect(h, `height ${t.toFixed(2)} s after the toss`).toBeGreaterThanOrEqual(P.SERVE_MIN_Y);
+      expect(h).toBeLessThanOrEqual(P.SERVE_MAX_Y);
+    }
+    for (const t of [0.75, 0.8, 0.85]) {
+      expect(P.tossHeight(t)).toBeGreaterThanOrEqual(P.SERVE_SWEET[0]);
+      expect(P.tossHeight(t)).toBeLessThanOrEqual(P.SERVE_SWEET[1]);
+    }
+  });
+
   it('the AI misses fast, spun balls more often than easy ones', () => {
     const easy = P.botMissChance({ vel: { z: 15 }, spin: 0 });
     const hard = P.botMissChance({ vel: { z: 42 }, spin: 0.9 });
@@ -122,8 +135,8 @@ describe('Tennis phone swing reading', () => {
     expect(S.sideFromFace(S.upVector(40, 20).z)).toBe('forehand');
     expect(S.sideFromFace(S.upVector(160, 0).z)).toBe('backhand');
     expect(S.sideFromFace(S.upVector(10, 170).z)).toBe('backhand');
-    // phone on its edge: no clear facing, so the swing direction decides
-    expect(S.sideFromFace(S.upVector(0, 88).z)).toBe(null);
+    // on its edge the screen does not face the sky, so it counts as a backhand
+    expect(S.sideFromFace(S.upVector(0, 88).z)).toBe('backhand');
   });
 
   it('reads lob, topspin, flat, slice and smash from the swing direction', () => {

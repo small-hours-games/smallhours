@@ -41,3 +41,26 @@ describe('3D avatar characters', () => {
     expect(rig.legL && rig.armL && rig.head).toBeTruthy();
   });
 });
+
+describe('AI opponents as the show robots', () => {
+  // The TV page also loads the topbar show, whose 3D cast the court reuses for AI players.
+  const withShow = { SH: {} };
+  runInNewContext(read('avatars.js') + '\n' + read('avatar-3d.js') + '\n' + read('topbar-show.js'), withShow);
+
+  it.each(['Nova-7', 'Glitch', 'Prof. Byte', 'Turbo'])('%s plays as its show robot, normal sized and standing on the court', name => {
+    const rig = withShow.SH.aiRobotRig(THREE, name);
+    expect(rig, name).toBeTruthy();
+    for (const part of ['group', 'head', 'legL', 'legR', 'armL', 'armR']) expect(rig[part], part).toBeTruthy();
+    const box = new THREE.Box3().setFromObject(rig.group);
+    expect(box.max.y - box.min.y).toBeCloseTo(1.75, 1); // finite: a NaN vertex once hid Turbo's hull
+    expect(Math.abs(box.min.y)).toBeLessThan(0.05);
+    rig.group.traverse(o => {
+      for (const m of [].concat(o.material || [])) expect(m.isMeshStandardMaterial, `${name} uses Lambert on court`).toBeFalsy();
+    });
+  });
+
+  it('falls back to the plain avatar for a persona without a show robot, or without the show script', () => {
+    expect(withShow.SH.aiRobotRig(THREE, 'Echo')).toBeNull();
+    expect(SH.aiRobotRig(THREE, 'Nova-7')).toBeNull(); // this context has no topbar-show.js
+  });
+});
