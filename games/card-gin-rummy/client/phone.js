@@ -35,7 +35,7 @@
         return opp + (msg.turnPhase === 'draw' ? ' is drawing' : ' is discarding');
       }
       if (msg.phase === 'first_turn') return 'Take the upcard or decline it';
-      if (msg.turnPhase === 'draw') return 'Tap Stock or Discard to draw';
+      if (msg.turnPhase === 'draw') return 'Take a card from Stock or Discard';
       if (msg.canKnock) return msg.myDeadwoodValue === 0 ? 'Gin! Declare it or discard' : 'You can knock, or discard a card';
       return 'Pick a card to discard, or swipe it up';
     }
@@ -83,17 +83,24 @@
       const oppName = tcName(oppId, msg);
       const stockWell = document.getElementById('grStockWell');
       const discardWell = document.getElementById('grDiscardWell');
-      document.getElementById('grStockStack').innerHTML = renderTableStack(null, stockCount, { size: 'md', facedown: true, emptyLabel: 'Empty', highlight: canStock });
+      document.getElementById('grStockStack').innerHTML = renderTableStack(null, stockCount, { size: 'md', facedown: true, emptyLabel: 'Empty' });
       document.getElementById('grStockCount').textContent = stockCount + ' left';
-      document.getElementById('grStockHint').textContent = canStock ? 'Tap to draw' : oppDrewStock ? '← ' + oppName + ' drew' : '';
-      stockWell.classList.toggle('tc-well-active', canStock);
+      document.getElementById('grStockHint').textContent = oppDrewStock ? '← ' + oppName + ' drew' : '';
       stockWell.classList.toggle('tc-well-drawn', oppDrewStock);
-      document.getElementById('grDiscardStack').innerHTML = renderTableStack(preview, discardCount, { size: 'md', emptyLabel: 'Empty', highlight: canTakeDiscard || canDropDiscard });
+      document.getElementById('grDiscardStack').innerHTML = renderTableStack(preview, discardCount, { size: 'md', emptyLabel: 'Empty', highlight: canDropDiscard });
       document.getElementById('grDiscardCount').textContent = discardCount + (discardCount === 1 ? ' card' : ' cards');
       document.getElementById('grDiscardHint').textContent = canDropDiscard ? 'Tap to discard'
-        : canTakeDiscard ? (msg.phase === 'first_turn' ? 'Tap to take upcard' : 'Tap to take')
         : oppDrewDiscard ? '← ' + oppName + ' took' + (ev.cards && ev.cards[0] ? ' ' + tcCardShort(ev.cards[0]) : '') : '';
-      discardWell.classList.toggle('tc-well-active', canTakeDiscard || canDropDiscard);
+      discardWell.classList.toggle('tc-well-active', canDropDiscard);
+      // Green take buttons under the piles: shown only while a card can be taken from that pile.
+      const takeStock = document.getElementById('grTakeStockBtn');
+      const takeDiscard = document.getElementById('grTakeDiscardBtn');
+      takeStock.classList.toggle('gr-take-off', !canStock);
+      takeStock.disabled = !canStock;
+      takeDiscard.classList.toggle('gr-take-off', !canTakeDiscard);
+      takeDiscard.disabled = !canTakeDiscard;
+      takeDiscard.textContent = canTakeDiscard && msg.discardTop ? 'Take ' + tcCardShort(msg.discardTop) : 'Take card';
+      document.querySelector('#grTable .tc-wells').classList.toggle('gr-take-none', !playing);
       discardWell.classList.toggle('tc-well-drawn', oppDrewDiscard);
       document.getElementById('grTable').hidden = !playing;
 

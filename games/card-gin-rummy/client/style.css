@@ -1,0 +1,15 @@
+/* Gin Rummy phone: green take buttons under the Stock and Discard piles. */
+.gr-well-col { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+/* Both piles the same height, so the two buttons line up. */
+.gr-well-col > .tc-well { flex: 1; }
+.gr-take-btn {
+  min-height: 40px; padding: 8px 12px; border-radius: 12px; font-size: 13px;
+  background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 18px -6px rgba(34, 197, 94, 0.6);
+}
+/* Not takeable now: keep the space so the piles do not jump when the turn changes. */
+.gr-take-btn.gr-take-off { visibility: hidden; }
+/* Between hands the buttons take no room at all. */
+.gr-take-none .gr-take-btn { display: none; }
+.tc-screen.tc-sq2 .gr-take-btn { min-height: 34px; padding: 6px 10px; font-size: 12px; }
+.tc-screen.tc-sq2 .gr-well-col { gap: 5px; }

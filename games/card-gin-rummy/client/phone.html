@@ -8,18 +8,24 @@
       <div class="tc-sheet" id="grSheet" hidden></div>
       <div class="tc-table tc-felt" id="grTable">
         <div class="tc-wells">
-          <button type="button" class="tc-well" id="grStockWell" onclick="grTapStack('stock')">
-            <span class="tc-well-label">Stock</span>
-            <div id="grStockStack"></div>
-            <span class="tc-count" id="grStockCount">0</span>
-            <span class="tc-well-hint" id="grStockHint"></span>
-          </button>
-          <button type="button" class="tc-well" id="grDiscardWell" onclick="grTapStack('discard')">
-            <span class="tc-well-label">Discard</span>
-            <div id="grDiscardStack"></div>
-            <span class="tc-count" id="grDiscardCount">0</span>
-            <span class="tc-well-hint" id="grDiscardHint"></span>
-          </button>
+          <div class="gr-well-col">
+            <button type="button" class="tc-well" id="grStockWell" onclick="grTapStack('stock')">
+              <span class="tc-well-label">Stock</span>
+              <div id="grStockStack"></div>
+              <span class="tc-count" id="grStockCount">0</span>
+              <span class="tc-well-hint" id="grStockHint"></span>
+            </button>
+            <button type="button" class="tc-btn gr-take-btn" id="grTakeStockBtn" onclick="grTapStack('stock')">Take card</button>
+          </div>
+          <div class="gr-well-col">
+            <button type="button" class="tc-well" id="grDiscardWell" onclick="grTapStack('discard')">
+              <span class="tc-well-label">Discard</span>
+              <div id="grDiscardStack"></div>
+              <span class="tc-count" id="grDiscardCount">0</span>
+              <span class="tc-well-hint" id="grDiscardHint"></span>
+            </button>
+            <button type="button" class="tc-btn gr-take-btn" id="grTakeDiscardBtn" onclick="grTapStack('discard')">Take card</button>
+          </div>
         </div>
         <div id="grLog" class="tc-log-phone"></div>
       </div>
