@@ -25,3 +25,6 @@ data/
 /Claude outputs/
 .build-time
 **/.claude/settings.local.json
+
+# Playwright MCP screenshots, snapshots and logs
+.playwright-mcp/
