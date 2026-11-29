@@ -8,6 +8,7 @@
   const HALF_L = COURT_L / 2;
   const NET_H = 0.94;
   const GRAVITY = -19.5;
+  const IDLE_REDRAW_MS = 1000; // a still court is still redrawn once a second
   // Spin bends the flight: topspin pulls the ball down, slice holds it up a little.
   const SPIN_GRAVITY = 7.5;
   const SHOT_TYPES = ['topspin', 'slice', 'lob', 'smash', 'flat'];
@@ -359,6 +360,7 @@
     if (!sim || sim.phase === 'point_pause' || sim.finished) return;
     sim.phase = 'point_pause';
     sim.pauseTimer = 1.65;
+    if (threeApp) threeApp.forceRender = true;
     window.SH_TENNIS_AUDIO?.[call === 'OUT!' ? 'out' : 'point']();
     showCallout(call, `${nameFor(winnerId, lastMsg)} +POINT`);
     for (const id of Object.keys(sim.actors)) {
@@ -378,7 +380,9 @@
   }
 
   function spawnImpactSparks(pos, colorHex) {
-    threeApp?.sparks.burst(pos, colorHex, 10, 7, 5, 9.8);
+    if (!threeApp) return;
+    threeApp.sparks.burst(pos, colorHex, 10, 7, 5, 9.8);
+    markBusy(1.2); // sparks fly and fade for about a second
   }
 
   function resetForNextPoint(msg) {
@@ -408,6 +412,8 @@
     }
     sim.phase = 'serve_wait';
     sim.aiServeDelay = 1.05;
+    // Players and ball jumped to their serve spots: show it now, not at the next idle redraw.
+    if (threeApp) threeApp.forceRender = true;
   }
 
   function createNetTexture(THREE) {
@@ -475,6 +481,7 @@
 
   function spawnBounceRing(x, z, inBounds) {
     if (!threeApp) return;
+    markBusy(0.5);
     const ring = threeApp.bounceRings[threeApp.nextRing];
     threeApp.nextRing = (threeApp.nextRing + 1) % threeApp.bounceRings.length;
     ring.material.color.setHex(inBounds ? 0xfacc15 : 0xfb7185);
@@ -713,6 +720,8 @@
     threeApp = {
       THREE, scene, camera, renderer, ballMesh, trailMeshes, trail, trailCount: 0, shadowMesh,
       sparks, bounceRings, nextRing: 0, radarTick: 0,
+      // Render on demand: a still court is not redrawn (see needsRender).
+      busyUntil: 0, lastRenderAt: 0, lastCamZ: NaN, forceRender: true,
     };
     sim = {
       phase: 'serve_wait',
@@ -728,7 +737,9 @@
     resetForNextPoint(msg);
 
     resizeHandler = () => {
-      if (threeApp) S.fit(threeApp.renderer, threeApp.camera, container);
+      if (!threeApp) return;
+      S.fit(threeApp.renderer, threeApp.camera, container);
+      threeApp.forceRender = true;
     };
     window.addEventListener('resize', resizeHandler);
   }
@@ -919,7 +930,38 @@
     threeApp.camera.position.z += (sim.ball.pos.z * 0.22 - threeApp.camera.position.z) * 0.08;
     threeApp.camera.lookAt(0, 0.7, sim.ball.pos.z * 0.16);
 
-    threeApp.renderer.render(threeApp.scene, threeApp.camera);
+    // Draw only when something on court changed. Waiting to serve, the court is still,
+    // and redrawing it 60 times a second cost a TV chip as much as a rally (measured).
+    const now = performance.now();
+    if (needsRender(now)) {
+      threeApp.renderer.render(threeApp.scene, threeApp.camera);
+      threeApp.lastRenderAt = now;
+      threeApp.lastCamZ = threeApp.camera.position.z;
+      threeApp.forceRender = false;
+    }
+  }
+
+  /** Keep drawing for `seconds` (effects that fade on their own: sparks, bounce rings). */
+  function markBusy(seconds) {
+    if (threeApp) threeApp.busyUntil = Math.max(threeApp.busyUntil, performance.now() + seconds * 1000);
+  }
+
+  /** Whether anything visible moved since the last drawn frame. */
+  function needsRender(now) {
+    if (threeApp.forceRender) return true;
+    if (now - threeApp.lastRenderAt > IDLE_REDRAW_MS) return true; // safety net: never stale for long
+    if (now < threeApp.busyUntil || threeApp.trailCount > 0) return true;
+    if (sim.phase === 'rally' || sim.phase === 'serve_toss') return true;
+    if (Math.abs(threeApp.camera.position.z - threeApp.lastCamZ) > 1e-4) return true;
+    for (const actor of Object.values(sim.actors)) {
+      const c = actor.char;
+      if (c.swingTimer > 0) return true;
+      if (actor.liveRacket && now - actor.liveRacket.at < 450) return true;
+      if (Math.abs(actor.targetX - actor.pos.x) > 1e-3) return true;
+      if (Math.abs(c.armPivot.rotation.x) + Math.abs(c.armPivot.rotation.y) > 2e-3) return true;
+      if (c.racketGroup && Math.abs(c.racketGroup.rotation.z) > 2e-3 && Math.abs(c.racketGroup.rotation.z - Math.PI) > 2e-3) return true;
+    }
+    return false;
   }
 
   function startLoop() {
