@@ -8,8 +8,10 @@ import { getCatalogVersion, getGame, listGames, publicGames } from './registry.j
 import { isGameVisibleInLobby } from './visibility.js';
 import { publicPersonas } from '../engine/bots/personas.js';
 import { API_CARD_CLIENT_DIR, DEFAULT_GAMES_DIR } from './paths.js';
+import { BUILD_INFO } from '../version.js';
 
 export const GAMES_DIR = DEFAULT_GAMES_DIR;
+const ASSET_VERSION = encodeURIComponent(BUILD_INFO.shortCommit || BUILD_INFO.version || 'dev');
 
 export function clientDirForGame(gameOrId) {
   if (!gameOrId) return null;
@@ -59,10 +61,10 @@ function getPageFragments(screen) {
       const dir = clientDirForGame(g);
       return dir && existsSync(join(dir, 'style.css'));
     })
-    .map(g => `<link rel="stylesheet" href="/games/${g.id}/style.css">`).join('\n  ');
+    .map(g => `<link rel="stylesheet" href="/games/${g.id}/style.css?v=${ASSET_VERSION}">`).join('\n  ');
   const apiCardScripts = scriptsFor('_api-card', screen);
   const scripts = [...new Set([...games.flatMap(g => scriptsFor(g, screen)), ...apiCardScripts])]
-    .map(src => `<script src="${src}"></script>`).join('\n  ');
+    .map(src => `<script src="${src}?v=${ASSET_VERSION}"></script>`).join('\n  ');
   const apiCardSection = screen === 'phone' && existsSync(join(API_CARD_CLIENT_DIR, 'phone.html'))
     ? [readFileSync(join(API_CARD_CLIENT_DIR, 'phone.html'), 'utf8')]
     : [];
@@ -88,6 +90,7 @@ function getPageFragments(screen) {
 export function renderGamePage(html, screen) {
   const { catalog, styles, sections, scripts } = getPageFragments(screen);
   return html
+    .replace(/(<(?:script|link)\b[^>]*?\b(?:src|href)=")(\/(?:js|css)\/[^"?#]+)(")/g, (_, pre, url, post) => `${pre}${url}?v=${ASSET_VERSION}${post}`)
     .replace('<!-- game-catalog -->', () => catalog)
     .replace('<!-- game-styles -->', () => styles)
     .replace('<!-- game-sections -->', () => sections)

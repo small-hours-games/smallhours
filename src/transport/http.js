@@ -33,9 +33,20 @@ const roomCreateByIp = new Map();
  * @param {import('express').Application} app
  * @param {import('../session/manager.js').RoomManager} manager
  */
+const staticAssetHeaders = {
+  setHeaders(res, filePath) {
+    // Proxies such as Cloudflare rewrite Express's default `public, max-age=0` into a multi-hour
+    // browser TTL on .js/.css; `no-cache` forces ETag revalidation when URLs lack a query version.
+    if (/\.(?:js|css|html)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  },
+};
+
 async function servePage(res, file) {
   try {
     const html = await fs.promises.readFile(path.join(PUBLIC_DIR, file), 'utf8');
+    res.setHeader('Cache-Control', 'no-cache');
     res.type('html').send(renderGamePage(html, file === 'host.html' ? 'tv' : 'phone'));
   } catch {
     res.status(404).json({ error: 'Not found' });
@@ -138,13 +149,13 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
   // Only client/ is public: a game's rules stay on the server.
   // Resolve dynamically via getGame() so category-prefixed folders (e.g. card-palace/),
   // aliases (e.g. /games/shithead/*), and external GAMES_DIR paths all work seamlessly.
-  app.use('/games/_api-card', express.static(API_CARD_CLIENT_DIR, { index: false }));
+  app.use('/games/_api-card', express.static(API_CARD_CLIENT_DIR, { index: false, ...staticAssetHeaders }));
   app.use('/games/:gameId', (req, res, next) => {
     const game = getGame(req.params.gameId);
     if (!game) return next();
     const dir = clientDirForGame(game);
     if (!dir) return next();
-    return express.static(dir, { index: false })(req, res, next);
+    return express.static(dir, { index: false, ...staticAssetHeaders })(req, res, next);
   });
 
   setupAdminRoutes(app, manager, { lobbyMusicStore, gameMusicManager });
@@ -204,7 +215,7 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
   });
 
   // Static files from public/
-  app.use(express.static(PUBLIC_DIR));
+  app.use(express.static(PUBLIC_DIR, staticAssetHeaders));
 
   // Route /host/:code to host.html, /player/:code to player.html
   app.use((req, res) => {

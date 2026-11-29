@@ -6,6 +6,7 @@ import http from 'http';
 import { loadGames, publicGames, listGames, getGame } from '../../src/games/registry.js';
 import { setupRoutes } from '../../src/transport/http.js';
 import { getHostView } from '../../src/transport/host-view.js';
+import { BUILD_INFO } from '../../src/version.js';
 
 const manifest = (id, extra = '') => `export default { id: '${id}', label: 'L', min: 1, max: 2, actions: {}, setup() {}, view() {}, endIf() { return null; }, ${extra} };`;
 
@@ -111,18 +112,26 @@ describe('game routes', () => {
     }
   });
 
-  it('writes each game into the pages and serves its client files via both canonical ID and alias', async () => {
+  it('writes each game into the pages with build cache-busting and no-cache static headers', async () => {
+    const v = encodeURIComponent(BUILD_INFO.shortCommit || BUILD_INFO.version || 'dev');
     const phone = await (await fetch(base + '/player/ABCD')).text();
     const tv = await (await fetch(base + '/host/ABCD')).text();
-    expect(phone).toContain('<script src="/games/card-palace/phone.js"></script>');
+    expect(phone).toContain(`<script src="/games/card-palace/phone.js?v=${v}"></script>`);
     expect(phone).toContain('id="shitheadSection"');
-    expect(tv).toContain('<script src="/games/card-palace/tv.js"></script>');
+    expect(tv).toContain(`<script src="/games/card-palace/tv.js?v=${v}"></script>`);
+    expect(tv).toContain(`<script src="/games/tennis/tv.js?v=${v}"></script>`);
+    expect(tv).toContain(`<link rel="stylesheet" href="/games/tennis/style.css?v=${v}">`);
+    expect(tv).toContain(`<script src="/js/avatar-3d.js?v=${v}"></script>`);
+    expect(tv).toContain(`<link rel="stylesheet" href="/css/host.css?v=${v}">`);
     expect(tv).not.toContain('id="shitheadSection"');
     expect(phone).not.toContain('<!-- game-');
     const resCanonical = await fetch(base + '/games/card-palace/tv.js');
+    expect(resCanonical.headers.get('cache-control')).toBe('no-cache');
     expect(await resCanonical.text()).toContain("SH.registerGame('shithead'");
     const resAlias = await fetch(base + '/games/shithead/tv.js');
     expect(await resAlias.text()).toContain("SH.registerGame('shithead'");
+    const resShared = await fetch(base + '/js/avatar-3d.js');
+    expect(resShared.headers.get('cache-control')).toBe('no-cache');
   });
 
   it('does not write a hidden game into the pages', async () => {
