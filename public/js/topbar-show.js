@@ -784,10 +784,57 @@ function tbsBot3dPose(kind, p, out) {
 }
 
 // ---- 3D PBR Robot Cast Models (Nova-7, Glitch, Prof. Byte, Turbo) ----
-function tbsMakeTexCanvas(THREE, w, h) {
+function tbsIsLowPowerTv() {
+  if (typeof SH !== 'undefined' && SH.stage3d && SH.stage3d.lowPower) return true;
+  if (typeof location !== 'undefined' && /[?&]tv=1\b/.test(location.search || '')) return true;
+  if (typeof navigator !== 'undefined' && /Android|Tizen|Web0S|SMART-TV|SmartTV|CrKey|BRAVIA|AFT|HbbTV|NetCast|Viera/i.test(navigator.userAgent || '')) return true;
+  return false;
+}
+
+function tbsConvertToLambert(THREE, root) {
+  if (!THREE || !THREE.MeshLambertMaterial || !root || typeof root.traverse !== 'function') return;
+  var converted = new Map();
+  root.traverse(function (o) {
+    if (!o.isMesh || !o.material) return;
+    var toLambert = function (m) {
+      if (!m || m.type !== 'MeshStandardMaterial') return m;
+      if (converted.has(m)) return converted.get(m);
+      var params = {
+        color: m.color ? m.color.clone() : undefined,
+        emissive: m.emissive ? m.emissive.clone() : undefined,
+        emissiveIntensity: m.emissiveIntensity,
+        map: m.map || null,
+        emissiveMap: m.emissiveMap || null,
+        transparent: !!m.transparent,
+        opacity: m.opacity,
+        side: m.side,
+        depthWrite: m.depthWrite,
+        blending: m.blending,
+      };
+      // Without PMREM IBL, metallic surfaces read slightly darker under Lambert; lift albedo subtly.
+      if (m.metalness > 0.5 && params.color && !m.map) {
+        params.color.offsetHSL(0, 0, Math.min(0.12, m.metalness * 0.1));
+      }
+      var mat = new THREE.MeshLambertMaterial(params);
+      converted.set(m, mat);
+      return mat;
+    };
+    if (Array.isArray(o.material)) o.material = o.material.map(toLambert);
+    else o.material = toLambert(o.material);
+  });
+  converted.forEach(function (_lambert, oldMat) {
+    if (oldMat.dispose) oldMat.dispose();
+  });
+}
+
+function tbsMakeTexCanvas(THREE, w, h, scale) {
+  var sc = scale || 1;
+  var cw = Math.max(16, Math.round(w * sc));
+  var ch = Math.max(16, Math.round(h * sc));
   var c = typeof document !== 'undefined' && document.createElement ? document.createElement('canvas') : null;
-  if (c) { c.width = w; c.height = h; }
+  if (c) { c.width = cw; c.height = ch; }
   var ctx = c && typeof c.getContext === 'function' ? c.getContext('2d') : null;
+  if (ctx && sc !== 1) ctx.scale(sc, sc);
   var tex = c && ctx ? new THREE.CanvasTexture(c) : new THREE.Texture();
   if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
   return { canvas: c, ctx: ctx, texture: tex };
@@ -908,7 +955,8 @@ function tbsGlowSprite(THREE, innerRgba, midRgba, outerRgba) {
  * with '7' reactor core, animated LED visor with cyber EQ mouth, 3D Wayfarer sunglasses,
  * and 2-stage spring yellow beacon antenna.
  */
-function tbsCreateNova7(THREE) {
+function tbsCreateNova7(THREE, opts) {
+  var lowPower = !!(opts && opts.lowPower);
   var matHull = new THREE.MeshStandardMaterial({ color: '#f1f5f9', metalness: 0.24, roughness: 0.22, envMapIntensity: 1.15 });
   var matHullShade = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.35, roughness: 0.32 });
   var matSteel = new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.82, roughness: 0.28, envMapIntensity: 1.35 });
@@ -955,11 +1003,13 @@ function tbsCreateNova7(THREE) {
   });
 
   // Animated visor face controller
-  var vTc = tbsMakeTexCanvas(THREE, 256, 144);
+  var vTc = tbsMakeTexCanvas(THREE, 256, 144, lowPower ? 0.5 : 1);
   var lastVisorKey = '';
   function drawVisor(energy, accent, beatGlow, worried) {
     if (!vTc.ctx) return;
-    var key = Math.round(energy * 6) + ':' + Math.round(accent * 6) + ':' + Math.round(beatGlow * 8) + ':' + (worried ? 1 : 0);
+    var key = lowPower
+      ? Math.round(energy * 2) + ':' + Math.round(accent * 2) + ':' + Math.round(beatGlow * 2) + ':' + (worried ? 1 : 0)
+      : Math.round(energy * 6) + ':' + Math.round(accent * 6) + ':' + Math.round(beatGlow * 8) + ':' + (worried ? 1 : 0);
     if (key === lastVisorKey) return;
     lastVisorKey = key;
     var ctx = vTc.ctx;
@@ -977,8 +1027,10 @@ function tbsCreateNova7(THREE) {
     var eyeTopY = 43;
     var eyeBotY = 73 - accent * 5;
     ctx.save();
-    ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 8 + beatGlow * 10;
+    if (!lowPower) {
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 8 + beatGlow * 10;
+    }
     [-1, 1].forEach(function (side) {
       var cx = side < 0 ? 78 : 178;
       var outerX = cx + side * 31;
@@ -1440,7 +1492,8 @@ function tbsCreateNova7(THREE) {
  * cube, chromatic RGB split ghost shells, corrugated purple arms with emerald claw pincers,
  * and articulated twin tread-pod legs with 4 rotating spoked bogie wheels.
  */
-function tbsCreateGlitch(THREE) {
+function tbsCreateGlitch(THREE, opts) {
+  var lowPower = !!(opts && opts.lowPower);
   var matPurpleCase = new THREE.MeshStandardMaterial({ color: '#a78bfa', metalness: 0.32, roughness: 0.24, envMapIntensity: 1.25 });
   var matDeepPurple = new THREE.MeshStandardMaterial({ color: '#6d28d9', metalness: 0.38, roughness: 0.30 });
   var matPurpleArm = new THREE.MeshStandardMaterial({ color: '#8b5cf6', metalness: 0.45, roughness: 0.28 });
@@ -1453,11 +1506,13 @@ function tbsCreateGlitch(THREE) {
   var matGhostCoral = new THREE.MeshBasicMaterial({ color: '#fb7185', transparent: true, opacity: 0.0, depthWrite: false });
   var matGhostCyan = new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.0, depthWrite: false });
 
-  var cTc = tbsMakeTexCanvas(THREE, 256, 208);
+  var cTc = tbsMakeTexCanvas(THREE, 256, 208, lowPower ? 0.5 : 1);
   var lastCrtKey = '';
   function drawCrt(energy, accent, beatGlow, scanStep, worried) {
     if (!cTc.ctx) return;
-    var key = Math.round(energy * 5) + ':' + Math.round(accent * 5) + ':' + Math.round(beatGlow * 6) + ':' + (scanStep & 15) + ':' + (worried ? 1 : 0);
+    var key = lowPower
+      ? Math.round(energy * 2) + ':' + Math.round(accent * 2) + ':' + Math.round(beatGlow * 2) + ':' + ((scanStep >> 2) & 3) + ':' + (worried ? 1 : 0)
+      : Math.round(energy * 5) + ':' + Math.round(accent * 5) + ':' + Math.round(beatGlow * 6) + ':' + (scanStep & 15) + ':' + (worried ? 1 : 0);
     if (key === lastCrtKey) return;
     lastCrtKey = key;
     var ctx = cTc.ctx;
@@ -1482,8 +1537,10 @@ function tbsCreateGlitch(THREE) {
     ctx.stroke();
 
     ctx.save();
-    ctx.shadowColor = '#34d399';
-    ctx.shadowBlur = 8 + beatGlow * 10;
+    if (!lowPower) {
+      ctx.shadowColor = '#34d399';
+      ctx.shadowBlur = 8 + beatGlow * 10;
+    }
     if (accent > 0.65 || worried) {
       ctx.strokeStyle = '#34d399';
       ctx.lineWidth = 11;
@@ -1779,7 +1836,8 @@ function tbsCreateGlitch(THREE) {
  * bi-lobed pink brain, standing/rolling on articulated loafers (without barstool/table so
  * he moves freely in Board Crash) while holding and sipping his 3D Martini with olive.
  */
-function tbsCreateProfByte(THREE) {
+function tbsCreateProfByte(THREE, opts) {
+  var lowPower = !!(opts && opts.lowPower);
   var matCoat = new THREE.MeshStandardMaterial({ color: '#10b981', metalness: 0.22, roughness: 0.32 });
   var matDarkCoat = new THREE.MeshStandardMaterial({ color: '#047857', metalness: 0.25, roughness: 0.38 });
   var matWhite = new THREE.MeshStandardMaterial({ color: '#f8fafc', metalness: 0.1, roughness: 0.28 });
@@ -1794,11 +1852,13 @@ function tbsCreateProfByte(THREE) {
   });
   var matCyanGlow = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#38bdf8', emissiveIntensity: 1.5 });
 
-  var eTc = tbsMakeTexCanvas(THREE, 128, 128);
+  var eTc = tbsMakeTexCanvas(THREE, 128, 128, lowPower ? 0.5 : 1);
   var lastEyeKey = '';
   function drawSpectacles(lookX, eyelidClose, worried) {
     if (!eTc.ctx) return;
-    var key = Math.round(lookX * 10) + ':' + Math.round(eyelidClose * 12) + ':' + (worried ? 1 : 0);
+    var key = lowPower
+      ? Math.round(lookX * 3) + ':' + Math.round(eyelidClose * 3) + ':' + (worried ? 1 : 0)
+      : Math.round(lookX * 10) + ':' + Math.round(eyelidClose * 12) + ':' + (worried ? 1 : 0);
     if (key === lastEyeKey) return;
     lastEyeKey = key;
     var ctx = eTc.ctx;
@@ -1808,8 +1868,10 @@ function tbsCreateProfByte(THREE) {
     var px = 64 + lookX * 20;
     var py = worried ? 64 : 68;
     ctx.save();
-    ctx.shadowColor = '#7dd3fc';
-    ctx.shadowBlur = 5;
+    if (!lowPower) {
+      ctx.shadowColor = '#7dd3fc';
+      ctx.shadowBlur = 5;
+    }
     ctx.fillStyle = '#7dd3fc';
     ctx.beginPath();
     ctx.arc(px, py, worried ? 20 : 17, 0, Math.PI * 2);
@@ -2186,7 +2248,8 @@ function tbsCreateProfByte(THREE) {
  * riveted anodized cyan cockpit porthole with golden-yellow HUD eyes, silver racer arms
  * with cyan fists, articulated jet-boot legs, and multi-layered plasma exhaust plume.
  */
-function tbsCreateTurbo(THREE) {
+function tbsCreateTurbo(THREE, opts) {
+  var lowPower = !!(opts && opts.lowPower);
   var matHull = new THREE.MeshStandardMaterial({ color: '#f1f5f9', metalness: 0.45, roughness: 0.20, envMapIntensity: 1.4 });
   var matCrimson = new THREE.MeshStandardMaterial({ color: '#f43f5e', emissive: '#9f1239', emissiveIntensity: 0.22, metalness: 0.35, roughness: 0.18, envMapIntensity: 1.4 });
   var matCyanRing = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 0.65, metalness: 0.35, roughness: 0.2 });
@@ -2198,11 +2261,13 @@ function tbsCreateTurbo(THREE) {
   var matFlameMid = new THREE.MeshBasicMaterial({ color: '#facc15', transparent: true, opacity: 0.92 });
   var matFlameCore = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
 
-  var pTc = tbsMakeTexCanvas(THREE, 128, 128);
+  var pTc = tbsMakeTexCanvas(THREE, 128, 128, lowPower ? 0.5 : 1);
   var lastPortKey = '';
   function drawPorthole(energy, accent, beatGlow, worried) {
     if (!pTc.ctx) return;
-    var key = Math.round(energy * 5) + ':' + Math.round(accent * 5) + ':' + Math.round(beatGlow * 6) + ':' + (worried ? 1 : 0);
+    var key = lowPower
+      ? Math.round(energy * 2) + ':' + Math.round(accent * 2) + ':' + Math.round(beatGlow * 2) + ':' + (worried ? 1 : 0)
+      : Math.round(energy * 5) + ':' + Math.round(accent * 5) + ':' + Math.round(beatGlow * 6) + ':' + (worried ? 1 : 0);
     if (key === lastPortKey) return;
     lastPortKey = key;
     var ctx = pTc.ctx;
@@ -2228,8 +2293,10 @@ function tbsCreateTurbo(THREE) {
     ctx.stroke();
 
     ctx.save();
-    ctx.shadowColor = '#facc15';
-    ctx.shadowBlur = 7 + beatGlow * 9;
+    if (!lowPower) {
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 7 + beatGlow * 9;
+    }
     var browSlope = worried ? -5 : (4 + accent * 6 + energy * 2.5);
     [-1, 1].forEach(function (side) {
       var cx = 64 + side * 22, cy = 56;
@@ -2473,59 +2540,67 @@ function tbsCreateTurbo(THREE) {
   };
 }
 
-function tbsBuildCastRobot3d(THREE, kind) {
-  if (kind === 'glitch') return tbsCreateGlitch(THREE);
-  if (kind === 'dizzy') return tbsCreateProfByte(THREE);
-  if (kind === 'zoom') return tbsCreateTurbo(THREE);
-  return tbsCreateNova7(THREE);
+function tbsBuildCastRobot3d(THREE, kind, opts) {
+  if (kind === 'glitch') return tbsCreateGlitch(THREE, opts);
+  if (kind === 'dizzy') return tbsCreateProfByte(THREE, opts);
+  if (kind === 'zoom') return tbsCreateTurbo(THREE, opts);
+  return tbsCreateNova7(THREE, opts);
 }
 
 /**
- * Single shared offscreen Three.js WebGL stage that renders each AI robot's 3D PBR character
+ * Single shared offscreen Three.js WebGL stage that renders each AI robot's 3D character
  * model (Nova-7, Glitch, Prof. Byte, Turbo) onto its lightweight 2D canvas inside .tbs-actor.
- * Uses one WebGL context total (disposed as soon as the show stops) and a small pixel buffer
- * so weak Android TV chips stay smooth.
+ * Desktop uses full PBR + PMREM studio lighting; TV / Android lowPower mode switches to fast
+ * Lambert materials, 2 lights, no PMREM/tone-mapping, and a compact 112x134 buffer so weak
+ * Android TV GPUs stay smooth.
  */
 function createTopbarBotStage3d(THREE, castDefs, opts) {
   opts = opts || {};
   var lowPower = !!opts.lowPower;
   if (!THREE) return null;
 
-  var rw = lowPower ? 160 : 240;
-  var rh = lowPower ? 192 : 288;
+  var rw = lowPower ? 112 : 240;
+  var rh = lowPower ? 134 : 288;
   var renderer = opts.rendererFactory
     ? opts.rendererFactory(THREE, rw, rh, lowPower)
-    : new THREE.WebGLRenderer({ alpha: true, antialias: !lowPower, powerPreference: lowPower ? 'default' : 'high-performance' });
+    : new THREE.WebGLRenderer({ alpha: true, antialias: !lowPower, stencil: false, powerPreference: lowPower ? 'default' : 'high-performance' });
   if (renderer.setClearColor) renderer.setClearColor(0x000000, 0);
   if (renderer.setPixelRatio) renderer.setPixelRatio(1);
   if (renderer.setSize) renderer.setSize(rw, rh, false);
   if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
-  if ('toneMapping' in renderer && THREE.ACESFilmicToneMapping) {
+  if (!lowPower && 'toneMapping' in renderer && THREE.ACESFilmicToneMapping) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.16;
   }
 
   var scene = new THREE.Scene();
-  var envTex = !opts.rendererFactory ? tbsStudioEnvironment(THREE, renderer) : null;
+  var envTex = !lowPower && !opts.rendererFactory ? tbsStudioEnvironment(THREE, renderer) : null;
   if (envTex) scene.environment = envTex;
 
   var camera = new THREE.PerspectiveCamera(34, 200 / 240, 0.1, 20);
   camera.position.set(0, 1.15, 3.65);
   camera.lookAt(0, 0.95, 0);
 
-  scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x091226, 1.25));
-  var keyLight = new THREE.DirectionalLight(0xfffbeb, 2.15);
-  keyLight.position.set(-2.6, 5.2, 5.0);
-  scene.add(keyLight);
-  var rimCyan = new THREE.DirectionalLight(0x38bdf8, 1.75);
-  rimCyan.position.set(-3.6, 3.4, 2.4);
-  scene.add(rimCyan);
-  var rimYellow = new THREE.DirectionalLight(0xfacc15, 1.55);
-  rimYellow.position.set(3.6, 3.8, 2.8);
-  scene.add(rimYellow);
-  var rimViolet = new THREE.DirectionalLight(0xa78bfa, 1.25);
-  rimViolet.position.set(3.0, 1.5, -2.5);
-  scene.add(rimViolet);
+  if (lowPower) {
+    scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.45));
+    var tvKey = new THREE.DirectionalLight(0xfffbeb, 1.75);
+    tvKey.position.set(-2.2, 4.8, 5.2);
+    scene.add(tvKey);
+  } else {
+    scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x091226, 1.25));
+    var keyLight = new THREE.DirectionalLight(0xfffbeb, 2.15);
+    keyLight.position.set(-2.6, 5.2, 5.0);
+    scene.add(keyLight);
+    var rimCyan = new THREE.DirectionalLight(0x38bdf8, 1.75);
+    rimCyan.position.set(-3.6, 3.4, 2.4);
+    scene.add(rimCyan);
+    var rimYellow = new THREE.DirectionalLight(0xfacc15, 1.55);
+    rimYellow.position.set(3.6, 3.8, 2.8);
+    scene.add(rimYellow);
+    var rimViolet = new THREE.DirectionalLight(0xa78bfa, 1.25);
+    rimViolet.position.set(3.0, 1.5, -2.5);
+    scene.add(rimViolet);
+  }
 
   var sweatDropGeo = new THREE.SphereGeometry(0.055, 8, 8);
   var sweatTipGeo = new THREE.ConeGeometry(0.052, 0.11, 8);
@@ -2533,7 +2608,8 @@ function createTopbarBotStage3d(THREE, castDefs, opts) {
 
   var actors = (castDefs || []).map(function (def) {
     var kind = def.kind || 'boot';
-    var rig = tbsBuildCastRobot3d(THREE, kind);
+    var rig = tbsBuildCastRobot3d(THREE, kind, { lowPower: lowPower });
+    if (lowPower) tbsConvertToLambert(THREE, rig.group);
 
     var sweat = new THREE.Group();
     var sp = rig.sweatPos || [0.36, 0.22, 0.14];
@@ -2612,6 +2688,8 @@ function createTopbarBotStage3d(THREE, castDefs, opts) {
   return {
     width: rw,
     height: rh,
+    lowPower: lowPower,
+    scene: scene,
     actors: actors,
     renderActor: renderActor,
     dispose: dispose,
@@ -2942,6 +3020,9 @@ function createTopbarShow(opts) {
   var rafTick = 0;
   var gov = tbsGovernor(opts.quality);
   var tier = gov.tier;
+  var isLowPower = opts.quality === 'full' ? false : (opts.lowPower != null ? !!opts.lowPower : tbsIsLowPowerTv());
+  var slow3dMs = 0;
+  var pending3d = [];
   var bounds = { left: 0, right: 0, width: 0 };
   var hdr = { left: 0, top: 0, h: 0 };
   var fire = { parts: tbsPool(TBS_MAX_FLAMES), embers: tbsPool(TBS_MAX_EMBERS), ctx: null, lastBeat: -1, lastHalf: -1, box: null, sprites: null, w: 0, h: 0, dpr: 1, burst: false };
@@ -3010,6 +3091,7 @@ function createTopbarShow(opts) {
       wrap: wrap, rig: rig, canvas: canvas, ctx2d: null,
       name: persona.name, avatar: persona.avatar, kind: kind,
       role: TBS_ROLE[kind] || 'nova', idx: i, emote: emote, smoke: smoke, host: 'bar', emoteText: '',
+      last3dFrame: -999, pendingPose: null,
     });
   });
   function fallbackBotsToSvg() {
@@ -3017,6 +3099,8 @@ function createTopbarShow(opts) {
       if (b.canvas && b.canvas.parentNode) b.canvas.parentNode.removeChild(b.canvas);
       b.canvas = null;
       b.ctx2d = null;
+      b.last3dFrame = -999;
+      b.pendingPose = null;
       if (b.rig) return;
       b.rig = typeof aiRobot === 'function' ? aiRobot(b.name, b.kind) : typeof createAiRobot === 'function' ? createAiRobot(b.kind) : null;
       if (b.rig) {
@@ -3037,9 +3121,10 @@ function createTopbarShow(opts) {
       bots3dLoading = false;
       if (!running || exitAt || gen !== bots3dGen) return;
       try {
-        var lowPower = !!(typeof SH !== 'undefined' && SH.stage3d && SH.stage3d.lowPower) || tier >= 2;
+        var lowPower = isLowPower || tier >= 2;
         bots3d = createTopbarBotStage3d(THREE, bots, { lowPower: lowPower, avatarRig: SH.avatarRig });
         if (!bots3d) throw new Error('3D bot stage unavailable');
+        slow3dMs = 0;
         bots.forEach(function (b) {
           if (!b.canvas) {
             b.canvas = document.createElement('canvas');
@@ -3049,6 +3134,8 @@ function createTopbarShow(opts) {
           b.canvas.width = bots3d.width;
           b.canvas.height = bots3d.height;
           b.ctx2d = tbsCanvas2d(b.canvas);
+          b.last3dFrame = -999;
+          b.pendingPose = null;
         });
       } catch (_) {
         bots3dFailed = true;
@@ -3064,24 +3151,47 @@ function createTopbarShow(opts) {
   function disposeBots3d() {
     bots3dGen++;
     bots3dLoading = false;
+    pending3d.length = 0;
     if (bots3d) {
       var w = bots3d.width, h = bots3d.height;
       bots3d.dispose();
       bots3d = null;
       bots.forEach(function (b) {
         if (b.ctx2d) b.ctx2d.clearRect(0, 0, w, h);
+        b.last3dFrame = -999;
+        b.pendingPose = null;
       });
     }
   }
   function poseBot(b, pose) {
     if (bots3d && b.ctx2d) {
-      bots3d.renderActor(b.idx, pose, b.ctx2d);
+      if (isLowPower || tier >= 1) {
+        b.pendingPose = pose;
+        pending3d.push(b);
+      } else {
+        bots3d.renderActor(b.idx, pose, b.ctx2d);
+        b.last3dFrame = frameNo;
+      }
       return;
     }
     if (b.rig) {
       if (b.rig.el.parentNode !== b.wrap) b.wrap.insertBefore(b.rig.el, b.wrap.firstChild);  // back from a game intro
       b.rig.pose(pose);
     }
+  }
+  function flushPendingBots3d() {
+    if (!pending3d.length || !bots3d) { pending3d.length = 0; return; }
+    // On TV / low-power devices render at most 1 actor's 3D canvas per frame (oldest first,
+    // so newly appearing actors render immediately) while CSS transforms animate all 4 at full FPS.
+    var pick = pending3d[0];
+    for (var i = 1; i < pending3d.length; i++) {
+      if (pending3d[i].last3dFrame < pick.last3dFrame) pick = pending3d[i];
+    }
+    if (pick && pick.ctx2d && pick.pendingPose) {
+      bots3d.renderActor(pick.idx, pick.pendingPose, pick.ctx2d);
+      pick.last3dFrame = frameNo;
+    }
+    pending3d.length = 0;
   }
   function castRoot() {
     if (!castLayer) { castLayer = document.createElement('div'); castLayer.className = 'tbs-cast'; castLayer.setAttribute('aria-hidden', 'true'); document.body.appendChild(castLayer); }
@@ -3176,8 +3286,8 @@ function createTopbarShow(opts) {
     bounds = { left: l, right: r, width: hr.width };
     hdr = { left: hr.left, top: hr.top, h: hr.height };
     svgScale = (el.singer.offsetHeight || 108) / 152;
-    // Canvas pixels cost fill rate: on 4K TVs and retina screens cap the density.
-    eqDpr = Math.min(1.25, window.devicePixelRatio || 1);
+    // Canvas pixels cost fill rate: on TVs use 1x; on 4K/retina desktops cap density at 1.25.
+    eqDpr = isLowPower ? 1 : Math.min(1.25, window.devicePixelRatio || 1);
     eqW = hr.width;
     var ew = Math.round(eqW * eqDpr), eh = Math.round(eqH * eqDpr);
     if (el.eq.width !== ew || el.eq.height !== eh) { el.eq.width = ew; el.eq.height = eh; }
@@ -3193,7 +3303,7 @@ function createTopbarShow(opts) {
     hr = hr || header.getBoundingClientRect();
     var lr = logo.getBoundingClientRect();
     var box = { left: lr.left - hr.left - 30, width: lr.width + 60, height: hr.height, logoTop: lr.top - hr.top, logoH: lr.height };
-    var dpr = Math.min(1.25, window.devicePixelRatio || 1);
+    var dpr = isLowPower ? 1 : Math.min(1.25, window.devicePixelRatio || 1);
     el.fire.style.left = box.left.toFixed(0) + 'px';
     el.fire.style.width = box.width.toFixed(0) + 'px';
     el.fire.style.height = box.height.toFixed(0) + 'px';
@@ -3227,7 +3337,7 @@ function createTopbarShow(opts) {
   function spawnFlame(n, power, spread) {
     var b = fire.box;
     if (!b) return;
-    if (tier) n = Math.round(n * (tier >= 2 ? 0.35 : 0.6));
+    if (tier || isLowPower) n = Math.round(n * (tier >= 2 ? 0.35 : (isLowPower && tier >= 1 ? 0.45 : 0.6)));
     // Flames start on the top edge of the logo and rise to the top of the bar.
     var base = b.logoTop + b.logoH * 0.2;
     for (var i = 0; i < n; i++) {
@@ -3241,7 +3351,7 @@ function createTopbarShow(opts) {
   function spawnEmbers(n, power) {
     var b = fire.box;
     if (!b) return;
-    if (tier) n = Math.round(n * (tier >= 2 ? 0.35 : 0.6));
+    if (tier || isLowPower) n = Math.round(n * (tier >= 2 ? 0.35 : (isLowPower && tier >= 1 ? 0.45 : 0.6)));
     for (var i = 0; i < n; i++) {
       var e = tbsPoolTake(fire.embers);
       if (!e) return;
@@ -3399,8 +3509,23 @@ function createTopbarShow(opts) {
       return;
     }
     if (lastNow) {
-      var nextTier = tbsGovern(gov, now - lastNow);
+      var frameMs = now - lastNow;
+      var nextTier = tbsGovern(gov, frameMs);
       if (nextTier !== tier) setTier(nextTier);
+      // Safety valve: if a very weak / software-WebGL TV still stays below ~25 fps at tier 2,
+      // shed the WebGL readbacks and switch the 4 backup robots to zero-WebGL 2D SVG rigs.
+      if (bots3d && opts.quality !== 'full' && frameMs > 0 && frameMs <= 250) {
+        if (tier >= 2 && gov.ema > 40) {
+          slow3dMs += frameMs;
+          if (slow3dMs > 2000) {
+            bots3dFailed = true;
+            disposeBots3d();
+            fallbackBotsToSvg();
+          }
+        } else {
+          slow3dMs = Math.max(0, slow3dMs - frameMs);
+        }
+      }
     }
     var dt = lastNow ? Math.min(1 / 20, Math.max(0.001, (now - lastNow) / 1000)) : 1 / 60;
     lastNow = now;
@@ -3445,7 +3570,7 @@ function createTopbarShow(opts) {
     // without repainting the bar.
     css(el.washSpot, 'transform', 'translateX(' + px.toFixed(0) + 'px)');
     css(el.washSpot, 'opacity', (0.5 + 0.5 * live).toFixed(2));
-    css(el.wash, 'filter', tier < 2 && loc.kind === 'd' && loc.stage === 'dance' ? 'hue-rotate(' + ((loc.bar % 4) * 32) + 'deg)' : 'none'); // once per bar
+    css(el.wash, 'filter', !isLowPower && tier < 2 && loc.kind === 'd' && loc.stage === 'dance' ? 'hue-rotate(' + ((loc.bar % 4) * 32) + 'deg)' : 'none'); // once per bar
     // Strobe on the eighths while a drop builds.
     css(el.wash, 'opacity', (0.35 + 0.5 * live * hit + (loc.riser && !reduced ? 0.35 * riserAmt * (Math.sin(p * Math.PI * 4) > 0 ? 1 : 0.2) : 0)).toFixed(3));
     css(el.washBright, 'opacity', (0.22 * riserAmt).toFixed(3));
@@ -3488,6 +3613,7 @@ function createTopbarShow(opts) {
     var cs = crashState(t);
     var said = exiting ? [] : cs ? cs.lines.concat((TBS_SONG_LINES[trackName()] || []).filter(function (l) { return t >= l.at && t < l.at + l.len; }))
       : tbsSongLines(trackName(), t);
+    pending3d.length = 0;
     for (var bi = 0; bi < bots.length; bi++) {
       var B = bots[bi], role = cs && cs[B.role];
       if (!bots3d && B.rig && B.rig.el.parentNode !== B.wrap) B.wrap.insertBefore(B.rig.el, B.wrap.firstChild);  // back from a game intro
@@ -3524,6 +3650,7 @@ function createTopbarShow(opts) {
       poseBot(B, pose);
       botEmote(B, emote);
     }
+    flushPendingBots3d();
     crashBubbles(cs, said, singerVisible ? { x: hdr.left + px, y: hdr.top + hdr.h + 10, below: true } : null);
 
     // The lion and the frog dance under the QR code.
@@ -3569,7 +3696,13 @@ function createTopbarShow(opts) {
     if (tier >= 1) {
       shakeEls.options.forEach(function (o) { if (o._tbsShine) css(o._tbsShine, 'opacity', '0'); });
     }
-    if (tier >= 2) css(el.wash, 'filter', 'none');
+    if (tier >= 2) {
+      css(el.wash, 'filter', 'none');
+      if (bots3d && !bots3d.lowPower && opts.quality !== 'full') {
+        disposeBots3d();
+        ensureBots3d();
+      }
+    }
     document.body.classList.toggle('tbs-lite', tier >= 2);
   }
 
@@ -3724,7 +3857,7 @@ function createTopbarShow(opts) {
     for (var i = 0; i < shakeEls.options.length; i++) {
       var o = shakeEls.options[i], sign = i % 2 ? -1 : 1;
       css(o, 'transform', 'translate(' + (sh.vx * sign).toFixed(1) + 'px,' + sh.vy.toFixed(1) + 'px) scale(' + sc + ')');
-      if (tier) continue;
+      if (tier || isLowPower) continue;
       if (!o._tbsShine) { o._tbsShine = document.createElement('span'); o._tbsShine.className = 'tbs-shine'; o.appendChild(o._tbsShine); }
       css(o._tbsShine, 'opacity', shine);
     }
@@ -3780,6 +3913,7 @@ function createTopbarShow(opts) {
       ensureBots3d();
       header.classList.add('tbs-on');
       document.body.classList.add('tbs-lobby-live');
+      document.body.classList.toggle('tbs-tv', isLowPower);
       if (tier) setTier(tier);
       stage.classList.add('tbs-stage-on');
       if (!raf) raf = requestAnimationFrame(frame);
@@ -3808,7 +3942,7 @@ function createTopbarShow(opts) {
     header.classList.remove('tbs-on', 'tbs-open');
     document.body.classList.remove('tbs-bar-open');
     if (logo) { logo.style.transform = ''; if (logo._tbs) logo._tbs.transform = ''; }
-    document.body.classList.remove('tbs-lobby-live', 'tbs-lite');
+    document.body.classList.remove('tbs-lobby-live', 'tbs-lite', 'tbs-tv');
     clearShake();
     stage.classList.remove('tbs-stage-on');
     el.singer.style.opacity = '0';
@@ -3843,6 +3977,6 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     tbsBeatIndex: tbsBeatIndex, tbsLocate: tbsLocate, tbsPose: tbsPose, tbsShake: tbsShake, tbsDancerPose: tbsDancerPose, tbsBotPose: tbsBotPose, tbsCrashState: tbsCrashState, tbsSongLines: tbsSongLines, TBS_SONG_LINES: TBS_SONG_LINES, tbsCrashCard: tbsCrashCard, TBS_CRASH_AT: TBS_CRASH_AT, TBS_CRASH_LINES: TBS_CRASH_LINES, tbsRand: tbsRand, tbsKnee: tbsKnee,
     tbsGovernor: tbsGovernor, tbsGovern: tbsGovern, tbsHair: tbsHair, tbsHairStep: tbsHairStep, tbsPool: tbsPool, tbsPoolTake: tbsPoolTake, tbsPoolKill: tbsPoolKill, createTopbarShow: createTopbarShow, TBS_SHOWS: TBS_SHOWS, tbsBotMove: tbsBotMove, tbsBotGagOwner: tbsBotGagOwner, TBS_BOT_SPOTS: TBS_BOT_SPOTS, tbsBot3dPose: tbsBot3dPose, createTopbarBotStage3d: createTopbarBotStage3d,
-    tbsCreateNova7: tbsCreateNova7, tbsCreateGlitch: tbsCreateGlitch, tbsCreateProfByte: tbsCreateProfByte, tbsCreateTurbo: tbsCreateTurbo, tbsBuildCastRobot3d: tbsBuildCastRobot3d,
+    tbsCreateNova7: tbsCreateNova7, tbsCreateGlitch: tbsCreateGlitch, tbsCreateProfByte: tbsCreateProfByte, tbsCreateTurbo: tbsCreateTurbo, tbsBuildCastRobot3d: tbsBuildCastRobot3d, tbsConvertToLambert: tbsConvertToLambert, tbsIsLowPowerTv: tbsIsLowPowerTv,
   };
 }

@@ -482,11 +482,25 @@ describe('3D AI robots in the lobby show', () => {
     stage3d.renderActor(0, {}, ctx2d);
     expect(renderer.render).toHaveBeenCalledTimes(4);
 
-    // Low-power (Android TV) uses the smaller pixel buffer.
+    // Low-power (Android TV / ?tv=1) uses a compact buffer, 2 lights, and Lambert materials instead of PBR.
     const liteRenderer = { domElement, setClearColor: vi.fn(), setPixelRatio: vi.fn(), setSize: vi.fn(), render: vi.fn(), dispose: vi.fn(), forceContextLoss: vi.fn() };
     const lite = kit.createTopbarBotStage3d(THREE, cast, { lowPower: true, avatarRig: shCtx.SH.avatarRig, rendererFactory: () => liteRenderer });
-    expect(lite.width).toBe(160);
-    expect(lite.height).toBe(192);
+    expect(lite.width).toBe(112);
+    expect(lite.height).toBe(134);
+    expect(lite.lowPower).toBe(true);
+    let liteStandard = 0;
+    let liteLambert = 0;
+    let liteLights = 0;
+    lite.scene.traverse(o => {
+      if (o.isLight) liteLights++;
+      if (o.isMesh && o.material) {
+        if (o.material.type === 'MeshStandardMaterial') liteStandard++;
+        if (o.material.type === 'MeshLambertMaterial') liteLambert++;
+      }
+    });
+    expect(liteLights).toBe(2);
+    expect(liteStandard).toBe(0);
+    expect(liteLambert).toBeGreaterThan(60);
     lite.dispose();
   });
 

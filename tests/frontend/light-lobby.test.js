@@ -194,4 +194,36 @@ describe('Light lobby uses the multiplayer state', () => {
       resetVisibilityCacheForTest({});
     }
   });
+
+  it('zooms out the TV lobby further on ?tv=1 / Android TV APK viewports while keeping desktop scale unchanged', () => {
+    const hostHtml = read('host.html');
+    const scriptStart = hostHtml.indexOf('<script>') + '<script>'.length;
+    const scriptEnd = hostHtml.indexOf('</script>', scriptStart);
+    const scaleScript = hostHtml.slice(scriptStart, scriptEnd);
+
+    function measureScale({ width, height, search = '', userAgent = 'Mozilla/5.0' }) {
+      const props = {};
+      const ctx = {
+        location: { search },
+        navigator: { userAgent },
+        URLSearchParams,
+        localStorage: { getItem: () => null, setItem() {} },
+        window: { innerWidth: width, innerHeight: height, addEventListener() {} },
+        document: { documentElement: { style: { setProperty: (k, v) => { props[k] = v; } } } },
+        setTimeout,
+        clearTimeout,
+      };
+      runInNewContext(scaleScript, ctx);
+      return Number(props['--host-scale']);
+    }
+
+    // Android TV APK (?tv=1) at 960x540 (1080p xhdpi), 1280x720, and 1920x1080 zooms out cleanly
+    expect(measureScale({ width: 960, height: 540, search: '?tv=1' })).toBe(0.56);
+    expect(measureScale({ width: 1280, height: 720, search: '?tv=1' })).toBe(0.69);
+    expect(measureScale({ width: 1920, height: 1080, search: '?tv=1' })).toBe(1.04);
+
+    // Desktop browser keeps the standard scale
+    expect(measureScale({ width: 1920, height: 1080 })).toBe(1.2);
+    expect(measureScale({ width: 1280, height: 720 })).toBe(0.9);
+  });
 });

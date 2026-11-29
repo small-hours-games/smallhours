@@ -207,10 +207,12 @@
   .tbs-dancers .duel-fighter-lion { transform: rotateY(16deg) scale(0.66); }
   .tbs-dancers .duel-fighter-frog { transform: rotateY(-16deg) scale(0.66); }
 }
-/* A weak TV (the show's quality governor, or ?showQuality=lite) drops offscreen filter
-   and shadow passes while keeping every character, event, and animation intact. */
-body.tbs-lite .studio-header.tbs-on .brand-logo { filter: none; }
-body.tbs-lite .tbs-beatline { box-shadow: none; }
+/* A weak TV (the show's quality governor, ?tv=1 / Android TV, or ?showQuality=lite) drops
+   offscreen filter and shadow passes while keeping every character, event, and animation intact. */
+body.tbs-lite .studio-header.tbs-on .brand-logo,
+body.tbs-tv .studio-header.tbs-on .brand-logo { filter: none; }
+body.tbs-lite .tbs-beatline,
+body.tbs-tv .tbs-beatline { box-shadow: none; }
 /* No card duel while they are dancing. */
 .tbs-lobby-live .mascot-duel-stage { display: none !important; }
 

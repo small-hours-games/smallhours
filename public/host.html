@@ -7,23 +7,25 @@
   <meta name="theme-color" content="#f4f8ff">
   <title>Smallhours - TV Screen</title>
   <script>
-    // Lobby scale on the TV. The lobby is laid out for a 1440×810 screen and grows with
-    // bigger ones, so a 1080p TV is read from the sofa and a 4K screen is filled instead
-    // of showing a small island in the middle. 720p and smaller stay one notch below 1:1.
-    // ?scale=0.8 (0.6 to 1.2, default 0.9) on the host address makes one TV a notch
-    // smaller or bigger than that; it is remembered.
+    // Lobby scale on the TV. The lobby is laid out for a 1440×810 screen and scales to fit
+    // the viewport. Desktop stays >= 0.9; TVs (?tv=1 / Android TV APK, which often report
+    // 960×540 or 1280×720 CSS px) zoom out further so the whole lobby fits comfortably.
+    // ?scale=0.8 (0.5 to 1.2, default 0.9 desktop / 0.78 TV) overrides one TV and is remembered.
     (function () {
+      var isTv = /[?&]tv=1\b/.test(location.search) || /Android|Tizen|Web0S|SMART-TV|SmartTV|CrKey|BRAVIA|AFT|HbbTV|NetCast|Viera/i.test(navigator.userAgent || '');
+      var base = isTv ? 0.78 : 0.9;
       var factor = 1;
       try {
         var fromUrl = new URLSearchParams(location.search).get('scale');
         if (fromUrl != null && isFinite(Number(fromUrl)) && Number(fromUrl) > 0) localStorage.setItem('sh_tv_scale', String(Number(fromUrl)));
         var saved = Number(localStorage.getItem('sh_tv_scale'));
-        if (saved > 0) factor = Math.max(0.6, Math.min(1.2, saved)) / 0.9;
+        if (saved > 0) factor = Math.max(0.5, Math.min(1.2, saved)) / 0.9;
       } catch (e) { /* storage blocked: keep the default */ }
       function apply() {
         var fit = Math.min(window.innerWidth / 1440, window.innerHeight / 810);
-        var scale = Math.max(0.9, 0.9 * fit) * factor;
-        scale = Math.max(0.6, Math.min(3, Math.round(scale * 100) / 100));
+        var minScale = isTv ? 0.56 : 0.9;
+        var scale = Math.max(minScale, base * fit) * factor;
+        scale = Math.max(0.5, Math.min(3, Math.round(scale * 100) / 100));
         document.documentElement.style.setProperty('--host-scale', String(scale));
       }
       apply();
