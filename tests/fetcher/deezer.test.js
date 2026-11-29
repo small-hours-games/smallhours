@@ -168,3 +168,63 @@ describe('Plausible music alternatives', () => {
     expect(new Set([q.correct_answer, ...q.incorrect_answers]).size).toBe(4);
   });
 });
+
+describe('Music options that cannot give the answer away', () => {
+  const track = (id, title, artist, rank = 500) => ({ id, title, artist, album: '', cover: '', preview: `p${id}`, rank });
+
+  it('compares lead artists, so featured credits never sit next to their own artist', async () => {
+    const { mainArtist } = await import('../../src/fetcher/deezer.js');
+    expect(mainArtist('Drake, Future')).toBe('drake');
+    expect(mainArtist('Drake feat. Rihanna')).toBe('drake');
+    expect(mainArtist('Calvin Harris & Dua Lipa')).toBe('calvin harris');
+    expect(mainArtist('Lil Nas X')).toBe('lil nas x');
+    expect(mainArtist('AC/DC')).toBe('ac dc');
+
+    const tracks = [
+      track(1, 'Hotline Bling', 'Drake'),
+      track(2, 'Way 2 Sexy', 'Drake, Future'),
+      track(3, 'Work', 'Rihanna feat. Drake'),
+      track(4, 'One Dance', 'Drake feat. Wizkid'),
+      track(5, 'Levitating', 'Dua Lipa'),
+      track(6, 'Blinding Lights', 'The Weeknd'),
+      track(7, 'Bad Guy', 'Billie Eilish'),
+      track(8, 'Sunflower', 'Post Malone'),
+    ];
+    for (let seed = 0; seed < 20; seed++) {
+      let n = seed;
+      const rng = () => ((n = (n * 9301 + 49297) % 233280) / 233280);
+      const [q] = buildMusicQuestions([tracks[0], ...tracks.slice(1)], 1, { rng, offset: 0 }).filter(x => x.question === 'Who is the artist?');
+      if (!q) continue;
+      const leads = [q.correct_answer, ...q.incorrect_answers].map(a => a.toLowerCase().split(/,| feat/)[0].trim());
+      expect(new Set(leads).size, JSON.stringify([q.correct_answer, ...q.incorrect_answers])).toBe(4);
+    }
+  });
+
+  it('never offers a title that looks like the answer, and does not ask a title that names the artist', () => {
+    const tracks = [
+      track(1, 'Love', 'Artist A'),
+      track(2, 'Love Story', 'Artist B'),
+      track(3, 'Song 1', 'Artist C'),
+      track(4, 'Song 12', 'Artist D'),
+      track(5, 'Hello', 'Artist E'),
+      track(6, 'Thunder', 'Artist F'),
+      track(7, 'Yellow', 'Artist G'),
+      track(8, 'Shallow', 'Artist H'),
+    ];
+    const qs = buildMusicQuestions(tracks, 8, { rng: () => 0.5, offset: 1 }).filter(q => q.question !== 'Who is the artist?');
+    expect(qs.length).toBeGreaterThan(0);
+    for (const q of qs) {
+      const words = t => ` ${t.toLowerCase()} `;
+      for (const other of q.incorrect_answers) {
+        expect(words(other).includes(words(q.correct_answer)) || words(q.correct_answer).includes(words(other)), `${q.correct_answer} vs ${other}`).toBe(false);
+      }
+    }
+    // "Song 1" and "Song 12" are different songs, not look-alikes.
+    const song1 = buildMusicQuestions(tracks.slice(2), 6, { rng: () => 0.5, offset: 1 }).find(q => q.correct_answer === 'Song 1' && q.question !== 'Who is the artist?');
+    if (song1) expect(song1.incorrect_answers).toContain('Song 12');
+
+    const selfNamed = [track(1, 'Taylor Swift Medley', 'Taylor Swift'), ...tracks.slice(1)];
+    const asked = buildMusicQuestions(selfNamed, 8, { rng: () => 0.5, offset: 1 }).find(q => q.id === 'dz_1');
+    expect(asked.question).toBe('Who is the artist?');
+  });
+});

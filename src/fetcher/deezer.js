@@ -88,13 +88,38 @@ function shuffle(arr, rng) {
   return a;
 }
 
-function distinctOthers(values, correct) {
-  const seen = new Set([correct.toLowerCase()]);
+/** The lead artist of a credit: "Drake, Future" and "Drake feat. Rihanna" are both "drake". */
+export function mainArtist(name) {
+  return String(name || '').toLowerCase()
+    .split(/\s*(?:,|&|\+|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\band\b|\s+x\s+(?=\S)|\bvs\.?)\s*/)[0]
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function titleKey(title) {
+  return String(title || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** Two titles that read as the same song on screen ("Love" / "Love Story", "Hello" / "Hello!"). */
+function looksAlike(a, b) {
+  const x = titleKey(a), y = titleKey(b);
+  if (!x || !y) return false;
+  // Whole words only: "Love" / "Love Story" look alike, "Song 1" / "Song 12" do not.
+  return x === y || (Math.min(x.length, y.length) >= 3 && (` ${x} `.includes(` ${y} `) || ` ${y} `.includes(` ${x} `)));
+}
+
+/**
+ * Distinct alternatives that can't be confused with the answer or each other: artist options
+ * never share a lead artist, title options never look alike.
+ */
+function distinctOthers(values, correct, kind = 'title') {
   const out = [];
+  const taken = [correct];
   for (const v of values) {
-    const key = v.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const clash = kind === 'artist'
+      ? taken.some(t => mainArtist(t) === mainArtist(v))
+      : taken.some(t => looksAlike(t, v));
+    if (clash) continue;
+    taken.push(v);
     out.push(v);
   }
   return out;
@@ -119,9 +144,9 @@ function plausibleAlternatives(tracks, track, kind, rng) {
   const values = t => kind === 'artist' ? t.artist : cleanTitle(t.title);
   const sameArtist = kind === 'title'
     ? candidates.filter(t => t.artist.toLowerCase() === track.artist.toLowerCase()) : [];
-  const preferred = distinctOthers(sameArtist.map(values), correct);
-  const shortlist = distinctOthers(candidates.map(values), correct).slice(0, 8);
-  return distinctOthers([...shuffle(preferred, rng), ...shuffle(shortlist, rng)], correct);
+  const preferred = distinctOthers(sameArtist.map(values), correct, kind);
+  const shortlist = distinctOthers(candidates.map(values), correct, kind).slice(0, 8);
+  return distinctOthers([...shuffle(preferred, rng), ...shuffle(shortlist, rng)], correct, kind);
 }
 
 /**
@@ -148,6 +173,8 @@ export function buildMusicQuestions(tracks, amount, { usedIds = new Set(), categ
       artist: { question: 'Who is the artist?', correct: track.artist, others: plausibleAlternatives(tracks, track, 'artist', rng) },
       title: { question: "What's the song called?", correct: title, others: plausibleAlternatives(tracks, track, 'title', rng) },
     };
+    // A title that names the artist ("Taylor Swift – Taylor's Song") gives itself away: ask the artist instead.
+    if (mainArtist(track.artist).length >= 3 && titleKey(title).includes(mainArtist(track.artist))) options.title.others = [];
     const preferred = (questions.length + offset) % 2 === 0 ? 'artist' : 'title';
     const kind = options[preferred].others.length >= 3 ? preferred : (preferred === 'artist' ? 'title' : 'artist');
     const q = options[kind];

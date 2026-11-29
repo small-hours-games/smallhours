@@ -53,7 +53,7 @@ describe('Actual quiz page renderers', () => {
     expect(html).toContain('No guesses');
   });
 
-  it('renders question pictures on both TV and phone for Quiz but not Music Quiz', () => {
+  it('shows the answer picture only at the reveal, on TV and phone, and never for Music Quiz', () => {
     const hostEls = {};
     const hostCtx = {
       stopQuizReadyCountdown() {}, startQuizReadyCountdown() {}, storyAudio: null, quizNarrator: { sync() {} },
@@ -65,12 +65,15 @@ describe('Actual quiz page renderers', () => {
     hostEls.storyOverlay = { style: { display: 'none' } };
 
     const qWithImg = { ...question, image: 'https://upload.wikimedia.org/pic.jpg' };
+    // While people answer there is no picture, even if one were sent: it could give the answer away.
     renderHost({ phase: 'question', question: qWithImg });
+    expect(hostEls.gameContent.innerHTML).not.toContain('quiz-question-image');
+    renderHost({ phase: 'reveal', question: qWithImg, correctIndex: 0, playerAnswers: {} });
     expect(hostEls.gameContent.innerHTML).toContain('class="quiz-question-image"');
     expect(hostEls.gameContent.innerHTML).toContain('https://upload.wikimedia.org/pic.jpg');
 
     // Music quiz question should not render quiz-question-image
-    renderHost({ phase: 'question', question: { ...qWithImg, media: { preview: 'song.mp3' } } });
+    renderHost({ phase: 'reveal', question: { ...qWithImg, media: { preview: 'song.mp3' } }, correctIndex: 0, playerAnswers: {} });
     expect(hostEls.gameContent.innerHTML).not.toContain('class="quiz-question-image"');
 
     // Phone renderer (renderQuizMedia)
@@ -81,10 +84,12 @@ describe('Actual quiz page renderers', () => {
     };
     const renderMedia = loadRenderer('phone.js', 'renderQuizMedia', 'selectAnswer', phoneCtx);
     renderMedia({ phase: 'question', question: qWithImg });
+    expect(phoneEls.quizMedia.innerHTML).not.toContain('quiz-phone-image');
+    renderMedia({ phase: 'reveal', question: qWithImg });
     expect(phoneEls.quizMedia.className).toContain('quiz-phone-image-wrap');
     expect(phoneEls.quizMedia.innerHTML).toContain('https://upload.wikimedia.org/pic.jpg');
 
-    renderMedia({ phase: 'question', question: { ...qWithImg, media: { preview: 'song.mp3' } } });
+    renderMedia({ phase: 'reveal', question: { ...qWithImg, media: { preview: 'song.mp3' } } });
     expect(phoneEls.quizMedia.innerHTML).not.toContain('quiz-phone-image');
   });
 

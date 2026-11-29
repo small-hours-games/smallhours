@@ -18,6 +18,9 @@ export function configureRules(content = {}) {
 
 const EASY_POOL_SIZE = 50;
 
+// Extra questions enriched per game so reviewed-out ones can be replaced without a second round trip.
+const SPARE_QUESTIONS = 4;
+
 const quiz = {
   ...quizEngine,
 
@@ -47,13 +50,16 @@ const quiz = {
     const unused = pool.filter(q => !recency.has(q.id));
     const repeats = pool.filter(q => recency.has(q.id))
       .sort((a, b) => recency.get(a.id) - recency.get(b.id));
-    const selected = [...easierFirst(unused), ...easierFirst(repeats)]
-      .sort((a, b) => (a.difficulty === 'hard') - (b.difficulty === 'hard'))
-      .slice(0, amount);
-    if (selected.length === 0) {
+    const ordered = [...easierFirst(unused), ...easierFirst(repeats)]
+      .sort((a, b) => (a.difficulty === 'hard') - (b.difficulty === 'hard'));
+    // A few spares: a question the AI review turned down is swapped for the next one.
+    const shortlist = await enrichQuestionsWithImages(ordered.slice(0, amount + SPARE_QUESTIONS));
+    const approved = shortlist.filter(q => q?.review?.ok !== false);
+    // Never fewer questions because of the review: fall back to the turned-down ones last.
+    const enriched = [...approved, ...shortlist.filter(q => q?.review?.ok === false)].slice(0, amount);
+    if (enriched.length === 0) {
       throw new Error('No questions available for this category');
     }
-    const enriched = await enrichQuestionsWithImages(selected);
     if (enriched.length > 0 && process.env.GEMINI_API_KEY) {
       await Promise.race([
         warmQuizNarration(enriched.slice(0, 1), { maxRetries: 0 }),

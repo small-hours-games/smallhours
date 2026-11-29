@@ -5,7 +5,7 @@
 // actions, scoring, powerups, and view behaviour.
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import quiz, { PHASE_DURATIONS } from './rules.js';
+import quiz, { PHASE_DURATIONS, configureRules } from './rules.js';
 import { createGame, processAction, getView, checkEnd } from '../_sdk/index.js';
 
 // -----------------------------------------------------------------------
@@ -599,24 +599,64 @@ describe('Quiz answer visibility', () => {
     expect(getView(game, 'p1').selectedAnswer).toBe('2');
   });
 
-  it('exposes question.image in question and reveal phases for Quiz only (not Music Quiz)', () => {
+  it('shows the answer picture only at the reveal, and never for Music Quiz', () => {
     const qWithImage = { ...Q1, image: 'https://upload.wikimedia.org/math.jpg' };
     const qMusic = { ...Q2, image: 'https://should-not-show.jpg', media: { preview: 'https://clip.mp3' } };
     let game = makeGame(['p1'], [qWithImage, qMusic]);
 
-    // Question 1: standard Quiz question with image
+    // Question 1: while people answer, the picture could give the answer away: not sent
     game = toQuestion(game);
-    expect(getView(game, 'host').question.image).toBe('https://upload.wikimedia.org/math.jpg');
-    expect(getView(game, 'p1').question.image).toBe('https://upload.wikimedia.org/math.jpg');
+    expect(getView(game, 'host').question.image).toBeUndefined();
+    expect(getView(game, 'p1').question.image).toBeUndefined();
 
-    // Reveal 1: image remains visible
+    // Reveal 1: the picture of the answer appears
     game = processAction(game, { type: 'timerExpired', phase: 'question' }).game;
     expect(getView(game, 'host').question.image).toBe('https://upload.wikimedia.org/math.jpg');
+    expect(getView(game, 'p1').question.image).toBe('https://upload.wikimedia.org/math.jpg');
 
     // Question 2: Music Quiz question (has media) -> image is omitted
     game = processAction(game, { type: 'timerExpired', phase: 'reveal' }).game;
     game = processAction(game, { type: 'timerExpired', phase: 'between' }).game;
     expect(getView(game, 'host').question.image).toBeUndefined();
     expect(getView(game, 'host').question.media).toEqual({ preview: 'https://clip.mp3' });
+  });
+});
+
+
+describe('prepare: questions the quality review turned down are swapped for spares', () => {
+  const bank = Array.from({ length: 14 }, (_, i) => ({
+    id: `q${i}`, question: `Question ${i}?`, correct_answer: 'Yes', incorrect_answers: ['No', 'Maybe', 'Never'],
+    difficulty: 'easy', category: 'General Knowledge',
+  }));
+
+  function setup(reviewFor) {
+    configureRules({
+      fetchQuestions: async () => ({ ok: true, questions: bank }),
+      warmQuizNarration: async () => {},
+      enrichQuestionsWithImages: async qs => qs.map(q => {
+        const review = reviewFor(q);
+        return review ? { ...q, review } : q;
+      }),
+    });
+  }
+
+  it('drops turned-down questions and fills up from the spares', async () => {
+    setup(q => (['q0', 'q3'].includes(q.id) ? { ok: false, reason: 'too niche' } : { ok: true, reason: '' }));
+    const { config } = await quiz.prepare({ questionCount: 10 }, { usedQuestionIds: new Set() });
+    expect(config.questions).toHaveLength(10);
+    expect(config.questions.every(q => q.review.ok)).toBe(true);
+  });
+
+  it('starts anyway with unreviewed questions (no Gemini, offline)', async () => {
+    setup(() => null);
+    const { config } = await quiz.prepare({ questionCount: 10 }, { usedQuestionIds: new Set() });
+    expect(config.questions).toHaveLength(10);
+  });
+
+  it('never ends up short: turned-down questions fill the gaps last', async () => {
+    setup(q => (Number(q.id.slice(1)) < 8 ? { ok: false, reason: 'outdated' } : { ok: true, reason: '' }));
+    const { config } = await quiz.prepare({ questionCount: 10 }, { usedQuestionIds: new Set() });
+    expect(config.questions).toHaveLength(10);
+    expect(config.questions.slice(0, 6).every(q => q.review.ok)).toBe(true);
   });
 });

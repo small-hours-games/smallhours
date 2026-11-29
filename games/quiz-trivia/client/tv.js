@@ -155,13 +155,10 @@
 
       if (msg.phase === 'question') {
         const q = msg.question || {};
-        const imageHtml = q.image && !q.media
-          ? '<div class="quiz-image-wrap"><img src="' + escapeHtml(q.image) + '" alt="" class="quiz-question-image" loading="eager" onerror="this.parentElement.style.display=\'none\'"></div>'
-          : '';
+        // No picture while people answer: it shows the answer, so it waits for the reveal.
         // One countdown only: the bar under the game title plus the seconds badge in the header
         let html = '<div class="quiz-display question-phase">' +
           '<div class="quiz-question-text">' + escapeHtml(q.text || '') + '</div>' +
-          imageHtml +
           musicPanel(msg) +
           '<div class="quiz-answers-display">';
 
@@ -187,8 +184,9 @@
       } else if (msg.phase === 'reveal') {
         timerContainer.style.display = 'none';
         const q = msg.question || {};
+        // The answer's picture, as a reward once everyone has answered.
         const imageHtml = q.image && !q.media
-          ? '<div class="quiz-image-wrap"><img src="' + escapeHtml(q.image) + '" alt="" class="quiz-question-image" loading="eager" onerror="this.parentElement.style.display=\'none\'"></div>'
+          ? '<div class="quiz-image-wrap quiz-reveal-image"><img src="' + escapeHtml(q.image) + '" alt="" class="quiz-question-image" loading="eager" onerror="this.parentElement.style.display=\'none\'"></div>'
           : '';
         let html = '<div class="quiz-display reveal-phase">' +
           '<div class="quiz-question-text">' + escapeHtml(q.text || '') + '</div>' +

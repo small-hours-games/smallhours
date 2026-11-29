@@ -16,7 +16,7 @@ vi.mock('../../src/fetcher/opentrivia.js', () => ({
 
 import { readFile, writeFile, mkdir, rm, unlink } from 'node:fs/promises';
 import { fetchQuestions as fetchFromApi } from '../../src/fetcher/opentrivia.js';
-import { fetchQuestions, clearCache } from '../../src/fetcher/cached-fetcher.js';
+import { fetchQuestions, clearCache, isPlayableQuestion, playableQuestions } from '../../src/fetcher/cached-fetcher.js';
 
 const SAMPLE_QUESTIONS = [
   {
@@ -321,5 +321,29 @@ describe('cached-fetcher', () => {
 
       await expect(clearCache(9)).resolves.not.toThrow();
     });
+  });
+});
+
+
+describe('Questions that play badly on a TV are left out', () => {
+  const q = (question, correct_answer, incorrect_answers = ['Alpha', 'Beta', 'Gamma']) => ({ question, correct_answer, incorrect_answers });
+
+  it('drops a question whose text gives its own answer', () => {
+    expect(isPlayableQuestion(q('In what year was the M1911 pistol designed?', '1911', ['1900', '1920', '1930']))).toBe(false);
+    expect(isPlayableQuestion(q('Which German field marshal was the Desert Fox, Rommel or not?', 'Rommel'))).toBe(false);
+    // a short number inside a formula is not the answer showing
+    expect(isPlayableQuestion(q('In Chemistry, how many isomers does Butanol (C4H9OH) have?', '4', ['3', '5', '6']))).toBe(true);
+  });
+
+  it('drops answers too long for the answer tiles and time-sensitive questions', () => {
+    expect(isPlayableQuestion(q('Which quote is right?', '"No. I am your father." (said by Vader)'))).toBe(false);
+    expect(isPlayableQuestion(q('What is the largest animal currently on Earth?', 'Blue Whale'))).toBe(false);
+    expect(isPlayableQuestion(q('What was Istanbul, currently known as such, called before?', 'Constantinople'))).toBe(true);
+    expect(isPlayableQuestion(q('What is the capital of France?', 'Paris'))).toBe(true);
+  });
+
+  it('keeps one of two questions that read the same', () => {
+    const list = [q('What is the capital of France?', 'Paris'), q('What is the capital of France ?', 'Paris'), q('What is 2+2?', 'Four')];
+    expect(playableQuestions(list)).toHaveLength(2);
   });
 });

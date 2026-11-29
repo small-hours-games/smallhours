@@ -249,7 +249,8 @@
       syncPhoneMusic(msg);
       const box = document.getElementById('quizMedia');
       const media = msg.question && msg.question.media;
-      const image = msg.question && !media && msg.question.image;
+      // The picture shows the answer: only once it is revealed.
+      const image = msg.phase === 'reveal' && msg.question && !media && msg.question.image;
       if ((!media && !image) || (msg.phase !== 'question' && msg.phase !== 'reveal')) {
         box.className = 'hidden';
         box.innerHTML = '';

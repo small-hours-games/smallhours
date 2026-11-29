@@ -4,20 +4,46 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   enrichQuestionsWithImages,
-  isSpoilerTopic,
-  isSpoilerImageUrl,
-  extractLocalCandidates,
+  answerTitleCandidates,
+  isConcreteAnswer,
+  isGenericImageUrl,
+  isQuestionApproved,
 } from '../../src/fetcher/cached-question-images.js';
 
-describe('Quiz question image resolver', () => {
+const MINE = {
+  id: 'otdb_mine',
+  question: 'Located in Chile, El Teniente is the largest underground mine for what metal?',
+  correct_answer: 'Copper',
+  incorrect_answers: ['Iron', 'Nickel', 'Silver'],
+  category: 'General Knowledge',
+};
+
+/** A fetch stub: Gemini answers with `reviews`, Wikipedia knows `pages` (title → image url). */
+function stubNetwork({ reviews, pages = {} }) {
+  return vi.fn(async (url) => {
+    const u = String(url);
+    if (u.includes('generativelanguage.googleapis.com')) {
+      if (!reviews) return { ok: false, json: async () => ({}) };
+      return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(reviews) }] } }] }) };
+    }
+    if (u.includes('en.wikipedia.org')) {
+      const asked = decodeURIComponent(u.match(/titles=([^&]*)/)?.[1] || '').split('|');
+      const found = Object.fromEntries(asked.filter(t => pages[t]).map((t, i) => [i, { title: t, thumbnail: { source: pages[t] } }]));
+      return { ok: true, json: async () => ({ query: { pages: found } }) };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+}
+
+describe('Quiz extras: answer picture and quality review', () => {
   let tempDir;
   let cachePath;
   const origFetch = globalThis.fetch;
   const origKey = process.env.GEMINI_API_KEY;
 
   beforeEach(() => {
-    tempDir = mkdtempSync(join(tmpdir(), 'sh-qimg-'));
-    cachePath = join(tempDir, 'question-images.json');
+    tempDir = mkdtempSync(join(tmpdir(), 'sh-qextras-'));
+    cachePath = join(tempDir, 'question-extras.json');
   });
 
   afterEach(() => {
@@ -27,202 +53,88 @@ describe('Quiz question image resolver', () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('filters out spoiler topics that match or contain any answer choice', () => {
-    const q = {
-      question: 'Who is the author of Jurassic Park?',
-      correct_answer: 'Michael Crichton',
-      incorrect_answers: ['Stephen King', 'Peter Benchley', 'Irvine Welsh'],
-    };
-    expect(isSpoilerTopic('Michael Crichton', q)).toBe(true);
-    expect(isSpoilerTopic('Novel by Michael Crichton', q)).toBe(true);
-    expect(isSpoilerTopic('Stephen King', q)).toBe(true);
-    expect(isSpoilerTopic('Jurassic Park', q)).toBe(false);
+  it('pictures the answer, not just the question: the answer comes before the subject', () => {
+    const titles = answerTitleCandidates(MINE);
+    expect(titles[0]).toBe('Copper');
+    expect(titles).toEqual(expect.arrayContaining(['El Teniente', 'Chile']));
+    expect(answerTitleCandidates(MINE, 'Copper (metal)')[0]).toBe('Copper (metal)');
   });
 
-  it('extracts non-spoiler local candidates from question text and category', () => {
-    const q = {
-      question: 'Who is the author of "Jurassic Park"?',
-      correct_answer: 'Michael Crichton',
-      incorrect_answers: ['Stephen King', 'Peter Benchley', 'Irvine Welsh'],
-      category: 'Entertainment: Books',
-    };
-    const candidates = extractLocalCandidates(q);
-    expect(candidates).toContain('Jurassic Park');
-    expect(candidates).toContain('Book');
-    expect(candidates).not.toContain('Michael Crichton');
+  it('only pictures concrete answers, and falls back to the subject for numbers and phrases', () => {
+    for (const a of ['Gorilla', 'Cherries', 'George Washington', 'Krypton']) expect(isConcreteAnswer(a), a).toBe(true);
+    for (const a of ['1911', '17', '282 feet', 'Three', 'The presence or absence of a nucleus']) expect(isConcreteAnswer(a), a).toBe(false);
+    const syllables = { question: 'How many syllables make up a "haiku"?', correct_answer: '17', incorrect_answers: [] };
+    expect(answerTitleCandidates(syllables)).toEqual(['haiku']);
   });
 
-  it('serves cached question images from disk without making network calls', async () => {
-    writeFileSync(cachePath, JSON.stringify({ otdb_1: 'https://img.example/jurassic.jpg' }));
-    globalThis.fetch = vi.fn();
-
-    const questions = [{
-      id: 'otdb_1',
-      question: 'Who wrote Jurassic Park?',
-      correct_answer: 'Michael Crichton',
-      incorrect_answers: ['A', 'B', 'C'],
-    }];
-
-    const enriched = await enrichQuestionsWithImages(questions, { allowInTests: true, cachePath });
-    expect(enriched[0].image).toBe('https://img.example/jurassic.jpg');
-    expect(globalThis.fetch).not.toHaveBeenCalled();
+  it('never uses Wikipedia furniture or category fillers as the picture', () => {
+    expect(isGenericImageUrl('https://upload.wikimedia.org/x/960px-Wikipedia_and_Encyclop%C3%A6dia_Britannica.jpg')).toBe(true);
+    expect(isGenericImageUrl('https://upload.wikimedia.org/x/Question_book-new.svg.png')).toBe(true);
+    expect(isGenericImageUrl('https://upload.wikimedia.org/x/Gorilla_gorilla.jpg')).toBe(false);
+    const candidates = answerTitleCandidates({ question: 'What does the F stand for in the FBI?', correct_answer: 'Federal', incorrect_answers: [] });
+    expect(candidates).not.toContain('Encyclopedia');
   });
 
-  it('uses Gemini candidates, skips spoiler titles, resolves Wikipedia thumbnails, and persists to disk', async () => {
+  it('reviews with Gemini, pictures the answer, and caches both', async () => {
     process.env.GEMINI_API_KEY = 'test-key';
-    globalThis.fetch = vi.fn(async (url) => {
-      if (String(url).includes('generativelanguage.googleapis.com')) {
-        return {
-          ok: true,
-          json: async () => ({
-            candidates: [{
-              content: {
-                parts: [{
-                  // First candidate is a spoiler ("Copper") and must be rejected; second ("El Teniente") is valid
-                  text: JSON.stringify([['Copper', 'El Teniente', 'Mining']]),
-                }],
-              },
-            }],
-          }),
-        };
-      }
-      if (String(url).includes('en.wikipedia.org')) {
-        return {
-          ok: true,
-          json: async () => ({
-            query: {
-              pages: {
-                1: {
-                  title: 'El Teniente',
-                  thumbnail: { source: 'https://upload.wikimedia.org/el_teniente.jpg' },
-                },
-              },
-            },
-          }),
-        };
-      }
-      throw new Error('Unexpected URL: ' + url);
+    globalThis.fetch = stubNetwork({
+      reviews: [{ ok: true, reason: '', answerTitle: 'Copper' }],
+      pages: { Copper: 'https://upload.wikimedia.org/copper.jpg' },
     });
 
-    const questions = [{
-      id: 'otdb_mine',
-      question: 'Located in Chile, El Teniente is the largest underground mine for what metal?',
-      correct_answer: 'Copper',
-      incorrect_answers: ['Iron', 'Nickel', 'Silver'],
-      category: 'General Knowledge',
-    }];
-
-    const enriched = await enrichQuestionsWithImages(questions, { allowInTests: true, cachePath });
-    expect(enriched[0].image).toBe('https://upload.wikimedia.org/el_teniente.jpg');
+    const [q] = await enrichQuestionsWithImages([MINE], { allowInTests: true, cachePath });
+    expect(q.image).toBe('https://upload.wikimedia.org/copper.jpg');
+    expect(q.review).toEqual({ ok: true, reason: '' });
+    expect(MINE.image).toBeUndefined(); // the caller's question is not changed
 
     const saved = JSON.parse(readFileSync(cachePath, 'utf8'));
-    expect(saved.otdb_mine).toBe('https://upload.wikimedia.org/el_teniente.jpg');
-  });
+    expect(saved.otdb_mine).toMatchObject({ v: 1, image: 'https://upload.wikimedia.org/copper.jpg', review: { ok: true } });
 
-  it('skips Music Quiz questions that have media', async () => {
+    // Second game: straight from the cache, no network.
     globalThis.fetch = vi.fn();
-    const musicQ = [{
-      id: 'dz_1',
-      question: 'Which song is playing?',
-      correct_answer: 'Song A',
-      incorrect_answers: ['B', 'C', 'D'],
-      media: { preview: 'https://cdn.deezer.com/clip.mp3' },
-    }];
-
-    const enriched = await enrichQuestionsWithImages(musicQ, { allowInTests: true, cachePath });
-    expect(enriched[0].image).toBeUndefined();
+    const [again] = await enrichQuestionsWithImages([MINE], { allowInTests: true, cachePath });
+    expect(again.image).toBe('https://upload.wikimedia.org/copper.jpg');
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it('does not attach or fetch flag images for flag questions such as the Japanese flag circle question', async () => {
-    globalThis.fetch = vi.fn();
-    const questions = [{
-      id: 'otdb_0fabb19bd5f8',
-      question: 'What colour is the circle on the Japanese flag?',
-      correct_answer: 'Red',
-      incorrect_answers: ['White', 'Yellow', 'Black'],
-      category: 'Geography',
-    }];
-
-    const enriched = await enrichQuestionsWithImages(questions, { allowInTests: true, cachePath });
-    expect(enriched[0].image).toBeUndefined();
-    expect(globalThis.fetch).not.toHaveBeenCalled();
+  it('marks a question the review turned down', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    globalThis.fetch = stubNetwork({ reviews: [{ ok: false, reason: 'too niche', answerTitle: 'Rat' }] });
+    const [q] = await enrichQuestionsWithImages([MINE], { allowInTests: true, cachePath });
+    expect(q.review).toEqual({ ok: false, reason: 'too niche' });
+    expect(isQuestionApproved(q)).toBe(false);
+    expect(isQuestionApproved({ ...MINE })).toBe(true); // unreviewed counts as fine
   });
 
-  it('does not serve a previously cached flag image for a flag question', async () => {
-    writeFileSync(cachePath, JSON.stringify({
-      otdb_0fabb19bd5f8: 'https://upload.wikimedia.org/Flag_of_Japan.svg.png',
-    }));
-    globalThis.fetch = vi.fn();
-    const questions = [{
-      id: 'otdb_0fabb19bd5f8',
-      question: 'What colour is the circle on the Japanese flag?',
-      correct_answer: 'Red',
-      incorrect_answers: ['White', 'Yellow', 'Black'],
-      category: 'Geography',
-    }];
+  it('without Gemini still finds a picture of the answer, and asks again once a key exists', async () => {
+    delete process.env.GEMINI_API_KEY;
+    globalThis.fetch = stubNetwork({ pages: { Copper: 'https://upload.wikimedia.org/copper.jpg' } });
+    const [q] = await enrichQuestionsWithImages([MINE], { allowInTests: true, cachePath });
+    expect(q.image).toBe('https://upload.wikimedia.org/copper.jpg');
+    expect(q.review).toBeUndefined();
 
-    const enriched = await enrichQuestionsWithImages(questions, { allowInTests: true, cachePath });
-    expect(enriched[0].image).toBeUndefined();
-    expect(globalThis.fetch).not.toHaveBeenCalled();
+    process.env.GEMINI_API_KEY = 'test-key';
+    globalThis.fetch = stubNetwork({ reviews: [{ ok: true, reason: '', answerTitle: 'Copper' }], pages: { Copper: 'https://upload.wikimedia.org/copper.jpg' } });
+    const [reviewed] = await enrichQuestionsWithImages([MINE], { allowInTests: true, cachePath });
+    expect(reviewed.review).toEqual({ ok: true, reason: '' });
   });
 
-  it('blocks cached flag URLs when an answer mentions flag even if the question text does not', async () => {
-    writeFileSync(cachePath, JSON.stringify({
-      otdb_3b65ea96dc7b: 'https://upload.wikimedia.org/Burgee_flag.png',
-    }));
-    globalThis.fetch = vi.fn();
-    const questions = [{
-      id: 'otdb_3b65ea96dc7b',
-      question: 'What is a Burgee?',
-      correct_answer: 'A flag',
-      incorrect_answers: ['A rope', 'A window', 'A type of food'],
-      category: 'General Knowledge',
-    }];
-
-    const enriched = await enrichQuestionsWithImages(questions, { allowInTests: true, cachePath });
-    expect(enriched[0].image).toBeUndefined();
-    expect(globalThis.fetch).not.toHaveBeenCalled();
+  it('offline it returns the questions unchanged and caches nothing', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
+    const [q] = await enrichQuestionsWithImages([MINE], { allowInTests: true, cachePath });
+    expect(q.image).toBeUndefined();
+    expect(q.review).toBeUndefined();
+    expect(() => readFileSync(cachePath, 'utf8')).toThrow();
   });
 
-  it('blocks flag topics and Flag_of_Japan.svg for visual feature questions without the word flag', async () => {
-    const q = {
-      id: 'otdb_japan_circle',
-      question: "What color does Japan's circle have in the middle?",
-      correct_answer: 'Red',
-      incorrect_answers: ['White', 'Blue', 'Yellow'],
-      category: 'Geography',
-    };
-
-    expect(isSpoilerTopic('Flag of Japan', q)).toBe(true);
-    expect(isSpoilerImageUrl('https://upload.wikimedia.org/wikipedia/commons/9/9e/Flag_of_Japan.svg', q)).toBe(true);
-    expect(isSpoilerImageUrl('https://upload.wikimedia.org/wikipedia/commons/1/1b/Mount_Fuji.jpg', q)).toBe(false);
-
-    // Cached Flag_of_Japan.svg must not be served
-    writeFileSync(cachePath, JSON.stringify({
-      otdb_japan_circle: 'https://upload.wikimedia.org/wikipedia/commons/9/9e/Flag_of_Japan.svg',
-    }));
-    globalThis.fetch = vi.fn();
-    const cachedEnriched = await enrichQuestionsWithImages([q], { allowInTests: true, cachePath });
-    expect(cachedEnriched[0].image).toBeUndefined();
-    expect(globalThis.fetch).not.toHaveBeenCalled();
-
-    // Fresh Wikipedia fetch returning Flag_of_Japan.svg must also be rejected
-    rmSync(cachePath, { force: true });
-    globalThis.fetch = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        query: {
-          pages: {
-            1: {
-              title: 'Japan',
-              thumbnail: { source: 'https://upload.wikimedia.org/wikipedia/commons/9/9e/Flag_of_Japan.svg' },
-            },
-          },
-        },
-      }),
-    }));
-    const fetchedEnriched = await enrichQuestionsWithImages([q], { allowInTests: true, cachePath });
-    expect(fetchedEnriched[0].image).toBeUndefined();
+  it('ignores old spoiler-era cache files and Music Quiz questions', async () => {
+    writeFileSync(cachePath, JSON.stringify({ otdb_mine: 'https://img.example/old.jpg' }));
+    delete process.env.GEMINI_API_KEY;
+    globalThis.fetch = stubNetwork({});
+    const music = { id: 'dz_1', question: 'Who is the artist?', correct_answer: 'X', incorrect_answers: [], media: { preview: 'p' } };
+    const [q, m] = await enrichQuestionsWithImages([MINE, music], { allowInTests: true, cachePath });
+    expect(q.image).toBeUndefined(); // the old bare-URL entry is not version 1
+    expect(m).toBe(music);
   });
 });

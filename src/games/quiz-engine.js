@@ -294,7 +294,9 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
             difficulty: question.difficulty,
           };
 
-          if (question.image && !question.media) {
+          // The picture shows the answer, so it only goes out with the reveal: a picture
+          // shown while people answer can give the answer away (a gorilla for "Harambe was a…").
+          if (question.image && !question.media && state.phase === 'reveal') {
             base.question.image = question.image;
           }
 

@@ -4,7 +4,7 @@
 // and served from disk on subsequent calls. Question IDs are content-hashed
 // for stable cross-session deduplication.
 
-import { readFile, writeFile, mkdir, rm, unlink } from 'node:fs/promises';
+import { readFile, readdir, writeFile, mkdir, rm, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
@@ -50,6 +50,49 @@ function sanitizeQuestion(q) {
   };
 }
 
+const MAX_ANSWER_CHARS = 30;
+// "currently known as" names something; "currently has the longest…" changes over time.
+const TIME_SENSITIVE_RE = /\b(currently(?! (?:known|called|named))|as of|this year|latest|nowadays|at the moment|right now)\b/i;
+
+function textKey(str) {
+  return String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/**
+ * Whether a (sanitized) question plays well on a TV: short answers that fit the answer tiles,
+ * not answered by its own text, and not tied to "now". Pure, for tests.
+ */
+export function isPlayableQuestion(q) {
+  if (!q || typeof q.question !== 'string' || typeof q.correct_answer !== 'string') return false;
+  const answers = [q.correct_answer, ...(Array.isArray(q.incorrect_answers) ? q.incorrect_answers : [])];
+  if (answers.some(a => String(a).length > MAX_ANSWER_CHARS)) return false;
+  if (TIME_SENSITIVE_RE.test(q.question)) return false;
+  // The answer must not be in the question: a number anywhere ("M1911" → 1911), a word as a whole word.
+  const answer = textKey(q.correct_answer);
+  const text = textKey(q.question);
+  if (/^\d{3,}$/.test(answer)) {
+    if (text.includes(answer)) return false;
+  } else if (/^\d+$/.test(answer)) {
+    if (` ${text} `.includes(` ${answer} `)) return false;
+  } else if (answer.length >= 4 && ` ${text} `.includes(` ${answer} `)) {
+    return false;
+  }
+  return true;
+}
+
+/** Playable questions only, and one of each when two read the same after normalising. */
+export function playableQuestions(questions) {
+  const seen = new Set();
+  return questions.filter(q => {
+    if (!isPlayableQuestion(q)) return false;
+    const key = textKey(q.question);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /**
  * Normalize question IDs to stable content-hashes.
  *
@@ -80,7 +123,8 @@ export async function fetchQuestions(categoryId, amount = 10, { difficulty } = {
   try {
     const raw = await readFile(cachePath, 'utf8');
     const cached = JSON.parse(raw);
-    return { ok: true, questions: Array.isArray(cached) ? cached.map(sanitizeQuestion) : cached };
+    // The bucket on disk keeps everything; weak questions are filtered as they are served.
+    return { ok: true, questions: Array.isArray(cached) ? playableQuestions(cached.map(sanitizeQuestion)) : cached };
   } catch (err) {
     if (err.code !== 'ENOENT') {
       // Unexpected read error — log and fall through to API
@@ -108,7 +152,27 @@ export async function fetchQuestions(categoryId, amount = 10, { difficulty } = {
     console.warn('[cache] write error:', err.message);
   }
 
-  return { ok: true, questions: normalized };
+  return { ok: true, questions: playableQuestions(normalized.map(sanitizeQuestion)) };
+}
+
+/** Every playable question in the cached buckets (for background work such as reviews). */
+export async function allCachedQuestions() {
+  let files = [];
+  try {
+    files = (await readdir(CACHE_DIR)).filter(f => f.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  const byId = new Map();
+  for (const f of files) {
+    try {
+      const list = JSON.parse(await readFile(join(CACHE_DIR, f), 'utf8'));
+      if (Array.isArray(list)) for (const q of playableQuestions(list.map(sanitizeQuestion))) byId.set(q.id, q);
+    } catch {
+      // A broken bucket file is skipped; fetchQuestions refills it.
+    }
+  }
+  return [...byId.values()];
 }
 
 /**

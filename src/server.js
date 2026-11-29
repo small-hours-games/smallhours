@@ -7,7 +7,8 @@ import fs from 'fs';
 import manager from './session/manager.js';
 import { setupRoutes } from './transport/http.js';
 import { setupWebSocket } from './transport/ws-adapter.js';
-import { prewarmCache } from './fetcher/cached-fetcher.js';
+import { prewarmCache, allCachedQuestions } from './fetcher/cached-fetcher.js';
+import { warmQuestionExtras } from './fetcher/cached-question-images.js';
 import { defaultLobbyMusicStore } from './music/lobby-store.js';
 
 // Load .env if present (Node >=20.6 built-in; no dependency needed).
@@ -48,7 +49,13 @@ server.once('error', (err) => {
 });
 server.listen(PORT, onListening);
 
-prewarmCache().catch(err => console.warn('[prewarm] startup cache warm failed:', err.message));
+// Fill the question buckets, then review them and find their reveal pictures in the
+// background (spaced Gemini batches), so most quiz games start with everything cached.
+prewarmCache()
+  .then(() => allCachedQuestions())
+  .then(questions => warmQuestionExtras(questions))
+  .then(n => { if (n) console.log(`[quiz] reviewed ${n} cached questions`); })
+  .catch(err => console.warn('[prewarm] startup cache warm failed:', err.message));
 defaultLobbyMusicStore.cleanupStaleUploads().catch(() => {});
 
 // Graceful shutdown

@@ -1,43 +1,23 @@
-// Resolve and disk-cache non-spoiler illustrations/photos for Quiz questions.
+// Quiz question extras, resolved once per question and cached on disk:
+// - a quality review (Gemini): is this question fair and fun on a TV at a party?
+// - a picture of the ANSWER, shown only at the reveal (the engine never sends it earlier).
+// Because the picture is only seen after everyone has answered it cannot spoil anything,
+// so there are no spoiler or flag checks here, only "is it the right picture or none at all".
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeHtml } from './html-entities.js';
 
-const DEFAULT_CACHE_PATH = fileURLToPath(new URL('../../data/question-images.json', import.meta.url));
+const DEFAULT_CACHE_PATH = fileURLToPath(new URL('../../data/question-extras.json', import.meta.url));
+const EXTRAS_VERSION = 1;
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const WIKI_ENDPOINT = 'https://en.wikipedia.org/w/api.php';
 const USER_AGENT = 'SmallHoursGames/2.0 (https://smallhours.games)';
+const GEMINI_TIMEOUT_MS = 3500;
 
-const STOP_WORDS = new Set([
-  'what', 'which', 'who', 'whom', 'whose', 'where', 'when', 'why', 'how',
-  'many', 'much', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
-  'the', 'a', 'an', 'of', 'in', 'on', 'at', 'to', 'for', 'by', 'with', 'from',
-  'about', 'into', 'through', 'during', 'before', 'after', 'above', 'below',
-  'between', 'under', 'again', 'further', 'then', 'once', 'here', 'there',
-  'all', 'any', 'both', 'each', 'few', 'more', 'most', 'other', 'some', 'such',
-  'no', 'nor', 'not', 'only', 'own', 'same', 'so', 'than', 'too', 'very',
-  'can', 'will', 'just', 'should', 'now', 'does', 'did', 'has', 'have', 'had',
-  'following', 'these', 'considered', 'commonly', 'known', 'name', 'called',
-  'located', 'founded', 'first', 'last', 'main', 'mainly', 'used', 'part',
-]);
-
-const CATEGORY_FALLBACKS = [
-  [/geograph/i, 'World map'],
-  [/history/i, 'History'],
-  [/science|nature/i, 'Science'],
-  [/sport/i, 'Sports equipment'],
-  [/film|movie/i, 'Cinema'],
-  [/music/i, 'Musical instrument'],
-  [/television|tv/i, 'Television'],
-  [/video game|gaming/i, 'Video game'],
-  [/book|literature/i, 'Book'],
-  [/art/i, 'Painting'],
-  [/mythology/i, 'Greek mythology'],
-  [/animal/i, 'Wildlife'],
-  [/vehicle|auto/i, 'Car'],
-];
+// Thumbnails that are Wikipedia furniture rather than a picture of the subject.
+const GENERIC_IMAGE_RE = /wikipedia[_ -]?and[_ -]?encyclop|wikipedia-logo|wiki_letter|commons-logo|question_book|ambox|edit-clear|disambig|crystal_clear|nuvola|placeholder|no[_-]?image|symbol_support|padlock/i;
 
 let memoryCache = null;
 
@@ -45,109 +25,74 @@ function norm(str = '') {
   return decodeHtml(str)
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }
 
-const VISUAL_FEATURE_RE = /\b(colou?rs?|tricolou?rs?|circles?|stars?|stripes?|striped|cross(?:es)?|crescents?|symbols?|emblems?|crests?|coats?\s+of\s+arms|middle|cent(?:er|re)|background|triangles?|squares?|rectangles?|diagonals?|horizontal|vertical|bands?|bars?|shapes?|designs?|patterns?|maple\s+leaf)\b/i;
+/** True for a picture-able answer: a name or thing, not a number, a year or a sentence. */
+export function isConcreteAnswer(answer) {
+  const a = decodeHtml(String(answer || '')).trim();
+  if (a.length < 2 || a.length > 40) return false;
+  if (/^[\d\s.,:%$£€-]+(?:\s*(?:feet|ft|km|miles|m|cm|kg|lbs?|pounds|years?|days?|bc|ad|ce))?$/i.test(a)) return false;
+  if (/^(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|true|false|yes|no|none|all)$/i.test(a)) return false;
+  return a.split(/\s+/).length <= 5;
+}
 
-export function shouldSkipQuestionImage(question) {
+/** Subjects named in the question itself: quoted titles and proper nouns (no generic fallbacks). */
+export function questionSubjects(question) {
   const text = decodeHtml(question?.question || '');
-  return /\bflags?\b/i.test(text);
-}
-
-function mightRevealFlagAnswer(question) {
-  const text = decodeHtml(question?.question || '');
-  if (/\bflags?\b/i.test(text) || VISUAL_FEATURE_RE.test(text)) return true;
-  return [question?.correct_answer, ...(question?.incorrect_answers || [])]
-    .some(a => /\bflags?\b/i.test(decodeHtml(a || '')));
-}
-
-export function isSpoilerImageUrl(url, question) {
-  if (!url) return false;
-  if (mightRevealFlagAnswer(question) && /flag/i.test(String(url))) return true;
-  return false;
-}
-
-export function isSpoilerTopic(topic, question) {
-  const t = norm(topic);
-  if (!t) return true;
-  if (mightRevealFlagAnswer(question) && /\bflags?\b/.test(t)) return true;
-  const answers = [question?.correct_answer, ...(question?.incorrect_answers || [])]
-    .map(norm)
-    .filter(Boolean);
-  for (const ans of answers) {
-    if (t === ans) return true;
-    if (ans.length >= 4 && (t.includes(ans) || ans.includes(t))) return true;
-  }
-  return false;
-}
-
-export function extractLocalCandidates(question) {
-  const text = decodeHtml(question.question || '');
-  const candidates = [];
-
-  // 1. Quoted phrases inside the question (e.g. "Maid of the Mist", "Jurassic Park")
-  for (const match of text.matchAll(/"([^"]{3,50})"/g)) {
-    candidates.push(match[1].trim());
-  }
-
-  // 2. Capitalized proper-noun sequences (skipping the first word of the sentence)
+  const out = [];
+  for (const m of text.matchAll(/"([^"]{3,50})"/g)) out.push(m[1].trim());
   const withoutLead = text.replace(/^[A-Za-z]+\s+/, '');
-  for (const match of withoutLead.matchAll(/\b([A-Z][A-Za-z0-9'.-]*(?:\s+(?:of|the|and|in|on|for|&|[A-Z][A-Za-z0-9'.-]*)){0,4})\b/g)) {
-    const phrase = match[1].replace(/\s+(of|the|and|in|on|for)$/i, '').trim();
-    if (phrase.length >= 3 && !STOP_WORDS.has(phrase.toLowerCase())) {
-      candidates.push(phrase);
-    }
+  for (const m of withoutLead.matchAll(/\b([A-Z][A-Za-z0-9'.-]*(?:\s+(?:of|the|and|in|on|for|&|[A-Z][A-Za-z0-9'.-]*)){0,4})\b/g)) {
+    const phrase = m[1].replace(/\s+(of|the|and|in|on|for)$/i, '').trim();
+    if (phrase.length >= 4 && !/^(Which|What|Who|Where|When|How|In|The|A|An)$/i.test(phrase)) out.push(phrase);
   }
+  return out;
+}
 
-  // 3. Meaningful keywords from the question text
-  const words = text
-    .replace(/[?"'.,:;!()[\]]/g, ' ')
-    .split(/\s+/)
-    .filter(w => w.length >= 3 && !STOP_WORDS.has(w.toLowerCase()));
-  if (words.length > 0) {
-    candidates.push(words.slice(0, 3).join(' '));
-    if (words.length > 1) candidates.push(words[words.length - 1]);
-  }
-
-  // 4. Category visual fallback
-  const cat = String(question.category || '');
-  for (const [pattern, title] of CATEGORY_FALLBACKS) {
-    if (pattern.test(cat)) {
-      candidates.push(title);
-      break;
-    }
-  }
-  candidates.push('Encyclopedia');
-
+/** Wikipedia titles to try for the reveal picture, best first: AI title, the answer, then the question's subject. */
+export function answerTitleCandidates(question, aiTitle) {
+  const list = [];
+  if (aiTitle) list.push(String(aiTitle).trim());
+  if (isConcreteAnswer(question?.correct_answer)) list.push(decodeHtml(question.correct_answer).trim());
+  list.push(...questionSubjects(question));
   const seen = new Set();
-  return candidates.filter(c => {
-    const k = norm(c);
-    if (!k || seen.has(k) || isSpoilerTopic(c, question)) return false;
+  return list.filter(t => {
+    const k = norm(t);
+    if (!k || seen.has(k)) return false;
     seen.add(k);
     return true;
   });
 }
 
-async function suggestTopicsWithGemini(questions) {
+export function isGenericImageUrl(url) {
+  return !url || GENERIC_IMAGE_RE.test(decodeURIComponent(String(url)));
+}
+
+/**
+ * One Gemini call for a batch: per question { ok, reason, answerTitle }. Returns null when there
+ * is no key or the call fails; callers then treat the questions as unreviewed (and playable).
+ */
+async function reviewWithGemini(questions) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || questions.length === 0) return null;
 
   const payload = questions.map(q => ({
     question: decodeHtml(q.question),
     category: q.category || 'General Knowledge',
-    forbidden: [q.correct_answer, ...(q.incorrect_answers || [])].map(decodeHtml),
+    correct: decodeHtml(q.correct_answer),
+    wrong: (q.incorrect_answers || []).map(decodeHtml),
   }));
-
   const prompt = [
-    'For each trivia question below, return a JSON array of arrays of 3 Wikipedia article titles: [primarySubjectInQuestion, secondarySubjectInQuestion, concreteVisualNounFallback].',
-    'Rules:',
-    '1. Pick concrete subjects mentioned IN the question itself that visually suit the question on a TV quiz show.',
-    '2. NEVER output, include, or hint at any of the forbidden answers for that question.',
-    '3. The 3rd title must be a concrete, common physical object or place with a Wikipedia photo (e.g. "Playing card", "Mining", "Book", "Compass", "Globe").',
-    '4. NEVER output a topic whose Wikipedia image would visually reveal the answer (for example, never output a country or its flag for a question about a flag or colour).',
+    'You review multiple-choice trivia for a party quiz shown on a TV in a living room (adults and teenagers, 4 options, 15 seconds).',
+    'For each question return an object {"ok": boolean, "reason": string, "answerTitle": string} in a JSON array, same order.',
+    'ok = false if ANY of these hold: the correct answer is wrong or disputed; more than one option could be right; the question is time-sensitive or outdated;',
+    'the question is so obscure that almost nobody at a party could know or reasonably guess it (deep internet, fandom or game-lore minutiae); the wording is confusing.',
+    'Otherwise ok = true. reason: at most 8 words, empty when ok.',
+    'answerTitle: the exact English Wikipedia article title whose main photo best shows the CORRECT answer (a person, animal, place, object, artwork, film poster).',
+    'If the answer is a number, year, word or abstract idea, give the article of the main subject of the question instead. Never a list or disambiguation page.',
     `Questions:\n${JSON.stringify(payload)}`,
   ].join('\n');
 
@@ -158,14 +103,17 @@ async function suggestTopicsWithGemini(questions) {
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: { responseMimeType: 'application/json' },
     }),
-    signal: AbortSignal.timeout(2500),
+    signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
   });
   if (!res.ok) return null;
   const data = await res.json();
   const text = data.candidates?.[0]?.content?.parts?.find(p => p.text)?.text;
   if (!text) return null;
   const parsed = JSON.parse(text);
-  return Array.isArray(parsed) ? parsed : null;
+  if (!Array.isArray(parsed)) return null;
+  return parsed.map(r => (r && typeof r === 'object'
+    ? { ok: r.ok !== false, reason: String(r.reason || '').slice(0, 80), answerTitle: String(r.answerTitle || '').trim() }
+    : null));
 }
 
 async function fetchWikiThumbnailsByTitles(titles) {
@@ -185,18 +133,11 @@ async function fetchWikiThumbnailsByTitles(titles) {
     });
     if (!res.ok) continue;
     const data = await res.json();
-    for (const n of data.query?.normalized || []) {
-      normMap.set(n.from.toLowerCase(), n.to.toLowerCase());
-    }
-    for (const r of data.query?.redirects || []) {
-      redirectMap.set(r.from.toLowerCase(), r.to.toLowerCase());
-    }
+    for (const n of data.query?.normalized || []) normMap.set(n.from.toLowerCase(), n.to.toLowerCase());
+    for (const r of data.query?.redirects || []) redirectMap.set(r.from.toLowerCase(), r.to.toLowerCase());
     for (const page of Object.values(data.query?.pages || {})) {
       if (page.thumbnail?.source && page.title) {
-        thumbMap.set(page.title.toLowerCase(), {
-          title: page.title,
-          url: page.thumbnail.source,
-        });
+        thumbMap.set(page.title.toLowerCase(), { title: page.title, url: page.thumbnail.source });
       }
     }
   }
@@ -211,37 +152,16 @@ async function fetchWikiThumbnailsByTitles(titles) {
   };
 }
 
-async function searchWikiThumbnail(query, question) {
-  if (!query) return null;
-  const url = `${WIKI_ENDPOINT}?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=4&prop=pageimages&piprop=thumbnail&pilicense=any&pithumbsize=640&format=json`;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': USER_AGENT },
-    signal: AbortSignal.timeout(2000),
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  const pages = Object.values(data.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
-  for (const page of pages) {
-    if (page.thumbnail?.source && !isSpoilerTopic(page.title, question) && !isSpoilerImageUrl(page.thumbnail.source, question)) {
-      return page.thumbnail.source;
-    }
-  }
-  return null;
-}
-
 async function loadCache(cachePath) {
   if (cachePath === DEFAULT_CACHE_PATH && memoryCache) return memoryCache;
+  let map;
   try {
-    const raw = await readFile(cachePath, 'utf8');
-    const parsed = JSON.parse(raw);
-    const map = new Map(Object.entries(parsed));
-    if (cachePath === DEFAULT_CACHE_PATH) memoryCache = map;
-    return map;
+    map = new Map(Object.entries(JSON.parse(await readFile(cachePath, 'utf8'))));
   } catch {
-    const map = new Map();
-    if (cachePath === DEFAULT_CACHE_PATH) memoryCache = map;
-    return map;
+    map = new Map();
   }
+  if (cachePath === DEFAULT_CACHE_PATH) memoryCache = map;
+  return map;
 }
 
 async function saveCache(cachePath, map) {
@@ -253,80 +173,96 @@ async function saveCache(cachePath, map) {
   }
 }
 
+/** An entry is complete once it has a review, or when no review can be had (no Gemini key). */
+function needsWork(entry) {
+  if (!entry || entry.v !== EXTRAS_VERSION) return true;
+  return !entry.review && Boolean(process.env.GEMINI_API_KEY);
+}
+
+/**
+ * Adds `image` (a picture of the answer, for the reveal only) and `review` ({ ok, reason })
+ * to each trivia question, from the disk cache or by asking Gemini and Wikipedia once.
+ * Never throws and never blocks for long: missing data just means no picture / unreviewed.
+ * Music Quiz questions (with `media`) are left alone. Returns new objects; inputs are untouched.
+ */
 export async function enrichQuestionsWithImages(questions, options = {}) {
   if (!Array.isArray(questions) || questions.length === 0) return questions;
   if (process.env.VITEST && !options.allowInTests) return questions;
 
   const cachePath = options.cachePath || DEFAULT_CACHE_PATH;
   const cache = await loadCache(cachePath);
+  const todo = questions.filter(q => q && q.id && !q.media && needsWork(cache.get(q.id)));
+  // Results for this call that are not settled enough to cache (e.g. Gemini timed out):
+  // they still serve this game, and the question is tried again next time.
+  const fresh = new Map();
 
-  const missing = questions.filter(q => q && !q.media && !q.image && !shouldSkipQuestionImage(q) && (!q.id || !cache.has(q.id)));
-  if (missing.length > 0) {
-    let geminiLists = null;
+  if (todo.length > 0) {
+    let reviews = null;
     try {
-      geminiLists = await suggestTopicsWithGemini(missing);
+      reviews = await reviewWithGemini(todo);
     } catch {
-      geminiLists = null;
+      reviews = null;
     }
-
-    const candidatesPerQuestion = missing.map((q, idx) => {
-      const aiList = Array.isArray(geminiLists?.[idx]) ? geminiLists[idx] : [];
-      const validAi = aiList
-        .map(t => String(t || '').trim())
-        .filter(t => t && !isSpoilerTopic(t, q));
-      const local = extractLocalCandidates(q);
-      return [...new Set([...validAi, ...local])];
+    const candidates = todo.map((q, i) => answerTitleCandidates(q, reviews?.[i]?.answerTitle));
+    let lookup = () => null;
+    try {
+      ({ lookup } = await fetchWikiThumbnailsByTitles(candidates.flat()));
+    } catch {
+      // Offline: keep going without pictures.
+    }
+    let updated = false;
+    todo.forEach((q, i) => {
+      let image = null;
+      for (const title of candidates[i]) {
+        const hit = lookup(title);
+        if (hit && !isGenericImageUrl(hit.url)) { image = hit.url; break; }
+      }
+      const r = reviews?.[i];
+      const entry = { v: EXTRAS_VERSION, review: r ? { ok: r.ok, reason: r.reason } : null, image };
+      // Cache only what is settled: a review, or a picture when there is no Gemini to ask.
+      if (entry.review || (!process.env.GEMINI_API_KEY && image)) {
+        cache.set(q.id, entry);
+        updated = true;
+      } else {
+        fresh.set(q.id, entry);
+      }
     });
-
-    try {
-      const { lookup } = await fetchWikiThumbnailsByTitles(candidatesPerQuestion.flat());
-      let updated = false;
-
-      for (let i = 0; i < missing.length; i++) {
-        const q = missing[i];
-        const candidates = candidatesPerQuestion[i];
-        let imageUrl = null;
-
-        for (const candidate of candidates) {
-          const hit = lookup(candidate);
-          if (hit && !isSpoilerTopic(hit.title, q) && !isSpoilerImageUrl(hit.url, q)) {
-            imageUrl = hit.url;
-            break;
-          }
-        }
-
-        if (!imageUrl && candidates.length > 0) {
-          try {
-            const searched = await searchWikiThumbnail(candidates[0], q);
-            if (searched && !isSpoilerImageUrl(searched, q)) {
-              imageUrl = searched;
-            }
-          } catch {
-            imageUrl = null;
-          }
-        }
-
-        if (imageUrl && q.id) {
-          cache.set(q.id, imageUrl);
-          updated = true;
-        }
-        if (imageUrl) {
-          q.image = imageUrl;
-        }
-      }
-
-      if (updated) {
-        await saveCache(cachePath, cache);
-      }
-    } catch {
-      // Degrade gracefully without images if network is unreachable
-    }
+    if (updated) await saveCache(cachePath, cache);
   }
 
   return questions.map(q => {
-    if (!q || q.media || shouldSkipQuestionImage(q)) return q;
-    const image = q.image || (q.id && cache.get(q.id)) || undefined;
-    if (image && isSpoilerImageUrl(image, q)) return q;
-    return image ? { ...q, image } : q;
+    if (!q || q.media || !q.id) return q;
+    const cached = cache.get(q.id);
+    const entry = fresh.get(q.id) || (cached?.v === EXTRAS_VERSION ? cached : null);
+    if (!entry) return q;
+    const out = { ...q };
+    if (entry.image && !isGenericImageUrl(entry.image)) out.image = entry.image;
+    else delete out.image;
+    if (entry.review) out.review = { ...entry.review };
+    return out;
   });
+}
+
+/** True unless a review said the question should not be played. */
+export function isQuestionApproved(question) {
+  return question?.review?.ok !== false;
+}
+
+/**
+ * Background warm-up: review and picture cached questions in small spaced batches, so most
+ * games start with everything cached. Stops quietly on the first failure.
+ */
+export async function warmQuestionExtras(questions, { batchSize = 20, spacingMs = 4000, cachePath } = {}) {
+  if (process.env.VITEST || !process.env.GEMINI_API_KEY || !Array.isArray(questions)) return 0;
+  const cache = await loadCache(cachePath || DEFAULT_CACHE_PATH);
+  const todo = questions.filter(q => q && q.id && !q.media && needsWork(cache.get(q.id)));
+  let done = 0;
+  for (let i = 0; i < todo.length; i += batchSize) {
+    const batch = todo.slice(i, i + batchSize);
+    const out = await enrichQuestionsWithImages(batch, { cachePath, allowInTests: true });
+    done += out.filter(q => q.review).length;
+    if (!out.some(q => q.review)) break; // Gemini unavailable or out of quota: try again next start
+    if (i + batchSize < todo.length) await new Promise(r => setTimeout(r, spacingMs));
+  }
+  return done;
 }
