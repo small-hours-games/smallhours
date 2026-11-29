@@ -39,3 +39,13 @@ re-read whole files.
 After big code changes, refresh the graph with `trail build` (deterministic,
 no API key, $0).
 <!-- trail:end -->
+
+## Project Memory & Brand (Trail Hub)
+
+This repository belongs to workspace `small-hours` on `https://trail.aldervall.se`.
+
+- Before exploring or deciding anything non-trivial, call `get_context` with your task (and optional `files`).
+- Always follow rules returned with `always_follow: true`.
+- Before committing or opening a PR, run `check_diff` with your diff or changed files against the team's learnings and guardrails.
+- When you discover an important architectural decision, root cause, or rule worth remembering across machines, offer to save it with `save_learning` (use `scope: "personal"` for machine-specific preferences).
+- Before creating marketing copy, docs, or slide decks, call `get_brand` and `make_collateral`. You can save or update decks directly via `save_deck`.
