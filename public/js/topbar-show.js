@@ -3018,6 +3018,7 @@ function createTopbarShow(opts) {
   var exitAt = 0;
   var lastNow = 0;
   var frameNo = 0;
+  var singerDt = 0; // time since the singer was last drawn (she is drawn every other frame on a TV)
   var rafTick = 0;
   var gov = tbsGovernor(opts.quality);
   var tier = gov.tier;
@@ -3559,7 +3560,16 @@ function createTopbarShow(opts) {
     el.singer._x = spot;
     var px = bounds.left + w * spot;
     css(el.singer, 'opacity', singerVisible || (exiting && exitLift > -170) ? '1' : '0');
-    if (pose.show || exiting) drawSinger(pose, px, 0, dt, exitLift);
+    // Her SVG relayouts on every draw (about 14 % of a TV's main thread, measured), so a weak TV
+    // draws her every other frame, like the board shake; the hair still swings at full time.
+    singerDt += dt;
+    var singerHalfRate = (isLowPower || tier >= 1) && !exiting;
+    if ((pose.show || exiting) && (!singerHalfRate || frameNo % 2 === 0)) {
+      drawSinger(pose, px, 0, singerDt, exitLift);
+      singerDt = 0;
+    } else if (!pose.show && !exiting) {
+      singerDt = 0;
+    }
 
     // --- the bar itself ---
     var p = loc.phase;
