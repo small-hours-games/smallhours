@@ -40,6 +40,18 @@ After big code changes, refresh the graph with `trail build` (deterministic,
 no API key, $0).
 <!-- trail:end -->
 
+## Agent tooling (Claude Code, Antigravity and others)
+
+What works for testing and design here, whichever agent you are. Details and measured numbers are in the Trail learning "Which Claude Code plugins, skills and tools work for Small Hours".
+
+- **Trail Hub workspace:** this repo's workspace is `small-hours`. If your `trail-hub` MCP server defaults to another workspace (Antigravity's is set to `incident-hub` on this machine), pass `workspace: "small-hours"` on every `get_context`, `search_learnings`, `check_diff` and `save_learning` call. Save repo learnings with `trail note` and share them with `trail workspace add`; do not also save them through the hub, which creates duplicates.
+- **Browser checks:** Claude Code uses the Playwright MCP plugin; Antigravity uses its `browse` plugin, or a Node script with `npx playwright`. Patterns that worked: one browser context per player, `?tv=1` plus 4x CPU throttling to approximate a TV, real `DeviceMotionEvent`/`DeviceOrientationEvent` events for phones, Chrome DevTools Protocol `Performance.getMetrics` and tracing with `disabled-by-default-devtools.timeline.invalidationTracking` for performance work. Keep outputs in `.playwright-mcp/` (gitignored). Performance samples of the lobby show swing by up to 20 points; compare several per variant.
+- **Real phones and the TV app:** use https://dev.smallhours.se (HTTPS, so motion sensors work; own data). See Deployment for updating it.
+- **Figma:** the lobby design lives in the Figma file "Small Hours – TV Lobby" (both agents have a Figma plugin). Captured pages ignore CSS zoom, so TV-mode captures are cropped.
+- **QR checks:** `zbarimg` decodes QR codes from screenshots.
+- **Performance skill:** `performance-optimization` (installed for Claude Code, Gemini CLI and Antigravity) fits as a measure, diagnose, fix, verify loop; its pnpm/React commands do not apply. The `web3d-integration-patterns` skill was evaluated and does not fit (React/R3F/GSAP stack, missing resources).
+- **Version bump:** commit helpers do not know that every push raises the version; bump `package.json` and `package-lock.json` yourself (`npm version patch|minor --no-git-tag-version`).
+
 ## Project Memory & Brand (Trail Hub)
 
 This repository belongs to workspace `small-hours` on `https://trail.aldervall.se`.
