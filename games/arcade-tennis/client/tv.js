@@ -8,6 +8,116 @@
   const HALF_L = COURT_L / 2;
   const NET_H = 0.94;
   const GRAVITY = -19.5;
+  // Spin bends the flight: topspin pulls the ball down, slice holds it up a little.
+  const SPIN_GRAVITY = 7.5;
+  const SHOT_TYPES = ['topspin', 'slice', 'lob', 'smash', 'flat'];
+
+  function clampN(v, min, max, fallback = 0) {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+  }
+
+  /**
+   * Which wing a right-handed player must use for a ball at ballX. The near player faces -z,
+   * so their right (forehand) is +x; the far player faces +z, so their forehand is -x.
+   */
+  function wingFor(actor, ballX) {
+    const rel = (ballX - actor.pos.x) * (actor.isNear ? 1 : -1);
+    return rel >= 0 ? 'forehand' : 'backhand';
+  }
+
+  /**
+   * Launch velocity and spin for a rally shot. Pure: reads plain numbers only, so it is unit
+   * tested without a 3D scene. shot = { speed, shotType, aimX, lift, spin, side }.
+   */
+  function shotVelocity({ shot, ballPos, isNear, isSweet, wingOk = true }) {
+    const dirZ = isNear ? -1 : 1;
+    const speed = clampN(shot.speed, 0.6, 1.85, 1.1);
+    let type = SHOT_TYPES.includes(shot.shotType) ? shot.shotType : 'topspin';
+    if (type === 'smash' && ballPos.y <= 1.35) type = 'flat'; // nothing to smash down on
+    const lift = clampN(shot.lift, -1, 1, 0);
+    let spin = clampN(shot.spin, -1, 1, type === 'topspin' ? 0.45 : type === 'slice' ? -0.45 : 0);
+    let aimX = clampN(shot.aimX, -1, 1, 0);
+    let pace = (isSweet && wingOk ? 22 : 17.5) * speed;
+    // How deep past the net the ball should land (metres), before mistakes.
+    const power = (speed - 0.6) / 1.25; // 0 soft … 1 full swing
+    let depth = 6.5 + power * 3.5;
+    if (type === 'lob') { pace *= 0.74; depth = 8.5 + power * 2 + Math.max(0, lift); spin = Math.max(spin, 0.15); }
+    else if (type === 'smash') { pace *= 1.3; depth = 5.5 + power * 3; spin = 0; }
+    else if (type === 'slice') { pace *= 0.88; depth = 6 + power * 3; spin = Math.min(spin, -0.2); }
+    else if (type === 'flat') { pace *= 1.08; depth = 7 + power * 3.5; spin *= 0.3; }
+    else spin = Math.max(spin, 0.25); // topspin
+
+    // A clean hit is placed; a mishit sprays: too hard flies long, too soft drops short.
+    if (!isSweet) depth += (speed - 1.15) * 4.5;
+    if (!wingOk) { pace *= 0.8; aimX *= 0.6; depth -= 1.5; }
+
+    // Solve the arc that lands at that depth under gravity plus spin (closed form, no search).
+    const g = GRAVITY - spin * SPIN_GRAVITY;
+    const landY = 0.18;
+    const toTarget = Math.max(2, Math.abs(dirZ * depth - ballPos.z));
+    const t = toTarget / pace;
+    let vy = (landY - ballPos.y - 0.5 * g * t * t) / t;
+    if (isSweet && wingOk) {
+      // A clean hit always clears the net, even if that carries it a little deeper.
+      const tNet = Math.abs(ballPos.z) / pace;
+      if (tNet > 0) vy = Math.max(vy, (NET_H + 0.25 - ballPos.y - 0.5 * g * tNet * tNet) / tNet);
+    }
+
+    const targetX = Math.max(-HALF_W + 0.5, Math.min(HALF_W - 0.5, aimX * (HALF_W - 0.6)));
+    const vx = (targetX - ballPos.x) / Math.max(0.35, t);
+    return { vx, vy, vz: dirZ * pace, spin, type };
+  }
+
+  /**
+   * Serve launch into the diagonal service box (net to service line, 6.4 m). A clean serve is
+   * placed and clears the net; a mistimed one sprays long when hit hard and into the net when soft.
+   */
+  function serveVelocity({ shot, ballPos, isNear, serverX, isSweet }) {
+    const dirZ = isNear ? -1 : 1;
+    const speed = clampN(shot.speed, 0.6, 1.85, 1.1);
+    const pace = (isSweet ? 27 : 21) * speed;
+    const power = (speed - 0.6) / 1.25;
+    let depth = 3.5 + power * 2.1; // metres past the net, inside the 6.4 m service line
+    if (!isSweet) depth += (speed - 1.15) * 5;
+    // Harder serves carry more topspin, which brings a fast ball down into the box.
+    const spin = 0.2 + power * 0.6;
+    const g = GRAVITY - spin * SPIN_GRAVITY;
+    const t = Math.max(2, Math.abs(dirZ * depth - ballPos.z)) / pace;
+    let vy = (0.18 - ballPos.y - 0.5 * g * t * t) / t;
+    if (isSweet) {
+      const tNet = Math.abs(ballPos.z) / pace;
+      vy = Math.max(vy, (NET_H + 0.2 - ballPos.y - 0.5 * g * tNet * tNet) / tNet);
+    }
+    // Cross-court: the box diagonally opposite, nudged by the aim.
+    const targetX = (serverX > 0 ? -1 : 1) * HALF_W * 0.5 + clampN(shot.aimX, -1, 1, 0) * 1.2;
+    const vx = (targetX - ballPos.x) / t;
+    return { vx, vy, vz: dirZ * pace, spin };
+  }
+
+  /** How likely the AI is to miss this ball: 8 % on an easy ball, up to about 45 % on a hard, spun one. */
+  function botMissChance(ball) {
+    const pace = Math.abs(ball.vel.z);
+    return 0.08 + 0.25 * Math.max(0, Math.min(1, (pace - 20) / 22)) + 0.12 * Math.min(1, Math.abs(ball.spin || 0));
+  }
+
+  /** One flight step with spin. Mutates the plain {pos, vel, spin} vectors-as-objects. */
+  function stepBall(ball, dt) {
+    ball.vel.y += (GRAVITY - (ball.spin || 0) * SPIN_GRAVITY) * dt;
+    ball.pos.x += ball.vel.x * dt;
+    ball.pos.y += ball.vel.y * dt;
+    ball.pos.z += ball.vel.z * dt;
+  }
+
+  /** Bounce off the court: topspin kicks up and forward, slice skids low, spin then fades. */
+  function bounceBall(ball) {
+    const spin = ball.spin || 0;
+    ball.vel.y = -ball.vel.y * (0.74 + spin * 0.1);
+    ball.vel.z *= 1 + spin * 0.12;
+    ball.spin = spin * 0.85;
+  }
+
+  window.SH_TENNIS_PHYSICS = { wingFor, shotVelocity, serveVelocity, botMissChance, stepBall, bounceBall, GRAVITY, HALF_L, HALF_W };
 
   let sim = null;
   let lastMsg = null;
@@ -72,6 +182,7 @@
               yaw: Math.max(-1, Math.min(1, Number(d.yaw) || 0)),
               pitch: Math.max(-1, Math.min(1, Number(d.pitch) || 0)),
               roll: Math.max(-1, Math.min(1, Number(d.roll) || 0)),
+              faceUp: clampN(d.faceUp, -1, 1, 1),
               at: performance.now(),
             };
           }
@@ -109,15 +220,18 @@
     if (!actor) return;
 
     const speed = Math.max(0.60, Math.min(1.85, Number(data.speed) || 1.15));
-    const shotType = ['topspin', 'slice', 'lob', 'smash', 'flat'].includes(data.shotType) ? data.shotType : 'topspin';
+    const shotType = SHOT_TYPES.includes(data.shotType) ? data.shotType : 'topspin';
     const aimX = Math.max(-1, Math.min(1, Number(data.dirX ?? actor.aimBias ?? 0)));
+    const side = data.side === 'forehand' || data.side === 'backhand' ? data.side : null;
+    const lift = data.lift == null ? null : clampN(data.lift, -1, 1);
+    const spin = data.spin == null ? null : clampN(data.spin, -1, 1);
 
     actor.char.swingDuration = Math.max(0.16, Math.min(0.52, 0.36 / speed));
     actor.char.swingSpeed = speed;
     actor.char.swingTimer = actor.char.swingDuration;
-    actor.char.swingSide = data.side || (actor.pos.x > 0 ? 'backhand' : 'forehand');
+    actor.char.swingSide = side || (sim.ball.active ? wingFor(actor, sim.ball.pos.x) : 'forehand');
     actor.swingWindow = 0.32;
-    actor.pendingShot = { speed, shotType, aimX };
+    actor.pendingShot = { speed, shotType, aimX, side, lift, spin };
 
     if (sim.phase === 'serve_wait' && sim.serverId === playerId) {
       startServeToss();
@@ -151,12 +265,13 @@
     const h = sim.ball.pos.y;
     if (h < 1.1 || h > 3.6) return;
     const isSweet = h >= 2.0 && h <= 2.95;
-    const dirZ = actor.isNear ? -1 : 1;
-    const power = (isSweet ? 27 : 21) * shot.speed;
-    const crossX = (actor.pos.x > 0 ? -2.2 : 2.2) + shot.aimX * 1.4;
+    const v = serveVelocity({ shot, ballPos: sim.ball.pos, isNear: actor.isNear, serverX: actor.pos.x, isSweet });
+    const power = Math.abs(v.vz);
 
-    sim.ball.vel.set(crossX, isSweet ? 2.4 : 4.2, dirZ * power);
+    sim.ball.vel.set(v.vx, v.vy, v.vz);
+    sim.ball.spin = v.spin;
     sim.ball.lastHitter = actor.id;
+    sim.ball.shotSerial = (sim.ball.shotSerial || 0) + 1;
     sim.ball.bounces = 0;
     sim.phase = 'rally';
     window.SH_TENNIS_AUDIO?.[isSweet ? 'smash' : 'hit'](shot.speed);
@@ -173,29 +288,27 @@
     const dist = Math.hypot(dx, dz);
     if (dist > 2.75 || sim.ball.pos.y > 3.4) return false;
 
-    const isSweet = dist < 1.55 && sim.ball.pos.y >= 0.55 && sim.ball.pos.y <= 1.85;
-    const dirZ = actor.isNear ? -1 : 1;
-    let speedZ = (isSweet ? 22 : 17.5) * shot.speed;
-    let vy = 5.4;
-    if (shot.shotType === 'lob') { speedZ *= 0.72; vy = 10.6; }
-    else if (shot.shotType === 'smash' && sim.ball.pos.y > 1.35) { speedZ *= 1.3; vy = 1.6; }
-    else if (shot.shotType === 'slice') { speedZ *= 0.88; vy = 4.6; }
+    const needed = wingFor(actor, sim.ball.pos.x);
+    // Only an explicit wrong wing counts against the player; no side reported means "the right one".
+    const wingOk = !shot.side || shot.side === needed || Math.abs(sim.ball.pos.x - actor.pos.x) < 0.35;
+    const isSweet = wingOk && dist < 1.55 && sim.ball.pos.y >= 0.55 && sim.ball.pos.y <= 1.85;
+    const v = shotVelocity({ shot, ballPos: sim.ball.pos, isNear: actor.isNear, isSweet, wingOk });
 
-    const targetX = Math.max(-HALF_W + 0.5, Math.min(HALF_W - 0.5, shot.aimX * (HALF_W - 0.6)));
-    const flightTime = Math.abs((dirZ * (HALF_L - 1.8) - sim.ball.pos.z) / speedZ);
-    const vx = (targetX - sim.ball.pos.x) / Math.max(0.35, flightTime);
-
-    sim.ball.vel.set(vx, vy, dirZ * speedZ);
+    sim.ball.vel.set(v.vx, v.vy, v.vz);
+    sim.ball.spin = v.spin;
     sim.ball.lastHitter = actor.id;
+    sim.ball.shotSerial = (sim.ball.shotSerial || 0) + 1;
     sim.ball.bounces = 0;
     actor.swingWindow = 0;
 
-    window.SH_TENNIS_AUDIO?.[shot.shotType === 'smash' ? 'smash' : 'hit'](shot.speed);
+    window.SH_TENNIS_AUDIO?.[v.type === 'smash' ? 'smash' : 'hit'](shot.speed);
     spawnImpactSparks(sim.ball.pos, isSweet ? 0xfacc15 : 0x38bdf8);
-    sendToPhone(actor.id, { type: 'haptic', kind: isSweet ? 'perfect' : 'hit' });
+    sendToPhone(actor.id, { type: 'haptic', kind: isSweet ? 'perfect' : wingOk ? 'hit' : 'fault' });
 
-    const kmh = Math.round(Math.hypot(vx, speedZ) * 6.4);
-    showCallout(isSweet ? `PERFECT ${shot.shotType.toUpperCase()}` : shot.shotType.toUpperCase(), `${kmh} KM/H`);
+    const kmh = Math.round(Math.hypot(v.vx, v.vz) * 6.4);
+    const wing = (shot.side || needed).toUpperCase();
+    const label = !wingOk ? `LATE ${wing}` : `${isSweet ? 'PERFECT ' : ''}${v.type.toUpperCase()} ${wing}`;
+    showCallout(label, `${kmh} KM/H`);
     return true;
   }
 
@@ -243,6 +356,7 @@
 
     sim.ball.active = false;
     sim.ball.bounces = 0;
+    sim.ball.spin = 0;
     sim.ball.lastHitter = null;
     const srv = sim.actors[sim.serverId];
     if (srv) {
@@ -563,7 +677,7 @@
       aiServeDelay: 1.0,
       finished: msg.phase === 'finished',
       actors,
-      ball: { pos: new THREE.Vector3(0, 1.2, HALF_L), vel: new THREE.Vector3(), active: false, bounces: 0, lastHitter: null },
+      ball: { pos: new THREE.Vector3(0, 1.2, HALF_L), vel: new THREE.Vector3(), spin: 0, active: false, bounces: 0, lastHitter: null },
     };
     resetForNextPoint(msg);
 
@@ -613,7 +727,8 @@
         const lr = actor.liveRacket;
         const targetY = (lr.yaw * 0.9 - lr.roll * 0.55) * 1.15;
         const targetX = -0.35 + lr.pitch * 0.85;
-        const targetZ = -lr.roll * 0.95;
+        // Screen down (backhand grip) turns the racket face over.
+        const targetZ = -lr.roll * 0.95 + (lr.faceUp < -0.25 ? Math.PI : 0);
         const blend = Math.min(1, dt * 22);
         actor.char.armPivot.rotation.y += (targetY - actor.char.armPivot.rotation.y) * blend;
         actor.char.armPivot.rotation.x += (targetX - actor.char.armPivot.rotation.x) * blend;
@@ -647,11 +762,24 @@
         } else if (sim.phase === 'serve_toss' && sim.serverId === actor.id && sim.ball.vel.y < 0 && sim.ball.pos.y <= 2.6) {
           handlePlayerSwing(actor.id, { speed: 1.1, shotType: 'topspin', dirX: (Math.random() - 0.5) * 0.8 });
         } else if (sim.phase === 'rally' && sim.ball.lastHitter !== actor.id) {
+          // Once per incoming shot the AI decides whether it gets to it: fast and heavily spun
+          // balls are missed more often, so a good human shot can win the point outright.
+          if (actor.readSerial !== sim.ball.shotSerial) {
+            actor.readSerial = sim.ball.shotSerial;
+            actor.willMiss = Math.random() < botMissChance(sim.ball);
+          }
           const dz = Math.abs(sim.ball.pos.z - actor.pos.z);
-          if (dz < 1.9 && sim.ball.bounces <= 1) {
+          if (dz < 1.9 && sim.ball.bounces <= 1 && !actor.willMiss) {
+            const h = sim.ball.pos.y;
+            const r = Math.random();
+            const shotType = h > 1.6 ? (r > 0.5 ? 'smash' : 'lob')
+              : h < 0.7 ? (r > 0.45 ? 'slice' : 'topspin')
+                : (r > 0.85 ? 'lob' : r > 0.6 ? 'flat' : r > 0.4 ? 'slice' : 'topspin');
             handlePlayerSwing(actor.id, {
               speed: 1.0 + Math.random() * 0.2,
-              shotType: Math.random() > 0.82 ? 'lob' : 'topspin',
+              shotType,
+              side: wingFor(actor, sim.ball.pos.x),
+              lift: shotType === 'lob' ? 0.9 : shotType === 'slice' ? -0.4 : (Math.random() - 0.3) * 0.6,
               dirX: (Math.random() - 0.5) * 1.4,
             });
           }
@@ -669,8 +797,7 @@
       }
     } else if (sim.phase === 'rally') {
       const prevZ = sim.ball.pos.z;
-      sim.ball.vel.y += GRAVITY * dt;
-      sim.ball.pos.addScaledVector(sim.ball.vel, dt);
+      stepBall(sim.ball, dt);
 
       // Net collision
       if ((prevZ < 0 && sim.ball.pos.z >= 0) || (prevZ > 0 && sim.ball.pos.z <= 0)) {
@@ -684,7 +811,7 @@
       // Ground bounce
       if (sim.ball.pos.y <= 0.18 && sim.ball.vel.y < 0) {
         sim.ball.pos.y = 0.18;
-        sim.ball.vel.y = -sim.ball.vel.y * 0.74;
+        bounceBall(sim.ball);
         sim.ball.bounces += 1;
         window.SH_TENNIS_AUDIO?.bounce();
 

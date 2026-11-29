@@ -9,6 +9,8 @@
   const SWING_MAX_V = 40.0;
   const MIN_SWING_SPEED = 0.60;
   const MAX_SWING_SPEED = 1.85;
+  // Screen facing: up (towards the sky) is the forehand, down is the backhand.
+  const FACE_SIDE_THRESHOLD = 0.25;
 
   const tn = {
     active: false,
@@ -16,7 +18,10 @@
     permissionPending: false,
     isMyServe: false,
     canToss: false,
-    shotType: 'topspin',
+    shotType: 'auto',
+    hasOrient: false,
+    up: { x: 0, y: 0, z: 1 },
+    faceUp: 0,
     aim: 0,
     pitch: 0,
     roll: 0,
@@ -56,6 +61,49 @@
     return Number((MIN_SWING_SPEED + norm * (MAX_SWING_SPEED - MIN_SWING_SPEED)).toFixed(2));
   }
 
+  /**
+   * World "up" in the phone's own frame (W3C deviceorientation, R = Rz(a)·Rx(b)·Ry(g)).
+   * z is the screen facing: +1 screen to the sky, -1 screen to the ground.
+   */
+  function upVector(beta, gamma) {
+    const b = (Number(beta) || 0) * Math.PI / 180;
+    const g = (Number(gamma) || 0) * Math.PI / 180;
+    return { x: -Math.cos(b) * Math.sin(g), y: Math.sin(b), z: Math.cos(b) * Math.cos(g) };
+  }
+
+  function sideFromFace(faceUp) {
+    if (faceUp >= FACE_SIDE_THRESHOLD) return 'forehand';
+    if (faceUp <= -FACE_SIDE_THRESHOLD) return 'backhand';
+    return null;
+  }
+
+  /**
+   * Reads the shot from the swing: vertRatio is world-vertical over horizontal racket
+   * acceleration at the peak (+ low-to-high, - high-to-low), rollRate the wrist roll (deg/s).
+   */
+  function classifySwing({ speed = 1, vertRatio = 0, rollRate = 0 } = {}) {
+    const vr = clamp(Number(vertRatio) || 0, -3, 3);
+    const roll = Math.min(Math.abs(Number(rollRate) || 0) / 600, 0.3);
+    let shotType = 'flat';
+    if (vr < -0.8 && speed >= 1.3) shotType = 'smash';
+    else if (vr > 0.9 && speed <= 1.35) shotType = 'lob';
+    else if (vr < -0.25) shotType = 'slice';
+    else if (vr > 0.2) shotType = 'topspin';
+    const lift = clamp(vr, -1, 1);
+    let spin = 0;
+    if (shotType === 'topspin' || shotType === 'lob') spin = clamp(0.35 + vr * 0.4 + roll, 0, 1);
+    else if (shotType === 'slice') spin = -clamp(0.35 + Math.abs(vr) * 0.4 + roll, 0, 1);
+    return {
+      shotType,
+      lift: Number(lift.toFixed(2)),
+      spin: Number(spin.toFixed(2)),
+    };
+  }
+
+  if (typeof window !== 'undefined') {
+    window.SH_TENNIS_SENSOR = { upVector, sideFromFace, classifySwing, FACE_SIDE_THRESHOLD };
+  }
+
   function setLinkBadge(isP2p) {
     const pill = document.getElementById('tnLinkPill');
     if (!pill) return;
@@ -86,9 +134,12 @@
     tn.lastSwingAt = now;
     tn.canToss = false;
     const speed = clamp(Number(opts.speed) || 1.1, MIN_SWING_SPEED, MAX_SWING_SPEED);
-    const shotType = opts.shotType || tn.shotType;
+    const picked = tn.shotType === 'auto' ? null : tn.shotType;
+    const shotType = picked || opts.shotType || 'topspin';
     const side = opts.side || null;
     const dirX = clamp(opts.dirX != null ? opts.dirX : tn.aim, -1, 1);
+    const lift = clamp(Number(opts.lift) || 0, -1, 1);
+    const spin = clamp(Number(opts.spin) || 0, -1, 1);
 
     sendInput({
       type: 'swing',
@@ -96,12 +147,16 @@
       speed,
       side,
       dirX,
+      lift,
+      spin,
+      faceUp: Number(tn.faceUp.toFixed(2)),
     });
 
     const ro = document.getElementById('tnSensorReadout');
     if (ro) {
       const sideLabel = side ? ` · ${side}` : '';
-      ro.textContent = `Swing! ${shotType.toUpperCase()} (${speed.toFixed(2)}x${sideLabel})`;
+      const liftLabel = lift ? ` · lift ${lift > 0 ? '+' : ''}${lift.toFixed(1)}` : '';
+      ro.textContent = `Swing! ${shotType.toUpperCase()}${sideLabel} · ${speed.toFixed(2)}x${liftLabel}`;
     }
 
     requestAnimationFrame(() => {
@@ -138,6 +193,11 @@
       gamma: Number.isFinite(gamma) ? gamma : tn.rawOrient.gamma,
     };
 
+    // Screen facing comes from the absolute pose, not the recentered one.
+    tn.up = upVector(tn.rawOrient.beta, tn.rawOrient.gamma);
+    tn.faceUp = tn.up.z;
+    tn.hasOrient = true;
+
     if (!tn.calibrated) {
       tn.zeroOrient = { ...tn.rawOrient };
       tn.calibrated = true;
@@ -163,6 +223,7 @@
             pitch: Number(tn.pitch.toFixed(3)),
             roll: Number(tn.roll.toFixed(3)),
             aim: Number(tn.aim.toFixed(3)),
+            faceUp: Number(tn.faceUp.toFixed(3)),
           }));
         } catch { /* ignore */ }
       }
@@ -212,18 +273,17 @@
     if (!cap) return;
 
     const speed = mapSwingSpeed(cap.peakV);
-    const side = cap.peakLateral < -1.8 ? 'backhand' : cap.peakLateral > 1.8 ? 'forehand' : null;
+    // Screen up = forehand, screen down = backhand, read at the start of the swing
+    // because the wrist rolls through contact. Side-on phones fall back to the sideways push.
+    const lateralSide = cap.peakLateral < -1.8 ? 'backhand' : cap.peakLateral > 1.8 ? 'forehand' : null;
+    const side = (cap.hasFace && sideFromFace(cap.faceUp)) || lateralSide;
     const swingDirX = clamp(-cap.peakLateral / 20, -0.75, 0.75);
     const dirX = clamp(tn.aim * 0.65 + swingDirX * 0.55, -1, 1);
 
-    let shotType = tn.shotType;
-    if (cap.peakV > 23 && cap.peakVert < -12) {
-      shotType = 'smash';
-    } else if (cap.peakV < 18 && cap.peakVert > 12 && tn.shotType === 'topspin') {
-      shotType = 'lob';
-    }
+    const vertRatio = cap.peakVert / Math.max(cap.peakHoriz, 1);
+    const shot = classifySwing({ speed, vertRatio, rollRate: cap.peakRoll });
 
-    emitSwing({ speed, side, dirX, shotType });
+    emitSwing({ speed, side, dirX, shotType: shot.shotType, lift: shot.lift, spin: shot.spin });
   }
 
   function onDeviceMotion(e) {
@@ -255,7 +315,15 @@
     }
 
     const lateralScore = -lx + (-rGamma - rAlpha * 0.55) * 0.035;
-    const vertScore = ly + rBeta * 0.035;
+    // Racket movement along world vertical: from the orientation sensor when there is one,
+    // else from the slow gravity estimate (accelerationIncludingGravity points up at rest).
+    let up = tn.hasOrient ? tn.up : null;
+    if (!up && tn.gravity.init) {
+      const gm = Math.hypot(tn.gravity.x, tn.gravity.y, tn.gravity.z);
+      if (gm > 4) up = { x: tn.gravity.x / gm, y: tn.gravity.y / gm, z: tn.gravity.z / gm };
+    }
+    const vertScore = up ? lx * up.x + ly * up.y + lz * up.z : ly + rBeta * 0.035;
+    const horizScore = Math.sqrt(Math.max(0, linMag * linMag - vertScore * vertScore));
 
     if (!tn.swingCapture) {
       if (vRacket < SWING_ONSET_V) return;
@@ -264,6 +332,10 @@
         peakV: vRacket,
         peakLateral: lateralScore,
         peakVert: vertScore,
+        peakHoriz: horizScore,
+        peakRoll: rGamma,
+        hasFace: tn.hasOrient,
+        faceUp: tn.faceUp,
       };
       tn.swingFlushTimer = setTimeout(finalizeCapturedSwing, SWING_WINDOW_MS + 4);
       return;
@@ -279,6 +351,8 @@
     if (Math.abs(vertScore) > Math.abs(cap.peakVert)) {
       cap.peakVert = vertScore;
     }
+    if (horizScore > cap.peakHoriz) cap.peakHoriz = horizScore;
+    if (Math.abs(rGamma) > Math.abs(cap.peakRoll)) cap.peakRoll = rGamma;
 
     const elapsed = now - cap.startedAt;
     if (elapsed >= SWING_WINDOW_MS || (elapsed >= 12 && vRacket < cap.peakV * 0.62)) {
@@ -398,7 +472,7 @@
 
     document.querySelectorAll('[data-tn-shot]').forEach(btn => {
       btn.addEventListener('click', () => {
-        tn.shotType = btn.dataset.tnShot || 'topspin';
+        tn.shotType = btn.dataset.tnShot || 'auto';
         document.querySelectorAll('[data-tn-shot]').forEach(b => b.classList.toggle('active', b === btn));
       });
     });
@@ -442,9 +516,9 @@
         const speed = clamp(0.6 + effV * 0.36, MIN_SWING_SPEED, MAX_SWING_SPEED);
         const side = dx > 18 ? 'backhand' : dx < -18 ? 'forehand' : null;
         const dirX = clamp(dx / 130, -1, 1);
-        let shotType = tn.shotType;
-        if (dy > 45 && speed > 1.35) shotType = 'smash';
-        emitSwing({ speed: Number(speed.toFixed(2)), side, dirX, shotType });
+        // Drag up to lob, down to slice, hard down to smash (screen y grows downwards).
+        const shot = classifySwing({ speed, vertRatio: -dy / Math.max(Math.abs(dx), 30) });
+        emitSwing({ speed: Number(speed.toFixed(2)), side, dirX, shotType: shot.shotType, lift: shot.lift, spin: shot.spin });
       });
       const finishPad = e => {
         if (!tn.padStart) return;

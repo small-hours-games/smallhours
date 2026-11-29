@@ -67,7 +67,7 @@ function setupTennisPhone({ iosPermission = false } = {}) {
     tnGamesPill: makeEl('tnGamesPill'),
     tnStatusText: makeEl('tnStatusText'),
   };
-  const shotBtns = ['topspin', 'slice', 'lob', 'smash'].map(s => makeEl(`shot_${s}`, { tnShot: s }));
+  const shotBtns = ['auto', 'topspin', 'slice', 'lob', 'smash'].map(s => makeEl(`shot_${s}`, { tnShot: s }));
 
   const dcSent = [];
   const wsSent = [];
@@ -151,6 +151,7 @@ function setupTennisPhone({ iosPermission = false } = {}) {
   return {
     registered,
     els,
+    shotBtns,
     windowObj,
     dcSent,
     wsSent,
@@ -308,6 +309,64 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
     const rallySwing = h.dcSent.find(m => m.type === 'swing');
     expect(rallySwing).toBeDefined();
     expect(rallySwing.side).toBe('forehand');
+  });
+
+  /** One swing: onset, peak 14 ms later, then the window closes on a decay sample. */
+  function swing(h, peak, onsetScale = 0.4) {
+    const scale = (v, k) => ({ x: v.x * k, y: v.y * k, z: v.z * k });
+    h.advanceTime(400);
+    h.windowObj.emit('devicemotion', { acceleration: scale(peak, onsetScale), rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+    h.advanceTime(14);
+    h.windowObj.emit('devicemotion', { acceleration: peak, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+    h.advanceTime(16);
+    h.windowObj.emit('devicemotion', { acceleration: scale(peak, 0.2), rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+    const sent = h.dcSent.filter(m => m.type === 'swing');
+    return sent[sent.length - 1];
+  }
+
+  it('screen up swings are forehands and screen down swings are backhands', () => {
+    const h = setupTennisPhone();
+    h.registered.render({ phase: 'playing', players: ['p1', 'p2'], serverId: 'p2' });
+    h.openDataChannel();
+
+    h.windowObj.emit('deviceorientation', { alpha: 0, beta: 10, gamma: 5 }); // screen to the sky
+    const fore = swing(h, { x: 14, y: 2, z: 1 }); // pushed to the left: the old rule said backhand
+    expect(fore.side).toBe('forehand');
+    expect(fore.faceUp).toBeGreaterThan(0.8);
+
+    h.windowObj.emit('deviceorientation', { alpha: 0, beta: 170, gamma: 5 }); // screen to the ground
+    const back = swing(h, { x: -14, y: 2, z: 1 }); // pushed to the right: the old rule said forehand
+    expect(back.side).toBe('backhand');
+    expect(back.faceUp).toBeLessThan(-0.8);
+  });
+
+  it('reads lob, slice and smash from the swing direction in Auto, and a chosen shot overrides it', () => {
+    const h = setupTennisPhone();
+    h.registered.render({ phase: 'playing', players: ['p1', 'p2'], serverId: 'p2' });
+    h.openDataChannel();
+    h.windowObj.emit('deviceorientation', { alpha: 0, beta: 0, gamma: 0 }); // flat: world up is the screen normal
+
+    const lob = swing(h, { x: 4, y: 3, z: 15 }); // brushed upwards
+    expect(lob.shotType).toBe('lob');
+    expect(lob.lift).toBeGreaterThan(0.8);
+    expect(lob.spin).toBeGreaterThan(0);
+
+    const slice = swing(h, { x: 12, y: 4, z: -7 }); // chopped down
+    expect(slice.shotType).toBe('slice');
+    expect(slice.spin).toBeLessThan(0);
+
+    const smash = swing(h, { x: 8, y: 4, z: -30 }); // hard and steeply down
+    expect(smash.shotType).toBe('smash');
+    expect(smash.speed).toBeGreaterThan(1.3);
+
+    const flat = swing(h, { x: 15, y: 3, z: 0.5 }); // level
+    expect(flat.shotType).toBe('flat');
+
+    // Picking Topspin by hand wins over what the swing looked like, but the lift still travels.
+    h.shotBtns.find(b => b.dataset.tnShot === 'topspin').trigger('click');
+    const forced = swing(h, { x: 4, y: 3, z: 15 });
+    expect(forced.shotType).toBe('topspin');
+    expect(forced.lift).toBeGreaterThan(0.8);
   });
 
   it('replicates 1:1 swing speed and live racket pose in Tennis TV simulation', () => {
