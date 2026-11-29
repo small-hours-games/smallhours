@@ -126,11 +126,16 @@ Gemini TTS uses `GEMINI_API_KEY`. Room creation can send a Discord webhook when 
 
 ## Deployment
 
-Local context: server `10.10.0.21`, project `/opt/small-hours`. Confirm the executor/target before applying operational commands; do not assume a local workspace is the production host.
+Production runs on `10.10.0.21` (reach it with `ssh root@10.10.0.21`, key auth). The development workstation (`10.10.0.87`, this checkout) has no Docker daemon and is not the production host; confirm the executor/target before applying operational commands.
 
-For completed and verified **application changes**, the established project preference is to rebuild and restart with `docker compose build && docker compose up -d`, then check `/health`. Source is baked into the image, so restarting alone does not apply source changes. This does not apply to documentation-only changes.
+Production is **image-based**: `/opt/small-hours` on the server holds only `docker-compose.yml`, `.env` and `data/` (no source, no `.git`), and the `small-hours` container (host network, port 3001) runs `ghcr.io/small-hours-games/small-hours:${IMAGE_TAG:-latest}`. `.github/workflows/docker.yml` tests and publishes that image on every push to `main` (and `:dev` from `dev`, run by the separate `small-hours-dev` container in `/opt/smallhours-dev`, port 3002). To deploy completed and verified **application changes**:
 
-The repository also supports registry deployments: `.github/workflows/docker.yml` tests and publishes GHCR images on main and version tags. `./update.sh [tag]` pulls Git and the configured image, seeds questions, and restarts. Use it for registry updates or rollback; it does not deploy uncommitted local source changes. Inspect the script before running it in a dirty checkout.
+1. Push to `main` and wait until the "Docker image" workflow for that commit succeeds (`gh run list --branch main`).
+2. Check live rooms first; restarting interrupts in-memory rooms: `ssh root@10.10.0.21 'docker exec small-hours wget -qO- http://127.0.0.1:3001/health'`.
+3. Pull and restart: `ssh root@10.10.0.21 'cd /opt/small-hours && docker compose pull && docker compose up -d'`.
+4. Wait for the container to report `healthy` and confirm `/health` (or `https://smallhours.se/api/version`) shows the new version and commit.
+
+`docker compose build` only applies to a checkout with source (for example a local test build); it does not deploy anything to production. Every image is also tagged `sha-<7-char commit>` (semver tags only exist for pushed `v*` git tags), so roll back by setting `IMAGE_TAG=sha-<earlier commit>` in the server's `.env`, then `docker compose pull && docker compose up -d`; remove it again to return to `latest`. Documentation-only changes need no deploy. `./update.sh [tag]` expects a Git checkout next to the compose file, which the production directory does not have; inspect it before using it there.
 
 Versioning: `package.json` `version` is the release number shown on the front page and in `/health`; the commit comes from `GIT_SHA` (CI) or the checkout's `.git` refs, which `.dockerignore` keeps for local builds. **Every push of commits raises the version** in that same push: `npm version patch --no-git-tag-version` for fixes, docs and chores, `minor` for features (`major` only when asked). Bump once per push, in the last commit before pushing; it updates `package.json` and `package-lock.json`. The version is shown in the TV/host header and on the front page, so each deploy is identifiable. `.github/workflows/version-check.yml` fails a PR whose version is not higher than `main`'s. Tags are optional: `npm version <level>` (commit plus `vX.Y.Z` tag) and `git push --follow-tags` also publish a semver image; CI fails a tag that does not match `package.json`.
 
@@ -177,3 +182,13 @@ re-read whole files.
 After big code changes, refresh the graph with `trail build` (deterministic,
 no API key, $0).
 <!-- trail:end -->
+
+## Project Memory & Brand (Trail Hub)
+
+This repository belongs to workspace `small-hours` on `https://trail.aldervall.se`.
+
+- Before exploring or deciding anything non-trivial, call `get_context` with your task (and optional `files`).
+- Always follow rules returned with `always_follow: true`.
+- Before committing or opening a PR, run `check_diff` with your diff or changed files against the team's learnings and guardrails.
+- When you discover an important architectural decision, root cause, or rule worth remembering across machines, offer to save it with `save_learning` (use `scope: "personal"` for machine-specific preferences).
+- Before creating marketing copy, docs, or slide decks, call `get_brand` and `make_collateral`. You can save or update decks directly via `save_deck`.
