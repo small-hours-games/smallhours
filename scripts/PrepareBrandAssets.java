@@ -11,6 +11,11 @@ class PrepareBrandAssets {
     public static void main(String[] args) throws Exception {
         File directory = new File(args.length > 0 ? args[0] : "public/images");
         BufferedImage source = ImageIO.read(new File(directory, "smallhours-logo-concept-v1.png"));
+
+        if (source == null) {
+            throw new RuntimeException("Failed to read image: smallhours-logo-concept-v1.png. File may not exist or is corrupted.");
+        }
+
         int left = source.getWidth(), top = source.getHeight(), right = 0, bottom = 0;
         for (int y = 0; y < source.getHeight(); y++) for (int x = 0; x < source.getWidth(); x++) {
             if ((source.getRGB(x, y) >>> 24) > 16) {
@@ -28,7 +33,7 @@ class PrepareBrandAssets {
         if (split < left + 100) throw new IllegalStateException("Could not isolate logo symbol");
         BufferedImage logo = source.getSubimage(left, top, right - left + 1, bottom - top + 1);
         BufferedImage icon = source.getSubimage(left, top, split - left, bottom - top + 1);
-        saveFit(logo, new File(directory, "smallhours-logo.png"), 1400,
+        saveFit(logo, new File(directory, "smallhours-logo.png"), 1400, 
                 (int) Math.round(1400.0 * logo.getHeight() / logo.getWidth()), 0);
         saveFit(icon, new File(directory, "smallhours-icon.png"), 512, 512, 28);
         saveFit(icon, new File(directory, "smallhours-favicon.png"), 64, 64, 3);
