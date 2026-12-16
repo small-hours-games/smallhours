@@ -1,9 +1,12 @@
 package se.aldervall.smallhours.tv;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -18,6 +21,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -80,6 +84,10 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new HostOnlyClient());
+        // Read-only WiFi signal for the Radar Lab dev game (issue #163). Only our own
+        // host pages ever load here (see isAllowed), and the bridge has no setters.
+        web.addJavascriptInterface(new RadarBridge(
+                (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)), "SHRadar");
         root.addView(web, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -131,6 +139,35 @@ public class MainActivity extends Activity {
     private int dp(int value) {
         return Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    }
+
+    /**
+     * The TV's own WiFi link, as JSON {rssi, txMbps, rxMbps, ts}: what Android lets a
+     * normal app see. Android refreshes RSSI only every few seconds, which the Radar Lab
+     * measures. Needs ACCESS_WIFI_STATE (install-time, no prompt); no location access.
+     */
+    static final class RadarBridge {
+        private final WifiManager wifi;
+
+        RadarBridge(WifiManager wifi) {
+            this.wifi = wifi;
+        }
+
+        @JavascriptInterface
+        @SuppressWarnings("deprecation") // getConnectionInfo still reports RSSI on API 31+
+        public String sample() {
+            if (wifi == null) return "null";
+            WifiInfo info = wifi.getConnectionInfo();
+            if (info == null) return "null";
+            int tx = -1;
+            int rx = -1;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                tx = info.getTxLinkSpeedMbps();
+                rx = info.getRxLinkSpeedMbps();
+            }
+            return "{\"rssi\":" + info.getRssi() + ",\"txMbps\":" + tx + ",\"rxMbps\":" + rx
+                    + ",\"ts\":" + System.currentTimeMillis() + "}";
+        }
     }
 
     /** Only the TV entry page and host screens of our own server. */

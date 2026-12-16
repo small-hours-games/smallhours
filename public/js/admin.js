@@ -1090,4 +1090,33 @@ if (gameMusicDropzone) {
   });
 }
 
-Promise.all([loadMe(), loadKeys(), loadGames(), loadLobbyMusic(), loadGameMusic()]).catch(() => {});
+// --- Empty-lobby etiquette: quiet lobby music after N idle minutes ---
+async function loadLobbyIdle() {
+  const idle = await api('/admin/api/lobby-idle');
+  document.getElementById('lobbyIdleEnabled').checked = idle.enabled;
+  document.getElementById('lobbyIdleMinutes').value = idle.minutes;
+}
+
+async function saveLobbyIdle() {
+  const status = document.getElementById('lobbyIdleStatus');
+  try {
+    const idle = await api('/admin/api/lobby-idle', {
+      method: 'PUT',
+      body: JSON.stringify({
+        enabled: document.getElementById('lobbyIdleEnabled').checked,
+        minutes: Number(document.getElementById('lobbyIdleMinutes').value),
+      }),
+    });
+    document.getElementById('lobbyIdleMinutes').value = idle.minutes;
+    status.textContent = 'Saved';
+    status.className = 'text-xs text-emerald-400';
+  } catch (err) {
+    status.textContent = err.message;
+    status.className = 'text-xs text-rose-400';
+  }
+}
+
+document.getElementById('lobbyIdleEnabled')?.addEventListener('change', saveLobbyIdle);
+document.getElementById('lobbyIdleMinutes')?.addEventListener('change', saveLobbyIdle);
+
+Promise.all([loadMe(), loadKeys(), loadGames(), loadLobbyMusic(), loadGameMusic(), loadLobbyIdle()]).catch(() => {});

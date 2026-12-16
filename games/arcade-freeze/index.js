@@ -1,0 +1,23 @@
+import rules from './rules.js';
+
+// Freeze (issue #163, the phone-motion pivot): dance while the music plays, freeze
+// when it stops. Hidden until it has been tried on real phones on dev.smallhours.se.
+export default function defineGame() {
+  return {
+    ...rules,
+    id: 'freeze',
+    aliases: ['arcade-freeze'],
+    category: 'arcade',
+    order: 9,
+    label: 'Freeze!',
+    icon: '🧊',
+    theme: { color: '#38bdf8' },
+    hidden: true, // toggle on in /admin -> Lobby Visibility once tried on real phones
+    min: 1,
+    max: 8,
+    blurb: '1–8 players • Dance with your phone, freeze when the music stops!',
+    music: true,
+    roundCountdown: false,
+  };
+}
+Object.assign(defineGame, defineGame());

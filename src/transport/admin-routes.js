@@ -37,6 +37,7 @@ import { rateLimit } from './rate-limit.js';
 import { getPotStore } from '../pot/store.js';
 import { DEFAULT_BANK_PCT, MIN_POT_PLAYERS } from '../pot/payout.js';
 import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
+import { defaultLobbyIdleStore } from '../music/lobby-idle.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url));
 
@@ -165,7 +166,7 @@ function buildTablesSnapshot(manager) {
   };
 }
 
-export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager } = {}) {
+export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager, lobbyIdleStore = defaultLobbyIdleStore } = {}) {
   const pageLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
 
   app.get('/admin', pageLimiter, async (req, res) => {
@@ -395,6 +396,19 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       restart: Boolean(restart),
     }) || 0;
   };
+
+  // Empty-lobby etiquette: lower the lobby music after N quiet minutes (off by default)
+  app.get('/admin/api/lobby-idle', requireAdminSession, (_req, res) => res.json(lobbyIdleStore.get()));
+
+  app.put('/admin/api/lobby-idle', requireAdminSession, express.json(), async (req, res) => {
+    try {
+      const idle = await lobbyIdleStore.set(req.body || {});
+      manager.wsControls?.broadcastHosts?.({ type: 'LOBBY_IDLE_UPDATED', idle });
+      res.json(idle);
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not save' });
+    }
+  });
 
   app.get('/admin/api/lobby-music', requireAdminSession, async (_req, res) => {
     try {

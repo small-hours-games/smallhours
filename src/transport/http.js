@@ -15,6 +15,7 @@ import { BUILD_INFO } from '../version.js';
 import { setupAdminRoutes } from './admin-routes.js';
 import { setupApiV1Routes } from './api-v1.js';
 import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
+import { defaultLobbyIdleStore } from '../music/lobby-idle.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -53,7 +54,9 @@ async function servePage(res, file) {
   }
 }
 
-export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager } = {}) {
+export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager, lobbyIdleStore = defaultLobbyIdleStore } = {}) {
+  // Whether the TV lowers its lobby music in an empty lobby (set in /admin)
+  app.get('/api/lobby-idle', (_req, res) => res.json(lobbyIdleStore.get()));
   // Each folder in music/ is one playlist; lobby and per-game music support admin ordering and uploads.
   app.get('/api/lobby-music', async (_req, res) => {
     try {
