@@ -6,6 +6,8 @@
 #   VERSION_CODE=3 VERSION_NAME=1.2 ./build.sh   bump the version for an update
 #   PUBLISH=1 ./build.sh             also copy the APK to ../public/download/ (served by the web app)
 #   REQUIRE_KEYSTORE=1 ./build.sh    fail instead of creating a new signing key (CI)
+#   FLAVOR=dev ./build.sh            separate "Smallhours TV Dev" app for dev.smallhours.se:
+#                                    own package, DEV logo, own key -> dist/smallhours-tv-dev.apk
 #
 # First run downloads JDK 17 + Android command-line tools (~750 MB) into
 # $SMALLHOURS_ANDROID_TOOLS (default ~/.cache/smallhours-android), outside the repo.
@@ -13,7 +15,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 TOOLS=${SMALLHOURS_ANDROID_TOOLS:-$HOME/.cache/smallhours-android}
-TV_URL=${TV_URL:-https://smallhours.se/tv}
+FLAVOR=${FLAVOR:-prod}
+case "$FLAVOR" in
+  prod) DEFAULT_URL=https://smallhours.se/tv; APP_ID=se.aldervall.smallhours.tv; KEY=smallhours-tv; APK=smallhours-tv.apk ;;
+  dev)  DEFAULT_URL=https://dev.smallhours.se/tv; APP_ID=se.aldervall.smallhours.tv.dev; KEY=smallhours-tv-dev; APK=smallhours-tv-dev.apk ;;
+  *) echo "FLAVOR must be prod or dev" >&2; exit 1 ;;
+esac
+TV_URL=${TV_URL:-$DEFAULT_URL}
 VERSION_CODE=${VERSION_CODE:-5}
 VERSION_NAME=${VERSION_NAME:-1.4}
 BUILD_TOOLS_VERSION=34.0.0
@@ -54,10 +62,13 @@ cat > build/res/values/config.xml <<EOF
     <string name="tv_url" translatable="false">${TV_URL}</string>
 </resources>
 EOF
+if [ "$FLAVOR" = dev ]; then
+  sed -i 's#<string name="app_name">Smallhours TV</string>#<string name="app_name">Smallhours TV Dev</string>#' build/res/values/strings.xml
+fi
 
 echo "Preparing branded icon + banner..."
 javac -d build/art tools/GenArt.java
-java -Djava.awt.headless=true -cp build/art GenArt build/res ../public/images
+java -Djava.awt.headless=true -cp build/art GenArt build/res ../public/images "$FLAVOR"
 
 echo "Linking resources..."
 "$BT/aapt2" compile --dir build/res -o build/res.zip
@@ -65,6 +76,7 @@ echo "Linking resources..."
   --manifest AndroidManifest.xml --java build/gen \
   --min-sdk-version 21 --target-sdk-version 34 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
+  --rename-manifest-package "$APP_ID" --custom-package se.aldervall.smallhours.tv \
   build/res.zip
 
 echo "Compiling..."
@@ -81,28 +93,30 @@ EOF
 
 # --- Sign (key is created once; keep keystore/ safe — updates must use the same key) ---
 mkdir -p keystore
-if [ ! -f keystore/smallhours-tv.jks ] && [ "${REQUIRE_KEYSTORE:-0}" = "1" ]; then
-  echo "android-tv/keystore/smallhours-tv.jks is missing and REQUIRE_KEYSTORE=1; refusing to create a new key." >&2
+if [ ! -f "keystore/$KEY.jks" ] && [ "${REQUIRE_KEYSTORE:-0}" = "1" ]; then
+  echo "android-tv/keystore/$KEY.jks is missing and REQUIRE_KEYSTORE=1; refusing to create a new key." >&2
   exit 1
 fi
-if [ ! -f keystore/smallhours-tv.jks ]; then
-  echo "Creating signing key in android-tv/keystore/ (back it up!)..."
-  head -c 24 /dev/urandom | base64 | tr -d '/+=' > keystore/password
-  chmod 600 keystore/password
-  keytool -genkeypair -keystore keystore/smallhours-tv.jks -alias smallhours -keyalg RSA -keysize 2048 \
-    -validity 10000 -storepass:file keystore/password -keypass:file keystore/password \
+PASS=keystore/password
+[ "$FLAVOR" = dev ] && PASS=keystore/password-dev
+if [ ! -f "keystore/$KEY.jks" ]; then
+  echo "Creating signing key keystore/$KEY.jks (back it up!)..."
+  head -c 24 /dev/urandom | base64 | tr -d '/+=' > "$PASS"
+  chmod 600 "$PASS"
+  keytool -genkeypair -keystore "keystore/$KEY.jks" -alias smallhours -keyalg RSA -keysize 2048 \
+    -validity 10000 -storepass:file "$PASS" -keypass:file "$PASS" \
     -dname "CN=Smallhours TV, O=Small Hours Games" >/dev/null
 fi
-"$BT/apksigner" sign --ks keystore/smallhours-tv.jks --ks-key-alias smallhours \
-  --ks-pass file:keystore/password \
-  --out dist/smallhours-tv.apk build/app.aligned.apk
-"$BT/apksigner" verify dist/smallhours-tv.apk
-rm -f dist/smallhours-tv.apk.idsig
+"$BT/apksigner" sign --ks "keystore/$KEY.jks" --ks-key-alias smallhours \
+  --ks-pass "file:$PASS" \
+  --out "dist/$APK" build/app.aligned.apk
+"$BT/apksigner" verify "dist/$APK"
+rm -f "dist/$APK.idsig"
 
-if [ "${PUBLISH:-0}" = "1" ]; then
+if [ "${PUBLISH:-0}" = "1" ] && [ "$FLAVOR" = prod ]; then
   mkdir -p ../public/download
   cp dist/smallhours-tv.apk ../public/download/smallhours-tv.apk
   echo "Published to public/download/smallhours-tv.apk"
 fi
 
-echo "Built dist/smallhours-tv.apk ($(du -h dist/smallhours-tv.apk | cut -f1)) -> $TV_URL"
+echo "Built dist/$APK ($(du -h "dist/$APK" | cut -f1), $APP_ID) -> $TV_URL"
