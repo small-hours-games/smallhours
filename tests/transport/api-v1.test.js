@@ -53,6 +53,18 @@ describe('/api/v1 and /admin HTTP integration', () => {
     expect(apiRes.status).toBe(401);
   });
 
+  it('tells a key holder who they are, without the key', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/me`, { headers: { Authorization: `Bearer ${apiKey}` } });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.key).toMatchObject({ name: 'Integration Key', prefix: apiKey.slice(0, 16) });
+    expect(body.key.scopes).toContain('games:write');
+    expect(JSON.stringify(body)).not.toContain(apiKey);
+    expect(JSON.stringify(body)).not.toContain('keyHash');
+    expect(typeof body.server.version).toBe('string');
+    expect((await fetch(`${baseUrl}/api/v1/me`)).status).toBe(401);
+  });
+
   it('creates custom card and quiz games, deals shared cards, and cleans up', async () => {
     const auth = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
 

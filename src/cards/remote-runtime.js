@@ -4,6 +4,7 @@
 
 import { createHmac } from 'node:crypto';
 import { createDeck, deal } from './deck.js';
+import { checkWebhookUrl, postJson } from './webhook-guard.js';
 
 export function validateRemoteSpec(raw) {
   if (!raw || typeof raw !== 'object') return { ok: false, error: 'Game spec must be an object' };
@@ -20,13 +21,9 @@ export function validateRemoteSpec(raw) {
   }
   let webhookUrl = '';
   if (raw.webhookUrl) {
-    try {
-      const u = new URL(String(raw.webhookUrl));
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('bad protocol');
-      webhookUrl = u.toString();
-    } catch {
-      return { ok: false, error: 'webhookUrl must be a valid http(s) URL' };
-    }
+    const checked = checkWebhookUrl(raw.webhookUrl);
+    if (!checked.ok) return { ok: false, error: checked.error };
+    webhookUrl = checked.url;
   }
   return {
     ok: true,
@@ -62,17 +59,8 @@ export async function dispatchRemoteWebhook(spec, payload) {
   if (spec.webhookSecret) {
     headers['X-SmallHours-Signature'] = createHmac('sha256', spec.webhookSecret).update(body).digest('hex');
   }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
-  try {
-    const res = await fetch(spec.webhookUrl, { method: 'POST', headers, body, signal: controller.signal });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  // Checked again at connect time: specs saved before the guard, or DNS that changed since.
+  return postJson(spec.webhookUrl, body, headers, { timeoutMs: 4000 });
 }
 
 export function buildRemoteCardDefinition(spec) {
