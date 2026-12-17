@@ -22,8 +22,11 @@ case "$FLAVOR" in
   *) echo "FLAVOR must be prod or dev" >&2; exit 1 ;;
 esac
 TV_URL=${TV_URL:-$DEFAULT_URL}
-VERSION_CODE=${VERSION_CODE:-5}
-VERSION_NAME=${VERSION_NAME:-1.4}
+# Production stays on 1.3 until the Radar Lab TV test passes; only the dev app carries the
+# WiFi permission and the SHRadar bridge (issue #163).
+if [ "$FLAVOR" = dev ]; then DEF_CODE=5; DEF_NAME=1.4; RADAR=true; else DEF_CODE=4; DEF_NAME=1.3; RADAR=false; fi
+VERSION_CODE=${VERSION_CODE:-$DEF_CODE}
+VERSION_NAME=${VERSION_NAME:-$DEF_NAME}
 BUILD_TOOLS_VERSION=34.0.0
 PLATFORM_VERSION=android-34
 
@@ -60,8 +63,13 @@ cat > build/res/values/config.xml <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tv_url" translatable="false">${TV_URL}</string>
+    <bool name="radar_bridge">${RADAR}</bool>
 </resources>
 EOF
+cp AndroidManifest.xml build/AndroidManifest.xml
+if [ "$RADAR" != true ]; then
+  sed -i '/Radar Lab:/d; /ACCESS_WIFI_STATE/d' build/AndroidManifest.xml
+fi
 if [ "$FLAVOR" = dev ]; then
   sed -i 's#<string name="app_name">Smallhours TV</string>#<string name="app_name">Smallhours TV Dev</string>#' build/res/values/strings.xml
 fi
@@ -73,7 +81,7 @@ java -Djava.awt.headless=true -cp build/art GenArt build/res ../public/images "$
 echo "Linking resources..."
 "$BT/aapt2" compile --dir build/res -o build/res.zip
 "$BT/aapt2" link -o build/app.unsigned.apk -I "$ANDROID_JAR" \
-  --manifest AndroidManifest.xml --java build/gen \
+  --manifest build/AndroidManifest.xml --java build/gen \
   --min-sdk-version 21 --target-sdk-version 34 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
   --rename-manifest-package "$APP_ID" --custom-package se.aldervall.smallhours.tv \

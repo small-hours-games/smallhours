@@ -86,7 +86,8 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new HostOnlyClient());
         // Read-only WiFi signal for the Radar Lab dev game (issue #163). Only our own
         // host pages ever load here (see isAllowed), and the bridge has no setters.
-        web.addJavascriptInterface(new RadarBridge(
+        // Only the dev app (FLAVOR=dev) has the WiFi permission and this bridge; see build.sh.
+        if (getResources().getBoolean(R.bool.radar_bridge)) web.addJavascriptInterface(new RadarBridge(
                 (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)), "SHRadar");
         root.addView(web, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
