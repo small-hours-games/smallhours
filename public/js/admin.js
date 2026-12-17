@@ -77,7 +77,7 @@ async function loadKeys() {
   }
   tbody.innerHTML = keys.map(k => `
     <tr>
-      <td class="py-2.5 pr-3 font-medium">${esc(k.name)}</td>
+      <td class="py-2.5 pr-3 font-medium">${esc(k.name)}${(k.scopes || []).includes('server:update') ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-200 text-[10px] font-semibold" title="May update the server">update</span>' : ''}</td>
       <td class="py-2.5 pr-3 font-mono text-xs text-sky-300">${esc(k.prefix)}…</td>
       <td class="py-2.5 pr-3 text-xs text-slate-400">${esc(new Date(k.createdAt).toLocaleString())}</td>
       <td class="py-2.5 pr-3 text-xs text-slate-400">${k.lastUsedAt ? esc(new Date(k.lastUsedAt).toLocaleString()) : 'Never'}</td>
@@ -176,8 +176,11 @@ async function loadGames() {
 document.getElementById('newKeyForm').addEventListener('submit', async e => {
   e.preventDefault();
   const input = document.getElementById('keyNameInput');
-  const { secret } = await api('/admin/api/keys', { method: 'POST', body: JSON.stringify({ name: input.value }) });
+  const serverUpdate = document.getElementById('keyServerUpdate');
+  const scopes = ['games:write', 'rooms:write', 'cards:read', ...(serverUpdate?.checked ? ['server:update'] : [])];
+  const { secret } = await api('/admin/api/keys', { method: 'POST', body: JSON.stringify({ name: input.value, scopes }) });
   input.value = '';
+  if (serverUpdate) serverUpdate.checked = false;
   document.getElementById('newKeySecretValue').textContent = secret;
   document.getElementById('newKeySecretBox').classList.remove('hidden');
   loadKeys();
@@ -1119,4 +1122,75 @@ async function saveLobbyIdle() {
 document.getElementById('lobbyIdleEnabled')?.addEventListener('change', saveLobbyIdle);
 document.getElementById('lobbyIdleMinutes')?.addEventListener('change', saveLobbyIdle);
 
-Promise.all([loadMe(), loadKeys(), loadGames(), loadLobbyMusic(), loadGameMusic(), loadLobbyIdle()]).catch(() => {});
+// --- Server version and "Update Server" ---
+const short = sha => (sha ? String(sha).slice(0, 7) : '?');
+let serverWaitTimer = null;
+
+function renderServer(st) {
+  document.getElementById('serverChannel').textContent = st.channel;
+  document.getElementById('serverRunning').textContent = `v${st.running.version} · ${short(st.running.commit)}`;
+  const latest = document.getElementById('serverLatest');
+  if (st.latest.error) latest.textContent = `can't check: ${st.latest.error}`;
+  else latest.innerHTML = `${st.latest.version ? `v${esc(st.latest.version)} · ` : ''}${esc(short(st.latest.sha))}`
+    + (st.latest.title ? `<div class="font-sans text-xs text-slate-400 truncate" title="${esc(st.latest.title)}">${esc(st.latest.title)}</div>` : '');
+  const state = document.getElementById('serverState');
+  const host = st.host;
+  if (st.pending) state.innerHTML = '<span class="text-amber-300">Update requested, waiting for the host…</span>';
+  else if (st.updateAvailable) state.innerHTML = '<span class="text-sky-300 font-semibold">Update available</span>';
+  else if (st.latest.error) state.textContent = 'Unknown';
+  else state.innerHTML = '<span class="text-emerald-300">Up to date</span>';
+  const busy = st.players > 0 || st.rooms > 0;
+  state.innerHTML += ` <div class="text-xs ${busy ? 'text-amber-300 font-semibold' : 'text-slate-400'}">${busy
+    ? `⚠ ${st.players} player${st.players === 1 ? '' : 's'} in ${st.rooms} room${st.rooms === 1 ? '' : 's'}${st.games ? `, ${st.games} game${st.games === 1 ? '' : 's'} in progress` : ''}`
+    : 'Nobody is playing'}</div>`;
+  document.getElementById('serverHostNote').textContent = host
+    ? `Host updater: ${host.message || host.state} (${new Date(host.at).toLocaleString()})`
+    : 'Host updater: no report yet.';
+  document.getElementById('serverUpdateBtn').disabled = Boolean(st.pending);
+}
+
+async function loadServer(refresh = false) {
+  const st = await api(`/admin/api/update${refresh ? '?refresh=1' : ''}`);
+  renderServer(st);
+  return st;
+}
+
+// After a request, the server restarts: wait until /api/version reports another commit.
+function waitForRestart(fromCommit) {
+  clearInterval(serverWaitTimer);
+  const started = Date.now();
+  serverWaitTimer = setInterval(async () => {
+    try {
+      const v = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json());
+      if (v.commit && v.commit !== fromCommit) {
+        clearInterval(serverWaitTimer);
+        document.getElementById('serverState').innerHTML = `<span class="text-emerald-300 font-semibold">Updated to v${esc(v.version)} · ${esc(short(v.commit))}</span>`;
+        setTimeout(() => loadServer(true).catch(() => {}), 1500);
+        return;
+      }
+    } catch { /* restarting */ }
+    if (Date.now() - started > 4 * 60 * 1000) {
+      clearInterval(serverWaitTimer);
+      loadServer().catch(() => {});
+    } else {
+      loadServer().catch(() => {});
+    }
+  }, 4000);
+}
+
+const hasServerSection = Boolean(document.getElementById('serverUpdateSection'));
+document.getElementById('serverCheckBtn')?.addEventListener('click', () => loadServer(true).catch(err => alert(err.message)));
+document.getElementById('serverUpdateBtn')?.addEventListener('click', async () => {
+  const st = await loadServer(true);
+  const lines = [];
+  if (!st.updateAvailable && !st.latest.error) lines.push('This server already runs the newest build. Update (restart) anyway?');
+  if (st.players > 0 || st.rooms > 0) {
+    lines.push(`⚠ WARNING: people are playing right now.\n${st.players} player${st.players === 1 ? '' : 's'} in ${st.rooms} room${st.rooms === 1 ? '' : 's'}${st.games ? `, ${st.games} game${st.games === 1 ? '' : 's'} in progress` : ''}.\nUpdating restarts the server: everyone is disconnected and running games end. Waiting is safer: the server updates by itself once nobody is playing.`);
+  }
+  if (!confirm([...lines, 'Update the server now?'].join('\n\n'))) return;
+  await api('/admin/api/update', { method: 'POST', body: '{}' });
+  await loadServer();
+  waitForRestart(st.running.commit);
+});
+
+Promise.all([loadMe(), loadKeys(), loadGames(), loadLobbyMusic(), loadGameMusic(), loadLobbyIdle(), hasServerSection ? loadServer() : null]).catch(() => {});

@@ -33,7 +33,11 @@ async function writeKeysFile(keys, file = DEFAULT_KEYS_FILE) {
 /**
  * Create a new API key. Returns { record, rawKey }; rawKey is only returned once.
  */
-export async function createApiKey({ name, ownerSub, ownerEmail, scopes = ['games:write', 'rooms:write', 'cards:read'] }, file = DEFAULT_KEYS_FILE) {
+/** What a key may do. server:update (restart a server on a new image) is never a default. */
+export const KNOWN_SCOPES = ['games:write', 'rooms:write', 'cards:read', 'server:update'];
+export const DEFAULT_SCOPES = ['games:write', 'rooms:write', 'cards:read'];
+
+export async function createApiKey({ name, ownerSub, ownerEmail, scopes = DEFAULT_SCOPES }, file = DEFAULT_KEYS_FILE) {
   const cleanName = String(name || 'API Key').trim().slice(0, 60) || 'API Key';
   const rawKey = `sh_live_${randomBytes(24).toString('base64url')}`;
   const record = {
@@ -43,7 +47,7 @@ export async function createApiKey({ name, ownerSub, ownerEmail, scopes = ['game
     keyHash: hashKey(rawKey),
     ownerSub: ownerSub || 'admin',
     ownerEmail: ownerEmail || '',
-    scopes: Array.isArray(scopes) ? scopes : ['games:write', 'rooms:write', 'cards:read'],
+    scopes: Array.isArray(scopes) ? [...new Set(scopes.filter(x => KNOWN_SCOPES.includes(x)))] : [...DEFAULT_SCOPES],
     createdAt: new Date().toISOString(),
     lastUsedAt: null,
     revokedAt: null,
@@ -104,6 +108,16 @@ export function requireApiKey(file = DEFAULT_KEYS_FILE) {
       return res.status(401).json({ error: 'Invalid or revoked API key' });
     }
     req.apiKey = key;
+    next();
+  };
+}
+
+/** Use after requireApiKey: refuses a key that lacks the scope. */
+export function requireScope(scope) {
+  return (req, res, next) => {
+    if (!req.apiKey?.scopes?.includes(scope)) {
+      return res.status(403).json({ error: `This API key may not do that (needs the "${scope}" permission; ask an admin for a key with it)` });
+    }
     next();
   };
 }

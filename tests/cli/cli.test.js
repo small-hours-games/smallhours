@@ -7,6 +7,7 @@ import { createApiKey } from '../../src/auth/api-keys.js';
 import { setupApiV1Routes } from '../../src/transport/api-v1.js';
 import { RoomManager } from '../../src/session/manager.js';
 import { getGame, unregisterDynamicGame } from '../../src/games/registry.js';
+import { createServerUpdater } from '../../src/admin/server-update.js';
 import { main } from '../../cli/src/main.js';
 import { parseArgs } from '../../cli/src/args.js';
 import { normalizeServer } from '../../cli/src/config.js';
@@ -166,3 +167,94 @@ describe('smallhours CLI against a real /api/v1', () => {
     expect(cfg.servers).toEqual({});
   });
 });
+
+describe('smallhours update', () => {
+  let tmp, server, base, opsKey, devKey, out, err, io, activity, adminDir, served;
+
+  beforeEach(async () => {
+    tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'sh-cli-update-'));
+    const keysFile = path.join(tmp, 'keys.json');
+    opsKey = (await createApiKey({ name: 'Ops', scopes: ['server:update'] }, keysFile)).rawKey;
+    devKey = (await createApiKey({ name: 'Dev' }, keysFile)).rawKey;
+    adminDir = path.join(tmp, 'admin');
+    activity = { roomCount: 0, playerCount: 0, gameCount: 0 };
+    served = { commit: 'a'.repeat(40), version: '1.0.0' };
+    const fakeManager = { rooms: new Map(), stats: () => activity, getRoom: () => null };
+    const updater = createServerUpdater({
+      dir: adminDir,
+      buildInfo: { version: '1.0.0', commit: 'a'.repeat(40) },
+      fetchImpl: async url => (String(url).includes('/actions/')
+        ? Response.json({ workflow_runs: [{ head_sha: 'b'.repeat(40), display_title: 'feat: new thing' }] })
+        : Response.json({ version: '1.1.0' })),
+    });
+    // Stands in for the host: once an update is requested, the restarted server reports the new commit.
+    const request = updater.request;
+    updater.request = async (...a) => {
+      const pending = await request(...a);
+      served = { commit: 'b'.repeat(40), version: '1.1.0' };
+      return pending;
+    };
+    const app = express();
+    app.get('/api/version', (_req, res) => res.json(served));
+    setupApiV1Routes(app, fakeManager, { keysFile, customGamesDir: path.join(tmp, 'custom'), serverUpdater: updater });
+    await new Promise(r => { server = app.listen(0, '127.0.0.1', r); });
+    base = `http://127.0.0.1:${server.address().port}`;
+    out = []; err = [];
+    io = {
+      out: s => out.push(s), err: s => err.push(s),
+      env: { SMALLHOURS_CONFIG_DIR: path.join(tmp, 'cfg'), SMALLHOURS_UPDATE_TIMEOUT_S: '5' },
+      fetch: (...a) => fetch(...a), readStdin: async () => opsKey, readFile: p => fs.readFile(p, 'utf8'),
+      qr: async () => null, sleep: async () => {}, confirm: async () => false, version: 'test',
+    };
+    await main(['connect', '--server-login', base, '--api-key', '-'], io);
+    out.length = 0; err.length = 0;
+  });
+
+  afterEach(async () => {
+    await new Promise(r => server.close(r));
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+
+  const requested = () => fs.stat(path.join(adminDir, 'update-request.json')).then(() => true, () => false);
+
+  it('--check shows both versions and who is playing, and changes nothing', async () => {
+    expect(await main(['update', '--check'], io)).toBe(0);
+    const t = out.join('\n');
+    expect(t).toMatch(/running: v1\.0\.0 aaaaaaa/);
+    expect(t).toMatch(/newest: +v1\.1\.0 bbbbbbb +"feat: new thing"/);
+    expect(t).toMatch(/playing: nobody/);
+    expect(t).toMatch(/update is available/);
+    expect(await requested()).toBe(false);
+  });
+
+  it('warns loudly when people are playing and does nothing unless confirmed', async () => {
+    activity = { roomCount: 2, playerCount: 5, gameCount: 1 };
+    expect(await main(['update'], io)).toBe(1);
+    expect(out.join('\n')).toMatch(/playing: ⚠ 5 player\(s\) in 2 room\(s\), 1 game\(s\) in progress/);
+    expect(err.join('\n')).toMatch(/WARNING: people are playing.*\n.*everyone is disconnected/);
+    expect(await requested()).toBe(false);
+
+    io.confirm = async () => true;
+    out.length = 0;
+    expect(await main(['update'], io)).toBe(0);
+    expect(await requested()).toBe(true);
+    expect(out.join('\n')).toMatch(/Updated: .* now runs v1\.1\.0 bbbbbbb/);
+  });
+
+  it('updates an idle server without asking, and --yes skips the question', async () => {
+    io.confirm = async () => { throw new Error('should not ask'); };
+    expect(await main(['update'], io)).toBe(0);
+    expect(await requested()).toBe(true);
+    await fs.rm(path.join(adminDir, 'update-request.json'));
+    activity = { roomCount: 1, playerCount: 2, gameCount: 0 };
+    expect(await main(['update', '--yes', '--force'], io)).toBe(0);
+    expect(err.join('\n')).toMatch(/WARNING/);
+  });
+
+  it('refuses a key without the server:update permission', async () => {
+    io.readStdin = async () => devKey;
+    await main(['connect', '--server-login', base, '--api-key', '-'], io);
+    await expect(main(['update', '--check'], io)).rejects.toThrow(/403.*server:update/);
+  });
+});
+

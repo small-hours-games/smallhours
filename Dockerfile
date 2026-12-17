@@ -9,5 +9,8 @@ COPY . .
 RUN mkdir -p /app/data && date -u +%Y-%m-%dT%H:%M:%SZ > /app/.build-time
 ARG GIT_SHA=
 ENV GIT_SHA=$GIT_SHA
+# main (production image) or dev: which GitHub builds /admin "Update Server" compares against.
+ARG BUILD_CHANNEL=main
+ENV BUILD_CHANNEL=$BUILD_CHANNEL
 EXPOSE 3000
 CMD ["node", "src/server.js"]
