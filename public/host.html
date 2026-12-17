@@ -202,6 +202,7 @@
   <script src="/js/games.js"></script>
   <script src="/js/build-info.js"></script>
   <script src="/js/lobby-music.js"></script>
+  <script src="/js/lobby-idle.js"></script>
   <script src="/js/mascot-duel.js"></script>
   <script src="/js/ai-robots.js"></script>
   <script src="/js/ai-stage.js"></script>
@@ -263,6 +264,10 @@
     const mascotDuel = typeof createMascotDuel === 'function' ? createMascotDuel() : null;
     document.addEventListener('pointerdown', () => lobbyMusic.retry());
     document.addEventListener('keydown', () => lobbyMusic.retry());
+    // Empty-lobby etiquette (/admin): quiet lobby music after N minutes without activity
+    const lobbyIdle = createLobbyIdle(quiet => lobbyMusic.setDucked(quiet));
+    const IDLE_IGNORED = new Set(['LOBBY_MUSIC_UPDATED', 'GAME_MUSIC_UPDATED', 'LOBBY_IDLE_UPDATED']);
+    document.addEventListener('keydown', () => lobbyIdle.activity());
     // Games with music: true in their manifest play their own playlist (or fallback to shared game music).
     const gameMusic = createLobbyMusic(new Audio(), undefined, { playlistUrl: '/api/game-music' });
     let activeGameMusicScope = null;
@@ -459,10 +464,16 @@
 
     // --- Message handling ---
     function handleMessage(msg) {
+      if (!IDLE_IGNORED.has(msg.type)) lobbyIdle.activity();
       switch (msg.type) {
         case 'DISPLAY_OK':
           showToast('Connected as host', 'success');
           lobbyMusic.reload();
+          fetch('/api/lobby-idle').then(r => r.json()).then(c => lobbyIdle.configure(c)).catch(() => {});
+          break;
+
+        case 'LOBBY_IDLE_UPDATED':
+          lobbyIdle.configure(msg.idle);
           break;
 
         case 'LOBBY_MUSIC_UPDATED':

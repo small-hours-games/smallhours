@@ -1,0 +1,27 @@
+    <div class="section tc-screen rl-phone" id="radarLabSection">
+      <div class="tc-topbar">
+        <div class="tc-status"><span class="tc-dot tc-dot-live"></span><span>Radar Lab</span></div>
+        <div class="rl-pills">
+          <span class="tc-pill tc-mono" id="rlLinkPill">link…</span>
+          <span class="tc-pill" id="rlFlatPill">IMU off</span>
+        </div>
+      </div>
+
+      <div class="rl-card">
+        <div class="rl-big" id="rlHint">Lay this phone flat on a table and leave it.</div>
+        <div class="rl-sub tc-mono" id="rlLocal">—</div>
+        <button type="button" class="tc-cta" id="rlEnableBtn" onclick="rlEnableMotion()" hidden>Enable motion sensor</button>
+      </div>
+
+      <div class="rl-card">
+        <div class="rl-label">What is happening in the room now?</div>
+        <div class="rl-segs" id="rlSegs"></div>
+        <div class="rl-sub" id="rlSegNow">Segment: none</div>
+      </div>
+
+      <div class="rl-actions">
+        <button type="button" class="tc-btn" onclick="rlCalibrate()">Recalibrate (in 10 s)</button>
+        <button type="button" class="tc-btn" id="rlExportBtn" onclick="rlExport()">Download CSV</button>
+      </div>
+      <button type="button" class="tc-btn tc-btn-warn" onclick="rlFinish()">End Radar Lab</button>
+    </div>

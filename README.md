@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="package.json"><img src="https://img.shields.io/github/package-json/v/small-hours-games/small-hours?label=version&labelColor=0b1530&color=facc15" alt="Current version"></a>
-  <a href="https://github.com/small-hours-games/small-hours/actions/workflows/docker.yml"><img src="https://img.shields.io/badge/tests-795%20passing-34d399?labelColor=0b1530" alt="Test suite status"></a>
+  <a href="https://github.com/small-hours-games/small-hours/actions/workflows/docker.yml"><img src="https://img.shields.io/badge/tests-931%20passing-34d399?labelColor=0b1530" alt="Test suite status"></a>
   <img src="https://img.shields.io/badge/node-22%2B-38bdf8?labelColor=0b1530" alt="Node.js 22 or later">
   <a href="android-tv/README.md"><img src="https://img.shields.io/badge/Android%20TV-v1.3-a78bfa?labelColor=0b1530" alt="Android TV companion app v1.3"></a>
 </p>
@@ -65,7 +65,7 @@ Open `http://<your-computer-ip>:3000/tv` (for example `http://192.168.1.50:3000/
 
 ## Games
 
-All eight lobby games below are built in and discovered automatically at startup:
+All ten lobby games below are built in and discovered automatically at startup:
 
 | Game | Players | AI Bots | What you're getting into |
 | --- | --- | --- | --- |
@@ -77,6 +77,8 @@ All eight lobby games below are built in and discovered automatically at startup
 | 🃏 **Blackjack** | 1–8 | — | Place bets, hit, stand, split, or double down against the dealer to 21. |
 | 🤠 **Texas Hold'em** | 1–8 | Up to 5 | No-Limit Hold'em with community cards on the TV and private hole cards on your phone. |
 | 🔮 **Tilt-Ball Arena** | 1–8 | Up to 5 | Tilt your phone (gyro or touch stick) to knock opponents off a shrinking 60 FPS TV arena. |
+| 🎾 **Small Hours Tennis** | 1–2 | 1 | Swing your phone like a racket to rally and smash in a 1v1 match on the TV. |
+| ⚡ **After Hours Runner** | 1–4 | Up to 3 | Race the synthwave cosmos, dodge barriers, and collect H-O-U-R-S letters. |
 
 Solo players automatically get AI seats from the robot cast (**Nova-7**, **Glitch**, **Prof. Byte**, **Turbo**, and **Echo**), complete with animated TV vector rigs and in-game quips. Bots fill empty seats cleanly and never earn session points.
 
@@ -108,7 +110,7 @@ Experimental / hidden games included in `games/` (`Högt/Lågt`, `Uno`, and the 
 
 ## Android TV App
 
-Smallhours includes a lightweight fullscreen **Android TV companion app (`v1.2`)** in [`android-tv/`](android-tv/) that opens `/tv` automatically, keeps the screen awake, enables hands-free audio/music playback, and guards navigation so Back twice exits cleanly.
+Smallhours includes a lightweight fullscreen **Android TV companion app (`v1.3`)** in [`android-tv/`](android-tv/) that opens `/tv` automatically, keeps the screen awake, enables hands-free audio/music playback, and guards navigation so Back twice exits cleanly.
 
 - **Night-Navy Rebrand:** Updated `640×360` Night-Navy 16:9 TV launcher banner generated directly from `smallhours-logo.svg`, Android 8+ adaptive launcher icons (`ic_launcher` & `ic_launcher_round`), and a matching dark Night-Navy splash & auto-retry offline screen.
 - **Build & Sideload:** See [`android-tv/README.md`](android-tv/README.md) for Downloader sideloading (`/download/smallhours-tv.apk`), `adb` install steps, keystore preservation, and running `PUBLISH=1 ./build.sh` with plain Android SDK tools (no Gradle required).
@@ -232,7 +234,7 @@ End-to-end JavaScript: **Node.js 22, Express 5, and `ws` WebSockets** on the bac
 | `games/` | Self-contained game modules (`index.js`, `rules.js`, optional `bot.js`, `client/`). |
 | `public/` | TV (`/tv`, `/host`), phone (`/player`), admin, PWA manifest, and shared assets. |
 | `src/fetcher/` | Trivia caching, Deezer playlist previews, Gemini TTS narration. |
-| `tests/` | Vitest suite (`70` files / `795` tests across engine, session, transport, and frontend). |
+| `tests/` | Vitest suite (`84` files / `931` tests across engine, session, transport, and frontend). |
 | `android-tv/` | Fullscreen Android TV wrapper app ([setup & build guide](android-tv/README.md)). |
 
 See [`AGENTS.md`](AGENTS.md) and [`games/README.md`](games/README.md) for architectural contracts and authoring guides.

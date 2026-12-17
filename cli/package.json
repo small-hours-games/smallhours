@@ -1,0 +1,24 @@
+{
+  "name": "smallhours-dev",
+  "version": "0.1.0",
+  "description": "smallhours: developer CLI for Small Hours Games (dev.smallhours.se)",
+  "type": "module",
+  "bin": {
+    "smallhours": "bin/smallhours.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/small-hours-games/smallhours.git",
+    "directory": "cli"
+  }
+}

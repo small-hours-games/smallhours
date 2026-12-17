@@ -30,7 +30,17 @@ Alternatives: copy the APK to a USB stick and open it with a file manager, or us
 PUBLISH=1 ./build.sh    # also copy to ../public/download/ (local testing only)
 TV_URL=https://other.host/tv ./build.sh   # point at another server
 VERSION_CODE=3 VERSION_NAME=1.2 ./build.sh   # bump the version for an update
+FLAVOR=dev ./build.sh   # -> dist/smallhours-tv-dev.apk, see below
 ```
+
+### Dev app
+
+`FLAVOR=dev ./build.sh` builds **Smallhours TV Dev**, a separate app for https://dev.smallhours.se:
+its own package (`se.aldervall.smallhours.tv.dev`), so it installs next to the production
+app, a gold DEV pill on its icon, banner and splash, and its own signing key
+(`keystore/smallhours-tv-dev.jks`, created on first build). Install it with
+`adb install -r dist/smallhours-tv-dev.apk`. It is never published; if its key is lost,
+uninstall the dev app once and reinstall.
 
 There's no Gradle. The script uses the plain SDK tools (aapt2, javac, d8, zipalign,
 apksigner). The first run downloads JDK 17 and the Android command-line tools (~750 MB)

@@ -19,6 +19,7 @@ import {
   unregisterDynamicGame,
 } from '../games/registry.js';
 import { notifyRoomCreated } from '../notifications/discord.js';
+import { BUILD_INFO } from '../version.js';
 
 export function setupApiV1Routes(app, manager, { keysFile, customGamesDir } = {}) {
   const router = express.Router();
@@ -26,6 +27,12 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir } = {}
   router.use(express.json({ limit: '1mb' }));
 
   // --- Games CRUD ---
+  // Who am I: lets a client (the smallhours CLI) check a key and show its label. Never the key itself.
+  router.get('/me', (req, res) => {
+    const { id, name, prefix, scopes, createdAt, lastUsedAt } = req.apiKey;
+    res.json({ key: { id, name, prefix, scopes, createdAt, lastUsedAt }, server: { version: BUILD_INFO.version, commit: BUILD_INFO.shortCommit || null } });
+  });
+
   router.get('/games', async (_req, res) => {
     const custom = await loadCustomGames(customGamesDir);
     const games = listGames().map(g => ({
@@ -102,7 +109,8 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir } = {}
   router.post('/rooms', (req, res) => {
     try {
       const room = manager.createRoom();
-      notifyRoomCreated(room.code).catch(() => {});
+      // Developer tools create many test rooms: { notify: false } keeps them out of Discord.
+      if (req.body?.notify !== false) notifyRoomCreated(room.code).catch(() => {});
       res.status(201).json({
         code: room.code,
         hostUrl: `/host/${room.code}`,
