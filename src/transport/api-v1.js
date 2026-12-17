@@ -2,7 +2,8 @@
 // Protected by API keys generated in /admin.
 
 import express from 'express';
-import { requireApiKey } from '../auth/api-keys.js';
+import { requireApiKey, requireScope } from '../auth/api-keys.js';
+import { getServerUpdater, activityFrom } from '../admin/server-update.js';
 import { createDeck, deal, shuffle } from '../cards/deck.js';
 import { createGame, processAction, getView, checkEnd } from '../engine/engine.js';
 import {
@@ -21,7 +22,7 @@ import {
 import { notifyRoomCreated } from '../notifications/discord.js';
 import { BUILD_INFO } from '../version.js';
 
-export function setupApiV1Routes(app, manager, { keysFile, customGamesDir } = {}) {
+export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serverUpdater = getServerUpdater() } = {}) {
   const router = express.Router();
   router.use(requireApiKey(keysFile));
   router.use(express.json({ limit: '1mb' }));
@@ -31,6 +32,21 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir } = {}
   router.get('/me', (req, res) => {
     const { id, name, prefix, scopes, createdAt, lastUsedAt } = req.apiKey;
     res.json({ key: { id, name, prefix, scopes, createdAt, lastUsedAt }, server: { version: BUILD_INFO.version, commit: BUILD_INFO.shortCommit || null } });
+  });
+
+  // Server version vs. the newest image on GitHub, and "update now" (smallhours update).
+  // Restarting a server is never a default permission: the key needs server:update.
+  router.get('/server/update', requireScope('server:update'), async (req, res) => {
+    res.json(await serverUpdater.status({ ...activityFrom(manager), refresh: req.query.refresh === '1' }));
+  });
+
+  router.post('/server/update', requireScope('server:update'), async (req, res) => {
+    try {
+      const pending = await serverUpdater.request({ by: `API key ${req.apiKey.name} (${req.apiKey.prefix})` });
+      res.status(202).json({ ok: true, pending });
+    } catch (err) {
+      res.status(500).json({ error: `Could not request the update: ${err.message}` });
+    }
   });
 
   router.get('/games', async (_req, res) => {

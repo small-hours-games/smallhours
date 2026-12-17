@@ -43,6 +43,35 @@
       <p class="text-sm text-slate-400">OIDC-authenticated API key management, lobby visibility, lobby music, and custom Card / Quiz game builder.</p>
     </div>
 
+    <!-- Server version and update -->
+    <section id="serverUpdateSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">Server</h2>
+          <p class="text-sm text-slate-400">This server's version and the newest image built on GitHub. The server also updates itself every 5 minutes when no rooms are open.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="serverCheckBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold">Check for update</button>
+          <button id="serverUpdateBtn" type="button" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed">Update Server</button>
+        </div>
+      </div>
+      <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3">
+          <dt class="text-xs text-slate-400">Running</dt>
+          <dd id="serverRunning" class="font-mono mt-0.5">…</dd>
+        </div>
+        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3">
+          <dt class="text-xs text-slate-400">Newest on GitHub (<span id="serverChannel">main</span>)</dt>
+          <dd id="serverLatest" class="font-mono mt-0.5">…</dd>
+        </div>
+        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3">
+          <dt class="text-xs text-slate-400">Status</dt>
+          <dd id="serverState" class="mt-0.5">…</dd>
+        </div>
+      </dl>
+      <p id="serverHostNote" class="text-xs text-slate-500"></p>
+    </section>
+
     <!-- API Keys -->
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -52,6 +81,10 @@
         </div>
         <form id="newKeyForm" class="flex items-center gap-2">
           <input id="keyNameInput" type="text" placeholder="Key name (e.g. my-card-bot)" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-sky-500" required>
+          <label class="flex items-center gap-1.5 text-xs text-slate-300 whitespace-nowrap" title="Lets the key run 'smallhours update' (restart this server on the newest image)">
+            <input id="keyServerUpdate" type="checkbox" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
+            May update the server
+          </label>
           <button type="submit" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold">Generate Key</button>
         </form>
       </div>

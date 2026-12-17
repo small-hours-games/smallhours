@@ -18,6 +18,7 @@ const COMMANDS = [
   ['games', 'List the games on the server, built-in and custom'],
   ['quiz push', 'Upload a quiz from a CSV or JSON file: smallhours quiz push questions.csv'],
   ['play', 'Open a test room and print the TV and phone links: smallhours play [game]'],
+  ['update', 'Update a server to the newest build on GitHub: smallhours update [--check] [--yes]'],
   ['help', 'Show this list, or help for one command: smallhours help connect'],
 ];
 
@@ -39,6 +40,18 @@ const HELP = {
   CSV header: question, correct, wrong1, wrong2, wrong3 (+ optional category, difficulty, image).
   JSON: an array of { question, correctAnswer, incorrectAnswers[] }, or a full quiz spec.
   Pushing again with the same id replaces the quiz. --dry-run prints the spec instead.`,
+  update: `smallhours update [--server-login <host>] [--check] [--yes]
+
+  Compares the server with the newest image GitHub built for it (dev.smallhours.se follows
+  the dev branch, smallhours.se follows main), then asks the server's host to update now and
+  waits until the new version answers. The server also updates itself every 5 minutes when
+  no rooms are open; this is for "now".
+
+  --check   only show the versions, change nothing
+  --yes     don't ask, even when people are playing (they are disconnected on restart)
+  --force   update even when the server already runs the newest build
+
+  Needs a key with the "May update the server" permission (server:update).`,
   play: `smallhours play [game] [--server-login <host>]
 
   Opens a test room (no Discord notification) and prints the TV and phone links.
@@ -46,11 +59,11 @@ const HELP = {
 };
 
 export async function main(argv, io = defaultIo()) {
-  const { positional, flags } = parseArgs(argv, { booleans: ['dry-run', 'help', 'json'] });
+  const { positional, flags } = parseArgs(argv, { booleans: ['dry-run', 'help', 'json', 'check', 'yes', 'force'] });
   const [cmd, ...rest] = positional;
   if (!cmd || cmd === 'help' || flags.help) return help(rest[0] || (flags.help ? cmd : undefined), io);
   const handler = {
-    connect, disconnect, whoami, status, games, quiz, play,
+    connect, disconnect, whoami, status, games, quiz, play, update,
     version: async () => { io.out(`smallhours ${io.version}`); return 0; },
   }[cmd];
   if (!handler) {
@@ -72,6 +85,14 @@ function defaultIo() {
       return Buffer.concat(chunks).toString('utf8');
     },
     readFile: p => fs.readFile(p, 'utf8'),
+    confirm: async question => {
+      if (!process.stdin.isTTY) return false;
+      const rl = (await import('node:readline/promises')).createInterface({ input: process.stdin, output: process.stderr });
+      const answer = await rl.question(`${question} [y/N] `);
+      rl.close();
+      return /^y(es)?$/i.test(answer.trim());
+    },
+    sleep: ms => new Promise(r => setTimeout(r, ms)),
     qr: text => new Promise(resolve => {
       execFile('qrencode', ['-t', 'ansiutf8', '-m', '1', text], (err, stdout) => resolve(err ? null : stdout));
     }),
@@ -208,4 +229,61 @@ async function play(rest, flags, io) {
   if (qr) io.out(qr);
   io.out(game ? `Join with phones; the first phone picks "${game}" and starts it.` : 'Join with phones and pick a game.');
   return 0;
+}
+
+async function update(_rest, flags, io) {
+  const { server, apiKey } = await target(flags, io);
+  const short = sha => (sha ? String(sha).slice(0, 7) : '?');
+  const st = await request(server, '/api/v1/server/update?refresh=1', { apiKey, fetchImpl: io.fetch });
+  const latest = st.latest.error ? `can't check (${st.latest.error})` : `v${st.latest.version || '?'} ${short(st.latest.sha)}${st.latest.title ? `  "${st.latest.title}"` : ''}`;
+  io.out(`${server} (follows ${st.channel})`);
+  io.out(`  running: v${st.running.version} ${short(st.running.commit)}`);
+  io.out(`  newest:  ${latest}`);
+  const busy = st.players > 0 || st.rooms > 0;
+  const activity = `${st.players} player(s) in ${st.rooms} room(s)${st.games ? `, ${st.games} game(s) in progress` : ''}`;
+  io.out(`  playing: ${busy ? `⚠ ${activity}` : 'nobody'}`);
+  if (st.host) io.out(`  host:    ${st.host.message || st.host.state} (${st.host.at})`);
+  if (flags.check) {
+    io.out(st.updateAvailable ? '\nAn update is available. Run: smallhours update' : '\nUp to date.');
+    return 0;
+  }
+  if (st.pending) { io.out(`\nAn update was already requested at ${st.pending.requestedAt}; waiting for it.`); }
+  else {
+    if (!st.updateAvailable && !flags.force) {
+      io.out(st.latest.error ? '\nCould not compare with GitHub; use --force to update anyway.' : '\nAlready up to date. (--force restarts it anyway.)');
+      return 0;
+    }
+    if (busy) {
+      io.err(`\n⚠ WARNING: people are playing on ${server} right now: ${activity}.`);
+      io.err('Updating restarts the server: everyone is disconnected and running games end.');
+      io.err('Waiting is safer: the server updates by itself once nobody is playing.');
+      const ok = flags.yes || await io.confirm('Update anyway and disconnect them?');
+      if (!ok) { io.out('Not updated.'); return 1; }
+    }
+    await request(server, '/api/v1/server/update', { apiKey, method: 'POST', body: {}, fetchImpl: io.fetch });
+    io.out('\nUpdate requested. Waiting for the server to come back…');
+  }
+  const from = st.running.commit;
+  const deadline = Date.now() + (Number(io.env.SMALLHOURS_UPDATE_TIMEOUT_S) || 300) * 1000;
+  while (Date.now() < deadline) {
+    await io.sleep(4000);
+    let v = null;
+    try { v = await request(server, '/api/version', { fetchImpl: io.fetch }); } catch { /* restarting */ }
+    if (v?.commit && v.commit !== from) {
+      io.out(`Updated: ${server} now runs v${v.version} ${short(v.commit)}.`);
+      return 0;
+    }
+    if (v && flags.force && !st.updateAvailable) {
+      // A forced restart on the same build: done once the host reports it.
+      try {
+        const now = await request(server, '/api/v1/server/update', { apiKey, fetchImpl: io.fetch });
+        if (!now.pending && now.host && Date.parse(now.host.at) > Date.parse(st.host?.at || 0)) {
+          io.out(`Done: ${now.host.message || now.host.state}`);
+          return now.host.state === 'failed' ? 1 : 0;
+        }
+      } catch { /* restarting */ }
+    }
+  }
+  io.err(`Gave up waiting. Check: smallhours update --check, or ${server}/admin`);
+  return 1;
 }
