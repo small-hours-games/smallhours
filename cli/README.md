@@ -31,5 +31,5 @@ Pushing again with the same `--id` replaces the quiz. `--dry-run` shows what wou
 
 The CLI lives in the platform repo so it is tested against the real `/api/v1`:
 `npx vitest run tests/cli` from the repo root. Run it locally with `node cli/bin/smallhours.js`.
-The AUR recipe is `cli/aur/PKGBUILD`; it installs the `cli-v<version>` tag from GitHub.
+The AUR recipe is `cli/aur/PKGBUILD`; it installs the `smallhours-cli-<version>.tar.gz` asset (cli/ only) that the "CLI release" workflow attaches to the `cli-v<version>` GitHub release.
 MIT licensed (see `LICENSE`).
