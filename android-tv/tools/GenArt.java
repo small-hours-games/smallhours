@@ -23,7 +23,8 @@ import javax.imageio.ImageIO;
 /**
  * Generate Android TV launcher icons (legacy + adaptive), splash mark, and the
  * Night-Navy 16:9 home-screen banner directly from the canonical brand SVG art.
- * Usage: java GenArt <resDir> <brandImagesDir>
+ * Usage: java GenArt <resDir> <brandImagesDir> [dev]
+ * With "dev", every asset gets a gold DEV pill so the dev build is easy to tell apart.
  */
 public class GenArt {
     private static final Color NIGHT_NAVY = new Color(0x0b, 0x15, 0x30);
@@ -32,6 +33,8 @@ public class GenArt {
     private static final Color VIOLET = new Color(0xa7, 0x8b, 0xfa);
     private static final Color ROSE = new Color(0xfb, 0x71, 0x85);
     private static final Color GOLD = new Color(0xfa, 0xcc, 0x15);
+
+    private static boolean dev = false;
 
     private static final double[] CARD_ANGLES = { -24.0, -8.0, 8.0, 24.0 };
     private static final Color[] CARD_COLORS = { SKY, VIOLET, ROSE, GOLD };
@@ -66,6 +69,7 @@ public class GenArt {
         File res = new File(args[0]);
         File brand = new File(args.length > 1 ? args[1] : "../public/images");
         List<VectorPath> wordmark = parseWordmark(new File(brand, "smallhours-logo.svg"));
+        dev = args.length > 2 && "dev".equals(args[2]);
 
         // 1. Legacy square-rounded + round launcher icons (mdpi..xxxhdpi)
         for (String[] density : LEGACY_DENSITIES) {
@@ -79,6 +83,7 @@ public class GenArt {
             double pad = size * (5.0 / 64.0);
             double markScale = (size / 64.0) * 0.84375;
             drawCardMark(g, pad, pad, markScale);
+            if (dev) drawDevPill(g, size * 0.5, size * 0.80, size * 0.22);
             g.dispose();
             write(launcher, new File(res, "mipmap-" + density[0] + "/ic_launcher.png"));
 
@@ -88,6 +93,7 @@ public class GenArt {
             gr.fill(new Ellipse2D.Double(0, 0, size, size));
             double roundScale = (size / 64.0) * 0.78125;
             drawCardMark(gr, size * 0.5 - 32.0 * roundScale, size * 0.5 - 31.0 * roundScale, roundScale);
+            if (dev) drawDevPill(gr, size * 0.5, size * 0.78, size * 0.22);
             gr.dispose();
             write(round, new File(res, "mipmap-" + density[0] + "/ic_launcher_round.png"));
         }
@@ -99,6 +105,7 @@ public class GenArt {
             Graphics2D gf = smooth(fg);
             double markScale = (size * (62.0 / 108.0)) / 64.0;
             drawCardMark(gf, size * 0.5 - 32.0 * markScale, size * 0.5 - 30.5 * markScale, markScale);
+            if (dev) drawDevPill(gf, size * 0.5, size * 0.70, size * 0.14);
             gf.dispose();
             write(fg, new File(res, "mipmap-" + density[0] + "/ic_launcher_foreground.png"));
         }
@@ -108,6 +115,7 @@ public class GenArt {
         Graphics2D gs = smooth(splash);
         double splashScale = 232.0 / 64.0;
         drawCardMark(gs, 128.0 - 32.0 * splashScale, 128.0 - 30.5 * splashScale, splashScale);
+        if (dev) drawDevPill(gs, 128.0, 222.0, 46.0);
         gs.dispose();
         write(splash, new File(res, "drawable-xhdpi/splash_mark.png"));
 
@@ -134,7 +142,7 @@ public class GenArt {
 
         double logoScale = 500.0 / 280.0;
         double logoX = 70.0;
-        double logoY = (360.0 - 64.0 * logoScale) / 2.0 - 3.0;
+        double logoY = (360.0 - 64.0 * logoScale) / 2.0 - (dev ? 24.0 : 3.0);
         drawCardMark(gb, logoX, logoY, logoScale);
 
         AffineTransform prev = gb.getTransform();
@@ -145,6 +153,7 @@ public class GenArt {
             gb.fill(part.shape);
         }
         gb.setTransform(prev);
+        if (dev) drawDevPill(gb, DEV_PILL_X, logoY + 64.0 * logoScale + 26.0, 42.0);
 
         // Crisp 4-color bottom edge bar matching the 4 card brand palette
         Color[] barColors = {
@@ -159,6 +168,22 @@ public class GenArt {
         }
         gb.dispose();
         write(banner, new File(res, "drawable-xhdpi/banner.png"));
+    }
+
+    /** Banner: centre of the DEV pill under the wordmark (tuned by eye on the 640x360 banner). */
+    private static final double DEV_PILL_X = 388.0;
+
+    /** A gold rounded pill reading DEV in Night-Navy, centred on (cx, cy), h pixels tall. */
+    private static void drawDevPill(Graphics2D g, double cx, double cy, double h) {
+        java.awt.Font font = new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD, 100)
+            .deriveFont((float) (h * 0.66));
+        java.awt.font.GlyphVector gv = font.createGlyphVector(g.getFontRenderContext(), "DEV");
+        java.awt.geom.Rectangle2D tb = gv.getVisualBounds();
+        double w = tb.getWidth() + h * 0.9;
+        g.setColor(GOLD);
+        g.fill(new RoundRectangle2D.Double(cx - w / 2, cy - h / 2, w, h, h, h));
+        g.setColor(NIGHT_NAVY);
+        g.fill(gv.getOutline((float) (cx - tb.getCenterX()), (float) (cy - tb.getCenterY())));
     }
 
     private static void drawCardMark(Graphics2D g, double offsetX, double offsetY, double scale) {

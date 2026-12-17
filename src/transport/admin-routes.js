@@ -37,6 +37,8 @@ import { rateLimit } from './rate-limit.js';
 import { getPotStore } from '../pot/store.js';
 import { DEFAULT_BANK_PCT, MIN_POT_PLAYERS } from '../pot/payout.js';
 import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
+import { defaultLobbyIdleStore } from '../music/lobby-idle.js';
+import { getServerUpdater, activityFrom } from '../admin/server-update.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url));
 
@@ -165,7 +167,7 @@ function buildTablesSnapshot(manager) {
   };
 }
 
-export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager } = {}) {
+export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager, lobbyIdleStore = defaultLobbyIdleStore, serverUpdater = getServerUpdater() } = {}) {
   const pageLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
 
   app.get('/admin', pageLimiter, async (req, res) => {
@@ -395,6 +397,35 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       restart: Boolean(restart),
     }) || 0;
   };
+
+  // Empty-lobby etiquette: lower the lobby music after N quiet minutes (off by default)
+  // Server version vs. the newest image built on GitHub, and the "Update Server" request.
+  app.get('/admin/api/update', requireAdminSession, async (req, res) => {
+    res.json(await serverUpdater.status({ ...activityFrom(manager), refresh: req.query.refresh === '1' }));
+  });
+
+  app.post('/admin/api/update', requireAdminSession, async (req, res) => {
+    const u = req.adminUser || {};
+    const by = u.email || u.name || u.sub || 'admin';
+    try {
+      const pending = await serverUpdater.request({ by });
+      res.status(202).json({ ok: true, pending });
+    } catch (err) {
+      res.status(500).json({ error: `Could not request the update: ${err.message}` });
+    }
+  });
+
+  app.get('/admin/api/lobby-idle', requireAdminSession, (_req, res) => res.json(lobbyIdleStore.get()));
+
+  app.put('/admin/api/lobby-idle', requireAdminSession, express.json(), async (req, res) => {
+    try {
+      const idle = await lobbyIdleStore.set(req.body || {});
+      manager.wsControls?.broadcastHosts?.({ type: 'LOBBY_IDLE_UPDATED', idle });
+      res.json(idle);
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not save' });
+    }
+  });
 
   app.get('/admin/api/lobby-music', requireAdminSession, async (_req, res) => {
     try {

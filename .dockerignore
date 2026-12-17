@@ -21,3 +21,6 @@ games/**/*.test.js
 android-tv/build
 android-tv/dist
 android-tv/keystore
+
+# The developer CLI is published to npm/AUR, not served
+cli

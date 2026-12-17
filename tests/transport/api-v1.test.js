@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createApiKey } from '../../src/auth/api-keys.js';
+import { createServerUpdater } from '../../src/admin/server-update.js';
 import { setupApiV1Routes } from '../../src/transport/api-v1.js';
 import { setupAdminRoutes } from '../../src/transport/admin-routes.js';
 import { RoomManager } from '../../src/session/manager.js';
@@ -17,6 +18,7 @@ describe('/api/v1 and /admin HTTP integration', () => {
   let baseUrl;
   let apiKey;
   let manager;
+  let serverUpdater;
 
   beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sh-api-v1-'));
@@ -28,7 +30,14 @@ describe('/api/v1 and /admin HTTP integration', () => {
     manager = new RoomManager();
     const app = express();
     setupAdminRoutes(app);
-    setupApiV1Routes(app, manager, { keysFile, customGamesDir: customDir });
+    serverUpdater = createServerUpdater({
+      dir: path.join(tmpDir, 'admin'),
+      buildInfo: { version: '1.0.0', commit: 'a'.repeat(40) },
+      fetchImpl: async url => (String(url).includes('/actions/')
+        ? Response.json({ workflow_runs: [{ head_sha: 'b'.repeat(40), display_title: 'new' }] })
+        : Response.json({ version: '1.1.0' })),
+    });
+    setupApiV1Routes(app, manager, { keysFile, customGamesDir: customDir, serverUpdater });
     await new Promise(resolve => {
       server = app.listen(0, () => {
         baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -51,6 +60,36 @@ describe('/api/v1 and /admin HTTP integration', () => {
 
     const apiRes = await fetch(`${baseUrl}/api/v1/games`);
     expect(apiRes.status).toBe(401);
+  });
+
+  it('tells a key holder who they are, without the key', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/me`, { headers: { Authorization: `Bearer ${apiKey}` } });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.key).toMatchObject({ name: 'Integration Key', prefix: apiKey.slice(0, 16) });
+    expect(body.key.scopes).toContain('games:write');
+    expect(JSON.stringify(body)).not.toContain(apiKey);
+    expect(JSON.stringify(body)).not.toContain('keyHash');
+    expect(typeof body.server.version).toBe('string');
+    expect((await fetch(`${baseUrl}/api/v1/me`)).status).toBe(401);
+  });
+
+  it('only lets keys with the server:update permission see or request a server update', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/server/update`, { headers: { Authorization: `Bearer ${apiKey}` } });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/server:update/);
+    expect((await fetch(`${baseUrl}/api/v1/server/update`, { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` } })).status).toBe(403);
+    await expect(fs.stat(path.join(tmpDir, 'admin', 'update-request.json'))).rejects.toThrow();
+
+    const ops = await createApiKey({ name: 'Ops', scopes: ['server:update', 'bogus:scope'] }, keysFile);
+    expect(ops.record.scopes).toEqual(['server:update']);
+    const auth = { Authorization: `Bearer ${ops.rawKey}` };
+    const st = await (await fetch(`${baseUrl}/api/v1/server/update`, { headers: auth })).json();
+    expect(st).toMatchObject({ updateAvailable: true, rooms: 0, running: { version: '1.0.0' }, latest: { version: '1.1.0' } });
+    const post = await fetch(`${baseUrl}/api/v1/server/update`, { method: 'POST', headers: auth });
+    expect(post.status).toBe(202);
+    const pending = JSON.parse(await fs.readFile(path.join(tmpDir, 'admin', 'update-request.json'), 'utf8'));
+    expect(pending.by).toMatch(/^API key Ops \(sh_live_/);
   });
 
   it('creates custom card and quiz games, deals shared cards, and cleans up', async () => {

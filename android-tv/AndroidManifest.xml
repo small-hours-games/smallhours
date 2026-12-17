@@ -4,6 +4,8 @@
     package="se.aldervall.smallhours.tv">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Radar Lab: read the TV's own WiFi signal strength (install-time, no prompt, no location) -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <!-- Android TV: show in the TV launcher, but don't require TV-only hardware -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

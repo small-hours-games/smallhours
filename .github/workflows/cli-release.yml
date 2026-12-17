@@ -1,0 +1,102 @@
+name: CLI release
+
+# On a cli-v<version> tag, publish a GitHub release with a tarball of cli/ only,
+# so the AUR package downloads a few KB instead of the whole repo, then update the
+# AUR package smallhours-dev to that version.
+# Releasing is: bump cli/package.json, tag cli-v<version>, push the tag.
+# "Run workflow" with an existing tag republishes it to the AUR (the release is kept).
+on:
+  push:
+    tags: ['cli-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish to the AUR, e.g. cli-v0.1.1
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches cli/package.json
+        run: |
+          v="${GITHUB_REF_NAME#cli-v}"
+          pkg="$(node -p "require('./cli/package.json').version")"
+          test "$v" = "$pkg" || { echo "tag $GITHUB_REF_NAME does not match cli/package.json $pkg"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Build tarball
+        run: |
+          git archive --format=tar --prefix="smallhours-cli-v$VERSION/" "$GITHUB_REF_NAME" cli \
+            | gzip -n > "smallhours-cli-$VERSION.tar.gz"
+          sha256sum "smallhours-cli-$VERSION.tar.gz"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "smallhours-cli-$VERSION.tar.gz" \
+            --title "smallhours CLI $VERSION" \
+            --notes "Developer CLI tarball (cli/ only), used by the AUR package smallhours-dev."
+
+  aur:
+    needs: release
+    # Also runs on a manual dispatch, where the release job is skipped.
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git openssh
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Fill in version and checksum
+        run: |
+          case "$TAG" in cli-v*) ;; *) echo "tag must look like cli-v1.2.3, got $TAG"; exit 1 ;; esac
+          v="${TAG#cli-v}"
+          url="https://github.com/${{ github.repository }}/releases/download/$TAG/smallhours-cli-$v.tar.gz"
+          curl -fsSL --retry 5 --retry-delay 5 -o /tmp/src.tar.gz "$url"
+          sum="$(sha256sum /tmp/src.tar.gz | cut -d' ' -f1)"
+          useradd -m builder
+          install -d -o builder /tmp/pkg
+          sed -e "s/^pkgver=.*/pkgver=$v/" -e "s/^pkgrel=.*/pkgrel=1/" -e "s/^sha256sums=.*/sha256sums=('$sum')/" \
+            cli/aur/PKGBUILD > /tmp/pkg/PKGBUILD
+          chown builder /tmp/pkg/PKGBUILD
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          grep -E '^(pkgver|sha256sums)=' /tmp/pkg/PKGBUILD
+
+      - name: Build the package (makepkg refuses to run as root)
+        run: |
+          su builder -c 'cd /tmp/pkg && makepkg -f --nodeps --noconfirm && makepkg --printsrcinfo > .SRCINFO'
+          ls -l /tmp/pkg/*.pkg.tar.zst
+
+      - name: Push to the AUR
+        env:
+          AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          test -n "$AUR_KEY" || { echo "AUR_SSH_PRIVATE_KEY secret is missing"; exit 1; }
+          install -d -m 700 /tmp/ssh
+          printf '%s\n' "$AUR_KEY" > /tmp/ssh/aur && chmod 600 /tmp/ssh/aur
+          # aur.archlinux.org ED25519, SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > /tmp/ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i /tmp/ssh/aur -o IdentitiesOnly=yes -o UserKnownHostsFile=/tmp/ssh/known_hosts -o StrictHostKeyChecking=yes"
+          git clone ssh://aur@aur.archlinux.org/smallhours-dev.git /tmp/aur
+          cp /tmp/pkg/PKGBUILD /tmp/pkg/.SRCINFO /tmp/aur/
+          cd /tmp/aur
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then echo "AUR already has smallhours-dev $VERSION"; exit 0; fi
+          git commit -m "smallhours-dev $VERSION"
+          git push origin HEAD:master

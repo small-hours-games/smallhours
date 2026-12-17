@@ -1,4 +1,22 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+// The quiz's prepare() fetches questions from OpenTrivia DB. Serve canned questions
+// instead so this test runs offline and doesn't write the on-disk question cache.
+vi.mock('../../src/fetcher/cached-fetcher.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchQuestions: vi.fn(async (categoryId, amount = 10) => ({
+    ok: true,
+    questions: Array.from({ length: amount }, (_, i) => ({
+      id: `q${i}`,
+      question: `Question ${i}?`,
+      correct_answer: 'Right',
+      incorrect_answers: ['Wrong 1', 'Wrong 2', 'Wrong 3'],
+      category: 'General Knowledge',
+      difficulty: 'easy',
+    })),
+  })),
+}));
+
 import { Room } from '../../src/session/room.js';
 import { createGame, processAction, checkEnd } from '../../src/engine/engine.js';
 import hilow from '../../games/card-hilow/rules.js';
