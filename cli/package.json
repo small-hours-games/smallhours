@@ -1,6 +1,6 @@
 {
   "name": "smallhours-dev",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "smallhours: developer CLI for Small Hours Games (dev.smallhours.se)",
   "type": "module",
   "bin": {
