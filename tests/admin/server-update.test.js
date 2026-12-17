@@ -15,7 +15,7 @@ export function fakeGithub({ sha = NEWER, version = '9.9.9', fail = false } = {}
     if (String(url).includes('/actions/workflows/')) {
       return Response.json({ workflow_runs: [{ head_sha: sha, display_title: 'feat: shiny\nbody', updated_at: '2026-12-17T01:00:00Z', html_url: 'https://github.com/x/runs/1' }] });
     }
-    if (String(url).includes('raw.githubusercontent.com')) return Response.json({ version });
+    if (new URL(url).hostname === 'raw.githubusercontent.com') return Response.json({ version });
     return new Response('nope', { status: 404 });
   };
   return { fetchImpl, calls };

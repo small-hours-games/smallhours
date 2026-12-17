@@ -187,12 +187,15 @@ describe('smallhours update', () => {
         ? Response.json({ workflow_runs: [{ head_sha: 'b'.repeat(40), display_title: 'feat: new thing' }] })
         : Response.json({ version: '1.1.0' })),
     });
+    // Stands in for the host: once an update is requested, the restarted server reports the new commit.
+    const request = updater.request;
+    updater.request = async (...a) => {
+      const pending = await request(...a);
+      served = { commit: 'b'.repeat(40), version: '1.1.0' };
+      return pending;
+    };
     const app = express();
-    // The host picks up the request file and the restarted server reports the new commit.
-    app.get('/api/version', async (_req, res) => {
-      try { await fs.stat(path.join(adminDir, 'update-request.json')); served = { commit: 'b'.repeat(40), version: '1.1.0' }; } catch { /* not requested */ }
-      res.json(served);
-    });
+    app.get('/api/version', (_req, res) => res.json(served));
     setupApiV1Routes(app, fakeManager, { keysFile, customGamesDir: path.join(tmp, 'custom'), serverUpdater: updater });
     await new Promise(r => { server = app.listen(0, '127.0.0.1', r); });
     base = `http://127.0.0.1:${server.address().port}`;
