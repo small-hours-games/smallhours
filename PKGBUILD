@@ -13,7 +13,7 @@ license=('MIT')
 depends=('nodejs>=22')
 optdepends=('qrencode: QR code for the phone link in smallhours play')
 source=("https://github.com/small-hours-games/smallhours/releases/download/cli-v$pkgver/smallhours-cli-$pkgver.tar.gz")
-sha256sums=('1d4cb45d689f525d1c559fabbde2489511aec621e204f2e70b03e0b67afa7d99')
+sha256sums=('976d218c948273615bac87a2e39135a4dbd775e123c94efcf5db7e73ffff93d6')
 
 package() {
   cd "smallhours-cli-v$pkgver/cli"
