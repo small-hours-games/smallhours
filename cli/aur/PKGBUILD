@@ -1,8 +1,8 @@
 # Maintainer: Small Hours Games
 # AUR package for the smallhours developer CLI (installs the `smallhours` command).
-# Release: tag the platform repo `cli-v<version>` (matching cli/package.json) and push the tag;
-# the "CLI release" workflow attaches a cli/-only tarball to that release. Then bump pkgver here
-# and run `updpkgsums && makepkg --printsrcinfo > .SRCINFO` in the AUR clone.
+# Template: the "CLI release" workflow (.github/workflows/cli-release.yml) fills in pkgver and
+# sha256sums for each cli-v<version> tag and pushes the result to the AUR. Releasing is only:
+# bump cli/package.json, tag cli-v<version>, push the tag.
 pkgname=smallhours-dev
 pkgver=0.1.1
 pkgrel=1
