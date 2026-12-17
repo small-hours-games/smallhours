@@ -1,0 +1,37 @@
+name: CLI release
+
+# On a cli-v<version> tag, publish a GitHub release with a tarball of cli/ only,
+# so the AUR package downloads a few KB instead of the whole repo.
+on:
+  push:
+    tags: ['cli-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches cli/package.json
+        run: |
+          v="${GITHUB_REF_NAME#cli-v}"
+          pkg="$(node -p "require('./cli/package.json').version")"
+          test "$v" = "$pkg" || { echo "tag $GITHUB_REF_NAME does not match cli/package.json $pkg"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Build tarball
+        run: |
+          git archive --format=tar --prefix="smallhours-cli-v$VERSION/" "$GITHUB_REF_NAME" cli \
+            | gzip -n > "smallhours-cli-$VERSION.tar.gz"
+          sha256sum "smallhours-cli-$VERSION.tar.gz"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "smallhours-cli-$VERSION.tar.gz" \
+            --title "smallhours CLI $VERSION" \
+            --notes "Developer CLI tarball (cli/ only), used by the AUR package smallhours-dev."
