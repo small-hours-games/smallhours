@@ -3,8 +3,8 @@
 Build and try games on **dev.smallhours.se** from your terminal. No dependencies; Node 22+.
 
 ```bash
-yay -S smallhours-dev            # Arch (AUR), or:
-npm install -g smallhours-dev    # anywhere with Node 22
+yay -S smallhours-dev            # Arch (AUR)
+node cli/bin/smallhours.js       # anywhere with Node 22, from a clone of this repo
 
 smallhours                       # lists every command
 smallhours connect --server-login dev.smallhours.se --api-key=sh_live_...
@@ -31,4 +31,5 @@ Pushing again with the same `--id` replaces the quiz. `--dry-run` shows what wou
 
 The CLI lives in the platform repo so it is tested against the real `/api/v1`:
 `npx vitest run tests/cli` from the repo root. Run it locally with `node cli/bin/smallhours.js`.
-The AUR recipe is `cli/aur/PKGBUILD`.
+The AUR recipe is `cli/aur/PKGBUILD`; it installs the `cli-v<version>` tag from GitHub.
+MIT licensed (see `LICENSE`).
