@@ -133,6 +133,8 @@ export async function handleStartMiniGame(ws, meta, room, msg, ctx) {
     broadcastToRoom(room.code, { type: 'GAME_STATE', ...hostView, gameType: msg.gameType, phase: room.game.state.phase, ...clock, playerNames: pNames }, { hostsOnly: true });
     if (!counting) ctx.scheduleBotTurn?.(room);
   } catch (err) {
+    // The phone sees the message; log it too, or a failed start leaves no trace on the server.
+    console.error(`[game] ${msg.gameType} failed to start in room ${room.code}:`, err.message);
     send(ws, { type: 'ERROR', message: err.message });
   } finally {
     room.startingGame = false;

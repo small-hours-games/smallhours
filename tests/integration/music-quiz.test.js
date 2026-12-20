@@ -154,6 +154,18 @@ describe('Music Quiz', () => {
     fetchPlaylistTracks.mockResolvedValue({ ok: false, error: { code: 'NETWORK_ERROR', message: 'offline' } });
     await expect(room.startGame('music-quiz', {})).rejects.toThrow(/Failed to load music: offline/);
   });
+
+  it('logs a failed start on the server as well as telling the phone', async () => {
+    fetchPlaylistTracks.mockResolvedValue({ ok: false, error: { code: 'NETWORK_ERROR', message: 'fetch failed' } });
+    room.suggestGame(admin, 'music-quiz');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ctx = makeCtx();
+    await handleStartVotedGame({}, { playerId: admin }, room, {}, ctx);
+    expect(ctx.sent.find(m => m.type === 'ERROR').message).toMatch(/Failed to load music: fetch failed/);
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining(`music-quiz failed to start in room ${room.code}`), expect.stringMatching(/fetch failed/));
+    expect(room.startingGame).toBe(false);
+    logged.mockRestore();
+  });
 });
 
 describe('buildMixedQuestions', () => {
