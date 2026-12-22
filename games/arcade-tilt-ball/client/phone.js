@@ -255,18 +255,13 @@
     } catch {}
   }
 
-  window.tbEnableGyro = async function tbEnableGyro() {
-    try {
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        const res = await DeviceOrientationEvent.requestPermission();
-        if (res !== 'granted') { showToast('Gyro permission denied — use touch pad', 'info'); return; }
-      }
-      attachGyro();
-      document.getElementById('tbGyroBtn').textContent = 'Gyro Active ✓';
-    } catch {
-      attachGyro();
-    }
-  };
+  const motion = SH.motionAccess({
+    onReady: attachGyro,
+    onState(s) {
+      const hint = document.getElementById('tbPadHint');
+      if (hint) hint.textContent = { on: 'Tilt your phone or drag the pad to steer', touch: 'Touch the screen once to steer by tilting', denied: 'Motion is blocked: drag the pad to steer' }[s];
+    },
+  });
 
   window.tbZero = function tbZero() {
     tb.zeroBeta = tb.rawBeta;
@@ -297,8 +292,7 @@
     attachPadListeners();
     if (tb.active && !tb.pc) startRtc();
 
-    const needsTap = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
-    if (!needsTap && !tb.listening) attachGyro();
+    if (tb.active) motion.start();
 
     document.getElementById('tbRoundPill').textContent = 'R' + msg.round + '/' + msg.maxRounds;
     document.getElementById('tbScorePill').textContent = tcNum(msg.scores?.[state.playerId] || 0) + ' pts';
@@ -332,6 +326,7 @@
       tb.boostUntil = 0;
       tb.boostCooldownUntil = 0;
       stopBoostTicker();
+      motion.stop();
       window.removeEventListener('deviceorientation', onOrient);
       if (tb.timer) { clearInterval(tb.timer); tb.timer = null; }
       clearTimeout(tb.trailing);

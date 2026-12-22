@@ -108,7 +108,7 @@
       } else {
         readoutEl.textContent = sl.permission === 'denied'
           ? 'Sensor permission denied'
-          : 'Tap "Enable Sensors" or use sliders below';
+          : 'Move your phone or use the sliders below';
       }
     }
     if (capsEl) {
@@ -338,30 +338,17 @@
     }
   }
 
-  window.slRequestSensors = async function slRequestSensors() {
-    try {
-      let orientPerm = 'granted';
-      let motionPerm = 'granted';
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        orientPerm = await DeviceOrientationEvent.requestPermission();
-      }
-      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-        motionPerm = await DeviceMotionEvent.requestPermission();
-      }
-      if (orientPerm === 'granted' || motionPerm === 'granted') {
-        sl.permission = 'granted';
-        attachListeners();
-        sendSnapshot(true);
-      } else {
-        sl.permission = 'denied';
-        updateLocalPreview();
-      }
-    } catch {
-      sl.permission = 'unsupported';
+  const motion = SH.motionAccess({
+    onReady() {
+      sl.permission = 'granted';
       attachListeners();
+      sendSnapshot(true);
+    },
+    onState(state) {
+      if (state !== 'on') sl.permission = state === 'touch' ? 'touch screen' : 'denied';
       updateLocalPreview();
-    }
-  };
+    },
+  });
 
   window.slZero = function slZero() {
     if (!sl.rawOrient) return;
@@ -393,16 +380,7 @@
   function renderSensorLabState(msg) {
     sl.active = msg.phase === 'live';
     if (sl.active && !sl.pc) startRtc();
-    if (sl.active && !sl.listening) {
-      const needsTap = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
-      if (!needsTap) {
-        sl.permission = typeof DeviceOrientationEvent === 'undefined' ? 'unsupported' : 'listening';
-        attachListeners();
-        sendSnapshot(true);
-      } else {
-        sl.permission = 'tap-enable';
-      }
-    }
+    if (sl.active) motion.start();
     updateLocalPreview();
   }
 
@@ -412,6 +390,7 @@
     onRtcSignal: handleRtcSignal,
     redraw() { updateLocalPreview(); },
     reset() {
+      motion.stop();
       sl.active = false;
       sl.simActive = false;
       sl.rawOrient = null;

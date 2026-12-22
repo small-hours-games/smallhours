@@ -102,17 +102,13 @@
     rl.timer = null;
   }
 
-  window.rlEnableMotion = async function rlEnableMotion() {
-    try {
-      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-        const res = await DeviceMotionEvent.requestPermission();
-        if (res !== 'granted') { showToast?.('Motion sensor not allowed: pings still work'); return; }
-      }
-      $('rlEnableBtn').hidden = true;
-      startImu();
-      keepAwake();
-    } catch { /* pings still work without the IMU */ }
-  };
+  const motion = SH.motionAccess({
+    onReady() { startImu(); keepAwake(); },
+    onState(state) {
+      if (state === 'touch') showToast?.('Touch the screen once to turn on the motion sensor');
+      else if (state === 'denied') showToast?.('Motion sensor not allowed: pings still work');
+    },
+  });
 
   // --- keep the screen on: a sleeping phone drops off the WiFi --------------
   async function keepAwake() {
@@ -237,9 +233,7 @@
     buildSegButtons(msg.segments || Object.keys(SEG_LABELS));
     if (rl.active) {
       startRtc();
-      const needsTap = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
-      if (needsTap && !rl.imuOn) $('rlEnableBtn').hidden = false;
-      else startImu();
+      motion.start();
       keepAwake();
       document.addEventListener('visibilitychange', onVisible);
     }
@@ -256,6 +250,7 @@
       rl.imuOn = false;
       rl.pings = 0;
       rl.exportBuf = null;
+      motion.stop();
       stopImu();
       stopRtc();
       document.removeEventListener('visibilitychange', onVisible);

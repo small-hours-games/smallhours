@@ -11,7 +11,7 @@ function load(src) {
   const window = {};
   runInNewContext(src, {
     window, Math, Number, JSON, String, performance: { now: () => 0 },
-    SH: { registerGame: vi.fn(), phoneLink: vi.fn(), tvLink: vi.fn() }, document: { getElementById: () => null, querySelectorAll: () => [] },
+    SH: { registerGame: vi.fn(), phoneLink: vi.fn(), motionAccess: vi.fn(), tvLink: vi.fn() }, document: { getElementById: () => null, querySelectorAll: () => [] },
   });
   return window;
 }

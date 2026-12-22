@@ -16,6 +16,8 @@
   // Fire once the racket has slowed to this share of its peak. Higher is sooner, but from 0.85 up a
   // noisy swing starts to fire on a bump before its real peak, and comes out weaker.
   const FIRE_BELOW_PEAK = 0.8;
+  const REST_A = 4;              // a racket held this still …
+  const REST_MS = 500;           // … for this long, once per point, becomes the new straight ahead
   const RELOCK_MAX_MS = 700;     // never stay locked longer than this after a swing
   const MIN_SWING_SPEED = 0.60;
   const MAX_SWING_SPEED = 1.85;
@@ -26,7 +28,8 @@
   const tn = {
     active: false,
     listening: false,
-    permissionPending: false,
+    recenterDue: false,
+    restSince: 0,
     isMyServe: false,
     canToss: false,
     shotType: 'auto',
@@ -208,8 +211,16 @@
     tn.pitch = 0;
     tn.roll = 0;
     tn.yaw = 0;
-    const ro = document.getElementById('tnSensorReadout');
-    if (ro) ro.textContent = 'Racket recentered ✓ — swing 1:1!';
+  }
+
+  /** A phone's compass drifts and players turn, so each point starts from where the racket rests. */
+  function recenterAtRest(linMag, now) {
+    if (!tn.recenterDue || !tn.hasOrient) return;
+    if (linMag >= REST_A) { tn.restSince = 0; return; }
+    if (!tn.restSince) tn.restSince = now;
+    if (now - tn.restSince < REST_MS) return;
+    tn.recenterDue = false;
+    recenterRacket();
   }
 
   function onDeviceOrientation(e) {
@@ -332,6 +343,7 @@
     if (!lin) return;
     const { lx, ly, lz } = lin;
     const linMag = Math.hypot(lx, ly, lz);
+    recenterAtRest(linMag, now);
 
     const rot = e.rotationRate || {};
     const rAlpha = Number(rot.alpha) || 0;
@@ -423,18 +435,13 @@
     if (pastPeak || (cap.armedAt && now - cap.armedAt >= SWING_MAX_MS)) finalizeCapturedSwing();
   }
 
-  function updateSensorUi() {
-    const btn = document.getElementById('tnSensorBtn');
-    const ro = document.getElementById('tnSensorReadout');
-    if (tn.listening) {
-      if (btn) btn.textContent = '🎯 Recenter Racket';
-      if (ro && (!ro.textContent || ro.textContent.includes('Touch') || ro.textContent.includes('Tap'))) {
-        ro.textContent = '1:1 racket sensors active — swing phone!';
-      }
-    } else {
-      if (btn) btn.textContent = '📱 Tap to Activate Racket';
-    }
-  }
+  const motion = SH.motionAccess({
+    onReady: attachSensors,
+    onState(state) {
+      const ro = document.getElementById('tnSensorReadout');
+      if (ro) ro.textContent = { on: 'Swing your phone like a racket', touch: 'Touch the screen once to turn on the racket', denied: 'Motion is blocked: swipe here to swing' }[state];
+    },
+  });
 
   function attachSensors() {
     if (tn.listening) return;
@@ -443,65 +450,14 @@
     tn.gravity.init = false;
     window.addEventListener('deviceorientation', onDeviceOrientation);
     window.addEventListener('devicemotion', onDeviceMotion);
-    updateSensorUi();
-  }
-
-  async function requestAndAttachSensors() {
-    if (tn.listening || tn.permissionPending) return;
-    tn.permissionPending = true;
-    try {
-      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-        const res = await DeviceMotionEvent.requestPermission();
-        if (res !== 'granted') {
-          tn.permissionPending = false;
-          return;
-        }
-      }
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        await DeviceOrientationEvent.requestPermission().catch(() => {});
-      }
-      attachSensors();
-    } catch {
-      // Leave touch pad fallback active
-    } finally {
-      tn.permissionPending = false;
-    }
-  }
-
-  function needsIosPermission() {
-    return (
-      (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') ||
-      (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function')
-    );
   }
 
   function bindUi() {
     if (tn.bound) return;
     tn.bound = true;
 
-    const section = document.getElementById('tennisSection');
-    if (section) {
-      const autoActivateOnFirstTouch = () => {
-        if (!tn.listening && needsIosPermission()) {
-          requestAndAttachSensors();
-        }
-      };
-      section.addEventListener('pointerdown', autoActivateOnFirstTouch);
-      section.addEventListener('touchstart', autoActivateOnFirstTouch);
-    }
-
-    document.getElementById('tnSensorBtn')?.addEventListener('click', async () => {
-      if (tn.listening) {
-        recenterRacket();
-        vibrate(12);
-        return;
-      }
-      await requestAndAttachSensors();
-    });
-
     document.getElementById('tnTossBtn')?.addEventListener('pointerdown', e => {
       e.preventDefault();
-      if (!tn.listening && needsIosPermission()) requestAndAttachSensors();
       sendInput({ type: 'toss' });
       vibrate(15);
     });
@@ -517,7 +473,6 @@
     if (pad) {
       pad.addEventListener('pointerdown', e => {
         e.preventDefault();
-        if (!tn.listening && needsIosPermission()) requestAndAttachSensors();
         pad.setPointerCapture?.(e.pointerId);
         const now = performance.now();
         tn.padStart = { x: e.clientX, y: e.clientY, t: now };
@@ -598,14 +553,14 @@
     if (nextServe && (!tn.isMyServe || msg.pointSerial !== tn.lastPointSerial)) {
       tn.canToss = true;
     }
+    if (tn.lastPointSerial !== undefined && msg.pointSerial !== tn.lastPointSerial) {
+      tn.recenterDue = true;
+      tn.restSince = 0;
+    }
     tn.isMyServe = nextServe;
     tn.lastPointSerial = msg.pointSerial;
 
-    if (!needsIosPermission() && !tn.listening) {
-      attachSensors();
-    } else {
-      updateSensorUi();
-    }
+    if (tn.active) motion.start();
 
     const p1 = msg.players?.[0];
     const p2 = msg.players?.[1];
@@ -650,6 +605,8 @@
       tn.active = false;
       tn.calibrated = false;
       tn.gravity.init = false;
+      tn.recenterDue = false;
+      motion.stop();
       if (tn.swingFlushTimer) {
         clearTimeout(tn.swingFlushTimer);
         tn.swingFlushTimer = null;
