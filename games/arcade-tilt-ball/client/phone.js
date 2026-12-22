@@ -4,6 +4,9 @@
   const WS_INTERVAL_MS = 66;
   const CELLULAR_INTERVAL_MS = 100;
   const P2P_LAN_INTERVAL_MS = 16;
+  // A P2P link this quick is on the home network, however its address was found.
+  const FAST_RTT_S = 0.08;
+  const REOPEN_DELAY_MS = 3000;
   const MAX_TILT_DEG = 35;
   const RTC_CFG = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 
@@ -29,10 +32,16 @@
     lastWsAt: 0,
     sentTimes: [],
     timer: null,
+    trailing: null,
+    reopenTimer: null,
   };
 
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
-  function isP2pOpen() { return !!(tb.dc && tb.dc.readyState === 'open'); }
+  function isP2pOpen() {
+    // A dead line still reads 'open' for a while; the connection state notices first.
+    const line = tb.pc?.connectionState;
+    return !!(tb.dc && tb.dc.readyState === 'open') && line !== 'disconnected' && line !== 'failed';
+  }
 
   function isCellularLink() {
     const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -48,7 +57,7 @@
       stats.forEach(r => { if (r.type === 'candidate-pair' && (r.nominated || r.state === 'succeeded')) activePair = r; });
       if (!activePair) return;
       const remote = stats.get(activePair.remoteCandidateId);
-      tb.p2pIsLan = Boolean(remote?.candidateType === 'host' && (activePair.currentRoundTripTime == null || activePair.currentRoundTripTime <= 0.025));
+      tb.p2pIsLan = Boolean((remote?.candidateType === 'host' || remote?.candidateType === 'prflx') && (activePair.currentRoundTripTime == null || activePair.currentRoundTripTime <= FAST_RTT_S));
     } catch {}
   }
 
@@ -110,21 +119,30 @@
       refreshLinkQuality();
     }
     const minInterval = isCellularLink() ? CELLULAR_INTERVAL_MS : (p2p && tb.p2pIsLan ? P2P_LAN_INTERVAL_MS : WS_INTERVAL_MS);
-    if (!force && now - tb.lastSendAt < minInterval) return;
+    const wait = minInterval - (now - tb.lastSendAt);
+    if (!force && wait > 0) {
+      // Too soon: send the newest tilt as soon as it is allowed, or a move that ends here is lost.
+      if (!tb.trailing) tb.trailing = setTimeout(() => { tb.trailing = null; tb.lastSendAt = 0; sendTilt(false); }, wait);
+      return;
+    }
+    clearTimeout(tb.trailing);
+    tb.trailing = null;
 
     tb.lastSendAt = now;
     tb.sentTimes.push(now);
-    const boost = Date.now() < tb.boostUntil ? 1 : 0;
+    const tilt = { x: tb.x, y: tb.y, boost: Date.now() < tb.boostUntil ? 1 : 0, ts: Date.now() };
 
     if (p2p) {
       try {
-        tb.dc.send(JSON.stringify({ x: tb.x, y: tb.y, boost, ts: Date.now() }));
+        tb.dc.send(JSON.stringify(tilt));
       } catch {}
     }
 
+    // Straight to the TV, which owns the physics: a game action would make the server send the
+    // whole state to every phone for every tilt.
     if (!p2p || force || now - tb.lastWsAt >= 400) {
       tb.lastWsAt = now;
-      send({ type: 'GAME_ACTION', action: { type: 'setTilt', x: tb.x, y: tb.y, boost } });
+      send({ type: 'RTC_SIGNAL', signal: { tbTilt: tilt } });
     }
     updatePadVisual();
   }
@@ -186,8 +204,21 @@
   }
 
   function stopRtc() {
+    clearTimeout(tb.reopenTimer);
+    tb.reopenTimer = null;
     if (tb.dc) { try { tb.dc.close(); } catch {} tb.dc = null; }
     if (tb.pc) { try { tb.pc.close(); } catch {} tb.pc = null; }
+  }
+
+  /** The line died (the TV reloaded, Wi-Fi dropped): start over, WebSocket carries the tilt meanwhile. */
+  function reopenRtc(pc) {
+    if (tb.pc !== pc || tb.reopenTimer) return;
+    updatePadVisual();
+    tb.reopenTimer = setTimeout(() => {
+      if (tb.pc !== pc) return;
+      stopRtc();
+      if (tb.active) startRtc();
+    }, REOPEN_DELAY_MS);
   }
 
   async function startRtc() {
@@ -198,7 +229,8 @@
       const dc = pc.createDataChannel('tilt', { ordered: false, maxRetransmits: 0 });
       tb.dc = dc;
       dc.onopen = () => { refreshLinkQuality(); updatePadVisual(); sendTilt(true); };
-      dc.onclose = () => updatePadVisual();
+      dc.onclose = () => reopenRtc(pc);
+      pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') reopenRtc(pc); };
       pc.onicecandidate = e => { if (e.candidate) send({ type: 'RTC_SIGNAL', signal: { candidate: e.candidate } }); };
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
@@ -302,6 +334,8 @@
       stopBoostTicker();
       window.removeEventListener('deviceorientation', onOrient);
       if (tb.timer) { clearInterval(tb.timer); tb.timer = null; }
+      clearTimeout(tb.trailing);
+      tb.trailing = null;
       stopRtc();
       document.getElementById('tiltBallSection')?.classList.remove('tc-my-turn-glow');
     },

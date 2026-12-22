@@ -4,10 +4,6 @@
 
   const rn = {
     active: false,
-    pc: null,
-    dc: null,
-    pendingIce: [],
-    remoteSet: false,
     bound: false,
     swipeStart: null,
     swipeFired: false,
@@ -30,40 +26,46 @@
     }
   }
 
+  const link = SH.phoneLink({
+    onState: setLinkBadge,
+    onMessage(d) {
+      if (d.type === 'hud') updateHudFromTv(d);
+      else if (d.type === 'haptic') {
+        if (d.kind === 'hit') vibrate([35, 30, 50]);
+        else if (d.kind === 'letter') vibrate([20, 20, 35]);
+        else if (d.kind === 'gem') vibrate(18);
+      }
+    },
+  });
+
   function sendCmd(cmd) {
     if (!rn.active) return;
-    if (rn.dc && rn.dc.readyState === 'open') {
-      try { rn.dc.send(JSON.stringify({ cmd })); } catch {
-        send({ type: 'RTC_SIGNAL', signal: { rnCmd: cmd } });
-      }
-    } else {
-      send({ type: 'RTC_SIGNAL', signal: { rnCmd: cmd } });
-    }
+    link.input({ cmd }, { rnCmd: cmd });
 
-    requestAnimationFrame(() => {
-      vibrate(12);
-      const pad = document.getElementById('rnSwipePad');
-      if (pad) {
-        pad.classList.remove('pulsing');
-        requestAnimationFrame(() => pad.classList.add('pulsing'));
-      }
-      const orb = document.getElementById('rnCssOrb');
-      const shadow = document.getElementById('rnCssOrbShadow');
-      if (cmd === 'left' || cmd === 'right') {
-        rn.visualLane = Math.max(-2, Math.min(2, (rn.visualLane || 0) + (cmd === 'left' ? -1 : 1)));
-        const pct = `${50 + rn.visualLane * 18}%`;
-        if (orb) orb.style.left = pct;
-        if (shadow) shadow.style.left = pct;
-      } else if (cmd === 'jump' && orb && shadow) {
-        orb.classList.add('jumping');
-        shadow.classList.add('jumping');
-        clearTimeout(rn.jumpTimer);
-        rn.jumpTimer = setTimeout(() => {
-          orb.classList.remove('jumping');
-          shadow.classList.remove('jumping');
-        }, 300);
-      }
-    });
+    // Feedback now, not a frame or two later.
+    vibrate(12);
+    const pad = document.getElementById('rnSwipePad');
+    if (pad) {
+      pad.classList.remove('pulsing');
+      void pad.offsetWidth; // restart the CSS animation
+      pad.classList.add('pulsing');
+    }
+    const orb = document.getElementById('rnCssOrb');
+    const shadow = document.getElementById('rnCssOrbShadow');
+    if (cmd === 'left' || cmd === 'right') {
+      rn.visualLane = Math.max(-2, Math.min(2, (rn.visualLane || 0) + (cmd === 'left' ? -1 : 1)));
+      const pct = `${50 + rn.visualLane * 18}%`;
+      if (orb) orb.style.left = pct;
+      if (shadow) shadow.style.left = pct;
+    } else if (cmd === 'jump' && orb && shadow) {
+      orb.classList.add('jumping');
+      shadow.classList.add('jumping');
+      clearTimeout(rn.jumpTimer);
+      rn.jumpTimer = setTimeout(() => {
+        orb.classList.remove('jumping');
+        shadow.classList.remove('jumping');
+      }, 300);
+    }
   }
 
   function updateHudFromTv(d) {
@@ -77,33 +79,6 @@
     if (scoreEl) scoreEl.textContent = String(d.score || 0);
     const chips = document.querySelectorAll('#rnLettersBar .rn-letter-chip');
     chips.forEach((chip, i) => chip.classList.toggle('got', i < (d.letters || 0)));
-  }
-
-  function startRtc() {
-    if (rn.pc) return;
-    rn.pendingIce = [];
-    rn.remoteSet = false;
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-    rn.pc = pc;
-    pc.ondatachannel = ev => {
-      rn.dc = ev.channel;
-      rn.dc.onopen = () => setLinkBadge(true);
-      rn.dc.onclose = () => setLinkBadge(false);
-      rn.dc.onmessage = msgEv => {
-        try {
-          const d = JSON.parse(msgEv.data);
-          if (d.type === 'hud') updateHudFromTv(d);
-          else if (d.type === 'haptic') {
-            if (d.kind === 'hit') vibrate([35, 30, 50]);
-            else if (d.kind === 'letter') vibrate([20, 20, 35]);
-            else if (d.kind === 'gem') vibrate(18);
-          }
-        } catch { /* ignore */ }
-      };
-    };
-    pc.onicecandidate = e => {
-      if (e.candidate) send({ type: 'RTC_SIGNAL', signal: { candidate: e.candidate } });
-    };
   }
 
   function onKeyDown(e) {
@@ -167,7 +142,7 @@
   function renderRunnerPhone(msg) {
     bindUi();
     rn.active = msg.phase === 'playing';
-    if (rn.active && !rn.pc) startRtc();
+    if (rn.active) link.start();
 
     const myId = state.playerId;
     const myAvatar = (state.players || []).find(p => p.playerId === myId)?.avatar || '\u{26A1}';
@@ -187,28 +162,11 @@
         send({ type: 'GAME_ACTION', action: { type: 'reportRaceEnd', ...sig.rnEnd } });
         return;
       }
-      if (!rn.pc) startRtc();
-      if (sig.sdp) {
-        rn.pc.setRemoteDescription(new RTCSessionDescription(sig.sdp))
-          .then(() => {
-            rn.remoteSet = true;
-            for (const c of rn.pendingIce) rn.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
-            rn.pendingIce = [];
-            return rn.pc.createAnswer();
-          })
-          .then(ans => rn.pc.setLocalDescription(ans))
-          .then(() => send({ type: 'RTC_SIGNAL', signal: { sdp: rn.pc.localDescription } }))
-          .catch(() => {});
-      } else if (sig.candidate) {
-        if (rn.remoteSet) rn.pc.addIceCandidate(new RTCIceCandidate(sig.candidate)).catch(() => {});
-        else rn.pendingIce.push(sig.candidate);
-      }
+      link.signal(sig);
     },
     reset() {
       rn.active = false;
-      try { rn.dc?.close(); rn.pc?.close(); } catch { /* ignore */ }
-      rn.dc = null;
-      rn.pc = null;
+      link.close();
     },
   });
 })();

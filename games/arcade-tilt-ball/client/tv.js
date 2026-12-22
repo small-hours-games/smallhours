@@ -12,7 +12,7 @@
   const MARBLE_R = 24;
 
   const peers = new Map();
-  const p2pTilts = new Map();
+  const tilts = new Map();
   let sim = null;
   let rafId = null;
   let lastMsg = null;
@@ -93,8 +93,8 @@
       if (m.id.startsWith('bot_')) {
         input = steerBot(m);
       } else {
-        const p2p = p2pTilts.get(m.id);
-        input = (p2p && Date.now() - p2p.at < 1200) ? p2p : (lastMsg.tilts?.[m.id] || { x: 0, y: 0, boost: 0 });
+        // A steady hand sends nothing new, so the last tilt holds until the next one.
+        input = tilts.get(m.id) || { x: 0, y: 0, boost: 0 };
       }
       const accel = input.boost ? 1450 : 900;
       m.boosted = !!input.boost;
@@ -285,8 +285,21 @@
     });
   }
 
+  /** Newest tilt wins: both lines carry it, and packets can overtake each other. */
+  function takeTilt(id, d) {
+    const ts = Number(d.ts) || 0;
+    const last = tilts.get(id);
+    if (last && ts && ts < last.ts && last.ts - ts < 5000) return;
+    tilts.set(id, { x: clampTilt(d.x), y: clampTilt(d.y), boost: d.boost ? 1 : 0, ts });
+  }
+
+  function clampTilt(v) {
+    return Math.max(-1, Math.min(1, Number(v) || 0));
+  }
+
   async function handleRtcSignal(msg) {
     const id = msg.fromPlayerId;
+    if (id && msg.signal?.tbTilt) { takeTilt(id, msg.signal.tbTilt); return; }
     if (!id || !msg.signal || typeof RTCPeerConnection === 'undefined') return;
     let entry = peers.get(id);
     if (msg.signal.sdp?.type === 'offer') {
@@ -297,10 +310,7 @@
       pc.onicecandidate = e => { if (e.candidate) send({ type: 'RTC_SIGNAL', toPlayerId: id, signal: { candidate: e.candidate } }); };
       pc.ondatachannel = e => {
         e.channel.onmessage = ev => {
-          try {
-            const d = JSON.parse(ev.data);
-            p2pTilts.set(id, { x: d.x || 0, y: d.y || 0, boost: d.boost || 0, at: Date.now() });
-          } catch {}
+          try { takeTilt(id, JSON.parse(ev.data)); } catch {}
         };
       };
       try {
@@ -379,7 +389,7 @@
       sim = null;
       lastMsg = null;
       roundReported = 0;
-      p2pTilts.clear();
+      tilts.clear();
       for (const { pc } of peers.values()) { try { pc.close(); } catch {} }
       peers.clear();
     },

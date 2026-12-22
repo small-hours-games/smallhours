@@ -12,7 +12,6 @@
   let rafId = null;
   let threeApp = null;
   let resizeHandler = null;
-  const rtcPeers = new Map();
 
   function avatarFor(id, msg) {
     if (String(id).startsWith('bot_')) {
@@ -28,40 +27,13 @@
     return (state.playerNames || msg?.playerNames || {})[id] || 'Runner';
   }
 
+  const link = SH.tvLink({
+    label: 'runner-input',
+    onMessage(id, d) { if (d.cmd && link.accept(id, d.iid)) handleRunnerCmd(id, d.cmd); },
+  });
+
   function sendToPhone(playerId, payload) {
-    const entry = rtcPeers.get(playerId);
-    if (entry && entry.dc && entry.dc.readyState === 'open') {
-      try { entry.dc.send(JSON.stringify(payload)); return true; } catch { /* ignore */ }
-    }
-    return false;
-  }
-
-  function setupRtcForPlayer(id) {
-    if (rtcPeers.has(id) || String(id).startsWith('bot_')) return;
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-    const entry = { pc, dc: null, pendingIce: [], remoteSet: false };
-    rtcPeers.set(id, entry);
-
-    const dc = pc.createDataChannel('runner-input', { ordered: false, maxRetransmits: 0 });
-    entry.dc = dc;
-    dc.onmessage = ev => {
-      try {
-        const d = JSON.parse(ev.data);
-        if (d.cmd) handleRunnerCmd(id, d.cmd);
-      } catch { /* ignore */ }
-    };
-
-    pc.onicecandidate = e => {
-      if (e.candidate) send({ type: 'RTC_SIGNAL', toPlayerId: id, signal: { candidate: e.candidate } });
-    };
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') rtcPeers.delete(id);
-    };
-
-    pc.createOffer()
-      .then(offer => pc.setLocalDescription(offer))
-      .then(() => send({ type: 'RTC_SIGNAL', toPlayerId: id, signal: { sdp: pc.localDescription } }))
-      .catch(() => {});
+    return link.send(playerId, payload);
   }
 
   function handleRunnerCmd(playerId, cmd) {
@@ -714,7 +686,7 @@
         if (!document.getElementById('rnStage')) return;
         initThreeScene(THREE, stage, msg);
         startLoop();
-        (msg.players || []).forEach(setupRtcForPlayer);
+        (msg.players || []).forEach(link.connect);
       }).catch(err => {
         if (stage) stage.innerHTML = `<div style="padding:24px;color:#fda4af;font-weight:700">Failed to load 3D track: ${escapeHtml(err?.message || String(err))}</div>`;
       });
@@ -734,10 +706,7 @@
   function cleanupRunner() {
     if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
     if (resizeHandler) { window.removeEventListener('resize', resizeHandler); resizeHandler = null; }
-    for (const { pc, dc } of rtcPeers.values()) {
-      try { dc?.close(); pc?.close(); } catch { /* ignore */ }
-    }
-    rtcPeers.clear();
+    link.close();
     SH.stage3d.dispose(threeApp);
     threeApp = null;
     sim = null;
@@ -752,21 +721,8 @@
       const fromId = msg.fromPlayerId;
       const sig = msg.signal;
       if (!fromId || !sig) return;
-      if (sig.rnCmd) { handleRunnerCmd(fromId, sig.rnCmd); return; }
-      const entry = rtcPeers.get(fromId);
-      if (!entry) return;
-      if (sig.sdp) {
-        entry.pc.setRemoteDescription(new RTCSessionDescription(sig.sdp))
-          .then(() => {
-            entry.remoteSet = true;
-            for (const c of entry.pendingIce) entry.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
-            entry.pendingIce = [];
-          })
-          .catch(() => {});
-      } else if (sig.candidate) {
-        if (entry.remoteSet) entry.pc.addIceCandidate(new RTCIceCandidate(sig.candidate)).catch(() => {});
-        else entry.pendingIce.push(sig.candidate);
-      }
+      if (sig.rnCmd) { if (link.accept(fromId, sig.iid)) handleRunnerCmd(fromId, sig.rnCmd); return; }
+      link.signal(fromId, sig);
     },
     alwaysScoreboard: true,
     scoreboard(msg, { names }) {
