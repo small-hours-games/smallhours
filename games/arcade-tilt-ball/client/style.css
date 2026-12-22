@@ -1,7 +1,7 @@
 /* Tilt-Ball Arena — Phone & TV */
 .tb-phone { gap: 10px; }
 .tb-pills { display: flex; gap: 6px; align-items: center; }
-.tb-ctrl-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tb-ctrl-row { display: grid; gap: 8px; }
 .tb-ctrl-row .tc-btn { min-height: 44px; font-weight: 800; }
 
 .tb-pad-wrap {

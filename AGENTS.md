@@ -43,6 +43,7 @@ Before editing, inspect `git status` and the relevant diff. Preserve existing un
 | `src/games/registry.js`, `client.js`, `sdk.js`, `paths.js`, `visibility.js` | Discover and validate games from `GAMES_DIR` (or `./games`), inject the platform SDK (`src/games/sdk.js`), enforce `/admin` lobby visibility guardrails, and mount their scripts, styles, and phone sections into the pages |
 | `public/js/game-api.js` | The contract between the pages and a game's client code |
 | `public/js/input-link.js` | The phone-to-TV input line for games whose simulation runs on the TV (Tennis, Runner): `SH.phoneLink` / `SH.tvLink` |
+| `public/js/motion-access.js` | Motion sensors without an "enable" button: `SH.motionAccess({ onReady, onState })`. Starts by itself; an iPhone is asked on the first touch anywhere |
 | `src/fetcher/` | Trivia, disk caches, Gemini TTS narration, Deezer/music playlists |
 | `src/notifications/discord.js` | Room-created webhook |
 | `src/pot/` | Pot rooms (play for money): payout math, encrypted Swish-number store (SQLite), room rules |

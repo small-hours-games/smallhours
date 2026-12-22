@@ -1,7 +1,7 @@
 /* Sensor Lab — Phone & TV 3D orientation visualizer */
 .sl-phone { gap: 10px; }
 .sl-pills { display: flex; gap: 6px; align-items: center; }
-.sl-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.sl-actions { display: grid; gap: 8px; }
 .sl-preview-card {
   background: rgba(15, 23, 42, 0.72);
   border: 1px solid rgba(148, 163, 184, 0.25);

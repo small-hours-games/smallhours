@@ -365,7 +365,6 @@
 
 .tn-action-grid {
   display: grid;
-  grid-template-columns: 1fr auto;
   gap: 8px;
 }
 

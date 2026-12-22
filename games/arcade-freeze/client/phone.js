@@ -44,16 +44,13 @@
     window.addEventListener('devicemotion', onMotion);
   }
 
-  window.fzEnableMotion = async function fzEnableMotion() {
-    try {
-      if (typeof DeviceMotionEvent.requestPermission === 'function') {
-        const res = await DeviceMotionEvent.requestPermission();
-        if (res !== 'granted') { showToast?.('No motion sensor: use the pad'); return; }
-      }
-      $('fzEnableBtn').hidden = true;
-      listen();
-    } catch { /* the pad still works */ }
-  };
+  const motion = SH.motionAccess({
+    onReady: listen,
+    onState(state) {
+      if (state === 'touch') showToast?.('Touch the screen once to turn on the motion sensor');
+      else if (state === 'denied') showToast?.('No motion sensor: use the pad');
+    },
+  });
 
   function energy() {
     return Math.max(fz.meter.energy(), fz.padEnergy);
@@ -119,9 +116,7 @@
         fz.caught = false;
       }
     }
-    const needsTap = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
-    if (needsTap && !fz.listening) $('fzEnableBtn').hidden = false;
-    else listen();
+    motion.start();
     if (!fz.timer) fz.timer = setInterval(loop, CHECK_MS);
     const pad = $('fzPad');
     if (pad && !pad.dataset.bound) {
@@ -138,6 +133,7 @@
     reset() {
       clearInterval(fz.timer);
       fz.timer = null;
+      motion.stop();
       window.removeEventListener('devicemotion', onMotion);
       fz.listening = false;
       fz.meter = null;

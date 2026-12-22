@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const inputLinkJs = readFileSync(new URL('../../public/js/input-link.js', import.meta.url), 'utf8');
+const motionAccessJs = readFileSync(new URL('../../public/js/motion-access.js', import.meta.url), 'utf8');
 const tennisPhoneJs = readFileSync(new URL('../../games/arcade-tennis/client/phone.js', import.meta.url), 'utf8');
 const tennisPhoneHtml = readFileSync(new URL('../../games/arcade-tennis/client/phone.html', import.meta.url), 'utf8');
 const tennisTvJs = readFileSync(new URL('../../games/arcade-tennis/client/tv.js', import.meta.url), 'utf8');
@@ -54,11 +55,12 @@ function makeEl(id, dataset = {}) {
 
 function setupTennisPhone({ iosPermission = false } = {}) {
   let nowMs = 1000;
+  let touched = false;
+  const docEl = makeEl('document');
   const winListeners = {};
   const els = {
     tennisSection: makeEl('tennisSection'),
     tnLinkPill: makeEl('tnLinkPill'),
-    tnSensorBtn: makeEl('tnSensorBtn'),
     tnTossBtn: makeEl('tnTossBtn'),
     tnRacketPad: makeEl('tnRacketPad'),
     tnSensorReadout: makeEl('tnSensorReadout'),
@@ -75,10 +77,10 @@ function setupTennisPhone({ iosPermission = false } = {}) {
   let registered = null;
 
   const DeviceMotionEvent = iosPermission
-    ? { requestPermission: vi.fn(async () => 'granted') }
+    ? { requestPermission: vi.fn(async () => { if (!touched) throw new Error('needs a touch'); return 'granted'; }) }
     : function DeviceMotionEvent() {};
   const DeviceOrientationEvent = iosPermission
-    ? { requestPermission: vi.fn(async () => 'granted') }
+    ? { requestPermission: vi.fn(async () => { if (!touched) throw new Error('needs a touch'); return 'granted'; }) }
     : function DeviceOrientationEvent() {};
 
   let pcInstance = null;
@@ -110,6 +112,8 @@ function setupTennisPhone({ iosPermission = false } = {}) {
     document: {
       getElementById: id => els[id] || null,
       querySelectorAll: sel => (sel === '[data-tn-shot]' ? shotBtns : []),
+      addEventListener: docEl.addEventListener,
+      removeEventListener: docEl.removeEventListener,
     },
     navigator: { vibrate: vi.fn() },
     performance: { now: () => nowMs },
@@ -136,7 +140,7 @@ function setupTennisPhone({ iosPermission = false } = {}) {
     Promise,
   };
 
-  runInNewContext(inputLinkJs + tennisPhoneJs, context);
+  runInNewContext(inputLinkJs + motionAccessJs + tennisPhoneJs, context);
 
   function openDataChannel() {
     if (!pcInstance || !pcInstance.ondatachannel) return;
@@ -159,6 +163,7 @@ function setupTennisPhone({ iosPermission = false } = {}) {
     DeviceMotionEvent,
     DeviceOrientationEvent,
     openDataChannel,
+    touchScreen() { touched = true; docEl.trigger('touchend'); },
     advanceTime(ms) { nowMs += ms; },
     setTime(ms) { nowMs = ms; },
   };
@@ -170,24 +175,24 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
     android.registered.render({ phase: 'playing', players: ['p1', 'p2'], serverId: 'p2' });
     expect((android.windowObj.listeners.devicemotion || []).length).toBe(1);
     expect((android.windowObj.listeners.deviceorientation || []).length).toBe(1);
-    expect(android.els.tnSensorBtn.textContent).toContain('Recenter');
 
     const ios = setupTennisPhone({ iosPermission: true });
     ios.registered.render({ phase: 'playing', players: ['p1', 'p2'], serverId: 'p2' });
-    expect((ios.windowObj.listeners.devicemotion || []).length || 0).toBe(0);
-
-    // First touch anywhere inside #tennisSection requests permission and attaches sensors
-    ios.els.tennisSection.trigger('pointerdown', {});
     await new Promise(r => setTimeout(r, 10));
-    expect(ios.DeviceMotionEvent.requestPermission).toHaveBeenCalledTimes(1);
-    expect(ios.DeviceOrientationEvent.requestPermission).toHaveBeenCalledTimes(1);
+    expect(ios.windowObj.listeners.deviceorientation).toHaveLength(1); // only the check for data
+
+    // The first touch anywhere on the page asks for both sensors and attaches them.
+    ios.touchScreen();
+    await new Promise(r => setTimeout(r, 10));
+    expect(ios.DeviceMotionEvent.requestPermission).toHaveBeenCalledTimes(2);
+    expect(ios.DeviceOrientationEvent.requestPermission).toHaveBeenCalledTimes(2);
     expect((ios.windowObj.listeners.devicemotion || []).length).toBe(1);
     expect((ios.windowObj.listeners.deviceorientation || []).length).toBe(1);
   });
 
   it('auto-zeros initial phone holding posture and streams 1:1 racket orientation over P2P', () => {
     const h = setupTennisPhone();
-    h.registered.render({ phase: 'playing', players: ['p1', 'p2'], serverId: 'p2' });
+    h.registered.render({ phase: 'playing', players: ['p1', 'p2'], serverId: 'p2', pointSerial: 0 });
     h.openDataChannel();
 
     // Initial couch holding angle (beta=44 deg pitch, gamma=-10 deg roll, alpha=120 deg yaw) -> auto-zeros to 0
@@ -210,10 +215,19 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
     expect(secondPose.roll).toBeGreaterThan(0.35);
     expect(secondPose.yaw).toBeLessThan(-0.2);
 
-    // Clicking #tnSensorBtn recenters neutral grip to current orientation
+    // Within a point the zero stays put, however long the racket rests.
+    const still = { acceleration: { x: 0.1, y: 0, z: 0 }, rotationRate: {} };
+    const rest = () => { for (let i = 0; i < 20; i++) { h.advanceTime(30); h.windowObj.emit('devicemotion', still); } };
+    rest();
+    h.dcSent.length = 0;
+    h.windowObj.emit('deviceorientation', { alpha: 105, beta: 59, gamma: 8 });
+    expect(h.dcSent.find(m => m.type === 'racket').aim).toBeGreaterThan(0.35);
+
+    // A new point recenters on the current grip once the racket is held still.
+    h.registered.render({ phase: 'playing', players: ['p1', 'p2'], serverId: 'p2', pointSerial: 1 });
+    rest();
     h.dcSent.length = 0;
     h.advanceTime(30);
-    h.els.tnSensorBtn.trigger('click');
     h.windowObj.emit('deviceorientation', { alpha: 105, beta: 59, gamma: 8 });
     const recentered = h.dcSent.find(m => m.type === 'racket');
     expect(recentered.aim).toBeCloseTo(0, 2);
@@ -372,7 +386,8 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
     expect(tennisTvJs).toContain('liveRacket');
     // Swing duration scales inversely with 1:1 shot speed
     expect(tennisTvJs).toMatch(/swingDuration\s*=\s*Math\.max\(/);
-    expect(tennisPhoneHtml).toContain('id="tnSensorBtn"');
+    expect(tennisPhoneHtml).toContain('id="tnTossBtn"');
+    expect(tennisPhoneHtml).not.toContain('tnSensorBtn');
   });
 });
 
@@ -468,7 +483,6 @@ describe('Tilt-Ball auto-zero neutral grip', () => {
       tbRoundPill: makeEl('tbRoundPill'),
       tbScorePill: makeEl('tbScorePill'),
       tbNextBtn: makeEl('tbNextBtn'),
-      tbGyroBtn: makeEl('tbGyroBtn'),
     };
     const wsSent = [];
     const timers = [];
@@ -481,7 +495,7 @@ describe('Tilt-Ball auto-zero neutral grip', () => {
         removeEventListener() {},
         emit(type, ev) { for (const fn of winListeners[type] || []) fn(ev); },
       },
-      document: { getElementById: id => els[id] || null },
+      document: { getElementById: id => els[id] || null, addEventListener() {}, removeEventListener() {} },
       navigator: { vibrate: vi.fn() },
       performance: { now: () => nowMs },
       Date: { now: () => nowMs },
@@ -505,7 +519,7 @@ describe('Tilt-Ball auto-zero neutral grip', () => {
       Promise,
     };
 
-    runInNewContext(tiltBallPhoneJs, context);
+    runInNewContext(motionAccessJs + tiltBallPhoneJs, context);
     registered.render({ phase: 'playing', round: 1, maxRounds: 3, scores: { p1: 0 } });
 
     // First reading at natural 42° pitch, -6° roll auto-zeros to (0, 0)
