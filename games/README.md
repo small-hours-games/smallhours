@@ -24,7 +24,7 @@ Set `hidden: true` while a game has no screens.
 
 Manifest options: `order`, `title`, `icon`, `blurb`, `soloBlurb`, `hidden`, `music`, `phases` (timed phases), `story` (intro on the TV), `privateKeys`, and `ai: { default, max, cardsPerSeat, choose, delay }`.
 
-The screens register themselves with `SH.registerGame`; `public/js/game-api.js` lists the hooks. Do not edit `host.html` or `player.html` for one game: if a game needs something new, add it to the shell as something every game can use.
+The screens register themselves with `SH.registerGame`; `public/js/game-api.js` lists the hooks. Do not edit `host.html` or `player.html` for one game: if a game needs something new, add it to the shell as something every game can use. A game simulated on the TV gets its phone input over `SH.phoneLink` / `SH.tvLink` (`public/js/input-link.js`).
 
 Fields in a view named `my*`, plus `isMyTurn` and the manifest's `privateKeys`, never reach the TV.
 

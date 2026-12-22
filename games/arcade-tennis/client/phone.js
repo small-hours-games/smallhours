@@ -13,6 +13,9 @@
   const SWING_MAX_MS = 500;      // fire anyway if the swing never drops off its peak
   const CALM_A = 15;             // below this the racket is at rest again …
   const CALM_MS = 150;           // … for this long before the next swing can start
+  // Fire once the racket has slowed to this share of its peak. Higher is sooner, but from 0.85 up a
+  // noisy swing starts to fire on a bump before its real peak, and comes out weaker.
+  const FIRE_BELOW_PEAK = 0.8;
   const RELOCK_MAX_MS = 700;     // never stay locked longer than this after a swing
   const MIN_SWING_SPEED = 0.60;
   const MAX_SWING_SPEED = 1.85;
@@ -46,10 +49,6 @@
     lastMotionAt: 0,
     lastSwingAt: -1000,
     lastPoseSentAt: -1000,
-    pc: null,
-    dc: null,
-    pendingIce: [],
-    remoteSet: false,
     bound: false,
     padStart: null,
     padPeakV: 0,
@@ -147,15 +146,18 @@
     }
   }
 
+  const link = SH.phoneLink({
+    onState: setLinkBadge,
+    onMessage(d) {
+      if (d.type !== 'haptic') return;
+      if (d.kind === 'perfect') vibrate([40, 25, 65]);
+      else if (d.kind === 'hit') vibrate(30);
+      else if (d.kind === 'fault') vibrate([20, 40, 20]);
+    },
+  });
+
   function sendInput(payload) {
-    if (tn.dc && tn.dc.readyState === 'open') {
-      try { tn.dc.send(JSON.stringify(payload)); return; } catch { /* ignore */ }
-    }
-    if (payload.type === 'swing') {
-      send({ type: 'RTC_SIGNAL', signal: { tnSwing: payload } });
-    } else if (payload.type === 'toss') {
-      send({ type: 'RTC_SIGNAL', signal: { tnToss: true } });
-    }
+    link.input(payload, payload.type === 'swing' ? { tnSwing: payload } : { tnToss: true });
   }
 
   function emitSwing(opts) {
@@ -189,14 +191,14 @@
       ro.textContent = `Swing! ${shotType.toUpperCase()}${sideLabel} · ${speed.toFixed(2)}x${liftLabel}`;
     }
 
-    requestAnimationFrame(() => {
-      vibrate(25);
-      const pad = document.getElementById('tnRacketPad');
-      if (pad) {
-        pad.classList.remove('swinging');
-        requestAnimationFrame(() => pad.classList.add('swinging'));
-      }
-    });
+    // Feedback now, not a frame or two later.
+    vibrate(25);
+    const pad = document.getElementById('tnRacketPad');
+    if (pad) {
+      pad.classList.remove('swinging');
+      void pad.offsetWidth; // restart the CSS animation
+      pad.classList.add('swinging');
+    }
   }
 
   function recenterRacket() {
@@ -245,18 +247,14 @@
     const now = performance.now();
     if (now - tn.lastPoseSentAt >= POSE_INTERVAL_MS) {
       tn.lastPoseSentAt = now;
-      if (tn.dc && tn.dc.readyState === 'open') {
-        try {
-          tn.dc.send(JSON.stringify({
-            type: 'racket',
-            yaw: Number(tn.yaw.toFixed(3)),
-            pitch: Number(tn.pitch.toFixed(3)),
-            roll: Number(tn.roll.toFixed(3)),
-            aim: Number(tn.aim.toFixed(3)),
-            faceUp: Number(tn.faceUp.toFixed(3)),
-          }));
-        } catch { /* ignore */ }
-      }
+      link.stream({
+        type: 'racket',
+        yaw: Number(tn.yaw.toFixed(3)),
+        pitch: Number(tn.pitch.toFixed(3)),
+        roll: Number(tn.roll.toFixed(3)),
+        aim: Number(tn.aim.toFixed(3)),
+        faceUp: Number(tn.faceUp.toFixed(3)),
+      });
     }
   }
 
@@ -421,7 +419,7 @@
     if (Math.abs(rGamma) > Math.abs(cap.peakRoll)) cap.peakRoll = rGamma;
 
     // Fire just after the main peak: that is the moment of contact, so the TV gets it in time.
-    const pastPeak = cap.peakA >= SWING_MIN_PEAK_A && now - cap.peakAt >= 20 && linMag < cap.peakA * 0.7;
+    const pastPeak = cap.peakA >= SWING_MIN_PEAK_A && now - cap.peakAt >= 20 && linMag < cap.peakA * FIRE_BELOW_PEAK;
     if (pastPeak || (cap.armedAt && now - cap.armedAt >= SWING_MAX_MS)) finalizeCapturedSwing();
   }
 
@@ -475,33 +473,6 @@
       (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') ||
       (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function')
     );
-  }
-
-  function startRtc() {
-    if (tn.pc) return;
-    tn.pendingIce = [];
-    tn.remoteSet = false;
-    setLinkBadge(false);
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-    tn.pc = pc;
-    pc.ondatachannel = ev => {
-      tn.dc = ev.channel;
-      tn.dc.onopen = () => setLinkBadge(true);
-      tn.dc.onclose = () => setLinkBadge(false);
-      tn.dc.onmessage = msgEv => {
-        try {
-          const d = JSON.parse(msgEv.data);
-          if (d.type === 'haptic') {
-            if (d.kind === 'perfect') vibrate([40, 25, 65]);
-            else if (d.kind === 'hit') vibrate(30);
-            else if (d.kind === 'fault') vibrate([20, 40, 20]);
-          }
-        } catch { /* ignore */ }
-      };
-    };
-    pc.onicecandidate = e => {
-      if (e.candidate) send({ type: 'RTC_SIGNAL', signal: { candidate: e.candidate } });
-    };
   }
 
   function bindUi() {
@@ -620,7 +591,7 @@
   function renderTennisPhone(msg) {
     bindUi();
     tn.active = msg.phase === 'playing';
-    if (tn.active && !tn.pc) startRtc();
+    if (tn.active) link.start();
 
     const myId = state.playerId;
     const nextServe = msg.serverId === myId;
@@ -673,27 +644,7 @@
         send({ type: 'GAME_ACTION', action: { type: 'reportPoint', ...sig.tnPoint } });
         return;
       }
-      if (!tn.pc) startRtc();
-      if (sig.sdp) {
-        tn.pc.setRemoteDescription(new RTCSessionDescription(sig.sdp))
-          .then(async () => {
-            tn.remoteSet = true;
-            const queued = tn.pendingIce.splice(0);
-            for (const cand of queued) {
-              await tn.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
-            }
-            const ans = await tn.pc.createAnswer();
-            await tn.pc.setLocalDescription(ans);
-            send({ type: 'RTC_SIGNAL', signal: { sdp: tn.pc.localDescription } });
-          })
-          .catch(() => {});
-      } else if (sig.candidate) {
-        if (tn.remoteSet) {
-          tn.pc.addIceCandidate(new RTCIceCandidate(sig.candidate)).catch(() => {});
-        } else {
-          tn.pendingIce.push(sig.candidate);
-        }
-      }
+      link.signal(sig);
     },
     reset() {
       tn.active = false;
@@ -709,12 +660,7 @@
         window.removeEventListener('devicemotion', onDeviceMotion);
         tn.listening = false;
       }
-      try { tn.dc?.close(); tn.pc?.close(); } catch { /* ignore */ }
-      tn.dc = null;
-      tn.pc = null;
-      tn.pendingIce = [];
-      tn.remoteSet = false;
-      setLinkBadge(false);
+      link.close();
     },
   });
 })();

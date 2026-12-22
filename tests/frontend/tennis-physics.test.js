@@ -11,7 +11,7 @@ function load(src) {
   const window = {};
   runInNewContext(src, {
     window, Math, Number, JSON, String, performance: { now: () => 0 },
-    SH: { registerGame: vi.fn() }, document: { getElementById: () => null, querySelectorAll: () => [] },
+    SH: { registerGame: vi.fn(), phoneLink: vi.fn(), tvLink: vi.fn() }, document: { getElementById: () => null, querySelectorAll: () => [] },
   });
   return window;
 }
@@ -149,5 +149,25 @@ describe('Tennis phone swing reading', () => {
     expect(S.classifySwing({ speed: 1.7, vertRatio: 1.4 }).shotType).toBe('topspin');
     expect(S.classifySwing({ speed: 1.2, vertRatio: 0.5 }).spin).toBeGreaterThan(0);
     expect(S.classifySwing({ speed: 1.1, vertRatio: -0.5 }).spin).toBeLessThan(0);
+  });
+});
+
+describe('Tennis physics on slow and fast TVs', () => {
+  it('splits long frames so a 20 or 30 fps TV plays the same shot as a 60 fps one', () => {
+    expect([1 / 144, 1 / 60, 0.0175, 1 / 30, 1 / 20].map(P.physicsSteps)).toEqual([1, 1, 1, 2, 3]);
+    const land = fps => {
+      const pos = { x: 0, y: 1, z: 11.4 };
+      const v = P.shotVelocity({ shot: { aimX: 0, speed: 1.2, shotType: 'topspin', spin: 0.5 }, ballPos: pos, isNear: true, isSweet: true });
+      const ball = { pos: { ...pos }, vel: { x: v.vx, y: v.vy, z: v.vz }, spin: v.spin };
+      for (;;) {
+        const n = P.physicsSteps(1 / fps);
+        for (let i = 0; i < n; i++) {
+          P.stepBall(ball, 1 / fps / n);
+          if (ball.pos.y <= 0.18) return ball.pos.z;
+        }
+      }
+    };
+    expect(land(30)).toBeCloseTo(land(60), 5);
+    expect(land(20)).toBeCloseTo(land(60), 5);
   });
 });

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
+const inputLinkJs = readFileSync(new URL('../../public/js/input-link.js', import.meta.url), 'utf8');
 const tennisPhoneJs = readFileSync(new URL('../../games/arcade-tennis/client/phone.js', import.meta.url), 'utf8');
 const tennisPhoneHtml = readFileSync(new URL('../../games/arcade-tennis/client/phone.html', import.meta.url), 'utf8');
 const tennisTvJs = readFileSync(new URL('../../games/arcade-tennis/client/tv.js', import.meta.url), 'utf8');
@@ -135,7 +136,7 @@ function setupTennisPhone({ iosPermission = false } = {}) {
     Promise,
   };
 
-  runInNewContext(tennisPhoneJs, context);
+  runInNewContext(inputLinkJs + tennisPhoneJs, context);
 
   function openDataChannel() {
     if (!pcInstance || !pcInstance.ondatachannel) return;
@@ -433,7 +434,7 @@ describe('Runner arrow-first controller (no gyro/tilt)', () => {
       Promise,
     };
 
-    runInNewContext(runnerPhoneJs, context);
+    runInNewContext(inputLinkJs + runnerPhoneJs, context);
     registered.render({ phase: 'playing', players: ['p1'] });
 
     // Never registers deviceorientation or devicemotion
@@ -470,6 +471,7 @@ describe('Tilt-Ball auto-zero neutral grip', () => {
       tbGyroBtn: makeEl('tbGyroBtn'),
     };
     const wsSent = [];
+    const timers = [];
     let registered = null;
     let nowMs = 1000;
 
@@ -483,6 +485,8 @@ describe('Tilt-Ball auto-zero neutral grip', () => {
       navigator: { vibrate: vi.fn() },
       performance: { now: () => nowMs },
       Date: { now: () => nowMs },
+      setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+      clearTimeout: () => {},
       setInterval: () => 1,
       clearInterval: () => {},
       DeviceOrientationEvent: function () {},
@@ -508,15 +512,29 @@ describe('Tilt-Ball auto-zero neutral grip', () => {
     wsSent.length = 0;
     nowMs += 500;
     context.window.emit('deviceorientation', { beta: 42, gamma: -6 });
-    const firstAction = wsSent.find(m => m.action?.type === 'setTilt')?.action;
-    expect(firstAction).toEqual({ type: 'setTilt', x: 0, y: 0, boost: 0 });
+    const firstAction = wsSent.find(m => m.signal?.tbTilt)?.signal.tbTilt;
+    expect(firstAction).toMatchObject({ x: 0, y: 0, boost: 0 });
 
     // Tilting +17.5° right from neutral yields x = 0.5
     wsSent.length = 0;
     nowMs += 500;
     context.window.emit('deviceorientation', { beta: 42, gamma: 11.5 });
-    const secondAction = wsSent.find(m => m.action?.type === 'setTilt')?.action;
+    const secondAction = wsSent.find(m => m.signal?.tbTilt)?.signal.tbTilt;
     expect(secondAction.x).toBeCloseTo(0.5, 2);
     expect(secondAction.y).toBeCloseTo(0, 2);
+
+    // A move that ends inside the send interval still reaches the TV, once, with its last value.
+    wsSent.length = 0;
+    timers.length = 0;
+    nowMs += 10;
+    context.window.emit('deviceorientation', { beta: 42, gamma: 15 });
+    context.window.emit('deviceorientation', { beta: 42, gamma: 29 });
+    expect(wsSent).toHaveLength(0);
+    expect(timers).toHaveLength(1);
+    nowMs += timers[0].ms;
+    timers[0].fn();
+    expect(wsSent.filter(m => m.signal?.tbTilt).map(m => m.signal.tbTilt.x)).toEqual([1]);
+    // Tilts go to the TV only; a game action would send the whole state to every phone.
+    expect(wsSent.some(m => m.type === 'GAME_ACTION')).toBe(false);
   });
 });

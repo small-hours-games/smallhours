@@ -8,6 +8,8 @@
   const HALF_L = COURT_L / 2;
   const NET_H = 0.94;
   const GRAVITY = -19.5;
+  // The ball never moves further than this in one step, so a slow TV plays the same shot as a fast one.
+  const PHYSICS_STEP_S = 1 / 60;
   const IDLE_REDRAW_MS = 1000; // a still court is still redrawn once a second
   // Spin bends the flight: topspin pulls the ball down, slice holds it up a little.
   const SPIN_GRAVITY = 7.5;
@@ -132,13 +134,12 @@
     ball.spin = spin * 0.85;
   }
 
-  window.SH_TENNIS_PHYSICS = { wingFor, shotVelocity, serveVelocity, botMissChance, tossHeight, SERVE_MIN_Y, SERVE_MAX_Y, SERVE_SWEET, stepBall, bounceBall, GRAVITY, HALF_L, HALF_W };
+  window.SH_TENNIS_PHYSICS = { wingFor, shotVelocity, serveVelocity, botMissChance, tossHeight, SERVE_MIN_Y, SERVE_MAX_Y, SERVE_SWEET, stepBall, bounceBall, physicsSteps, GRAVITY, HALF_L, HALF_W };
 
   let sim = null;
   let lastMsg = null;
   let rafId = null;
   let threeApp = null;
-  const rtcPeers = new Map();
   let resizeHandler = null;
 
   function avatarFor(id, msg) {
@@ -155,12 +156,31 @@
     return (state.playerNames || msg?.playerNames || {})[id] || 'Player';
   }
 
+  const link = SH.tvLink({
+    label: 'tennis-input',
+    onMessage(id, d) {
+      if (d.type === 'swing') { if (link.accept(id, d.iid)) handlePlayerSwing(id, d); }
+      else if (d.type === 'toss') { if (link.accept(id, d.iid)) handlePlayerToss(id); }
+      else if (d.type === 'racket' && sim) {
+        const p = sim.actors[id];
+        if (!p) return;
+        p.aimBias = clampN(d.aim, -1, 1);
+        p.liveRacket = {
+          yaw: clampN(d.yaw, -1, 1),
+          pitch: clampN(d.pitch, -1, 1),
+          roll: clampN(d.roll, -1, 1),
+          faceUp: clampN(d.faceUp, -1, 1, 1),
+          at: performance.now(),
+        };
+      } else if (d.type === 'aim' && sim) {
+        const p = sim.actors[id];
+        if (p) p.aimBias = clampN(d.aim, -1, 1);
+      }
+    },
+  });
+
   function sendToPhone(playerId, payload) {
-    const entry = rtcPeers.get(playerId);
-    if (entry && entry.dc && entry.dc.readyState === 'open') {
-      try { entry.dc.send(JSON.stringify(payload)); return true; } catch { /* ignore */ }
-    }
-    return false;
+    return link.send(playerId, payload);
   }
 
   function reportPointToServer(winnerId, call) {
@@ -174,53 +194,6 @@
         signal: { tnPoint: { winnerId, call, serial: sim.pointSerial } },
       });
     }
-  }
-
-  function setupRtcForPlayer(id) {
-    if (rtcPeers.has(id) || String(id).startsWith('bot_')) return;
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-    const entry = { pc, dc: null, pendingIce: [], remoteSet: false };
-    rtcPeers.set(id, entry);
-
-    const dc = pc.createDataChannel('tennis-input', { ordered: false, maxRetransmits: 0 });
-    entry.dc = dc;
-    dc.onmessage = ev => {
-      try {
-        const d = JSON.parse(ev.data);
-        if (d.type === 'swing') handlePlayerSwing(id, d);
-        else if (d.type === 'toss') handlePlayerToss(id);
-        else if (d.type === 'racket' && sim) {
-          const p = sim.actors[id];
-          if (p) {
-            p.aimBias = Math.max(-1, Math.min(1, Number(d.aim) || 0));
-            p.liveRacket = {
-              yaw: Math.max(-1, Math.min(1, Number(d.yaw) || 0)),
-              pitch: Math.max(-1, Math.min(1, Number(d.pitch) || 0)),
-              roll: Math.max(-1, Math.min(1, Number(d.roll) || 0)),
-              faceUp: clampN(d.faceUp, -1, 1, 1),
-              at: performance.now(),
-            };
-          }
-        } else if (d.type === 'aim' && sim) {
-          const p = sim.actors[id];
-          if (p) p.aimBias = Math.max(-1, Math.min(1, Number(d.aim) || 0));
-        }
-      } catch { /* ignore */ }
-    };
-
-    pc.onicecandidate = e => {
-      if (e.candidate) send({ type: 'RTC_SIGNAL', toPlayerId: id, signal: { candidate: e.candidate } });
-    };
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') rtcPeers.delete(id);
-    };
-
-    pc.createOffer()
-      .then(offer => pc.setLocalDescription(offer))
-      .then(() => {
-        send({ type: 'RTC_SIGNAL', toPlayerId: id, signal: { sdp: pc.localDescription } });
-      })
-      .catch(() => {});
   }
 
   function handlePlayerToss(playerId) {
@@ -340,11 +313,13 @@
     return true;
   }
 
-  const BALL_HISTORY = 12; // frames, about 0.2 s at 60 fps
+  const LATE_REACH_S = 0.2;  // how long after the ball left reach a swing still counts
+  const BALL_HISTORY = 32;   // physics steps, enough for LATE_REACH_S on a 144 Hz screen
 
   function rememberBall() {
     const h = sim.ballHist;
     const slot = h.items[h.next];
+    slot.t = sim.clock;
     slot.x = sim.ball.pos.x; slot.y = sim.ball.pos.y; slot.z = sim.ball.pos.z;
     h.next = (h.next + 1) % BALL_HISTORY;
     h.count = Math.min(BALL_HISTORY, h.count + 1);
@@ -352,7 +327,7 @@
 
   function ballWasInReach(reach) {
     const h = sim.ballHist;
-    for (let i = 0; i < h.count; i++) if (reach(h.items[i])) return true;
+    for (let i = 0; i < h.count; i++) if (sim.clock - h.items[i].t <= LATE_REACH_S && reach(h.items[i])) return true;
     return false;
   }
 
@@ -732,7 +707,8 @@
       finished: msg.phase === 'finished',
       actors,
       ball: { pos: new THREE.Vector3(0, 1.2, HALF_L), vel: new THREE.Vector3(), spin: 0, active: false, bounces: 0, lastHitter: null },
-      ballHist: { items: Array.from({ length: BALL_HISTORY }, () => ({ x: 0, y: 0, z: 0 })), next: 0, count: 0 },
+      ballHist: { items: Array.from({ length: BALL_HISTORY }, () => ({ t: 0, x: 0, y: 0, z: 0 })), next: 0, count: 0 },
+      clock: 0, // seconds of rally physics
     };
     resetForNextPoint(msg);
 
@@ -742,6 +718,56 @@
       threeApp.forceRender = true;
     };
     window.addEventListener('resize', resizeHandler);
+  }
+
+  /** Equal physics steps for one frame: 1 at 60 fps and above, 2 at 30 fps (pure, for tests). */
+  function physicsSteps(dt) {
+    return Math.max(1, Math.ceil(dt / PHYSICS_STEP_S - 0.1));
+  }
+
+  /** One physics step of a rally: flight, net, bounce, and swings made just before the ball came. */
+  function stepRally(dt, p1, p2) {
+    const prevZ = sim.ball.pos.z;
+    stepBall(sim.ball, dt);
+    sim.clock += dt;
+    rememberBall();
+
+    // Net collision
+    if ((prevZ < 0 && sim.ball.pos.z >= 0) || (prevZ > 0 && sim.ball.pos.z <= 0)) {
+      if (sim.ball.pos.y < NET_H + 0.12) {
+        window.SH_TENNIS_AUDIO?.net();
+        const winnerId = sim.ball.lastHitter === p1?.id ? p2?.id : p1?.id;
+        if (winnerId) awardPoint(winnerId, 'NET!');
+      }
+    }
+
+    // Ground bounce
+    if (sim.ball.pos.y <= 0.18 && sim.ball.vel.y < 0) {
+      sim.ball.pos.y = 0.18;
+      bounceBall(sim.ball);
+      sim.ball.bounces += 1;
+      window.SH_TENNIS_AUDIO?.bounce();
+
+      const inBounds = Math.abs(sim.ball.pos.x) <= HALF_W + 0.18 && Math.abs(sim.ball.pos.z) <= HALF_L + 0.18;
+      spawnBounceRing(sim.ball.pos.x, sim.ball.pos.z, inBounds);
+      if (sim.ball.bounces === 1 && !inBounds) {
+        const winnerId = sim.ball.lastHitter === p1?.id ? p2?.id : p1?.id;
+        if (winnerId) awardPoint(winnerId, 'OUT!');
+      } else if (sim.ball.bounces >= 2) {
+        const winnerId = sim.ball.lastHitter || p1?.id;
+        if (winnerId) awardPoint(winnerId, 'WINNER!');
+      }
+    }
+
+    // Check early swing window if player swung slightly before ball arrived
+    for (const actor of Object.values(sim.actors)) {
+      if (actor.swingWindow > 0) {
+        actor.swingWindow -= dt;
+        if (actor.pendingShot && tryHitBall(actor, actor.pendingShot)) {
+          actor.pendingShot = null;
+        }
+      }
+    }
   }
 
   function stepSimulation(dt) {
@@ -856,46 +882,8 @@
         resetForNextPoint(lastMsg || { players: pIds, serverId: sim.serverId, pointSerial: sim.pointSerial });
       }
     } else if (sim.phase === 'rally') {
-      const prevZ = sim.ball.pos.z;
-      stepBall(sim.ball, dt);
-      rememberBall();
-
-      // Net collision
-      if ((prevZ < 0 && sim.ball.pos.z >= 0) || (prevZ > 0 && sim.ball.pos.z <= 0)) {
-        if (sim.ball.pos.y < NET_H + 0.12) {
-          window.SH_TENNIS_AUDIO?.net();
-          const winnerId = sim.ball.lastHitter === p1?.id ? p2?.id : p1?.id;
-          if (winnerId) awardPoint(winnerId, 'NET!');
-        }
-      }
-
-      // Ground bounce
-      if (sim.ball.pos.y <= 0.18 && sim.ball.vel.y < 0) {
-        sim.ball.pos.y = 0.18;
-        bounceBall(sim.ball);
-        sim.ball.bounces += 1;
-        window.SH_TENNIS_AUDIO?.bounce();
-
-        const inBounds = Math.abs(sim.ball.pos.x) <= HALF_W + 0.18 && Math.abs(sim.ball.pos.z) <= HALF_L + 0.18;
-        spawnBounceRing(sim.ball.pos.x, sim.ball.pos.z, inBounds);
-        if (sim.ball.bounces === 1 && !inBounds) {
-          const winnerId = sim.ball.lastHitter === p1?.id ? p2?.id : p1?.id;
-          if (winnerId) awardPoint(winnerId, 'OUT!');
-        } else if (sim.ball.bounces >= 2) {
-          const winnerId = sim.ball.lastHitter || p1?.id;
-          if (winnerId) awardPoint(winnerId, 'WINNER!');
-        }
-      }
-
-      // Check early swing window if player swung slightly before ball arrived
-      for (const actor of Object.values(sim.actors)) {
-        if (actor.swingWindow > 0) {
-          actor.swingWindow -= dt;
-          if (actor.pendingShot && tryHitBall(actor, actor.pendingShot)) {
-            actor.pendingShot = null;
-          }
-        }
-      }
+      const steps = physicsSteps(dt);
+      for (let i = 0; i < steps && sim.phase === 'rally'; i++) stepRally(dt / steps, p1, p2);
     }
 
     threeApp.ballMesh.position.copy(sim.ball.pos);
@@ -1054,7 +1042,7 @@
         if (!document.getElementById('tnStage')) return;
         initThreeScene(THREE, stage, msg);
         startLoop();
-        (msg.players || []).forEach(setupRtcForPlayer);
+        (msg.players || []).forEach(link.connect);
       }).catch(err => {
         if (stage) stage.innerHTML = `<div style="padding:24px;color:#fda4af;font-weight:700">Failed to load 3D court: ${escapeHtml(err?.message || String(err))}</div>`;
       });
@@ -1070,10 +1058,7 @@
   function cleanupTennis() {
     if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
     if (resizeHandler) { window.removeEventListener('resize', resizeHandler); resizeHandler = null; }
-    for (const { pc, dc } of rtcPeers.values()) {
-      try { dc?.close(); pc?.close(); } catch { /* ignore */ }
-    }
-    rtcPeers.clear();
+    link.close();
     SH.stage3d.dispose(threeApp);
     threeApp = null;
     sim = null;
@@ -1088,22 +1073,9 @@
       const fromId = msg.fromPlayerId;
       const sig = msg.signal;
       if (!fromId || !sig) return;
-      if (sig.tnSwing) { handlePlayerSwing(fromId, sig.tnSwing); return; }
-      if (sig.tnToss) { handlePlayerToss(fromId); return; }
-      const entry = rtcPeers.get(fromId);
-      if (!entry) return;
-      if (sig.sdp) {
-        entry.pc.setRemoteDescription(new RTCSessionDescription(sig.sdp))
-          .then(() => {
-            entry.remoteSet = true;
-            for (const c of entry.pendingIce) entry.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
-            entry.pendingIce = [];
-          })
-          .catch(() => {});
-      } else if (sig.candidate) {
-        if (entry.remoteSet) entry.pc.addIceCandidate(new RTCIceCandidate(sig.candidate)).catch(() => {});
-        else entry.pendingIce.push(sig.candidate);
-      }
+      if (sig.tnSwing) { if (link.accept(fromId, sig.iid)) handlePlayerSwing(fromId, sig.tnSwing); return; }
+      if (sig.tnToss) { if (link.accept(fromId, sig.iid)) handlePlayerToss(fromId); return; }
+      link.signal(fromId, sig);
     },
     alwaysScoreboard: true,
     scoreboard(msg, { names }) {

@@ -243,6 +243,7 @@
   <script src="/js/table-cards.js"></script>
   <script src="/js/table-cards-phone.js"></script>
   <script src="/js/game-api.js"></script>
+  <script src="/js/input-link.js"></script>
   <script src="/js/avatars.js"></script>
   <!-- game-catalog -->
   <script src="/js/games.js"></script>
@@ -524,7 +525,10 @@
       document.getElementById('myName').textContent = state.name;
       showSection('lobbySection');
 
-      connect();
+      // Join once the game scripts at the end of the page have run: a game state that beats them
+      // finds no game to show, and a reloaded screen would sit in the lobby mid-game.
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { if (!state.ws) connect(); }, { once: true });
+      else connect();
     })();
 
     // --- WebSocket ---
