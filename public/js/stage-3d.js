@@ -14,19 +14,45 @@
   var lowPower = /[?&]tv=1\b/.test(location.search) || /Android/i.test(navigator.userAgent);
 
   // Render at most ~1 megapixel on a TV (about 720p), ~2.6 elsewhere, whatever the CSS size.
-  function pixelRatio(w, h) {
-    var budget = lowPower ? 1.0e6 : 2.6e6;
+  // A full-screen game asks for more (`budget`); createFrameGovernor takes it back when the TV cannot keep up.
+  function pixelRatio(w, h, pixels) {
+    var budget = pixels || (lowPower ? 1.0e6 : 2.6e6);
     var fit = Math.sqrt(budget / Math.max(1, w * h));
     return Math.max(0.5, Math.min(window.devicePixelRatio || 1, 2, fit));
   }
 
-  function fit(renderer, camera, container) {
+  function fit(renderer, camera, container, pixels) {
     var w = container.clientWidth || 1280;
     var h = container.clientHeight || 720;
-    renderer.setPixelRatio(pixelRatio(w, h));
+    renderer.setPixelRatio(pixelRatio(w, h, pixels));
     renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+  }
+
+  // Full-screen games start at 1080p on a TV and step down, never below the old 1 megapixel,
+  // when frames keep missing the screen refresh. One step per call at most: a resize costs a frame.
+  var STEPS = [2.08e6, 1.6e6, 1.25e6, 1.0e6];
+  function createFrameGovernor(onPixels) {
+    var step = 0, frames = 0, late = 0, bad = 0;
+    return {
+      pixels: function () { return lowPower ? STEPS[step] : 2.6e6; },
+      /** Call once per drawn frame with the time since the previous one. */
+      tick: function (ms) {
+        if (!lowPower || ms > 250) return; // a tab switch or a loading hitch says nothing about drawing
+        frames += 1;
+        if (ms > 21) late += 1;
+        if (frames < 90) return;
+        bad = late > 7 ? bad + 1 : 0;
+        frames = 0;
+        late = 0;
+        if (bad >= 2 && step < STEPS.length - 1) {
+          step += 1;
+          bad = 0;
+          onPixels(STEPS[step]);
+        }
+      },
+    };
   }
 
   var images = {};
@@ -135,10 +161,11 @@
   }
 
   // A fixed set of spark meshes, reused for every burst: nothing is allocated mid-game.
-  function createSparkPool(THREE, scene, size, geometry) {
+  function createSparkPool(THREE, scene, size, geometry, opts) {
+    var blending = opts && opts.glow ? THREE.AdditiveBlending : THREE.NormalBlending;
     var items = [];
     for (var i = 0; i < size; i++) {
-      var mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ transparent: true, fog: false }));
+      var mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ transparent: true, fog: false, blending: blending }));
       mesh.visible = false;
       scene.add(mesh);
       items.push({ mesh: mesh, vx: 0, vy: 0, vz: 0, life: 0, gravity: 10 });
@@ -229,6 +256,8 @@
       lowPower: lowPower,
       pixelRatio: pixelRatio,
       fit: fit,
+      createFrameGovernor: createFrameGovernor,
+      image: image,
       canvasTexture: canvasTexture,
       drawMoon: drawMoon,
       drawCard: drawCard,

@@ -7,7 +7,10 @@
 //        startConfig(), startLabel().
 // TV:    render(msg), and optionally onEnter(msg), onLeave(msg), onMute(muted),
 //        scoreboard(msg, { names, ids, scores }) -> { entries?, roundLabel? },
-//        alwaysScoreboard (show it even before the game has scores).
+//        alwaysScoreboard (show it even before the game has scores),
+//        immersive (the game fills the whole TV: no top bar, side scoreboard or chat;
+//        it must show scores, winner and calls inside its own picture, and it keeps
+//        running for the 4 seconds after the end before onLeave is called).
 var SH_PLUGINS = {};
 var SH = {
   registerGame: function (id, plugin) {

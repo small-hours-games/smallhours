@@ -10,7 +10,7 @@
   const GRAVITY = -19.5;
   // The ball never moves further than this in one step, so a slow TV plays the same shot as a fast one.
   const PHYSICS_STEP_S = 1 / 60;
-  const IDLE_REDRAW_MS = 1000; // a still court is still redrawn once a second
+  const IDLE_FRAME_MS = 30; // between points only the crowd moves: every other frame is enough
   // Spin bends the flight: topspin pulls the ball down, slice holds it up a little.
   const SPIN_GRAVITY = 7.5;
   const SHOT_TYPES = ['topspin', 'slice', 'lob', 'smash', 'flat'];
@@ -141,6 +141,7 @@
   let rafId = null;
   let threeApp = null;
   let resizeHandler = null;
+  const RING_S = 0.5;
 
   function avatarFor(id, msg) {
     if (String(id).startsWith('bot_')) {
@@ -271,6 +272,7 @@
     window.SH_TENNIS_AUDIO?.[isSweet ? 'smash' : 'hit'](shot.speed);
     spawnImpactSparks(sim.ball.pos, isSweet ? 0xfacc15 : 0x38bdf8);
     sendToPhone(actor.id, { type: 'haptic', kind: isSweet ? 'perfect' : 'hit' });
+    if (threeApp) { threeApp.arena.hotTrail(isSweet); if (isSweet) threeApp.punch = 0.8; }
     showCallout(isSweet ? 'POWER SERVE!' : 'SERVE', `${Math.round(power * 6.2)} KM/H`);
   }
 
@@ -306,10 +308,14 @@
     spawnImpactSparks(sim.ball.pos, isSweet ? 0xfacc15 : 0x38bdf8);
     sendToPhone(actor.id, { type: 'haptic', kind: isSweet ? 'perfect' : wingOk ? 'hit' : 'fault' });
 
+    if (threeApp) {
+      threeApp.arena.hotTrail(v.type === 'smash' || (isSweet && shot.speed > 1.4));
+      if (v.type === 'smash') { threeApp.punch = 1; threeApp.arena.cheer(0.45); }
+    }
     const kmh = Math.round(Math.hypot(v.vx, v.vz) * 6.4);
     const wing = (shot.side || needed).toUpperCase();
     const label = !wingOk || late ? `LATE ${wing}` : `${isSweet ? 'PERFECT ' : ''}${v.type.toUpperCase()} ${wing}`;
-    showCallout(label, `${kmh} KM/H`);
+    showCallout(label, `${kmh} KM/H`, isSweet ? '#facc15' : !wingOk || late ? '#fb7185' : '#7dd3fc');
     return true;
   }
 
@@ -335,29 +341,25 @@
     if (!sim || sim.phase === 'point_pause' || sim.finished) return;
     sim.phase = 'point_pause';
     sim.pauseTimer = 1.65;
-    if (threeApp) threeApp.forceRender = true;
     window.SH_TENNIS_AUDIO?.[call === 'OUT!' ? 'out' : 'point']();
-    showCallout(call, `${nameFor(winnerId, lastMsg)} +POINT`);
+    const winner = sim.actors[winnerId];
+    showCallout(call, `Point ${nameFor(winnerId, lastMsg)}`, call === 'WINNER!' ? '#facc15' : '#fb7185', true);
+    if (threeApp) threeApp.arena.cheer(call === 'WINNER!' ? 1 : 0.65);
+    for (const a of Object.values(sim.actors)) a.mood = a === winner ? 'win' : 'lose';
     for (const id of Object.keys(sim.actors)) {
       sendToPhone(id, { type: 'haptic', kind: id === winnerId ? 'perfect' : 'fault' });
     }
     reportPointToServer(winnerId, call);
   }
 
-  function showCallout(grade, detail) {
-    const el = document.getElementById('tnCallout');
-    if (!el) return;
-    el.innerHTML = `<div class="tn-call-grade">${escapeHtml(grade)}</div>` +
-      (detail ? `<div class="tn-call-detail">${escapeHtml(detail)}</div>` : '');
-    el.classList.remove('hidden');
-    clearTimeout(el._hideTimer);
-    el._hideTimer = setTimeout(() => el.classList.add('hidden'), 1400);
+  // Calls appear in lights in front of the crowd (lib/arena.js), not in a box over the picture.
+  function showCallout(grade, detail, color, big) {
+    threeApp?.arena.call(grade, detail, color, big);
   }
 
   function spawnImpactSparks(pos, colorHex) {
     if (!threeApp) return;
-    threeApp.sparks.burst(pos, colorHex, 10, 7, 5, 9.8);
-    markBusy(1.2); // sparks fly and fade for about a second
+    threeApp.sparks.burst(pos, colorHex, 12, 8, 5, 9.8);
   }
 
   function resetForNextPoint(msg) {
@@ -387,285 +389,42 @@
     }
     sim.phase = 'serve_wait';
     sim.aiServeDelay = 1.05;
-    // Players and ball jumped to their serve spots: show it now, not at the next idle redraw.
-    if (threeApp) threeApp.forceRender = true;
-  }
-
-  function createNetTexture(THREE) {
-    const tex = SH.stage3d.canvasTexture(THREE, 128, 64, ctx => {
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
-      ctx.lineWidth = 2;
-      for (let x = 0; x <= 128; x += 8) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 64); ctx.stroke();
-      }
-      for (let y = 0; y <= 64; y += 8) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke();
-      }
-    });
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(16, 3);
-    return tex;
-  }
-
-  // LED perimeter board: Night Navy, the four card colours along both edges, `count` logos.
-  function createBoardTexture(THREE, count) {
-    const S = SH.stage3d;
-    const w = 512 * count;
-    return S.canvasTexture(THREE, w, 128, (ctx, art) => {
-      ctx.fillStyle = S.BRAND.navy;
-      ctx.fillRect(0, 0, w, 128);
-      S.drawFanStrip(ctx, 0, 0, w, 9, count);
-      S.drawFanStrip(ctx, 0, 121, w, 7, count);
-      if (!art.logo) return;
-      for (let i = 0; i < count; i++) ctx.drawImage(art.logo, i * 512 + 86, 26, 340, 78);
-    });
-  }
-
-  // A night crowd: rows of heads, mostly in shade, a few lit in the brand colours.
-  function createCrowdTexture(THREE) {
-    const S = SH.stage3d;
-    const tex = S.canvasTexture(THREE, 512, 256, ctx => {
-      const rand = S.seeded(7);
-      const shade = ['#243463', '#2c3d72', '#34477f', '#1f2d58'];
-      const grad = ctx.createLinearGradient(0, 0, 0, 256);
-      grad.addColorStop(0, '#0c1736');
-      grad.addColorStop(1, '#172554');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 512, 256);
-      for (let row = 0; row < 8; row++) {
-        const y = 22 + row * 30;
-        ctx.fillStyle = 'rgba(11, 21, 48, 0.75)';
-        ctx.fillRect(0, y + 13, 512, 5);
-        for (let x = 8 + (row % 2) * 8; x < 512; x += 16) {
-          if (rand() < 0.1) continue; // an empty seat
-          const lit = rand() < 0.22;
-          ctx.fillStyle = lit ? S.FAN[Math.floor(rand() * 4)] : shade[Math.floor(rand() * 4)];
-          ctx.globalAlpha = lit ? 0.85 : 1;
-          ctx.fillRect(x - 6, y + 4, 12, 12);
-          ctx.beginPath();
-          ctx.arc(x, y, 5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = 1;
-        }
-      }
-    });
-    tex.wrapS = THREE.RepeatWrapping;
-    return tex;
+    for (const a of Object.values(sim.actors)) a.mood = 'ready';
   }
 
   function spawnBounceRing(x, z, inBounds) {
     if (!threeApp) return;
-    markBusy(0.5);
-    const ring = threeApp.bounceRings[threeApp.nextRing];
-    threeApp.nextRing = (threeApp.nextRing + 1) % threeApp.bounceRings.length;
-    ring.material.color.setHex(inBounds ? 0xfacc15 : 0xfb7185);
-    ring.position.set(x, 0.045, z);
-    ring.userData.life = 0.42;
-    ring.visible = true;
+    const ring = threeApp.rings[threeApp.nextRing];
+    threeApp.nextRing = (threeApp.nextRing + 1) % threeApp.rings.length;
+    ring.x = x; ring.z = z; ring.good = inBounds; ring.life = RING_S;
   }
+
+  // Seen from the sideline, like the best seat in the stadium.
+  const CAMERA = { x: HALF_W + 18.4, y: 7.2, fov: 43, lookX: 0, lookY: 1.95 };
 
   function initThreeScene(THREE, container, msg) {
     const S = SH.stage3d;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1530);
-    scene.fog = new THREE.Fog(0x0b1530, 40, 100);
-
-    const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.5, 140);
-    camera.position.set(HALF_W + 14.5, 10.2, 0);
-    camera.lookAt(0, 0.7, 0);
+    // Courtside, low enough to feel the pace, with the whole court and the scoreboard in view.
+    const camera = new THREE.PerspectiveCamera(CAMERA.fov, 16 / 9, 0.5, 160);
+    camera.position.set(CAMERA.x, CAMERA.y, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    // Real shadows cost a second pass; a TV gets the blob shadows only.
-    renderer.shadowMap.enabled = !S.lowPower;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
-    S.fit(renderer, camera, container);
-    const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const governor = S.createFrameGovernor(pixels => S.fit(renderer, camera, container, pixels));
+    S.fit(renderer, camera, container, governor.pixels());
 
-    // Night-stadium lighting
-    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e1b4b, 1.25));
-    const sun = new THREE.DirectionalLight(0xfffbeb, 1.5);
-    sun.position.set(10, 22, 12);
-    if (!S.lowPower) {
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(1024, 1024);
-      sun.shadow.camera.left = -14;
-      sun.shadow.camera.right = 14;
-      sun.shadow.camera.top = 18;
-      sun.shadow.camera.bottom = -18;
-    }
-    scene.add(sun);
+    // For the few plain materials; the court, crowd and players bring their own light.
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x3b3480, 2.2));
 
-    // Ground in three layers: night floor, violet surround, sky-blue court.
-    function flat(w, l, color, y) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshLambertMaterial({ color }));
-      m.rotation.x = -Math.PI / 2;
-      m.position.y = y;
-      m.receiveShadow = true;
-      scene.add(m);
-    }
-    flat(70, 80, 0x0d1838, 0);
-    flat(COURT_W + 9.4, COURT_L + 9.6, 0x4338a8, 0.01);
-    flat(COURT_W, COURT_L, 0x1d86dd, 0.02);
+    const arena = window.SH_TENNIS_ARENA.createTennisArena(THREE, { scene, renderer, halfW: HALF_W, halfL: HALF_L, netH: NET_H });
 
-    // Brand art painted on the surround, turned to read from the broadcast camera.
-    function decal(tex, w, h, x, z) {
-      tex.anisotropy = aniso;
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.94, depthWrite: false })
-      );
-      m.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
-      m.position.set(x, 0.025, z);
-      scene.add(m);
-    }
-    const logoTex = S.canvasTexture(THREE, 700, 160, (ctx, art) => { if (art.logo) ctx.drawImage(art.logo, 0, 0, 700, 160); });
-    const markTex = S.canvasTexture(THREE, 256, 256, (ctx, art) => { if (art.mark) ctx.drawImage(art.mark, 0, 0, 256, 256); });
-    decal(logoTex, 7.4, 1.69, -(HALF_W + 2.25), 6.3);
-    decal(logoTex, 7.4, 1.69, -(HALF_W + 2.25), -6.3);
-    decal(markTex, 2.7, 2.7, 0, HALF_L + 2.7);
-    decal(markTex, 2.7, 2.7, 0, -(HALF_L + 2.7));
-
-    // LED perimeter boards (far sideline + both baselines; the near side stays open for the camera)
-    const boardBack = new THREE.MeshLambertMaterial({ color: 0x0b1530 });
-    function board(len, height, tex, x, z, turn) {
-      const back = new THREE.Mesh(new THREE.BoxGeometry(len, height, 0.22), boardBack);
-      back.position.set(x, height / 2, z);
-      back.rotation.y = turn;
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(len, height), new THREE.MeshBasicMaterial({ map: tex }));
-      face.position.set(x + Math.sin(turn) * 0.12, height / 2, z + Math.cos(turn) * 0.12);
-      face.rotation.y = turn;
-      scene.add(back, face);
-    }
-    const sideTex = createBoardTexture(THREE, 4);
-    const endTex = createBoardTexture(THREE, 3);
-    sideTex.anisotropy = aniso;
-    endTex.anisotropy = aniso;
-    board(24, 1.5, sideTex, -(HALF_W + 4.5), 0, Math.PI / 2);
-    board(15, 1.3, endTex, 0, HALF_L + 4.7, Math.PI);
-    board(15, 1.3, endTex, 0, -(HALF_L + 4.7), 0);
-
-    // Stands with a crowd behind the boards: three slanted planes, one texture.
-    const crowdTex = createCrowdTexture(THREE);
-    function stand(width, depth, rise, repeat, x, z, nx, nz) {
-      const slope = Math.hypot(depth, rise);
-      const tex = crowdTex.clone();
-      tex.needsUpdate = true;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(repeat, 2);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(width, slope), new THREE.MeshBasicMaterial({ map: tex }));
-      m.position.set(x + nx * -depth / 2, 1.2 + rise / 2, z + nz * -depth / 2);
-      // Face the court and the sky: the normal leans back by the slope of the stand.
-      m.lookAt(m.position.x + nx * rise, m.position.y + depth, m.position.z + nz * rise);
-      scene.add(m);
-    }
-    stand(46, 13, 7, 5, -(HALF_W + 5.2), 0, 1, 0);
-    stand(34, 10, 5.4, 4, 0, HALF_L + 5.4, 0, -1);
-    stand(34, 10, 5.4, 4, 0, -(HALF_L + 5.4), 0, 1);
-
-    // Court white lines
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-    function addLine(lx, lz, lw, ll) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(lw, ll), lineMat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(lx, 0.03, lz);
-      scene.add(m);
-    }
-    addLine(0, HALF_L, COURT_W, 0.12);
-    addLine(0, -HALF_L, COURT_W, 0.12);
-    addLine(-HALF_W, 0, 0.12, COURT_L);
-    addLine(HALF_W, 0, 0.12, COURT_L);
-    addLine(0, 6.4, COURT_W, 0.1);
-    addLine(0, -6.4, COURT_W, 0.1);
-    addLine(0, 0, 0.1, 12.8);
-
-    // Woven net, tape, centre strap and posts
-    const poleMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    const netMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(COURT_W + 1.2, NET_H, 0.04),
-      new THREE.MeshBasicMaterial({ map: createNetTexture(THREE), transparent: true, opacity: 0.88 })
-    );
-    netMesh.position.set(0, NET_H / 2, 0);
-    scene.add(netMesh);
-    const netTape = new THREE.Mesh(new THREE.BoxGeometry(COURT_W + 1.2, 0.08, 0.09), lineMat);
-    netTape.position.set(0, NET_H, 0);
-    scene.add(netTape);
-    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-    const centerStrap = new THREE.Mesh(new THREE.BoxGeometry(0.14, NET_H, 0.08), yellowMat);
-    centerStrap.position.set(0, NET_H / 2, 0);
-    scene.add(centerStrap);
-    const capGeo = new THREE.SphereGeometry(0.08, 10, 10);
-    const capMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    const postGeo = new THREE.CylinderGeometry(0.065, 0.075, NET_H + 0.14, 10);
-    for (const px of [-(HALF_W + 0.6), HALF_W + 0.6]) {
-      const post = new THREE.Mesh(postGeo, poleMat);
-      post.position.set(px, (NET_H + 0.14) / 2, 0);
-      const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.set(px, NET_H + 0.14, 0);
-      scene.add(post, cap);
-    }
-
-    // Umpire's chair at the net, on the far side
-    const chair = new THREE.Group();
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.7, 0.8), new THREE.MeshLambertMaterial({ color: 0x24336b }));
-    frame.position.y = 0.85;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.95), yellowMat);
-    seat.position.y = 1.77;
-    const umpire = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.3, 4, 8), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
-    umpire.position.y = 2.2;
-    const umpireHead = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshLambertMaterial({ color: 0xa78bfa }));
-    umpireHead.position.y = 2.72;
-    chair.add(frame, seat, umpire, umpireHead);
-    chair.position.set(-(HALF_W + 1.7), 0, 0);
-    scene.add(chair);
-
-    // Ball + motion trail + shadow
-    const ballMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 16, 16),
-      new THREE.MeshLambertMaterial({ color: 0xdfff00, emissive: 0x65a30d, emissiveIntensity: 0.45 })
-    );
-    ballMesh.castShadow = true;
+    const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16), new THREE.MeshLambertMaterial({ color: 0xdfff00, emissive: 0x8fae00, emissiveIntensity: 0.9 }));
     scene.add(ballMesh);
 
-    const trailMeshes = [];
-    const trailGeo = new THREE.SphereGeometry(0.14, 10, 10);
-    for (let i = 0; i < 5; i++) {
-      const tm = new THREE.Mesh(
-        trailGeo,
-        new THREE.MeshBasicMaterial({ color: 0xdfff00, transparent: true, opacity: 0.36 - i * 0.065 })
-      );
-      tm.scale.setScalar(1 - i * 0.13);
-      tm.visible = false;
-      scene.add(tm);
-      trailMeshes.push(tm);
-    }
-    const trail = [];
-    for (let i = 0; i < trailMeshes.length * 2; i++) trail.push(new THREE.Vector3());
-
-    const shadowMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(0.24, 16),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38 })
-    );
-    shadowMesh.rotation.x = -Math.PI / 2;
-    shadowMesh.position.y = 0.04;
-    scene.add(shadowMesh);
-
-    // Sparks and bounce rings come from fixed pools: no allocation during a rally.
-    const sparks = S.createSparkPool(THREE, scene, 30, new THREE.SphereGeometry(0.06, 6, 6));
-    const bounceRings = [];
-    const ringGeo = new THREE.RingGeometry(0.14, 0.24, 20);
-    for (let i = 0; i < 3; i++) {
-      const ring = new THREE.Mesh(
-        ringGeo,
-        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.visible = false;
-      ring.userData.life = 0;
-      scene.add(ring);
-      bounceRings.push(ring);
-    }
+    // Sparks come from a fixed pool: no allocation during a rally.
+    const sparks = S.createSparkPool(THREE, scene, 36, new THREE.SphereGeometry(0.06, 6, 6), { glow: true });
 
     // Build Small Hours 3D Characters from lobby avatars
     const actors = {};
@@ -689,14 +448,15 @@
         aimBias: 0,
         swingWindow: 0,
         pendingShot: null,
+        mood: 'ready',
+        vx: 0,
       };
     });
 
     threeApp = {
-      THREE, scene, camera, renderer, ballMesh, trailMeshes, trail, trailCount: 0, shadowMesh,
-      sparks, bounceRings, nextRing: 0, radarTick: 0,
-      // Render on demand: a still court is not redrawn (see needsRender).
-      busyUntil: 0, lastRenderAt: 0, lastCamZ: NaN, forceRender: true,
+      THREE, scene, camera, renderer, arena, governor, ballMesh, sparks,
+      rings: Array.from({ length: 3 }, () => ({ x: 0, z: 0, good: true, life: 0, full: RING_S })), nextRing: 0,
+      base: camera.position.clone(), look: new THREE.Vector3(CAMERA.lookX, CAMERA.lookY, 0), punch: 0, lastDrawnAt: 0, wasIdle: true,
     };
     sim = {
       phase: 'serve_wait',
@@ -711,11 +471,13 @@
       clock: 0, // seconds of rally physics
     };
     resetForNextPoint(msg);
+    updateScoreboard(msg);
+    // Compile every shader now: the first rally must not wait for the first shot name or streak.
+    renderer.compile(scene, camera);
 
     resizeHandler = () => {
       if (!threeApp) return;
-      S.fit(threeApp.renderer, threeApp.camera, container);
-      threeApp.forceRender = true;
+      S.fit(threeApp.renderer, threeApp.camera, container, threeApp.governor.pixels());
     };
     window.addEventListener('resize', resizeHandler);
   }
@@ -778,15 +540,7 @@
 
     threeApp.sparks.update(dt);
 
-    // Update bounce rings
-    for (const r of threeApp.bounceRings) {
-      if (!r.visible) continue;
-      r.userData.life -= dt;
-      const p = 1 - Math.max(0, r.userData.life / 0.42);
-      r.scale.setScalar(1 + p * 2.4);
-      r.material.opacity = Math.max(0, (1 - p) * 0.85);
-      if (r.userData.life <= 0) r.visible = false;
-    }
+    for (const r of threeApp.rings) if (r.life > 0) r.life -= dt;
 
     if (sim.phase === 'point_pause') {
       sim.pauseTimer -= dt;
@@ -804,6 +558,9 @@
         const swingArc = Math.sin(t * Math.PI) * speedAmp;
         actor.char.armPivot.rotation.y = actor.char.swingSide === 'backhand' ? -swingArc : swingArc;
         actor.char.armPivot.rotation.x = -0.5 - Math.sin(t * Math.PI) * 0.75;
+        const dir = actor.char.swingSide === 'backhand' ? -1 : 1;
+        actor.twist = dir * Math.sin(t * Math.PI * 1.35 - 0.6) * 0.6;
+        actor.char.setStreak(t, dir, Math.min(1, (actor.char.swingSpeed || 1.1) * 0.75));
         if (actor.char.racketGroup) actor.char.racketGroup.rotation.z *= 0.85;
       } else if (actor.liveRacket && (performance.now() - actor.liveRacket.at) < 450) {
         // 1:1 live phone racket orientation tracking between swings
@@ -824,6 +581,8 @@
         if (actor.char.racketGroup) actor.char.racketGroup.rotation.z *= 0.85;
       }
 
+      if (actor.char.swingTimer <= 0) { actor.twist = 0; actor.char.setStreak(0, 1, 0); }
+
       if (sim.phase === 'rally') {
         const ballHeadingHere = actor.isNear ? sim.ball.vel.z > 0 : sim.ball.vel.z < 0;
         if (ballHeadingHere) {
@@ -834,8 +593,31 @@
       }
       const moveSpeed = actor.isBot ? 6.4 : 7.8;
       const diffX = actor.targetX - actor.pos.x;
-      actor.pos.x += Math.sign(diffX) * Math.min(Math.abs(diffX), moveSpeed * dt);
+      const step = Math.sign(diffX) * Math.min(Math.abs(diffX), moveSpeed * dt);
+      actor.pos.x += step;
       actor.char.root.position.copy(actor.pos);
+      // The far player faces the other way, so their own left and right are swapped.
+      const own = actor.isNear ? -1 : 1;
+      actor.vx += (step / Math.max(dt, 0.001) / moveSpeed - actor.vx) * Math.min(1, dt * 14);
+      const toBallX = sim.ball.pos.x - actor.pos.x, toBallZ = Math.abs(sim.ball.pos.z - actor.pos.z) + 1.5;
+      SH.toon.animate(actor.char.body, {
+        dt, side: actor.vx * own, ahead: 0, twist: actor.twist,
+        mood: actor.mood === 'ready' && Math.abs(actor.vx) > 0.1 ? '' : actor.mood,
+        lookY: Math.max(-0.8, Math.min(0.8, Math.atan2(toBallX * own, toBallZ))),
+        lookX: Math.max(-0.5, Math.min(0.3, -Math.atan2(sim.ball.pos.y - 2.2, toBallZ))),
+      });
+      actor.lift = actor.char.body.group.position.y;
+      if (sim.phase === 'over' && actor.mood === 'win') {
+        // Turns to the camera, racket in the air.
+        const at = winnerView(actor), root = actor.char.root, turn = Math.min(1, dt * 5);
+        let by = Math.atan2(at.x - actor.pos.x, at.z - actor.pos.z) - root.rotation.y;
+        by = Math.atan2(Math.sin(by), Math.cos(by));
+        root.rotation.y += by * turn;
+        const arm = actor.char.armPivot.rotation;
+        arm.x += (-2.2 - arm.x) * turn;
+        arm.y += (0.35 - arm.y) * turn;
+        arm.z = Math.sin(performance.now() / 110) * 0.18;
+      }
 
       // AI serve & return
       if (actor.isBot && !sim.finished) {
@@ -887,69 +669,49 @@
     }
 
     threeApp.ballMesh.position.copy(sim.ball.pos);
-    const trail = threeApp.trail;
-    if (sim.phase === 'rally' || sim.phase === 'serve_toss') {
-      for (let i = trail.length - 1; i > 0; i--) trail[i].copy(trail[i - 1]);
-      trail[0].copy(sim.ball.pos);
-      threeApp.trailCount = Math.min(trail.length, threeApp.trailCount + 1);
-      threeApp.trailMeshes.forEach((tm, idx) => {
-        const at = (idx + 1) * 2 - 1;
-        tm.visible = at < threeApp.trailCount;
-        if (tm.visible) tm.position.copy(trail[at]);
-      });
-    } else if (threeApp.trailCount) {
-      threeApp.trailCount = 0;
-      threeApp.trailMeshes.forEach(tm => { tm.visible = false; });
-    }
-    threeApp.shadowMesh.position.set(sim.ball.pos.x, 0.04, sim.ball.pos.z);
-    threeApp.shadowMesh.scale.setScalar(Math.max(0.4, 1 - sim.ball.pos.y * 0.15));
+    moveCamera(dt, p1, p2);
+    const inPlay = sim.phase === 'rally' || sim.phase === 'serve_toss';
+    threeApp.arena.update(dt, {
+      players: threeApp.actorList || (threeApp.actorList = Object.values(sim.actors)),
+      ball: sim.ball.pos, rings: threeApp.rings, trail: inPlay, camera: threeApp.camera,
+    });
 
-    // The radar is DOM: move it every third frame, that is plenty for a 10 px dot.
-    threeApp.radarTick = (threeApp.radarTick + 1) % 3;
-    const radarBall = threeApp.radarTick === 0 ? document.getElementById('tnRadarBall') : null;
-    if (radarBall) {
-      const rx = Math.max(4, Math.min(96, 50 - (sim.ball.pos.z / HALF_L) * 44));
-      const ry = Math.max(4, Math.min(96, 50 + (sim.ball.pos.x / HALF_W) * 44));
-      radarBall.style.left = `${rx.toFixed(1)}%`;
-      radarBall.style.top = `${ry.toFixed(1)}%`;
-    }
-
-    // Smoothly track rally along the court length on the broadcast camera
-    threeApp.camera.position.z += (sim.ball.pos.z * 0.22 - threeApp.camera.position.z) * 0.08;
-    threeApp.camera.lookAt(0, 0.7, sim.ball.pos.z * 0.16);
-
-    // Draw only when something on court changed. Waiting to serve, the court is still,
-    // and redrawing it 60 times a second cost a TV chip as much as a rally (measured).
+    // Waiting for a serve, only the crowd and small movements are left: draw every other frame.
     const now = performance.now();
-    if (needsRender(now)) {
-      threeApp.renderer.render(threeApp.scene, threeApp.camera);
-      threeApp.lastRenderAt = now;
-      threeApp.lastCamZ = threeApp.camera.position.z;
-      threeApp.forceRender = false;
-    }
+    const idle = sim.phase === 'serve_wait' && !threeApp.arena.calling &&
+      Object.values(sim.actors).every(a => a.char.swingTimer <= 0 && Math.abs(a.vx) < 0.05 && !(a.liveRacket && now - a.liveRacket.at < 450));
+    if (idle && now - threeApp.lastDrawnAt < IDLE_FRAME_MS) return;
+    threeApp.renderer.render(threeApp.scene, threeApp.camera);
+    if (!idle && !threeApp.wasIdle) threeApp.governor.tick(now - threeApp.lastDrawnAt);
+    threeApp.wasIdle = idle;
+    threeApp.lastDrawnAt = now;
   }
 
-  /** Keep drawing for `seconds` (effects that fade on their own: sparks, bounce rings). */
-  function markBusy(seconds) {
-    if (threeApp) threeApp.busyUntil = Math.max(threeApp.busyUntil, performance.now() + seconds * 1000);
+  function winnerView(actor) {
+    return { x: actor.pos.x + 7.2, y: 2.9, z: actor.pos.z - Math.sign(actor.pos.z) * 5.2 };
   }
 
-  /** Whether anything visible moved since the last drawn frame. */
-  function needsRender(now) {
-    if (threeApp.forceRender) return true;
-    if (now - threeApp.lastRenderAt > IDLE_REDRAW_MS) return true; // safety net: never stale for long
-    if (now < threeApp.busyUntil || threeApp.trailCount > 0) return true;
-    if (sim.phase === 'rally' || sim.phase === 'serve_toss') return true;
-    if (Math.abs(threeApp.camera.position.z - threeApp.lastCamZ) > 1e-4) return true;
-    for (const actor of Object.values(sim.actors)) {
-      const c = actor.char;
-      if (c.swingTimer > 0) return true;
-      if (actor.liveRacket && now - actor.liveRacket.at < 450) return true;
-      if (Math.abs(actor.targetX - actor.pos.x) > 1e-3) return true;
-      if (Math.abs(c.armPivot.rotation.x) + Math.abs(c.armPivot.rotation.y) > 2e-3) return true;
-      if (c.racketGroup && Math.abs(c.racketGroup.rotation.z) > 2e-3 && Math.abs(c.racketGroup.rotation.z - Math.PI) > 2e-3) return true;
+  /** Follows the rally along the court, leans in on a smash, and goes to the winner at the end. */
+  function moveCamera(dt, p1, p2) {
+    const cam = threeApp.camera, base = threeApp.base, look = threeApp.look;
+    threeApp.punch = Math.max(0, threeApp.punch - dt * 1.9);
+    const winner = sim.finished && lastMsg?.winner ? sim.actors[lastMsg.winner] : null;
+    let x = CAMERA.x, y = CAMERA.y, z = sim.ball.pos.z * 0.12, lx = CAMERA.lookX, ly = CAMERA.lookY, lz = sim.ball.pos.z * 0.1;
+    let ease = Math.min(1, dt * 5);
+    if (winner) {
+      ({ x, y, z } = winnerView(winner));
+      lx = winner.pos.x; ly = 2.5; lz = winner.pos.z;
+      ease = Math.min(1, dt * 2.6);
     }
-    return false;
+    base.x += (x - base.x) * ease;
+    base.y += (y - base.y) * ease;
+    base.z += (z - base.z) * ease;
+    look.x += (lx - look.x) * ease;
+    look.y += (ly - look.y) * ease;
+    look.z += (lz - look.z) * ease;
+    // The push-in is added on top of the eased path, so it comes at once and fades smoothly.
+    cam.position.copy(base).lerp(look, threeApp.punch * threeApp.punch * 0.09);
+    cam.lookAt(look);
   }
 
   function startLoop() {
@@ -964,29 +726,21 @@
     rafId = requestAnimationFrame(tick);
   }
 
-  function updateScoreboardDom(msg) {
-    const p1 = msg.players[0];
-    const p2 = msg.players[1];
-    const el1 = document.getElementById('tnScoreP1');
-    const el2 = document.getElementById('tnScoreP2');
-    const g1 = document.getElementById('tnGamesP1');
-    const g2 = document.getElementById('tnGamesP2');
-    if (el1) el1.textContent = msg.pointLabels?.[p1] || '0';
-    if (el2) el2.textContent = msg.pointLabels?.[p2] || '0';
-    if (g1) g1.textContent = `Games: ${msg.games?.[p1] || 0}`;
-    if (g2) g2.textContent = `Games: ${msg.games?.[p2] || 0}`;
-    document.querySelector('.tn-p1')?.classList.toggle('serving', msg.serverId === p1);
-    document.querySelector('.tn-p2')?.classList.toggle('serving', msg.serverId === p2);
-
-    const banner = document.getElementById('tnWinnerBanner');
-    if (banner) {
-      if (msg.phase === 'finished' && msg.winner) {
-        banner.textContent = `${nameFor(msg.winner, msg)} wins the match!`;
-        banner.classList.remove('hidden');
-      } else {
-        banner.classList.add('hidden');
-      }
-    }
+  /** What the stadium board shows; the arena repaints it only when something changed. */
+  function updateScoreboard(msg) {
+    if (!threeApp) return;
+    threeApp.arena.setScore({
+      players: msg.players.map((id, i) => ({
+        id,
+        name: nameFor(id, msg),
+        face: SH.avatarDataUrl ? SH.avatarDataUrl(avatarFor(id, msg)) : null,
+        color: i === 0 ? '#38bdf8' : '#fb7185',
+        points: String(msg.pointLabels?.[id] || '0'),
+        games: msg.games?.[id] || 0,
+        serving: msg.serverId === id,
+        winner: msg.phase === 'finished' && msg.winner === id,
+      })),
+    });
   }
 
   function renderTennisTv(msg) {
@@ -995,44 +749,7 @@
     if (!content) return;
 
     if (!content.querySelector('.tn-tv')) {
-      const p1 = msg.players[0];
-      const p2 = msg.players[1];
-      const svg1 = SH.avatarSvg ? SH.avatarSvg(avatarFor(p1, msg), { size: 42 }) : '';
-      const svg2 = SH.avatarSvg ? SH.avatarSvg(avatarFor(p2, msg), { size: 42 }) : '';
-      content.innerHTML = `
-        <div class="tn-tv">
-          <div class="tn-hud-top">
-            <div class="tn-player-pill tn-p1">
-              <span class="tn-avatar">${svg1}</span>
-              <div>
-                <div class="tn-pname">${escapeHtml(nameFor(p1, msg))}</div>
-                <div class="tn-pgames" id="tnGamesP1">Games: 0</div>
-              </div>
-              <div class="tn-pts" id="tnScoreP1">0</div>
-            </div>
-            <div class="tn-vs-badge"><img src="/images/smallhours-logo.svg" alt="Smallhours" class="tn-brand-logo" /><span>BEST OF ${msg.bestOf || 3}</span></div>
-            <div class="tn-player-pill tn-p2">
-              <div class="tn-pts" id="tnScoreP2">0</div>
-              <div>
-                <div class="tn-pname">${escapeHtml(nameFor(p2, msg))}</div>
-                <div class="tn-pgames" id="tnGamesP2">Games: 0</div>
-              </div>
-              <span class="tn-avatar">${svg2}</span>
-            </div>
-          </div>
-          <div class="tn-stage-wrap">
-            <div id="tnStage" class="tn-stage"></div>
-            <div class="tn-court-radar" aria-hidden="true">
-              <div class="tn-radar-court">
-                <div class="tn-radar-service"></div>
-                <div id="tnRadarBall" class="tn-radar-ball"></div>
-              </div>
-            </div>
-            <div id="tnCallout" class="tn-callout hidden"></div>
-            <div id="tnWinnerBanner" class="tn-winner-banner hidden"></div>
-          </div>
-        </div>
-      `;
+      content.innerHTML = '<div class="tn-tv"><div id="tnStage" class="tn-stage"></div></div>';
 
       const stage = document.getElementById('tnStage');
       const loadThree = (typeof SH !== 'undefined' && SH.loadThree)
@@ -1049,10 +766,22 @@
     }
 
     if (sim) {
+      const justFinished = msg.phase === 'finished' && !sim.finished;
       sim.finished = msg.phase === 'finished';
-      if (msg.phase === 'finished') window.SH_TENNIS_AUDIO?.gameWin();
+      if (justFinished) {
+        window.SH_TENNIS_AUDIO?.gameWin();
+        for (const a of Object.values(sim.actors)) a.mood = a.id === msg.winner ? 'win' : 'lose';
+        sim.phase = 'over'; // no more serves or rallies; only the celebration runs
+        const best = sim.actors[msg.winner];
+        if (threeApp && best) {
+          const at = winnerView(best);
+          threeApp.arena.champion(nameFor(best.id, msg), best.pos, at);
+          threeApp.arena.cheer(3);
+          threeApp.ballMesh.visible = false;
+        }
+      }
     }
-    updateScoreboardDom(msg);
+    updateScoreboard(msg);
   }
 
   function cleanupTennis() {
@@ -1060,6 +789,7 @@
     if (resizeHandler) { window.removeEventListener('resize', resizeHandler); resizeHandler = null; }
     link.close();
     SH.stage3d.dispose(threeApp);
+    threeApp?.arena.dispose();
     threeApp = null;
     sim = null;
     lastMsg = null;
@@ -1077,6 +807,7 @@
       if (sig.tnToss) { if (link.accept(fromId, sig.iid)) handlePlayerToss(fromId); return; }
       link.signal(fromId, sig);
     },
+    immersive: true,
     alwaysScoreboard: true,
     scoreboard(msg, { names }) {
       const games = msg.games || {};

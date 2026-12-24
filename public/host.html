@@ -199,6 +199,7 @@
   <script src="/js/avatars.js"></script>
   <script src="/js/avatar-3d.js"></script>
   <script src="/js/stage-3d.js"></script>
+  <script src="/js/toon-3d.js"></script>
   <!-- game-catalog -->
   <script src="/js/games.js"></script>
   <script src="/js/build-info.js"></script>
@@ -722,7 +723,10 @@
       if (document.getElementById('chatMessages').children.length) {
         document.getElementById('chatPanel').style.display = 'flex';
       }
+      flushPendingLeave();
       document.body.classList.add('in-game');
+      // The game fills the TV and shows its own score inside the world (see .game-immersive in host.css).
+      document.body.classList.toggle('game-immersive', !!SH.game(msg.gameType)?.immersive);
 
       const info = shGame(msg.gameType);
       // A game named after the brand ("Small Hours Tennis") shows the logo in place of those words.
@@ -915,26 +919,39 @@
       list.innerHTML = header + rows;
     }
 
+    // An immersive game keeps running while it shows its own winner; this stops it afterwards,
+    // or at once when something else starts first.
+    let pendingLeave = null;
+    function flushPendingLeave() {
+      const leave = pendingLeave;
+      pendingLeave = null;
+      try { leave?.(); } catch {}
+    }
+
     function returnToLobby(msg) {
-      try {
-        SH.game(state.gameType)?.onLeave?.(msg);
-      } catch {}
+      const game = SH.game(state.gameType);
+      const showsWinner = !!game?.immersive && msg.phase === 'finished';
+      if (showsWinner && pendingLeave) return; // the end of a game is sent more than once
+      flushPendingLeave();
+      pendingLeave = () => game?.onLeave?.(msg);
+      if (!showsWinner) flushPendingLeave();
       gameMusic.setActive(false);
       if (msg.phase === 'finished') {
-        if (msg.winner) {
+        if (msg.winner && !showsWinner) {
           const name = (state.playerNames || {})[msg.winner] || 'Someone';
           showToast(name + ' wins!', 'success');
           spawnConfetti();
         }
         // Show final state for a few seconds then return to lobby
         setTimeout(() => {
+          flushPendingLeave();
           state.gameType = null;
           state.gameEvents = [];
           document.getElementById('lobbyView').style.display = '';
           document.getElementById('gameView').style.display = 'none';
           document.getElementById('scorePanel').style.display = 'none';
           document.getElementById('timerContainer').style.display = 'none';
-          document.body.classList.remove('in-game');
+          document.body.classList.remove('in-game', 'game-immersive');
           placePartyChat(false);
           lobbyMusic.setActive(true);
           if (mascotDuel) mascotDuel.setLobbyActive(true);
@@ -948,7 +965,7 @@
         document.getElementById('gameView').style.display = 'none';
         document.getElementById('scorePanel').style.display = 'none';
         document.getElementById('timerContainer').style.display = 'none';
-        document.body.classList.remove('in-game');
+        document.body.classList.remove('in-game', 'game-immersive');
         placePartyChat(false);
         lobbyMusic.setActive(true);
         if (mascotDuel) mascotDuel.setLobbyActive(true);

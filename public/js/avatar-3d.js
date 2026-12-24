@@ -10,7 +10,9 @@
   var WHITE = '#f8fafc';
   var ORANGE = '#f59e0b';
 
-  function avatarRig(THREE, avatar) {
+  // opts.smooth: rounder shapes, for close cameras; use it with SH.toon.bake, which merges the parts.
+  function avatarRig(THREE, avatar, opts) {
+    var smooth = !!(opts && opts.smooth);
     var m = SH.avatarMeta(avatar);
     var id = m.id;
 
@@ -25,13 +27,13 @@
       return mats[key];
     }
     var G = {
-      sph: function (r) { return new THREE.SphereGeometry(r, 12, 10); },
-      cone: function (r, h, seg) { return new THREE.ConeGeometry(r, h, seg || 8); },
-      cap: function (r, l) { return new THREE.CapsuleGeometry(r, l, 3, 8); },
+      sph: function (r) { return smooth ? new THREE.SphereGeometry(r, r > 0.15 ? 22 : 12, r > 0.15 ? 16 : 9) : new THREE.SphereGeometry(r, 12, 10); },
+      cone: function (r, h, seg) { return new THREE.ConeGeometry(r, h, smooth && !(seg < 6) ? 14 : seg || 8); },
+      cap: function (r, l) { return smooth ? new THREE.CapsuleGeometry(r, l, r > 0.15 ? 8 : 5, r > 0.15 ? 22 : 12) : new THREE.CapsuleGeometry(r, l, 3, 8); },
       box: function (w, h, d) { return new THREE.BoxGeometry(w, h, d); },
-      cyl: function (r, h) { return new THREE.CylinderGeometry(r, r, h, 6); },
-      tor: function (R, t) { return new THREE.TorusGeometry(R, t, 6, 16); },
-      disc: function (r) { return new THREE.CircleGeometry(r, 14); },
+      cyl: function (r, h) { return new THREE.CylinderGeometry(r, r, h, smooth ? 10 : 6); },
+      tor: function (R, t) { return new THREE.TorusGeometry(R, t, smooth ? 10 : 6, smooth ? 28 : 16); },
+      disc: function (r) { return new THREE.CircleGeometry(r, smooth ? 28 : 14); },
     };
     function add(parent, geo, color, x, y, z, kind) {
       var mesh = new THREE.Mesh(geo, mat(color, kind));
@@ -89,8 +91,14 @@
     else if (O.head === 'box') add(head, G.box(0.52, 0.42, 0.44), C.head, 0, 0, 0);
     var f = O.headR / 0.32;
     function eye(x, y, z, r) {
-      add(head, G.sph(r || 0.075), WHITE, x, y, z);
-      add(head, G.sph((r || 0.075) * 0.56), DARK, x, y, z + (r || 0.075) * 0.82);
+      var R = (r || 0.075) * (smooth ? 1.22 : 1);
+      var bits = [
+        add(head, G.sph(R), WHITE, x, y, z),
+        add(head, G.sph(R * (smooth ? 0.66 : 0.56)), DARK, x, y, z + R * (smooth ? 0.62 : 0.82)),
+      ];
+      // A catchlight makes the eyes look alive.
+      if (smooth) bits.push(add(head, G.sph(R * 0.2), WHITE, x + R * 0.22, y + R * 0.28, z + R * 1.2, 'glow'));
+      bits.forEach(function (b) { b.userData.eye = true; }); // SH.toon.bake makes the eyes blink
     }
     if (O.eyes) {
       // Sit the eyes on the surface of the head, whatever its size.

@@ -80,8 +80,8 @@ describe('Android TV Night-Navy rebrand & art generation', () => {
 
   it('bumps Android TV and package versions cleanly', () => {
     const buildSh = readRepoFile('android-tv/build.sh');
-    // Production stays 1.3 (code 4); the dev app is 1.4 (code 5) with the Radar Lab bridge.
-    expect(buildSh).toContain('DEF_CODE=5; DEF_NAME=1.4; RADAR=true; else DEF_CODE=4; DEF_NAME=1.3; RADAR=false');
+    // Production stays 1.3 (code 4); the dev app is 1.5 (code 6) with the Radar Lab bridge and WebView debugging.
+    expect(buildSh).toContain('DEF_CODE=6; DEF_NAME=1.5; RADAR=true; DEBUG=true; else DEF_CODE=4; DEF_NAME=1.3; RADAR=false; DEBUG=false');
     expect(buildSh).toContain('VERSION_CODE=${VERSION_CODE:-$DEF_CODE}');
 
     const pkg = JSON.parse(readRepoFile('package.json'));
