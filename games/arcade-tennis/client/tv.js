@@ -10,7 +10,6 @@
   const GRAVITY = -19.5;
   // The ball never moves further than this in one step, so a slow TV plays the same shot as a fast one.
   const PHYSICS_STEP_S = 1 / 60;
-  const IDLE_FRAME_MS = 30; // between points only the crowd moves: every other frame is enough
   // Spin bends the flight: topspin pulls the ball down, slice holds it up a little.
   const SPIN_GRAVITY = 7.5;
   const SHOT_TYPES = ['topspin', 'slice', 'lob', 'smash', 'flat'];
@@ -456,7 +455,7 @@
     threeApp = {
       THREE, scene, camera, renderer, arena, governor, ballMesh, sparks,
       rings: Array.from({ length: 3 }, () => ({ x: 0, z: 0, good: true, life: 0, full: RING_S })), nextRing: 0,
-      base: camera.position.clone(), look: new THREE.Vector3(CAMERA.lookX, CAMERA.lookY, 0), punch: 0, lastDrawnAt: 0, wasIdle: true,
+      base: camera.position.clone(), look: new THREE.Vector3(CAMERA.lookX, CAMERA.lookY, 0), punch: 0, lastDrawnAt: 0,
     };
     sim = {
       phase: 'serve_wait',
@@ -676,14 +675,9 @@
       ball: sim.ball.pos, rings: threeApp.rings, trail: inPlay, camera: threeApp.camera,
     });
 
-    // Waiting for a serve, only the crowd and small movements are left: draw every other frame.
     const now = performance.now();
-    const idle = sim.phase === 'serve_wait' && !threeApp.arena.calling &&
-      Object.values(sim.actors).every(a => a.char.swingTimer <= 0 && Math.abs(a.vx) < 0.05 && !(a.liveRacket && now - a.liveRacket.at < 450));
-    if (idle && now - threeApp.lastDrawnAt < IDLE_FRAME_MS) return;
     threeApp.renderer.render(threeApp.scene, threeApp.camera);
-    if (!idle && !threeApp.wasIdle) threeApp.governor.tick(now - threeApp.lastDrawnAt);
-    threeApp.wasIdle = idle;
+    threeApp.governor.tick(now - threeApp.lastDrawnAt);
     threeApp.lastDrawnAt = now;
   }
 

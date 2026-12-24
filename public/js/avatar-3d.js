@@ -27,9 +27,9 @@
       return mats[key];
     }
     var G = {
-      sph: function (r) { return smooth ? new THREE.SphereGeometry(r, r > 0.15 ? 22 : 12, r > 0.15 ? 16 : 9) : new THREE.SphereGeometry(r, 12, 10); },
+      sph: function (r) { return smooth ? new THREE.SphereGeometry(r, r > 0.15 ? 20 : 10, r > 0.15 ? 13 : 7) : new THREE.SphereGeometry(r, 12, 10); },
       cone: function (r, h, seg) { return new THREE.ConeGeometry(r, h, smooth && !(seg < 6) ? 14 : seg || 8); },
-      cap: function (r, l) { return smooth ? new THREE.CapsuleGeometry(r, l, r > 0.15 ? 8 : 5, r > 0.15 ? 22 : 12) : new THREE.CapsuleGeometry(r, l, 3, 8); },
+      cap: function (r, l) { return smooth ? new THREE.CapsuleGeometry(r, l, r > 0.15 ? 5 : 3, r > 0.15 ? 18 : 10) : new THREE.CapsuleGeometry(r, l, 3, 8); },
       box: function (w, h, d) { return new THREE.BoxGeometry(w, h, d); },
       cyl: function (r, h) { return new THREE.CylinderGeometry(r, r, h, smooth ? 10 : 6); },
       tor: function (R, t) { return new THREE.TorusGeometry(R, t, smooth ? 10 : 6, smooth ? 28 : 16); },

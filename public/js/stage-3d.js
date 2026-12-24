@@ -34,13 +34,15 @@
   // when frames keep missing the screen refresh. One step per call at most: a resize costs a frame.
   var STEPS = [2.08e6, 1.6e6, 1.25e6, 1.0e6];
   function createFrameGovernor(onPixels) {
-    var step = 0, frames = 0, late = 0, bad = 0;
+    // Starts below zero: the first seconds hitch while pictures and shaders load.
+    var step = 0, frames = -240, late = 0, bad = 0;
     return {
       pixels: function () { return lowPower ? STEPS[step] : 2.6e6; },
       /** Call once per drawn frame with the time since the previous one. */
       tick: function (ms) {
         if (!lowPower || ms > 250) return; // a tab switch or a loading hitch says nothing about drawing
         frames += 1;
+        if (frames <= 0) return;
         if (ms > 21) late += 1;
         if (frames < 90) return;
         bad = late > 7 ? bad + 1 : 0;

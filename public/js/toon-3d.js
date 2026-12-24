@@ -4,6 +4,7 @@
 // SH.toon.material(THREE)            soft two-step light, coloured rim, painted glow; colours per vertex
 // SH.toon.bake(THREE, rig)           a rig from avatar-3d.js (about 40 meshes) as 6-7 moving parts
 // SH.toon.merge(THREE, root)         every opaque mesh under root as one mesh
+// SH.toon.lightOnce(THREE, geo)      the same light worked out once, for scenery that never moves
 // SH.toon.animate(body, pose)        run, ready, win, lose and blink
 // SH.toon.textSign(THREE, max)       changing text in the world without uploading a texture
 //
@@ -135,6 +136,27 @@
     if (solid.length) out.add(new THREE.Mesh(mergeMeshes(THREE, solid, inv), mat));
     rest.forEach(function (o) { out.add(looseCopy(THREE, o, inv)); });
     return out;
+  }
+
+  /** For things that never move: put the toon light into the vertex colours (sRGB), for a plain material. */
+  function lightOnce(THREE, geometry) {
+    var tint = geometry.attributes.tint, nor = geometry.attributes.normal, glow = geometry.attributes.glow;
+    var sun = new THREE.Vector3(0.62, 0.7, 0.35).normalize(), n = new THREE.Vector3(), c = new THREE.Color();
+    var step = THREE.MathUtils.smoothstep, mix = THREE.MathUtils.lerp;
+    for (var i = 0; i < tint.count; i++) {
+      n.fromBufferAttribute(nor, i);
+      c.fromBufferAttribute(tint, i);
+      var d = n.dot(sun), lit = step(d, -0.12, 0.16) * 0.62 + step(d, 0.42, 0.72) * 0.22, up = n.y * 0.5 + 0.5;
+      if (glow.getX(i) > 0.5) c.multiplyScalar(1.35);
+      else {
+        c.r *= mix(0.34, 1, lit) + 0.1 * up;
+        c.g *= mix(0.33, 0.97, lit) + 0.12 * up;
+        c.b *= mix(0.62, 0.9, lit) + 0.2 * up;
+      }
+      c.convertLinearToSRGB();
+      tint.setXYZ(i, c.r, c.g, c.b);
+    }
+    tint.needsUpdate = true;
   }
 
   function looseCopy(THREE, mesh, toLocal) {
@@ -336,6 +358,6 @@
   }
 
   if (typeof SH !== 'undefined') {
-    SH.toon = { material: material, bake: bake, merge: merge, animate: animate, textSign: textSign };
+    SH.toon = { material: material, bake: bake, merge: merge, lightOnce: lightOnce, animate: animate, textSign: textSign };
   }
 })();

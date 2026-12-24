@@ -1,8 +1,10 @@
 // Small Hours Tennis: the night stadium around the court, filling the whole TV.
 // Everything the players need to know is part of the place: the score on a stadium board above
-// the far stand, calls in lights in front of the crowd. The court is one shader (surface, lines,
-// player shadows, bounce rings and the reflection of the LED boards), so the floor, which covers
-// most of the picture, is drawn once and not in layers.
+// the far stand, calls in lights in front of the crowd.
+// On an Android TV the cost is the pixels, not the triangles: one full-screen shader with noise,
+// exp() and a texture took 20 ms a frame (measured). So whatever covers much of the picture (floor,
+// sky) gets its colour per vertex, and per-pixel work stays inside small shapes: lines, shadows,
+// rings, and the strip of floor where the LED boards are reflected.
 (function () {
   'use strict';
 
@@ -57,71 +59,121 @@
     led(13.6, -2.4, halfL + 4.9, Math.PI, 13.6 / 20);
     led(13.6, -2.4, -(halfL + 4.9), 0, 13.6 / 20);
 
-    // --- The court.
+    // --- The floor: coloured per vertex, drawn after everything that can cover it.
     const V3 = c => new THREE.Color(c);
-    const courtU = {
-      uTime: time, uCheer: cheer, uScroll: scroll,
-      uLed: { value: ledTex },
-      uHalf: { value: new THREE.Vector2(halfW, halfL) },
-      uCourt: { value: V3('#1a7fe0') }, uSurround: { value: V3('#3f2fa6') }, uFloor: { value: V3('#0c1540') }, uFog: { value: V3(FOG) },
-      uLedX: { value: ledX }, uLedH: { value: BOARD_H },
-      uP: { value: [new THREE.Vector3(), new THREE.Vector3()] },      // x, z, height above ground
-      uSide: { value: [V3('#38bdf8'), V3('#fb7185')] },
-      uBall: { value: new THREE.Vector4(0, 0, 0, 0) },                // x, y, z, shown
-      uRing: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) }, // x, z, progress, in/out
-    };
-    const court = new THREE.Mesh(new THREE.PlaneGeometry(62, 84).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      uniforms: courtU,
+    const fogC = V3(FOG), tmpC = new THREE.Color();
+    const floorMat = new THREE.ShaderMaterial({
+      // tint is already sRGB, so a pixel costs nothing but its interpolation
+      vertexShader: 'attribute vec3 tint; varying mediump vec3 vC; void main(){ vC = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying mediump vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0); }',
+    });
+    function floor(x0, x1, z0, z1, nx, nz, color, y) {
+      const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, y, (z0 + z1) / 2);
+      const at = g.attributes.position, tint = new Float32Array(at.count * 3), base = V3(color);
+      for (let i = 0; i < at.count; i++) {
+        // Floodlight pools: bright in the middle of each half, falling off to the stands.
+        const x = at.getX(i), z = at.getZ(i), qx = x * 0.085, qz = (Math.abs(z) - 6) * 0.075;
+        tmpC.copy(base).multiplyScalar(0.62 + 0.62 * Math.exp(-qx * qx - qz * qz));
+        tmpC.lerp(fogC, Math.max(0, Math.min(1, (Math.hypot(x - 22, z) - 34) / 61)));
+        tmpC.convertLinearToSRGB().toArray(tint, i * 3);
+      }
+      g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
+      const m = new THREE.Mesh(g, floorMat);
+      m.renderOrder = 4 - y;
+      scene.add(m);
+    }
+    const SX0 = -(halfW + 4.45), SX1 = halfW + 8.5, SZ = halfL + 4.75;
+    floor(-halfW, halfW, -halfL, halfL, 10, 28, '#1a7fe0', 0);
+    floor(SX0, SX1, -SZ, SZ, 16, 28, '#3f2fa6', -0.02);
+    floor(-31, 31, -42, 42, 12, 16, '#0c1540', -0.04);
+
+    // Everything painted on the floor lies flat, see-through and in a fixed order.
+    function decal(geometry, material, order) {
+      material.transparent = true;
+      material.depthWrite = false;
+      const m = new THREE.Mesh(geometry, material);
+      m.renderOrder = 5 + order * 0.1;
+      m.position.y = 0.01 + order * 0.004;
+      m.frustumCulled = false;
+      scene.add(m);
+      return m;
+    }
+    const FLAT = 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+    const flat = (w, d) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+
+    // The glossy floor mirrors the LED boards. Seen from the camera's height the picture ends
+    // within a few metres of the boards, so only that strip is drawn.
+    const REFL = 5.8;
+    const mirror = decal(flat(REFL, 33), new THREE.ShaderMaterial({
+      blending: THREE.AdditiveBlending,
+      uniforms: { uLed: { value: ledTex }, uScroll: scroll, uCheer: cheer, uLedX: { value: ledX }, uLedH: { value: BOARD_H } },
       vertexShader: 'varying vec3 vW; void main(){ vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
-      fragmentShader: `
-        uniform float uTime, uCheer, uScroll, uLedX, uLedH; uniform sampler2D uLed; uniform vec2 uHalf;
-        uniform vec3 uCourt, uSurround, uFloor, uFog; uniform vec3 uP[2]; uniform vec3 uSide[2]; uniform vec4 uBall; uniform vec4 uRing[3];
-        varying vec3 vW;
-        float inside(vec2 p, vec2 h, float aa){ vec2 d = abs(p) - h; return 1.0 - smoothstep(-aa, aa, max(d.x, d.y)); }
-        void main(){
-          vec2 p = vW.xz; float aa = max(fwidth(p.x), fwidth(p.y)) * 0.75;
-          vec3 toEye = cameraPosition - vW; float dist = length(toEye); vec3 v = toEye / dist;
-          float inCourt = inside(p, uHalf, aa);
-          float inSurround = inside(p, uHalf + vec2(p.x > 0.0 ? 8.5 : 4.45, 4.75), aa);
-          vec3 c = mix(uFloor, uSurround, inSurround); c = mix(c, uCourt, inCourt);
-          // Floodlight pools: bright in the middle of each half, falling off to the stands.
-          vec2 q = vec2(p.x * 0.085, (abs(p.y) - 6.0) * 0.075);
-          c *= 0.62 + 0.62 * exp(-dot(q, q));
-          // Lines, a little wider than real so they stay clean on a sofa-distance TV, with a soft glow.
-          vec2 a = abs(p); float hw = 0.055;
-          float d = abs(max(a.x - uHalf.x, a.y - uHalf.y));
-          if (a.x < uHalf.x && a.y < uHalf.y) { d = min(d, abs(a.y - 6.4)); if (a.y < 6.4) d = min(d, a.x); }
-          float line = 1.0 - smoothstep(hw - aa, hw + aa, d);
-          c = mix(c, vec3(0.93, 0.97, 1.0) * 1.08, line);
-          c += vec3(0.22, 0.42, 0.75) * exp(-d * 7.0) * 0.2 * inSurround;
-          // The glossy floor mirrors the LED boards on the far side.
-          vec3 r = reflect(-v, vec3(0.0, 1.0, 0.0));
-          float t = (uLedX - vW.x) / min(r.x, -0.001); float hy = r.y * t;
-          float hit = smoothstep(uLedH * 1.25, uLedH * 0.75, hy) * step(0.0, t);
-          vec3 led = texture2D(uLed, vec2(0.5 - (vW.z + r.z * t) / 20.0 + 0.325 + uScroll, clamp(hy / uLedH, 0.02, 0.98)), 2.5).rgb;
-          float gloss = mix(0.34, 0.2, inCourt) * (1.0 - line) * (1.0 + uCheer);
-          c += led * hit * gloss * exp(-t * 0.07);
-          // Shadows and side rings under the players.
-          for (int i = 0; i < 2; i++) {
-            vec2 o = p - uP[i].xy; float k = 1.0 / (1.0 + uP[i].z * 1.2);
-            float sh = exp(-dot(o * vec2(1.5, 1.9), o * vec2(1.5, 1.9)) * 1.5) * 0.62 * k;
-            c *= 1.0 - sh;
-            float ring = abs(length(o) - 1.0);
-            c += uSide[i] * ((1.0 - smoothstep(0.03, 0.03 + aa * 2.0, ring)) * 0.8 + exp(-ring * 9.0) * 0.28);
-          }
-          vec2 bo = p - uBall.xz; float br = 0.2 + uBall.y * 0.045;
-          c *= 1.0 - uBall.w * 0.7 / (1.0 + uBall.y * 0.35) * (1.0 - smoothstep(br * 0.55, br * 1.25, length(bo)));
-          for (int i = 0; i < 3; i++) {
-            float pr = uRing[i].z; if (pr >= 1.0) continue;
-            float w = abs(length(p - uRing[i].xy) - (0.2 + pr * 1.15));
-            c += mix(vec3(1.0, 0.18, 0.24), vec3(1.0, 0.8, 0.1), uRing[i].w) * (1.0 - smoothstep(0.03, 0.12, w)) * (1.0 - pr) * 1.3;
-          }
-          c = mix(c, uFog, smoothstep(34.0, 95.0, dist));
-          gl_FragColor = vec4(c, 1.0);
-          #include <colorspace_fragment>
+      fragmentShader: `uniform sampler2D uLed; uniform float uScroll, uCheer, uLedX, uLedH; varying vec3 vW;
+        void main(){ vec3 r = vW - cameraPosition; float t = (uLedX - vW.x) / r.x; float hy = -r.y * t / uLedH;
+        vec3 led = texture2D(uLed, vec2(0.825 - (vW.z + r.z * t) / 20.0 + uScroll, clamp(hy, 0.02, 0.98)), 1.5).rgb;
+        gl_FragColor = vec4(led, smoothstep(1.25, 0.75, hy) * (0.3 + 0.3 * uCheer));
+        #include <colorspace_fragment>
         }`,
-    }));
-    scene.add(court);
+    }), 0);
+    mirror.position.x = ledX + REFL / 2 + 0.05;
+
+    // Lines, a little wider than real so they stay clean from the sofa, with a soft glow beside them.
+    const LINE_W = 0.055, GLOW_W = 0.42, lineP = [], lineQ = [], lineI = [];
+    function line(x0, z0, x1, z1) {
+      const alongX = z0 === z1, n = lineP.length / 3, e = LINE_W;
+      for (const [end, side] of [[0, -1], [0, 1], [1, -1], [1, 1]]) {
+        const x = alongX ? (end ? x1 + e : x0 - e) : x0 + side * GLOW_W;
+        const z = alongX ? z0 + side * GLOW_W : (end ? z1 + e : z0 - e);
+        lineP.push(x, 0, z);
+        lineQ.push(side * GLOW_W);
+      }
+      lineI.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
+    }
+    line(-halfW, -halfL, halfW, -halfL); line(-halfW, halfL, halfW, halfL);
+    line(-halfW, -halfL, -halfW, halfL); line(halfW, -halfL, halfW, halfL);
+    line(-halfW, -6.4, halfW, -6.4); line(-halfW, 6.4, halfW, 6.4); line(0, -6.4, 0, 6.4);
+    const lineG = new THREE.BufferGeometry();
+    lineG.setAttribute('position', new THREE.Float32BufferAttribute(lineP, 3));
+    lineG.setAttribute('across', new THREE.Float32BufferAttribute(lineQ, 1));
+    lineG.setIndex(lineI);
+    decal(lineG, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      vertexShader: 'attribute float across; varying float vA; void main(){ vA = across; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying float vA; void main(){ float d = abs(vA), aa = fwidth(vA) * 0.75;
+        float core = 1.0 - smoothstep(${LINE_W} - aa, ${LINE_W} + aa, d), g = max(0.0, 1.0 - d / ${GLOW_W});
+        gl_FragColor = vec4(mix(vec3(0.35, 0.62, 1.0), vec3(1.0), core), max(core, g * g * 0.2));
+        #include <colorspace_fragment>
+        }`,
+    }), 1);
+
+    // Shadow and side ring under each player
+    const under = ['#38bdf8', '#fb7185'].map(color => decal(flat(3.2, 3.2), new THREE.ShaderMaterial({
+      uniforms: { uSide: { value: V3(color) }, uLift: { value: 0 } },
+      vertexShader: FLAT,
+      fragmentShader: `uniform vec3 uSide; uniform float uLift; varying vec2 vP;
+        void main(){ float r = length(vP), e = max(0.0, 1.0 - dot(vP * vec2(1.0, 1.25), vP * vec2(1.0, 1.25)));
+        float ring = abs(r - 1.0), aa = fwidth(r), line = 1.0 - smoothstep(0.03, 0.03 + aa * 2.0, ring);
+        float glow = max(0.0, 1.0 - ring * 2.4); glow *= glow * 0.35;
+        float sh = e * e * 0.62 / (1.0 + uLift * 1.2), lit = max(line * 0.9, glow);
+        gl_FragColor = vec4(mix(vec3(0.004, 0.006, 0.03), uSide * 1.2, lit / max(0.001, lit + sh * (1.0 - lit))), lit + sh * (1.0 - lit));
+        #include <colorspace_fragment>
+        }`,
+    }), 2));
+    const ballShade = decal(flat(1, 1), new THREE.ShaderMaterial({
+      uniforms: { uA: { value: 0 } },
+      vertexShader: FLAT,
+      fragmentShader: 'uniform float uA; varying vec2 vP; void main(){ gl_FragColor = vec4(0.0, 0.005, 0.03, uA * smoothstep(0.5, 0.2, length(vP))); }',
+    }), 3);
+    const bounce = [0, 1, 2].map(() => decal(flat(3, 3), new THREE.ShaderMaterial({
+      blending: THREE.AdditiveBlending,
+      uniforms: { uT: { value: 1 }, uColor: { value: V3('#ffd21a') } },
+      vertexShader: FLAT,
+      fragmentShader: `uniform float uT; uniform vec3 uColor; varying vec2 vP;
+        void main(){ float w = abs(length(vP) - 0.2 - uT * 1.15); gl_FragColor = vec4(uColor * 1.3, (1.0 - smoothstep(0.03, 0.12, w)) * (1.0 - uT));
+        #include <colorspace_fragment>
+        }`,
+    }), 4));
+    const GOOD = V3('#ffd21a'), BAD = V3('#ff4d5e');
 
     // --- Solid set pieces, merged into one mesh: tiers, board legs, posts, umpire's chair, masts.
     const set = new THREE.Group();
@@ -193,7 +245,11 @@
       for (let a = 0; a < 2; a++) for (let b = 0; b < 4; b++) box(0.2, 0.62, 0.62, mats.lit, mx + 0.26 + a * 0.18, 12.15 + a * 0.85, mz - 1.28 + b * 0.85);
       lamps.push(new THREE.Vector3(mx + 0.9, 12.6, mz));
     }
-    const solid = SH.toon.merge(THREE, set, toon);
+    // Nothing here moves, so its light is worked out once, per vertex.
+    const solid = SH.toon.merge(THREE, set, floorMat).children[0];
+    SH.toon.lightOnce(THREE, solid.geometry);
+    solid.renderOrder = 2; // after the players and the crowd that stand in front of it
+    solid.matrixAutoUpdate = false;
     scene.add(solid);
 
     // --- The crowd: real little figures that bounce when the point is good. One draw call.
@@ -209,11 +265,11 @@
     const shirts = ['#38bdf8', '#a78bfa', '#fb7185', '#facc15', '#3b4f9e', '#33448c', '#4a5fb5', '#2c3b7c', '#56409c'];
     const skins = ['#f6cfa8', '#e0a47a', '#b97a50', '#7d4f35'];
     const aShirt = new Float32Array(seats.length * 3), aSkin = new Float32Array(seats.length * 3), aBeat = new Float32Array(seats.length);
-    const crowd = new THREE.InstancedMesh(fanGeometry(new THREE.CylinderGeometry(0.17, 0.27, 0.62, 6, 1, true), new THREE.IcosahedronGeometry(0.21, 1)), new THREE.ShaderMaterial({
+    const crowd = new THREE.InstancedMesh(fanGeometry(new THREE.CylinderGeometry(0.17, 0.27, 0.62, 6, 1, true), new THREE.SphereGeometry(0.21, 7, 5)), new THREE.ShaderMaterial({
       uniforms: { uTime: time, uCheer: cheer, uFog: { value: V3(FOG) } },
       vertexShader: `
         attribute float glow; attribute vec3 aShirt, aSkin; attribute float aBeat; uniform float uTime, uCheer;
-        varying vec3 vC;
+        varying mediump vec3 vC;
         void main(){
           vec3 p = position; float t = uTime * (5.0 + aBeat * 3.0) + aBeat * 40.0;
           float up = abs(sin(t)) * (0.05 + 0.5 * uCheer) + max(0.0, sin(uTime * 0.7 + aBeat * 60.0) - 0.9) * 1.6;
@@ -225,10 +281,10 @@
           vec3 c = mix(aSkin, aShirt, glow) * lit;
           // Camera flashes when something happens.
           c += vec3(0.9, 0.95, 1.0) * step(0.985 - 0.02 * uCheer, fract(sin(floor(uTime * 9.0) + aBeat * 917.0) * 437.5)) * uCheer * 2.0;
-          vC = c;
+          vC = pow(c, vec3(0.4545));
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
-      fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0);\n#include <colorspace_fragment>\n}',
+      fragmentShader: 'varying mediump vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0); }',
     }), seats.length);
     const dummy = new THREE.Object3D(), col = new THREE.Color();
     seats.forEach((f, i) => {
@@ -246,12 +302,13 @@
     crowd.geometry.setAttribute('aSkin', new THREE.InstancedBufferAttribute(aSkin, 3));
     crowd.geometry.setAttribute('aBeat', new THREE.InstancedBufferAttribute(aBeat, 1));
     crowd.frustumCulled = false;
+    crowd.renderOrder = 1;
     scene.add(crowd);
 
     // The row in front of the camera: dark shapes edged by the floodlights. It gives the picture
     // depth and makes the sofa feel like a seat in the stadium.
     const ROW = 9;
-    const front = new THREE.InstancedMesh(fanGeometry(new THREE.CapsuleGeometry(0.3, 0.3, 6, 20), new THREE.SphereGeometry(0.21, 24, 18)), new THREE.ShaderMaterial({
+    const front = new THREE.InstancedMesh(fanGeometry(new THREE.CapsuleGeometry(0.3, 0.3, 3, 14), new THREE.SphereGeometry(0.21, 20, 12)), new THREE.ShaderMaterial({
       uniforms: { uTime: time, uCheer: cheer },
       vertexShader: `
         uniform float uTime, uCheer; varying vec3 vN, vV;
@@ -275,36 +332,73 @@
       front.setMatrixAt(i, dummy.matrix);
     }
     front.frustumCulled = false;
+    front.renderOrder = -1;
     scene.add(front);
 
-    // --- Sky: a night city, stars and the moon from the logo. Drawn last, only where nothing covers it.
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(110, 32, 16), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, uniforms: { uTime: time },
-      vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }',
-      fragmentShader: `uniform float uTime; varying vec3 vD;
-        float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
-        float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        void main(){
-          vec3 d = normalize(vD); float az = atan(d.z, -d.x), el = d.y;
-          vec3 c = mix(vec3(0.17, 0.065, 0.3), vec3(0.008, 0.018, 0.075), smoothstep(-0.02, 0.32, el));
-          c += vec3(0.32, 0.09, 0.2) * exp(-max(el, 0.0) * 17.0) * 0.55;
-          vec2 g = vec2(az, el) * 95.0; vec2 id = floor(g); float r = h2(id);
-          vec2 o = fract(g) - 0.5 - (vec2(h2(id + 3.1), h2(id + 7.7)) - 0.5) * 0.6;
-          c += vec3(0.8, 0.88, 1.0) * step(0.93, r) * smoothstep(0.16, 0.02, length(o)) * (0.55 + 0.45 * sin(uTime * 1.7 + r * 90.0)) * smoothstep(0.03, 0.12, el);
-          vec2 m = vec2(az - 0.43, el - 0.155); float md = length(m), bite = length(m - vec2(0.018, 0.014));
-          float moon = smoothstep(0.0375, 0.036, md) * smoothstep(0.0305, 0.032, bite);
-          c = mix(c, vec3(1.0, 0.72, 0.1), moon) + vec3(0.5, 0.33, 0.08) * exp(-md * 17.0) * 0.32;
-          float b = floor(az * 26.0); float top = 0.012 + 0.075 * h1(b) * h1(b + 9.0);
-          if (el < top) { vec2 w = vec2(az * 26.0 * 5.0, el * 210.0); vec2 wi = floor(w), wf = fract(w);
-            float on = step(0.72, h2(wi)) * step(0.25, wf.x) * step(wf.x, 0.75) * step(0.3, wf.y) * step(wf.y, 0.75);
-            c = vec3(0.012, 0.018, 0.07) + mix(vec3(0.9, 0.6, 0.2), vec3(0.35, 0.6, 1.0), h2(wi + 5.0)) * on * 0.42; }
-          gl_FragColor = vec4(c, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    }));
-    sky.renderOrder = 5;
+    // --- Sky: gradient per vertex, stars as points, moon and skyline as small pictures.
+    const skyG = new THREE.SphereGeometry(110, 24, 40, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    const skyAt = skyG.attributes.position, skyTint = new Float32Array(skyAt.count * 3);
+    const low = new THREE.Color().setRGB(0.17, 0.065, 0.3), high = new THREE.Color().setRGB(0.008, 0.018, 0.075);
+    for (let i = 0; i < skyAt.count; i++) {
+      const el = skyAt.getY(i) / 110, t = Math.max(0, Math.min(1, (el + 0.02) / 0.34)), warm = Math.exp(-Math.max(el, 0) * 17) * 0.55;
+      tmpC.copy(low).lerp(high, t * t * (3 - 2 * t));
+      tmpC.r += 0.32 * warm; tmpC.g += 0.09 * warm; tmpC.b += 0.2 * warm;
+      tmpC.convertLinearToSRGB().toArray(skyTint, i * 3);
+    }
+    skyG.setAttribute('tint', new THREE.BufferAttribute(skyTint, 3));
+    const skyMat = floorMat.clone();
+    skyMat.side = THREE.BackSide;
+    const sky = new THREE.Mesh(skyG, skyMat);
+    sky.renderOrder = 4.5;
     sky.frustumCulled = false;
     scene.add(sky);
+
+    const onSky = (az, el, r) => new THREE.Vector3(-Math.cos(az) * Math.cos(el) * r, Math.sin(el) * r, Math.sin(az) * Math.cos(el) * r);
+    const STARS = 420, starP = new Float32Array(STARS * 3), starS = new Float32Array(STARS);
+    for (let i = 0; i < STARS; i++) {
+      onSky((rand() - 0.5) * 3.8, 0.05 + rand() * 0.5, 107).toArray(starP, i * 3);
+      starS[i] = rand();
+    }
+    const starG = new THREE.BufferGeometry();
+    starG.setAttribute('position', new THREE.BufferAttribute(starP, 3));
+    starG.setAttribute('seed', new THREE.BufferAttribute(starS, 1));
+    const px = { value: 1 };
+    const stars = new THREE.Points(starG, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: time, uPx: px },
+      vertexShader: 'attribute float seed; uniform float uTime, uPx; varying float vA; void main(){ vA = 0.45 + 0.4 * sin(uTime * 1.7 + seed * 90.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uPx * (3.0 + 3.6 * seed * seed); }',
+      fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(0.9, 0.94, 1.0, vA * smoothstep(0.5, 0.2, length(gl_PointCoord - 0.5))); }',
+    }));
+    stars.renderOrder = 4.6;
+    stars.frustumCulled = false;
+    scene.add(stars);
+
+    const moonTex = S.canvasTexture(THREE, 256, 256, ctx => S.drawMoon(ctx, 128, 128, 92, '#ffd84a'));
+    const moon = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5), new THREE.MeshBasicMaterial({ map: moonTex, transparent: true, depthWrite: false, fog: false }));
+    moon.position.copy(onSky(0.43, 0.155, 105));
+    moon.lookAt(0, 7, 0);
+    moon.renderOrder = 4.7;
+    scene.add(moon);
+
+    const cityTex = S.canvasTexture(THREE, 1024, 128, ctx => {
+      const pick = S.seeded(5);
+      for (let x = 0; x < 1024;) {
+        const w = 26 + Math.floor(pick() * 34), h = 18 + pick() * pick() * 104;
+        ctx.fillStyle = '#10183f';
+        ctx.fillRect(x, 128 - h, w - 3, h);
+        for (let wx = x + 5; wx < x + w - 9; wx += 8) for (let wy = 134 - h; wy < 122; wy += 9) {
+          if (pick() < 0.7) continue;
+          ctx.fillStyle = pick() < 0.6 ? '#b98a3c' : '#5f82c4';
+          ctx.fillRect(wx, wy, 4, 4);
+        }
+        x += w;
+      }
+    });
+    cityTex.wrapS = THREE.RepeatWrapping;
+    cityTex.repeat.set(7, 1);
+    const city = new THREE.Mesh(new THREE.CylinderGeometry(104, 104, 13, 40, 1, true), new THREE.MeshBasicMaterial({ map: cityTex, transparent: true, depthWrite: false, fog: false, side: THREE.BackSide }));
+    city.position.y = 4;
+    city.renderOrder = 4.8;
+    scene.add(city);
 
     // --- Net: a fine weave. Alpha comes from a mipmapped texture, so it fades instead of flickering.
     const netTex = S.canvasTexture(THREE, 128, 64, ctx => {
@@ -500,7 +594,6 @@
       setScore,
       call,
       champion,
-      get calling() { return callLeft > 0; },
       /** 0..1: how much the crowd gets up. It settles by itself. */
       cheer(v) { excite = Math.max(excite, v); },
       hotTrail(hot) { trailMat.uniforms.uColor.value.set(hot ? '#ff9d2e' : '#dfff00'); },
@@ -509,9 +602,24 @@
         excite = Math.max(0, excite - dt * 0.55);
         cheer.value += (Math.min(1, excite) - cheer.value) * Math.min(1, dt * 8);
         scroll.value = (scroll.value + dt * 0.012) % 1;
-        info.players.forEach((a, i) => courtU.uP.value[i].set(a.pos.x, a.pos.z, a.lift || 0));
-        courtU.uBall.value.set(info.ball.x, info.ball.y, info.ball.z, 1);
-        info.rings.forEach((r, i) => courtU.uRing.value[i].set(r.x, r.z, r.life > 0 ? 1 - r.life / r.full : 1, r.good ? 1 : 0));
+        info.players.forEach((a, i) => {
+          under[i].position.x = a.pos.x;
+          under[i].position.z = a.pos.z;
+          under[i].material.uniforms.uLift.value = a.lift || 0;
+        });
+        ballShade.position.x = info.ball.x;
+        ballShade.position.z = info.ball.z;
+        ballShade.scale.setScalar(0.5 + info.ball.y * 0.11);
+        ballShade.material.uniforms.uA.value = 0.7 / (1 + info.ball.y * 0.35);
+        info.rings.forEach((r, i) => {
+          bounce[i].visible = r.life > 0;
+          if (!bounce[i].visible) return;
+          bounce[i].position.x = r.x;
+          bounce[i].position.z = r.z;
+          bounce[i].material.uniforms.uT.value = 1 - r.life / r.full;
+          bounce[i].material.uniforms.uColor.value.copy(r.good ? GOOD : BAD);
+        });
+        px.value = renderer.domElement.height / 1080;
         moveTrail(info.trail, info.ball, info.camera);
         if (callLeft > 0) {
           callLeft -= dt;
