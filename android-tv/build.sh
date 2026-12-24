@@ -32,6 +32,8 @@ PLATFORM_VERSION=android-34
 
 # --- Toolchain (downloaded once) ---
 mkdir -p "$TOOLS"
+# GitHub's build machines come with JDK 17; use it, so a build does not depend on a download site.
+if [ ! -e "$TOOLS/jdk" ] && [ -x "${JAVA_HOME_17_X64:-}/bin/javac" ]; then ln -s "$JAVA_HOME_17_X64" "$TOOLS/jdk"; fi
 if [ ! -x "$TOOLS/jdk/bin/java" ]; then
   echo "Downloading JDK 17..."
   curl -fsSL -o "$TOOLS/jdk.tgz" "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse"
