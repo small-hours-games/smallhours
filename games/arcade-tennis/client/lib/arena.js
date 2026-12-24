@@ -325,7 +325,7 @@
         }`,
     }), ROW);
     for (let i = 0; i < ROW; i++) {
-      dummy.position.set(17.6 + rand() * 0.3, 2.5 + rand() * 0.28, (i - (ROW - 1) / 2) * 1.12 + (rand() - 0.5) * 0.3);
+      dummy.position.set(17.6 + rand() * 0.3, 5.3 + rand() * 0.28, (i - (ROW - 1) / 2) * 1.12 + (rand() - 0.5) * 0.3);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.setScalar(1.75);
       dummy.updateMatrix();
@@ -374,7 +374,7 @@
 
     const moonTex = S.canvasTexture(THREE, 256, 256, ctx => S.drawMoon(ctx, 128, 128, 92, '#ffd84a'));
     const moon = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5), new THREE.MeshBasicMaterial({ map: moonTex, transparent: true, depthWrite: false, fog: false }));
-    moon.position.copy(onSky(0.43, 0.155, 105));
+    moon.position.copy(onSky(0.43, 0.115, 105));
     moon.lookAt(0, 7, 0);
     moon.renderOrder = 4.7;
     scene.add(moon);
@@ -399,6 +399,11 @@
     city.position.y = 4;
     city.renderOrder = 4.8;
     scene.add(city);
+    // The dark town below the skyline, so no sky shows under it from the high camera.
+    const town = new THREE.Mesh(new THREE.CylinderGeometry(103, 103, 40, 40, 1, true), new THREE.MeshBasicMaterial({ color: '#10183f', fog: false, side: THREE.BackSide }));
+    town.position.y = -22.3;
+    town.renderOrder = 4.4;
+    scene.add(town);
 
     // --- Net: a fine weave. Alpha comes from a mipmapped texture, so it fades instead of flickering.
     const netTex = S.canvasTexture(THREE, 128, 64, ctx => {
@@ -546,6 +551,7 @@
     function champion(name, pos, from) {
       call(`${name} wins!`, '', '#facc15', true);
       callLeft = 60;
+      ballShade.visible = false;
       callScale = Math.min(1.1, 7.5 / Math.max(1, big.width));
       signs.position.set(pos.x, 4.75, pos.z);
       signs.rotation.y = Math.atan2(from.x - pos.x, from.z - pos.z);

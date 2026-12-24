@@ -398,8 +398,8 @@
     ring.x = x; ring.z = z; ring.good = inBounds; ring.life = RING_S;
   }
 
-  // Seen from the sideline, like the best seat in the stadium.
-  const CAMERA = { x: HALF_W + 18.4, y: 7.2, fov: 43, lookX: 0, lookY: 1.95 };
+  // Seen from the sideline, high enough to read the depth of the court, with the scoreboard still in view.
+  const CAMERA = { x: HALF_W + 18.4, y: 11, fov: 43, lookX: 0, lookY: 3.45 };
 
   function initThreeScene(THREE, container, msg) {
     const S = SH.stage3d;
