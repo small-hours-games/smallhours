@@ -242,6 +242,7 @@
   /**
    * Move a baked character. pose: { dt, side, ahead, mood, twist, lookY, lookX }
    *   side/ahead: speed along the character's own x and z, about -1..1
+   *   rate: speed of the steps (1 is normal); air: 0..1, legs tucked and arms up in a jump
    *   mood: 'ready' | 'win' | 'lose' | '' ; twist: turn of the upper body (a swing)
    */
   function animate(b, pose) {
@@ -253,7 +254,7 @@
     b.mix.run += (amount - b.mix.run) * ease;
     b.mix.mood += ((mood === 'win' || mood === 'lose' ? 1 : 0) - b.mix.mood) * Math.min(1, dt * 6);
     var run = b.mix.run, party = mood === 'win' ? b.mix.mood : 0, sad = mood === 'lose' ? b.mix.mood : 0;
-    b.phase += dt * (9 + 7 * amount) * (run > 0.05 ? 1 : 0);
+    b.phase += dt * (9 + 7 * amount) * (run > 0.05 ? pose.rate || 1 : 0);
     var s = Math.sin(b.phase), t = b.clock;
 
     b.legL.rotation.x = s * 0.95 * ahead * run;
@@ -277,6 +278,14 @@
     b.armL.rotation.z = -0.16 - 0.35 * Math.abs(side) * run - 2.45 * party + Math.sin(t * 14) * 0.2 * party;
     b.armR.rotation.z = 0.16 + 0.35 * Math.abs(side) * run + 2.45 * party - Math.sin(t * 14) * 0.2 * party;
 
+    if (pose.air) {
+      var k = pose.air;
+      b.legL.rotation.x += (-0.95 - b.legL.rotation.x) * k;
+      b.legR.rotation.x += (0.7 - b.legR.rotation.x) * k;
+      b.armL.rotation.z -= 1.3 * k;
+      b.armR.rotation.z += 1.3 * k;
+    }
+
     b.head.rotation.x += ((pose.lookX || 0) + 0.55 * sad - 0.2 * party - b.head.rotation.x) * ease;
     b.head.rotation.y += ((pose.lookY || 0) - b.torso.rotation.y * 0.6 - b.head.rotation.y) * ease;
     b.head.rotation.z = Math.sin(t * 7) * 0.12 * party;
@@ -284,6 +293,70 @@
     b.blinkIn -= dt;
     if (b.blinkIn < -0.13) b.blinkIn = 1.6 + Math.random() * 3.4;
     b.eyes.scale.y = b.blinkIn < 0 ? 0.12 : 1 - 0.35 * sad;
+  }
+
+  /** Vertex colours (`tint`, sRGB) straight to the screen: the cheapest way to fill large areas. */
+  function paintMaterial(THREE, opts) {
+    return new THREE.ShaderMaterial(Object.assign({
+      vertexShader: 'attribute vec3 tint; varying mediump vec3 vC; void main(){ vC = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying mediump vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0); }',
+    }, opts || {}));
+  }
+
+  /** Shadow and coloured ring under a player, for a flat 3.2 x 3.2 plane; uLift is the height above ground. */
+  function groundMark(THREE, color) {
+    return new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uSide: { value: new THREE.Color(color) }, uLift: { value: 0 } },
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: [
+        'uniform vec3 uSide; uniform float uLift; varying vec2 vP;',
+        'void main(){ float r = length(vP), e = max(0.0, 1.0 - dot(vP * vec2(1.0, 1.25), vP * vec2(1.0, 1.25)));',
+        'float ring = abs(r - 1.0), aa = fwidth(r), line = 1.0 - smoothstep(0.03, 0.03 + aa * 2.0, ring);',
+        'float glow = max(0.0, 1.0 - ring * 2.4); glow *= glow * 0.35;',
+        'float sh = e * e * 0.62 / (1.0 + uLift * 1.2), lit = max(line * 0.9, glow);',
+        'gl_FragColor = vec4(mix(vec3(0.004, 0.006, 0.03), uSide * 1.2, lit / max(0.001, lit + sh * (1.0 - lit))), lit + sh * (1.0 - lit));',
+        '#include <colorspace_fragment>',
+        '}',
+      ].join('\n'),
+    });
+  }
+
+  /** Night gradient per vertex, and twinkling stars as points. Colours are linear rgb arrays. */
+  function nightSky(THREE, scene, o) {
+    var geo = new THREE.SphereGeometry(110, 24, 40, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    var at = geo.attributes.position, tint = new Float32Array(at.count * 3), i;
+    var low = new THREE.Color().setRGB(o.low[0], o.low[1], o.low[2]), high = new THREE.Color().setRGB(o.high[0], o.high[1], o.high[2]), c = new THREE.Color();
+    for (i = 0; i < at.count; i++) {
+      var el = at.getY(i) / 110, warm = Math.exp(-Math.max(el, 0) * 17) * 0.55;
+      c.copy(low).lerp(high, THREE.MathUtils.smoothstep(el, -0.02, 0.32));
+      c.r += o.warm[0] * warm; c.g += o.warm[1] * warm; c.b += o.warm[2] * warm;
+      c.convertLinearToSRGB().toArray(tint, i * 3);
+    }
+    geo.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
+    var sky = new THREE.Mesh(geo, paintMaterial(THREE, { side: THREE.BackSide, depthWrite: false }));
+    sky.renderOrder = 4.5;
+    sky.frustumCulled = false;
+    scene.add(sky);
+
+    var N = 420, rand = SH.stage3d.seeded(23), pos = new Float32Array(N * 3), seed = new Float32Array(N), turn = o.turn || 0;
+    for (i = 0; i < N; i++) {
+      var az = (rand() - 0.5) * 3.8 + turn, e = 0.05 + rand() * 0.5;
+      pos.set([-Math.cos(az) * Math.cos(e) * 107, Math.sin(e) * 107, Math.sin(az) * Math.cos(e) * 107], i * 3);
+      seed[i] = rand();
+    }
+    var sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    sg.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+    var stars = new THREE.Points(sg, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: o.time, uPx: o.px },
+      vertexShader: 'attribute float seed; uniform float uTime, uPx; varying float vA; void main(){ vA = 0.45 + 0.4 * sin(uTime * 1.7 + seed * 90.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uPx * (3.0 + 3.6 * seed * seed); }',
+      fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(0.9, 0.94, 1.0, vA * smoothstep(0.5, 0.2, length(gl_PointCoord - 0.5))); }',
+    }));
+    stars.renderOrder = 4.6;
+    stars.frustumCulled = false;
+    scene.add(stars);
+    return sky;
   }
 
   // --- Text in the world: one atlas painted at the start, then only a few vertices per change.
@@ -358,6 +431,7 @@
   }
 
   if (typeof SH !== 'undefined') {
-    SH.toon = { material: material, bake: bake, merge: merge, lightOnce: lightOnce, animate: animate, textSign: textSign };
+    SH.toon = { material: material, bake: bake, merge: merge, lightOnce: lightOnce, animate: animate, textSign: textSign,
+      paintMaterial: paintMaterial, groundMark: groundMark, nightSky: nightSky };
   }
 })();

@@ -62,11 +62,7 @@
     // --- The floor: coloured per vertex, drawn after everything that can cover it.
     const V3 = c => new THREE.Color(c);
     const fogC = V3(FOG), tmpC = new THREE.Color();
-    const floorMat = new THREE.ShaderMaterial({
-      // tint is already sRGB, so a pixel costs nothing but its interpolation
-      vertexShader: 'attribute vec3 tint; varying mediump vec3 vC; void main(){ vC = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying mediump vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0); }',
-    });
+    const floorMat = SH.toon.paintMaterial(THREE);
     function floor(x0, x1, z0, z1, nx, nz, color, y) {
       const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, y, (z0 + z1) / 2);
       const at = g.attributes.position, tint = new Float32Array(at.count * 3), base = V3(color);
@@ -147,18 +143,7 @@
     }), 1);
 
     // Shadow and side ring under each player
-    const under = ['#38bdf8', '#fb7185'].map(color => decal(flat(3.2, 3.2), new THREE.ShaderMaterial({
-      uniforms: { uSide: { value: V3(color) }, uLift: { value: 0 } },
-      vertexShader: FLAT,
-      fragmentShader: `uniform vec3 uSide; uniform float uLift; varying vec2 vP;
-        void main(){ float r = length(vP), e = max(0.0, 1.0 - dot(vP * vec2(1.0, 1.25), vP * vec2(1.0, 1.25)));
-        float ring = abs(r - 1.0), aa = fwidth(r), line = 1.0 - smoothstep(0.03, 0.03 + aa * 2.0, ring);
-        float glow = max(0.0, 1.0 - ring * 2.4); glow *= glow * 0.35;
-        float sh = e * e * 0.62 / (1.0 + uLift * 1.2), lit = max(line * 0.9, glow);
-        gl_FragColor = vec4(mix(vec3(0.004, 0.006, 0.03), uSide * 1.2, lit / max(0.001, lit + sh * (1.0 - lit))), lit + sh * (1.0 - lit));
-        #include <colorspace_fragment>
-        }`,
-    }), 2));
+    const under = ['#38bdf8', '#fb7185'].map(color => decal(flat(3.2, 3.2), SH.toon.groundMark(THREE, color), 2));
     const ballShade = decal(flat(1, 1), new THREE.ShaderMaterial({
       uniforms: { uA: { value: 0 } },
       vertexShader: FLAT,
@@ -336,42 +321,9 @@
     scene.add(front);
 
     // --- Sky: gradient per vertex, stars as points, moon and skyline as small pictures.
-    const skyG = new THREE.SphereGeometry(110, 24, 40, 0, Math.PI * 2, 0, Math.PI * 0.56);
-    const skyAt = skyG.attributes.position, skyTint = new Float32Array(skyAt.count * 3);
-    const low = new THREE.Color().setRGB(0.17, 0.065, 0.3), high = new THREE.Color().setRGB(0.008, 0.018, 0.075);
-    for (let i = 0; i < skyAt.count; i++) {
-      const el = skyAt.getY(i) / 110, t = Math.max(0, Math.min(1, (el + 0.02) / 0.34)), warm = Math.exp(-Math.max(el, 0) * 17) * 0.55;
-      tmpC.copy(low).lerp(high, t * t * (3 - 2 * t));
-      tmpC.r += 0.32 * warm; tmpC.g += 0.09 * warm; tmpC.b += 0.2 * warm;
-      tmpC.convertLinearToSRGB().toArray(skyTint, i * 3);
-    }
-    skyG.setAttribute('tint', new THREE.BufferAttribute(skyTint, 3));
-    const skyMat = floorMat.clone();
-    skyMat.side = THREE.BackSide;
-    const sky = new THREE.Mesh(skyG, skyMat);
-    sky.renderOrder = 4.5;
-    sky.frustumCulled = false;
-    scene.add(sky);
-
-    const onSky = (az, el, r) => new THREE.Vector3(-Math.cos(az) * Math.cos(el) * r, Math.sin(el) * r, Math.sin(az) * Math.cos(el) * r);
-    const STARS = 420, starP = new Float32Array(STARS * 3), starS = new Float32Array(STARS);
-    for (let i = 0; i < STARS; i++) {
-      onSky((rand() - 0.5) * 3.8, 0.05 + rand() * 0.5, 107).toArray(starP, i * 3);
-      starS[i] = rand();
-    }
-    const starG = new THREE.BufferGeometry();
-    starG.setAttribute('position', new THREE.BufferAttribute(starP, 3));
-    starG.setAttribute('seed', new THREE.BufferAttribute(starS, 1));
     const px = { value: 1 };
-    const stars = new THREE.Points(starG, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { uTime: time, uPx: px },
-      vertexShader: 'attribute float seed; uniform float uTime, uPx; varying float vA; void main(){ vA = 0.45 + 0.4 * sin(uTime * 1.7 + seed * 90.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uPx * (3.0 + 3.6 * seed * seed); }',
-      fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(0.9, 0.94, 1.0, vA * smoothstep(0.5, 0.2, length(gl_PointCoord - 0.5))); }',
-    }));
-    stars.renderOrder = 4.6;
-    stars.frustumCulled = false;
-    scene.add(stars);
-
+    SH.toon.nightSky(THREE, scene, { time, px, low: [0.17, 0.065, 0.3], high: [0.008, 0.018, 0.075], warm: [0.32, 0.09, 0.2] });
+    const onSky = (az, el, r) => new THREE.Vector3(-Math.cos(az) * Math.cos(el) * r, Math.sin(el) * r, Math.sin(az) * Math.cos(el) * r);
     const moonTex = S.canvasTexture(THREE, 256, 256, ctx => S.drawMoon(ctx, 128, 128, 92, '#ffd84a'));
     const moon = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5), new THREE.MeshBasicMaterial({ map: moonTex, transparent: true, depthWrite: false, fog: false }));
     moon.position.copy(onSky(0.43, 0.115, 105));

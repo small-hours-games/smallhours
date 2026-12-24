@@ -1,11 +1,13 @@
-// After Hours Runner — TV 3D Synthwave Cosmos & Multiplayer Race
+// After Hours Runner — the race itself: lanes, jumps, pickups, lives, camera and winner.
+// The road, the city and the signs are in lib/world.js.
 (function () {
   'use strict';
 
   const LANE_W = 2.2;
   const LANES = [-2, -1, 0, 1, 2];
   const WORD = ['H', 'O', 'U', 'R', 'S'];
-  const WORD_COLORS = ['#38bdf8', '#a78bfa', '#fb7185', '#facc15', '#38bdf8'];
+  const RUNNER_SIZE = 1.32;
+  const CAMERA = { y: 5.3, z: 8.4, fov: 58, lookY: 1.5, lookZ: -22 };
 
   let sim = null;
   let lastMsg = null;
@@ -53,283 +55,50 @@
     }
   }
 
-  // The runner is the avatar the player picked (SH.avatarRig), seen from behind:
-  // tails, wings, ears and spikes are what tell the runners apart.
-  function buildRunnerRig(THREE, avatar) {
-    const rig = SH.avatarRig(THREE, avatar);
+  // The runner is the avatar the player picked, seen from behind: tails, wings, ears and spikes
+  // are what tell the runners apart. AI runners are their own show robot, as in Tennis.
+  function buildRunner(THREE, scene, id, msg) {
+    const avatar = avatarFor(id, msg);
+    const persona = String(id).startsWith('bot_') ? nameFor(id, msg) : null;
+    const rig = (persona && SH.aiRobotRig && SH.aiRobotRig(THREE, persona)) || SH.avatarRig(THREE, avatar, { smooth: true });
+    const color = SH.avatarMeta(avatar).rim;
+    const body = SH.toon.bake(THREE, rig, { material: SH.toon.material(THREE, { rim: color }) });
     const group = new THREE.Group();
-    rig.group.rotation.y = Math.PI; // rigs face +z, the race goes toward -z
-    rig.group.scale.setScalar(1.15);
-    // A night road: let every colour glow a little, or a penguin's back is lost in the dark.
-    rig.group.traverse(o => {
-      if (o.material?.emissive) {
-        o.material.emissive.copy(o.material.color);
-        o.material.emissiveIntensity = 0.5;
-      }
-    });
-    group.add(rig.group);
-
-    const aura = new THREE.Mesh(
-      new THREE.RingGeometry(0.4, 0.56, 24),
-      new THREE.MeshBasicMaterial({ color: rig.meta.rim, side: THREE.DoubleSide, transparent: true, opacity: 0.78 })
-    );
-    aura.rotation.x = -Math.PI / 2;
-    aura.position.y = 0.04;
-    group.add(aura);
-
-    return { group, legL: rig.legL, legR: rig.legR, armL: rig.armL, armR: rig.armR, aura, meta: rig.meta };
-  }
-
-  // An H-O-U-R-S pickup is one card of the logo fan, with its letter.
-  function createLetterTexture(THREE, letter, color) {
-    const S = SH.stage3d;
-    return S.canvasTexture(THREE, 128, 200, ctx => S.drawCard(ctx, 128, 200, color, { letter }));
-  }
-
-  // Trackside sign: a logo card; the yellow one carries the moon.
-  function createCardTexture(THREE, color) {
-    const S = SH.stage3d;
-    return S.canvasTexture(THREE, 96, 152, ctx => S.drawCard(ctx, 96, 152, color, { moon: color === S.BRAND.yellow }));
-  }
-
-  // The Smallhours crescent as a synthwave moon: yellow to rose, cut by scanlines.
-  function createMoonTexture(THREE) {
-    return SH.stage3d.canvasTexture(THREE, 512, 512, ctx => {
-      const grad = ctx.createLinearGradient(0, 30, 0, 482);
-      grad.addColorStop(0, '#fde047');
-      grad.addColorStop(0.5, '#facc15');
-      grad.addColorStop(1, '#fb7185');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(256, 256, 228, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.beginPath();
-      ctx.arc(256 + 107, 256 - 91, 192, 0, Math.PI * 2);
-      ctx.fill();
-      for (let i = 0; i < 6; i++) ctx.fillRect(0, 300 + i * 30, 512, 5 + i * 2.6);
-      ctx.globalCompositeOperation = 'source-over';
-    });
-  }
-
-  // A city after hours on the horizon: dark blocks, a few windows lit in the card colours.
-  function createSkylineTexture(THREE) {
-    const S = SH.stage3d;
-    const tex = S.canvasTexture(THREE, 1024, 160, ctx => {
-      const rand = S.seeded(11);
-      let x = 0;
-      while (x < 1024) {
-        const w = 26 + Math.floor(rand() * 44);
-        const h = 34 + Math.floor(rand() * (rand() < 0.15 ? 110 : 62));
-        ctx.fillStyle = rand() < 0.5 ? '#141f4d' : '#1a2759';
-        ctx.fillRect(x, 160 - h, w + 1, h);
-        for (let wy = 160 - h + 8; wy < 150; wy += 11) {
-          for (let wx = x + 5; wx < x + w - 6; wx += 9) {
-            if (rand() > 0.3) continue;
-            ctx.fillStyle = S.FAN[Math.floor(rand() * 4)];
-            ctx.globalAlpha = 0.5 + rand() * 0.5;
-            ctx.fillRect(wx, wy, 4, 5);
-            ctx.globalAlpha = 1;
-          }
-        }
-        x += w;
-      }
-    });
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.repeat.set(2, 1);
-    return tex;
-  }
-
-  function createGlowTexture(THREE) {
-    return SH.stage3d.canvasTexture(THREE, 8, 128, ctx => {
-      const grad = ctx.createLinearGradient(0, 0, 0, 128);
-      grad.addColorStop(0, 'rgba(167, 139, 250, 0)');
-      grad.addColorStop(0.6, 'rgba(167, 139, 250, 0.3)');
-      grad.addColorStop(1, 'rgba(251, 113, 133, 0.6)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 8, 128);
-    });
-  }
-
-  // Gate banner: Night Navy, the card colours along both edges, the logo twice.
-  function createArchTexture(THREE) {
-    const S = SH.stage3d;
-    return S.canvasTexture(THREE, 1024, 96, (ctx, art) => {
-      ctx.fillStyle = S.BRAND.navy;
-      ctx.fillRect(0, 0, 1024, 96);
-      S.drawFanStrip(ctx, 0, 0, 1024, 9, 2);
-      S.drawFanStrip(ctx, 0, 87, 1024, 9, 2);
-      if (!art.logo) return;
-      ctx.drawImage(art.logo, 130, 18, 262, 60);
-      ctx.drawImage(art.logo, 632, 18, 262, 60);
-    });
-  }
-
-  // Barrier front: rose hazard stripes on navy.
-  function createHazardTexture(THREE) {
-    const S = SH.stage3d;
-    return S.canvasTexture(THREE, 128, 64, ctx => {
-      ctx.fillStyle = S.BRAND.navy;
-      ctx.fillRect(0, 0, 128, 64);
-      ctx.fillStyle = S.BRAND.rose;
-      for (let x = -64; x < 128; x += 32) {
-        ctx.beginPath();
-        ctx.moveTo(x, 64);
-        ctx.lineTo(x + 16, 64);
-        ctx.lineTo(x + 80, 0);
-        ctx.lineTo(x + 64, 0);
-        ctx.closePath();
-        ctx.fill();
-      }
-    });
+    const turn = new THREE.Group();
+    turn.rotation.y = Math.PI; // rigs face +z, the race goes toward -z
+    turn.scale.setScalar(RUNNER_SIZE);
+    turn.add(body.group);
+    group.add(turn);
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2), SH.toon.groundMark(THREE, color));
+    mark.position.y = 0.05;
+    mark.scale.set(0.8, 1, 0.8);
+    mark.renderOrder = 5.5;
+    const badge = threeApp.world.createBadge();
+    scene.add(group, mark, badge.group);
+    return { group, turn, body, mark, badge, color };
   }
 
   function spawnRunnerSparks(x, y, z, colorHex) {
-    threeApp?.sparks.burst({ x, y, z }, colorHex, 9, 8, 5, 12);
-  }
-
-  // Barriers, gems and letter cards are reused: a long race allocates nothing new.
-  function takeMesh(kind) {
-    const pool = threeApp.pools[kind];
-    const mesh = pool.free.pop() || pool.make();
-    mesh.visible = true;
-    return mesh;
-  }
-
-  function giveMesh(kind, mesh) {
-    mesh.visible = false;
-    threeApp.pools[kind].free.push(mesh);
+    threeApp?.sparks.burst({ x, y, z }, colorHex, 12, 8, 5, 12);
   }
 
   function initThreeScene(THREE, container, msg) {
     const S = SH.stage3d;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1530);
-    scene.fog = new THREE.FogExp2(0x0b1530, 0.013);
-
-    const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 170);
-    camera.position.set(0, 5.4, 8.2);
-    camera.lookAt(0, 1.0, -24);
-
+    const camera = new THREE.PerspectiveCamera(CAMERA.fov, 16 / 9, 0.5, 260);
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
-    S.fit(renderer, camera, container);
+    const governor = S.createFrameGovernor(pixels => S.fit(renderer, camera, container, pixels));
+    S.fit(renderer, camera, container, governor.pixels());
+    // For the few plain materials; road, city and runners bring their own light.
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x3b3480, 2.2));
 
-    scene.add(new THREE.AmbientLight(0xe0e7ff, 1.5));
-    const dir = new THREE.DirectionalLight(0xfb7185, 1.4);
-    dir.position.set(6, 16, 10);
-    scene.add(dir);
-    const fill = new THREE.DirectionalLight(0x38bdf8, 0.8);
-    fill.position.set(-8, 10, 6);
-    scene.add(fill);
-
-    // Horizon, back to front: glow, the crescent moon, the city. None of them fogs or writes depth.
-    function backdrop(tex, w, h, y, z, order) {
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false })
-      );
-      m.position.set(0, y, z);
-      m.renderOrder = order;
-      scene.add(m);
-    }
-    backdrop(createGlowTexture(THREE), 340, 44, 22, -122, 1);
-    backdrop(createMoonTexture(THREE), 34, 34, 25, -118, 2);
-    backdrop(createSkylineTexture(THREE), 320, 26, 13, -114, 3);
-
-    // Highway floor + neon grid
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(LANE_W * 5.6, 160),
-      new THREE.MeshLambertMaterial({ color: 0x111c44 })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0, -60);
-    scene.add(floor);
-
-    const grid = new THREE.GridHelper(120, 48, 0x38bdf8, 0xa78bfa);
-    grid.position.set(0, 0.02, -50);
-    scene.add(grid);
-
-    // Lane divider lines: sky between lanes, rose on the road edge
-    const laneMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.68 });
-    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xfb7185 });
-    const laneGeo = new THREE.PlaneGeometry(0.08, 150);
-    const edgeGeo = new THREE.PlaneGeometry(0.16, 150);
-    for (let i = -2.5; i <= 2.5; i += 1) {
-      const edge = Math.abs(i) === 2.5;
-      const strip = new THREE.Mesh(edge ? edgeGeo : laneGeo, edge ? edgeMat : laneMat);
-      strip.rotation.x = -Math.PI / 2;
-      strip.position.set(i * LANE_W, 0.03, -60);
-      scene.add(strip);
-    }
-
-    // Trackside: the logo's four cards as signs, and a Smallhours gate every fifth row.
-    const rows = [];
-    const cardMats = S.FAN.map(col => new THREE.MeshBasicMaterial({ map: createCardTexture(THREE, col), alphaTest: 0.5, side: THREE.DoubleSide }));
-    const cardGeo = new THREE.PlaneGeometry(1.5, 2.38);
-    const postGeo = new THREE.BoxGeometry(0.14, 2.2, 0.14);
-    const postMat = new THREE.MeshBasicMaterial({ color: 0x34467a });
-    const gatePostGeo = new THREE.BoxGeometry(0.3, 8, 0.3);
-    const gatePostMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    const archGeo = new THREE.PlaneGeometry(LANE_W * 6.4, 1.32);
-    const archMat = new THREE.MeshBasicMaterial({ map: createArchTexture(THREE) });
-    const sideX = LANE_W * 3.25;
-    for (let i = 0; i < 10; i++) {
-      const parts = [];
-      const put = (geo, mat, x, y, turn) => {
-        const m = new THREE.Mesh(geo, mat);
-        m.position.set(x, y, 0);
-        if (turn) m.rotation.y = turn;
-        scene.add(m);
-        parts.push(m);
-      };
-      if (i % 5 === 0) {
-        put(gatePostGeo, gatePostMat, -LANE_W * 3.05, 4, 0);
-        put(gatePostGeo, gatePostMat, LANE_W * 3.05, 4, 0);
-        put(archGeo, archMat, 0, 7.5, 0);
-      } else {
-        put(postGeo, postMat, -sideX, 1.1, 0);
-        put(postGeo, postMat, sideX, 1.1, 0);
-        put(cardGeo, cardMats[i % 4], -sideX, 3.3, 0.35);
-        put(cardGeo, cardMats[(i + 2) % 4], sideX, 3.3, -0.35);
-      }
-      rows.push({ parts, z: -i * 12 });
-    }
-
-    // Starfield
-    const starPos = [];
-    for (let i = 0; i < 260; i++) {
-      starPos.push((Math.random() - 0.5) * 200, Math.random() * 60 + 18, -100 - Math.random() * 10);
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe0e7ff, size: 0.5, fog: false })));
-
-    // Pools for everything that scrolls down the road
-    const hazardMat = new THREE.MeshBasicMaterial({ map: createHazardTexture(THREE) });
-    const barGeo = new THREE.BoxGeometry(LANE_W * 0.78, 1.1, 0.5);
-    const capGeo = new THREE.BoxGeometry(LANE_W * 0.86, 0.2, 0.6);
-    const capMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-    const gemGeo = new THREE.OctahedronGeometry(0.45, 0);
-    const gemMat = new THREE.MeshLambertMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.6 });
-    const letterGeo = new THREE.PlaneGeometry(0.96, 1.5);
-    const letterMats = WORD.map((ch, idx) => new THREE.MeshBasicMaterial({
-      map: createLetterTexture(THREE, ch, WORD_COLORS[idx]), alphaTest: 0.5, side: THREE.DoubleSide,
-    }));
-    const pool = make => ({ free: [], make: () => { const m = make(); scene.add(m); return m; } });
-    const pools = {
-      barrier: pool(() => {
-        const group = new THREE.Group();
-        const bar = new THREE.Mesh(barGeo, hazardMat);
-        bar.position.y = 0.55;
-        const cap = new THREE.Mesh(capGeo, capMat);
-        cap.position.y = 1.2;
-        group.add(bar, cap);
-        return group;
-      }),
-      gem: pool(() => new THREE.Mesh(gemGeo, gemMat)),
-      letter: pool(() => new THREE.Mesh(letterGeo, letterMats[0])),
+    const world = window.SH_RUNNER_WORLD.createRunnerWorld(THREE, { scene, renderer, laneW: LANE_W });
+    threeApp = {
+      THREE, scene, camera, renderer, world, governor, lastDrawnAt: 0, shake: 0,
+      base: new THREE.Vector3(0, CAMERA.y, CAMERA.z), look: new THREE.Vector3(0, CAMERA.lookY, CAMERA.lookZ),
+      sparks: S.createSparkPool(THREE, scene, 48, new THREE.OctahedronGeometry(0.11, 0), { glow: true }),
     };
 
     // Build Runners
@@ -337,7 +106,7 @@
     const startLanes = players.length === 1 ? [0] : players.length === 2 ? [-1, 1] : players.length === 3 ? [-2, 0, 2] : [-2, -1, 1, 2];
     const runners = {};
     players.forEach((id, idx) => {
-      const rig = buildRunnerRig(THREE, avatarFor(id, msg));
+      const rig = buildRunner(THREE, scene, id, msg);
       const lane = startLanes[idx % startLanes.length];
       rig.group.position.set(lane * LANE_W, 0, 0);
       scene.add(rig.group);
@@ -356,12 +125,15 @@
         score: 0,
         alive: true,
         invuln: 0,
-        runPhase: idx * 1.3,
+        fall: 0,
+        sideX: 0,
+        backZ: 0,
+        stack: 0,
+        vx: 0,
+        flash: 0,
       };
     });
 
-    const sparks = S.createSparkPool(THREE, scene, 36, new THREE.OctahedronGeometry(0.11, 0));
-    threeApp = { THREE, scene, camera, renderer, grid, rows, sparks, pools, letterMats };
     sim = {
       speed: 21,
       distance: 0,
@@ -372,10 +144,14 @@
       elimOrder: [],
       finished: msg.phase === 'finished',
       hudTimer: 0,
+      dz: 0,
     };
+    updateSigns();
+    // Compile every shader now: the first gem must not make the race stutter.
+    renderer.compile(scene, camera);
 
     resizeHandler = () => {
-      if (threeApp) S.fit(threeApp.renderer, threeApp.camera, container);
+      if (threeApp) S.fit(threeApp.renderer, threeApp.camera, container, threeApp.governor.pixels());
     };
     window.addEventListener('resize', resizeHandler);
   }
@@ -389,7 +165,7 @@
     const blocked = new Set(shuffled.slice(0, barrierCount));
 
     for (const lane of blocked) {
-      const mesh = takeMesh('barrier');
+      const mesh = threeApp.world.take('barrier');
       mesh.position.set(lane * LANE_W, 0, z);
       sim.items.push({ type: 'barrier', lane, z, mesh, active: true });
     }
@@ -401,12 +177,11 @@
       if (Math.random() < 0.24) {
         const idx = sim.nextLetterIdx % WORD.length;
         sim.nextLetterIdx += 1;
-        const mesh = takeMesh('letter');
-        mesh.material = threeApp.letterMats[idx];
+        const mesh = threeApp.world.take('letter', idx);
         mesh.position.set(lane * LANE_W, 1.25, z);
         sim.items.push({ type: 'letter', letterIdx: idx, lane, z, mesh, active: true });
       } else {
-        const mesh = takeMesh('gem');
+        const mesh = threeApp.world.take('gem');
         mesh.position.set(lane * LANE_W, 1.0, z);
         sim.items.push({ type: 'gem', lane, z, mesh, active: true });
       }
@@ -445,15 +220,7 @@
       const dz = sim.speed * dt;
       sim.distance += dz;
 
-      // Scroll the grid, the trackside cards and the gates
-      threeApp.grid.position.z = ((threeApp.grid.position.z + dz) % 2.5) - 50;
-      for (const row of threeApp.rows) {
-        row.z += dz;
-        if (row.z > 12) row.z -= 120;
-        for (const part of row.parts) part.position.z = row.z;
-      }
-
-      threeApp.sparks.update(dt);
+      sim.dz = dz;
 
       // Spawn rows ahead
       while (sim.spawnZ > -95) {
@@ -469,7 +236,7 @@
         it.mesh.position.z = it.z;
         if (it.type === 'gem' || it.type === 'letter') it.mesh.rotation.y += dt * 2.6;
         if (it.z > 10 || !it.active) {
-          giveMesh(it.type, it.mesh);
+          threeApp.world.give(it.type, it.mesh);
           sim.items.splice(i, 1);
         }
       }
@@ -478,12 +245,10 @@
       const allRunners = Object.values(sim.runners);
       for (const r of allRunners) {
         if (!r.alive) {
-          r.rig.group.visible = false;
           continue;
         }
         r.score += dz * 2.2;
         if (r.invuln > 0) r.invuln = Math.max(0, r.invuln - dt);
-        r.rig.group.visible = r.invuln <= 0 || Math.floor(r.invuln * 14) % 2 === 0;
 
         // AI steering
         if (r.isBot) {
@@ -495,22 +260,17 @@
           }
         }
 
-        // Smooth lane X + jump Y + tilt lean + arm/leg stride
+        // Smooth lane X + jump Y
         const targetX = r.lane * LANE_W;
         const dx = targetX - r.x;
-        r.x += dx * Math.min(1, dt * 24);
+        const step = dx * Math.min(1, dt * 24);
+        r.x += step;
+        r.vx += (step / Math.max(dt, 0.001) / 14 - r.vx) * Math.min(1, dt * 16);
         if (r.jumping) {
           r.y += r.vy * dt;
           r.vy -= 29 * dt;
           if (r.y <= 0) { r.y = 0; r.vy = 0; r.jumping = false; }
         }
-        r.runPhase += dt * (sim.speed * 0.65);
-        r.rig.legL.rotation.x = Math.sin(r.runPhase) * 0.72;
-        r.rig.legR.rotation.x = -Math.sin(r.runPhase) * 0.72;
-        if (r.rig.armL) r.rig.armL.rotation.x = -Math.sin(r.runPhase) * 0.65;
-        if (r.rig.armR) r.rig.armR.rotation.x = Math.sin(r.runPhase) * 0.65;
-        r.rig.group.rotation.z = Math.max(-0.28, Math.min(0.28, -dx * 0.14));
-        r.rig.group.position.set(r.x, r.y, 0);
 
         // Collisions near z = 0
         for (const it of sim.items) {
@@ -522,12 +282,15 @@
               it.active = false;
               r.lives -= 1;
               r.invuln = 1.4;
+              r.flash = 1;
+              if (!r.isBot) threeApp.shake = 1;
               spawnRunnerSparks(r.x, r.y + 0.9, 0, 0xfb7185);
               window.SH_RUNNER_AUDIO?.hit();
               sendToPhone(r.id, { type: 'haptic', kind: 'hit' });
               if (r.lives <= 0) {
                 r.alive = false;
                 sim.elimOrder.push(r.id);
+                threeApp.world.call(`${nameFor(r.id, lastMsg)} is out`, '#fb7185');
               }
             }
           } else if (it.type === 'gem') {
@@ -546,6 +309,7 @@
               r.score += 1000;
               r.lives = Math.min(3, r.lives + 1);
               r.letters = 0;
+              threeApp.world.call(`${nameFor(r.id, lastMsg)} spells HOURS! +1000`, '#facc15');
               window.SH_RUNNER_AUDIO?.wordComplete();
             } else {
               window.SH_RUNNER_AUDIO?.letter();
@@ -561,10 +325,17 @@
       }
     }
 
+    if (sim.finished) sim.dz = Math.max(0, sim.dz - dt * 0.35 * Math.max(0.2, sim.dz)) * (sim.won ? Math.max(0, 1 - dt * 3) : 1);
+    threeApp.sparks.update(dt);
+    threeApp.world.update(dt, sim.dz, Math.max(0, Math.min(1, (sim.speed - 21) / 17)) * (sim.won ? 0 : 1) + (sim.won ? 0 : 0.25));
+    spreadInLanes(dt);
+    for (const r of Object.values(sim.runners)) animateRunner(r, dt);
+    moveCamera(dt);
+
     sim.hudTimer += dt;
     if (sim.hudTimer >= 0.12) {
       sim.hudTimer = 0;
-      updateHudDom();
+      updateSigns();
       for (const r of Object.values(sim.runners)) {
         if (!r.isBot) {
           sendToPhone(r.id, {
@@ -579,44 +350,107 @@
       }
     }
 
+    const now = performance.now();
     threeApp.renderer.render(threeApp.scene, threeApp.camera);
+    threeApp.governor.tick(now - threeApp.lastDrawnAt);
+    threeApp.lastDrawnAt = now;
   }
 
-  function updateHudDom() {
-    if (!sim) return;
-    const sp = document.getElementById('rnSpeedText');
-    if (sp) sp.textContent = `${Math.round(sim.speed * 4)} KM/H · ${Math.round(sim.distance)} M`;
-
-    for (const r of Object.values(sim.runners)) {
-      if (!r.hud) {
-        const card = document.querySelector(`.rn-runner-card[data-runner-id="${r.id}"]`);
-        r.hud = {
-          card,
-          lives: card ? [...card.querySelectorAll('.rn-rc-lives b')] : [],
-          gems: card?.querySelector('.rn-rc-gems'),
-          word: card ? [...card.querySelectorAll('.rn-rc-word i')] : [],
-          score: card?.querySelector('.rn-rc-score'),
-          dot: document.querySelector(`.rn-radar-dot[data-runner-id="${r.id}"]`),
-          sig: '',
-        };
-      }
-      const hud = r.hud;
-      // Lives, gems and letters change rarely: touch the DOM only when they do.
-      const sig = `${r.alive}|${r.lives}|${r.gems}|${r.letters}`;
-      if (sig !== hud.sig) {
-        hud.sig = sig;
-        hud.card?.classList.toggle('out', !r.alive);
-        hud.lives.forEach((el, i) => el.classList.toggle('lost', i >= r.lives));
-        if (hud.gems) hud.gems.textContent = `◆ ${r.gems}`;
-        hud.word.forEach((el, i) => el.classList.toggle('got', i < r.letters));
-      }
-      if (hud.score) hud.score.textContent = String(Math.round(r.score));
-      if (hud.dot) {
-        hud.dot.style.display = r.alive ? 'block' : 'none';
-        hud.dot.style.left = `${(50 + (r.x / (LANE_W * 2.5)) * 42).toFixed(1)}%`;
-        hud.dot.style.bottom = `${(10 + r.y * 12).toFixed(1)}px`;
-      }
+  /** Runners may share a lane. Only the picture spreads them out; collisions still use the lane. */
+  function spreadInLanes(dt) {
+    const all = Object.values(sim.runners).filter(r => r.alive);
+    for (const r of all) {
+      const mates = all.filter(o => o.lane === r.lane), i = mates.indexOf(r), n = mates.length;
+      const ease = Math.min(1, dt * 9);
+      r.sideX += ((i - (n - 1) / 2) * (n > 2 ? 0.62 : 0.95) - r.sideX) * ease;
+      r.backZ += (i * 1.0 - r.backZ) * ease;
+      r.stack += (i * 0.62 - r.stack) * ease;
     }
+  }
+
+  function animateRunner(r, dt) {
+    const rig = r.rig;
+    const won = sim.won === r.id;
+    r.flash = Math.max(0, r.flash - dt * 4);
+    rig.body.material.uniforms.uFlash.value = r.flash * 0.7;
+    if (!r.alive && !won) {
+      // Tumbles and falls behind the race.
+      r.fall += dt;
+      const gone = r.fall > 0.9;
+      rig.group.visible = !gone;
+      rig.mark.visible = rig.badge.group.visible = false;
+      if (gone) return;
+      rig.group.position.set(r.x, Math.max(0, r.y) + Math.sin(Math.min(1, r.fall / 0.5) * Math.PI) * 1.1, r.fall * r.fall * 13);
+      rig.group.rotation.set(r.fall * 8, 0, 0);
+      return;
+    }
+    const over = !!sim.won;
+    rig.group.visible = (!over || won) && (r.invuln <= 0 || over || Math.floor(r.invuln * 14) % 2 === 0);
+    rig.mark.visible = !over || won;
+    rig.badge.group.visible = !over;
+    const pace = over ? 0 : 1;
+    SH.toon.animate(rig.body, {
+      dt, side: 0, ahead: pace, rate: 0.75 + sim.speed * 0.022, mood: won ? 'win' : '',
+      air: r.jumping && !over ? Math.min(1, r.y * 1.6) : 0,
+    });
+    const px = won ? r.x : r.x + r.sideX, pz = won ? 0 : r.backZ;
+    rig.group.position.set(px, won ? 0 : r.y, pz);
+    rig.group.rotation.set(0, 0, won ? 0 : Math.max(-0.34, Math.min(0.34, -r.vx * 0.3)));
+    // Turns into the lane change; the winner turns to the camera.
+    const face = won ? 0 : Math.PI - Math.max(-0.5, Math.min(0.5, r.vx * 0.5));
+    rig.turn.rotation.y += (face - rig.turn.rotation.y) * Math.min(1, dt * (won ? 5 : 18));
+    rig.mark.position.x = px;
+    rig.mark.position.z = pz;
+    rig.mark.material.uniforms.uLift.value = r.y;
+    rig.badge.group.position.set(px, r.y + 2.95 + r.stack, pz + 0.2);
+    rig.badge.set(r.lives, r.gems, r.letters);
+  }
+
+  /** Behind the runners, drifting with the people in the race; wider at speed; round to the winner. */
+  function moveCamera(dt) {
+    const cam = threeApp.camera, base = threeApp.base, look = threeApp.look;
+    const alive = Object.values(sim.runners).filter(r => r.alive);
+    const people = alive.filter(r => !r.isBot);
+    const group = people.length ? people : alive;
+    const mid = group.length ? group.reduce((a, r) => a + r.x, 0) / group.length : 0;
+    let x = mid * 0.3, y = CAMERA.y, z = CAMERA.z, lx = mid * 0.18, ly = CAMERA.lookY, lz = CAMERA.lookZ;
+    let fov = CAMERA.fov + Math.max(0, Math.min(1, (sim.speed - 21) / 17)) * 9;
+    let ease = Math.min(1, dt * 3.2);
+    const best = sim.won && sim.runners[sim.won];
+    if (best) {
+      x = best.x + 1.5; y = 2.5; z = 6.6;
+      lx = best.x; ly = 2.15; lz = 0;
+      fov = 46;
+      ease = Math.min(1, dt * 2.8);
+    }
+    base.x += (x - base.x) * ease; base.y += (y - base.y) * ease; base.z += (z - base.z) * ease;
+    look.x += (lx - look.x) * ease; look.y += (ly - look.y) * ease; look.z += (lz - look.z) * ease;
+    threeApp.shake = Math.max(0, threeApp.shake - dt * 3);
+    const k = threeApp.shake * threeApp.shake * 0.16, t = performance.now() / 1000;
+    cam.position.set(base.x + Math.sin(t * 61) * k, base.y + Math.sin(t * 53) * k, base.z);
+    cam.lookAt(look);
+    if (Math.abs(cam.fov - fov) > 0.01) {
+      cam.fov += (fov - cam.fov) * ease;
+      cam.updateProjectionMatrix();
+    }
+  }
+
+  /** The sign over the horizon: names are repainted only when the order or the field changes. */
+  function updateSigns() {
+    if (!sim || !threeApp || sim.won) return;
+    const world = threeApp.world;
+    const all = Object.values(sim.runners);
+    const lead = all.reduce((a, r) => (r.alive && (!a || r.score > a.score) ? r : a), null);
+    world.setPlayers(all.map(r => ({
+      id: r.id,
+      name: nameFor(r.id, lastMsg),
+      face: SH.avatarDataUrl ? SH.avatarDataUrl(avatarFor(r.id, lastMsg)) : null,
+      color: r.rig.color,
+      out: !r.alive,
+      lead: all.length > 1 && r === lead,
+    })));
+    all.forEach((r, i) => world.setScore(i, Math.round(r.score)));
+    world.setSpeed(Math.round(sim.speed * 4), Math.round(sim.distance));
   }
 
   function startLoop() {
@@ -637,46 +471,7 @@
     if (!content) return;
 
     if (!content.querySelector('.rn-tv')) {
-      const cardsHtml = (msg.players || []).map(id => {
-        const avatar = avatarFor(id, msg);
-        const svg = SH.avatarSvg ? SH.avatarSvg(avatar, { size: 40 }) : '';
-        const rim = SH.avatarMeta ? SH.avatarMeta(avatar).rim : '#38bdf8';
-        return `
-          <div class="rn-runner-card" data-runner-id="${escapeHtml(id)}" style="--rn-c:${rim}">
-            <span class="rn-avatar">${svg}</span>
-            <div class="rn-rc-main">
-              <div class="rn-rc-name">${escapeHtml(nameFor(id, msg))}</div>
-              <div class="rn-rc-meta">
-                <span class="rn-rc-lives"><b>♥</b><b>♥</b><b>♥</b></span>
-                <span class="rn-rc-gems">◆ 0</span>
-                <span class="rn-rc-word">${WORD.map(ch => `<i>${ch}</i>`).join('')}</span>
-              </div>
-            </div>
-            <div class="rn-rc-score">0</div>
-          </div>
-        `;
-      }).join('');
-
-      const dotsHtml = (msg.players || []).map(id => {
-        const meta = SH.avatarMeta ? SH.avatarMeta(avatarFor(id, msg)) : { rim: '#38bdf8' };
-        return `<span class="rn-radar-dot" data-runner-id="${escapeHtml(id)}" style="background:${meta.rim};left:50%"></span>`;
-      }).join('');
-
-      content.innerHTML = `
-        <div class="rn-tv">
-          <div class="rn-hud-top">
-            <div class="rn-runners-row">${cardsHtml}</div>
-            <div id="rnSpeedPill" class="rn-speed-pill"><img src="/images/smallhours-logo.svg" alt="Smallhours" class="rn-brand-logo" /><span id="rnSpeedText">84 KM/H · 0 M</span></div>
-          </div>
-          <div class="rn-stage-wrap">
-            <div id="rnStage" class="rn-stage"></div>
-            <div class="rn-track-radar" aria-hidden="true">
-              <div class="rn-radar-lanes">${dotsHtml}</div>
-            </div>
-            <div id="rnWinnerBanner" class="rn-winner-banner hidden"></div>
-          </div>
-        </div>
-      `;
+      content.innerHTML = '<div class="rn-tv"><div id="rnStage" class="rn-stage"></div></div>';
 
       const stage = document.getElementById('rnStage');
       const loadThree = (typeof SH !== 'undefined' && SH.loadThree)
@@ -692,15 +487,20 @@
       });
     }
 
-    const banner = document.getElementById('rnWinnerBanner');
-    if (banner) {
-      if (msg.phase === 'finished' && msg.winner) {
-        banner.textContent = `${nameFor(msg.winner, msg)} wins the night race!`;
-        banner.classList.remove('hidden');
-      } else {
-        banner.classList.add('hidden');
-      }
-    }
+    if (sim && msg.phase === 'finished' && msg.winner && !sim.won) celebrate(msg.winner);
+  }
+
+  function celebrate(winnerId) {
+    const best = sim.runners[winnerId];
+    sim.finished = true;
+    if (!best) return;
+    sim.won = winnerId;
+    best.y = 0;
+    best.flash = 0;
+    for (const it of sim.items) threeApp.world.give(it.type, it.mesh);
+    sim.items = [];
+    threeApp.world.champion(nameFor(winnerId, lastMsg), best.x);
+    for (const c of [0xfacc15, 0x38bdf8, 0xfb7185]) spawnRunnerSparks(best.x, 2, 0, c);
   }
 
   function cleanupRunner() {
@@ -708,6 +508,7 @@
     if (resizeHandler) { window.removeEventListener('resize', resizeHandler); resizeHandler = null; }
     link.close();
     SH.stage3d.dispose(threeApp);
+    threeApp?.world.dispose();
     threeApp = null;
     sim = null;
     lastMsg = null;
@@ -724,6 +525,7 @@
       if (sig.rnCmd) { if (link.accept(fromId, sig.iid)) handleRunnerCmd(fromId, sig.rnCmd); return; }
       link.signal(fromId, sig);
     },
+    immersive: true,
     alwaysScoreboard: true,
     scoreboard(msg, { names }) {
       const scores = msg.scores || {};
