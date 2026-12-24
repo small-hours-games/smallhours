@@ -24,7 +24,7 @@ esac
 TV_URL=${TV_URL:-$DEFAULT_URL}
 # Production stays on 1.3 until the Radar Lab TV test passes; only the dev app carries the
 # WiFi permission and the SHRadar bridge (issue #163).
-if [ "$FLAVOR" = dev ]; then DEF_CODE=5; DEF_NAME=1.4; RADAR=true; else DEF_CODE=4; DEF_NAME=1.3; RADAR=false; fi
+if [ "$FLAVOR" = dev ]; then DEF_CODE=6; DEF_NAME=1.5; RADAR=true; DEBUG=true; else DEF_CODE=4; DEF_NAME=1.3; RADAR=false; DEBUG=false; fi
 VERSION_CODE=${VERSION_CODE:-$DEF_CODE}
 VERSION_NAME=${VERSION_NAME:-$DEF_NAME}
 BUILD_TOOLS_VERSION=34.0.0
@@ -64,6 +64,7 @@ cat > build/res/values/config.xml <<EOF
 <resources>
     <string name="tv_url" translatable="false">${TV_URL}</string>
     <bool name="radar_bridge">${RADAR}</bool>
+    <bool name="web_debug">${DEBUG}</bool>
 </resources>
 EOF
 cp AndroidManifest.xml build/AndroidManifest.xml

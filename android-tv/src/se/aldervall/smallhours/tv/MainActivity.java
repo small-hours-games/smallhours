@@ -72,6 +72,8 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(NIGHT_NAVY);
 
+        // Dev app only: lets chrome://inspect and the TV benchmark read frame times over adb.
+        if (getResources().getBoolean(R.bool.web_debug)) WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(this);
         web.setBackgroundColor(NIGHT_NAVY);
         WebSettings s = web.getSettings();
