@@ -8,6 +8,7 @@ import manager from './session/manager.js';
 import { setupRoutes } from './transport/http.js';
 import { setupWebSocket } from './transport/ws-adapter.js';
 import { prewarmCache, allCachedQuestions } from './fetcher/cached-fetcher.js';
+import { startQuestionHarvest } from './fetcher/question-harvest.js';
 import { warmQuestionExtras } from './fetcher/cached-question-images.js';
 import { defaultLobbyMusicStore } from './music/lobby-store.js';
 
@@ -55,7 +56,9 @@ prewarmCache()
   .then(() => allCachedQuestions())
   .then(questions => warmQuestionExtras(questions))
   .then(n => { if (n) console.log(`[quiz] reviewed ${n} cached questions`); })
-  .catch(err => console.warn('[prewarm] startup cache warm failed:', err.message));
+  .catch(err => console.warn('[prewarm] startup cache warm failed:', err.message))
+  // Then fetch the rest of each topic, a few seconds between requests, and review what is new.
+  .then(() => startQuestionHarvest(async () => warmQuestionExtras(await allCachedQuestions())));
 defaultLobbyMusicStore.cleanupStaleUploads().catch(() => {});
 
 // Graceful shutdown

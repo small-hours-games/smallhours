@@ -194,6 +194,12 @@
           musicPanel(msg) +
           '<div class="quiz-answers-display">';
 
+        const results = msg.roundResults || {};
+        const right = Object.keys(msg.playerAnswers || {}).filter(pid => results[pid]);
+        // Answers arrive in the order they were given, so the first of the best is the fastest.
+        const fastest = right.length > 1
+          ? right.reduce((best, pid) => (results[pid].speed > results[best].speed ? pid : best))
+          : null;
         const labels = ['A', 'B', 'C', 'D'];
         const neonColors = ['var(--neon-red)', 'var(--neon-blue)', 'var(--neon-green)', 'var(--neon-orange)'];
         (q.answers || []).forEach((a, i) => {
@@ -203,8 +209,8 @@
           const names = msg.playerNames || state.playerNames || {};
           const guesses = Object.entries(msg.playerAnswers || {})
             .filter(([, answer]) => answer === a)
-            .map(([pid]) => '<span class="answer-player">' + playerAvatarHtml(pid) +
-              '<span>' + escapeHtml(names[pid] || 'Player') + '</span></span>');
+            .map(([pid]) => '<span class="answer-player' + (pid === fastest ? ' is-fastest' : '') + '">' + playerAvatarHtml(pid) +
+              '<span>' + escapeHtml(names[pid] || 'Player') + '</span>' + pointsHtml(results[pid], pid === fastest) + '</span>');
           const guessHtml = '<span class="answer-guesses">' +
             (guesses.length ? guesses.join(' ') : 'No guesses') + '</span>';
           html += '<button class="answer-btn answer-' + labels[i].toLowerCase() + correctClass + '" style="background:' + (isCorrect ? 'var(--neon-green)' : neonColors[i]) + '" disabled aria-disabled="true" aria-label="' + (isCorrect ? 'Correct answer: ' : 'Incorrect: ') + escapeHtml(a) + '">' +
@@ -216,13 +222,49 @@
 
         html += '</div></div>';
         content.innerHTML = html;
+        if (right.length) countUpTotals(msg);
       }
+    }
+
+    // "+870 3.9 s" beside the name of everyone who was right.
+    function pointsHtml(result, isFastest) {
+      if (!result) return '';
+      return ' <b class="answer-points">+' + result.points + '</b>' +
+        '<span class="answer-time">' + (result.double ? '×2, ' : '') + result.seconds.toFixed(1) + ' s' + (isFastest ? ', fastest' : '') + '</span>';
+    }
+
+    // The side scoreboard climbs from the old totals to the new ones. Only text changes, no layers.
+    const totals = { timer: null, questionId: null };
+    function countUpTotals(msg) {
+      const id = msg.question && msg.question.id;
+      if (totals.questionId === id) return;
+      stopTotals();
+      totals.questionId = id;
+      const gained = Object.entries(msg.roundResults || {});
+      const started = Date.now();
+      const step = () => {
+        // Hold the old totals while people read their points, then climb for a second.
+        const t = Math.min(1, Math.max(0, (Date.now() - started - 900) / 1000));
+        const rows = document.getElementById('scoreList')?.querySelectorAll('.score-entry') || [];
+        for (const [pid, result] of gained) {
+          const row = [...rows].find(r => r.dataset.playerId === pid);
+          const value = row && row.querySelector('.score-value');
+          if (value) value.textContent = Math.round(msg.scores[pid] - result.points * (1 - t)) + ' p';
+        }
+        if (t >= 1) stopTotals();
+      };
+      totals.timer = setInterval(step, 50);
+      setTimeout(step, 0);
+    }
+    function stopTotals() {
+      clearInterval(totals.timer);
+      totals.timer = null;
     }
 
     SH.registerGame('quiz', {
       render: renderQuiz,
       onEnter() { quizNarrator.stop(); },
-      onLeave() { quizNarrator.stop(); },
+      onLeave() { quizNarrator.stop(); stopTotals(); totals.questionId = null; },
       onMute(muted) {
         quizNarrator.setMuted(muted);
         if (musicAudio) musicAudio.muted = muted;

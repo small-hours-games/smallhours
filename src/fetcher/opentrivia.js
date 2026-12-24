@@ -17,10 +17,10 @@ const RESPONSE_CODES = {
  *
  * @param {number} [categoryId] - OpenTrivia DB category ID (omit for any category)
  * @param {number} [amount=10] - Number of questions to fetch
- * @param {{difficulty?: 'easy'|'medium'|'hard'}} [options]
+ * @param {{difficulty?: 'easy'|'medium'|'hard', token?: string}} [options]
  * @returns {Promise<{ok: true, questions: Array} | {ok: false, error: {code: string, message: string}}>}
  */
-export async function fetchQuestions(categoryId, amount = 10, { difficulty } = {}) {
+export async function fetchQuestions(categoryId, amount = 10, { difficulty, token } = {}) {
   try {
     let url = `https://opentdb.com/api.php?amount=${amount}&type=multiple`;
     if (categoryId) {
@@ -28,6 +28,10 @@ export async function fetchQuestions(categoryId, amount = 10, { difficulty } = {
     }
     if (difficulty) {
       url += `&difficulty=${difficulty}`;
+    }
+    // A session token makes the API leave out what it already gave us.
+    if (token) {
+      url += `&token=${token}`;
     }
 
     const response = await fetch(url);
@@ -53,6 +57,24 @@ export async function fetchQuestions(categoryId, amount = 10, { difficulty } = {
     }));
 
     return { ok: true, questions };
+  } catch (err) {
+    return { ok: false, error: { code: 'NETWORK_ERROR', message: err.message } };
+  }
+}
+
+/**
+ * Start a session: with its token the API never returns the same question twice.
+ *
+ * @returns {Promise<{ok: true, token: string} | {ok: false, error: {code: string, message: string}}>}
+ */
+export async function requestToken() {
+  try {
+    const response = await fetch('https://opentdb.com/api_token.php?command=request');
+    const data = await response.json();
+    if (data.response_code !== 0 || !data.token) {
+      return { ok: false, error: { code: 'NO_TOKEN', message: data.response_message || 'No session token' } };
+    }
+    return { ok: true, token: data.token };
   } catch (err) {
     return { ok: false, error: { code: 'NETWORK_ERROR', message: err.message } };
   }

@@ -17,6 +17,47 @@ export function seededShuffle(arr, seed) {
   return shuffled;
 }
 
+/**
+ * One answer order per question, dealt anew for every game. The right answer's slot is drawn
+ * from a shuffled bag with twice as many slots as the game needs: A-D come out fairly even,
+ * but nobody can work out the last ones by counting.
+ * Each order lists indexes into [correct, ...incorrect].
+ */
+export function dealAnswerOrders(questions, random = Math.random) {
+  const mix = list => {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const bags = {};
+  return questions.map(q => {
+    const count = 1 + (q.incorrect_answers?.length || 0);
+    bags[count] ||= mix(Array.from({ length: count * Math.ceil((questions.length * 2) / count) }, (_, i) => i % count));
+    const order = mix([...Array(count).keys()].slice(1));
+    order.splice(bags[count].pop(), 0, 0);
+    return order;
+  });
+}
+
+const CORRECT_POINTS = 500;
+const MAX_SPEED_POINTS = 500;
+
+/** What a right answer given after `elapsedMs` is worth, split so the screens can explain it. */
+export function answerPoints(elapsedMs, durationMs, double = false) {
+  const left = Math.min(1, Math.max(0, 1 - elapsedMs / durationMs));
+  const total = Math.round(CORRECT_POINTS + MAX_SPEED_POINTS * left);
+  return {
+    points: total * (double ? 2 : 1),
+    base: CORRECT_POINTS,
+    speed: total - CORRECT_POINTS,
+    double,
+    seconds: Math.round(Math.max(0, elapsedMs) / 100) / 10,
+  };
+}
+
 /** Easy before medium; stable, so the shuffled order holds within each difficulty. */
 export function easierFirst(questions) {
   return [...questions].sort((a, b) => (a.difficulty !== 'easy') - (b.difficulty !== 'easy'));
@@ -25,7 +66,7 @@ export function easierFirst(questions) {
 export const PHASE_DURATIONS = {
   countdown: 5000,
   question: 15000,
-  reveal: 4000,
+  reveal: 6000,
   between: 5000,
 };
 
@@ -49,6 +90,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
         phase: 'countdown',
         currentQuestion: 0,
         questions: selectedQuestions,
+        answerOrders: dealAnswerOrders(selectedQuestions),
         answers: {},
         scores,
         streaks,
@@ -184,20 +226,20 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
             const newScores = { ...state.scores };
             const newStreaks = { ...state.streaks };
             const correctPlayers = [];
+            const roundResults = {};
 
             for (const [pid, answer] of Object.entries(state.answers)) {
               const isCorrect = answer.answerId === correctAnswer;
               if (isCorrect) {
-                const elapsed = answer.timestamp - state.questionStartTime;
-                const timeRatio = Math.max(0, 1 - elapsed / (state.questionDuration || defaultQuestionDuration));
-                let points = Math.round(1000 * (0.5 + 0.5 * timeRatio));
-
-                if (answer.powerupType === 'double') {
-                  points *= 2;
-                }
+                const result = answerPoints(
+                  answer.timestamp - state.questionStartTime,
+                  state.questionDuration || defaultQuestionDuration,
+                  answer.powerupType === 'double',
+                );
+                roundResults[pid] = result;
 
                 newStreaks[pid] = (newStreaks[pid] || 0) + 1;
-                newScores[pid] = (newScores[pid] || 0) + points;
+                newScores[pid] = (newScores[pid] || 0) + result.points;
                 correctPlayers.push(pid);
               } else {
                 newStreaks[pid] = 0;
@@ -214,7 +256,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
               state: {
                 ...state,
                 phase: 'reveal',
-                scores: newScores,
+                scores: newScores, roundResults,
                 streaks: newStreaks,
               },
               events: [
@@ -284,7 +326,8 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
         const question = state.questions[state.currentQuestion];
         if (question) {
           const allAnswers = [question.correct_answer, ...question.incorrect_answers];
-          const answers = seededShuffle(allAnswers, state.currentQuestion);
+          const order = state.answerOrders?.[state.currentQuestion];
+          const answers = order ? order.map(i => allAnswers[i]) : seededShuffle(allAnswers, state.currentQuestion);
 
           base.question = {
             id: question.id,
@@ -321,6 +364,15 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
 
           base.hasAnswered = !!state.answers[playerId];
           base.selectedAnswer = state.answers[playerId]?.answerId ?? null;
+          // For the phone that answered: what its answer is worth if it is right (says nothing about whether it is).
+          const mine = state.answers[playerId];
+          if (mine && state.phase === 'question') {
+            base.myPossiblePoints = answerPoints(
+              mine.timestamp - state.questionStartTime,
+              state.questionDuration || defaultQuestionDuration,
+              mine.powerupType === 'double',
+            );
+          }
         }
       }
 
@@ -336,6 +388,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
           }
         }
         base.correctPlayers = whoGotItRight;
+        base.roundResults = { ...(state.roundResults || {}) };
         base.playerAnswers = Object.fromEntries(
           Object.entries(state.answers).map(([pid, answer]) => [pid, answer.answerId])
         );

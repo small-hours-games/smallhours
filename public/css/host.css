@@ -436,3 +436,11 @@ body.game-immersive.in-game .game-content {
 body.game-immersive .host-corner-status { z-index: 60; }
 body.game-immersive .toast,
 body.game-immersive .connection-status { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* Quiz reveal: what each right answer earned, beside the player's name. */
+.quiz-display .answer-player { padding: 3px 9px; border-radius: 999px; }
+.quiz-display .correct .answer-player { background: rgba(11, 21, 48, 0.16); }
+.quiz-display .correct .answer-player.is-fastest { background: #0b1530; color: #facc15; }
+.quiz-display .answer-points { font-weight: 800; font-variant-numeric: tabular-nums; }
+.quiz-display .answer-time { font-size: 0.85em; font-variant-numeric: tabular-nums; }
+.score-value { font-variant-numeric: tabular-nums; }

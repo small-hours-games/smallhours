@@ -34,7 +34,7 @@ const API_SPACING_MS = 5500;
  * @param {object} question - Question object with .question and .correct_answer fields
  * @returns {string} Stable ID like "otdb_abc123def456"
  */
-function stableId(question) {
+export function stableId(question) {
   const key = question.question + '\0' + question.correct_answer;
   return 'otdb_' + createHash('sha1').update(key).digest('hex').slice(0, 12);
 }
@@ -123,7 +123,7 @@ export async function fetchQuestions(categoryId, amount = 10, { difficulty } = {
   try {
     const raw = await readFile(cachePath, 'utf8');
     const cached = JSON.parse(raw);
-    // The bucket on disk keeps everything; weak questions are filtered as they are served.
+    // The bucket on disk keeps everything (question-harvest.js fills it up); weak questions are filtered as they are served.
     return { ok: true, questions: Array.isArray(cached) ? playableQuestions(cached.map(sanitizeQuestion)) : cached };
   } catch (err) {
     if (err.code !== 'ENOENT') {

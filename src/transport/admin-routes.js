@@ -14,6 +14,7 @@ import {
   getCallbackReturnTo,
   clearAdminCookies,
 } from '../auth/oidc.js';
+import { getVoiceStatus, testVoice } from '../fetcher/cached-narration.js';
 import { createApiKey, listApiKeys, revokeApiKey } from '../auth/api-keys.js';
 import {
   loadCustomGames,
@@ -412,6 +413,17 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       res.status(202).json({ ok: true, pending });
     } catch (err) {
       res.status(500).json({ error: `Could not request the update: ${err.message}` });
+    }
+  });
+
+  // The quiz narrator: is Google's voice working, and a button to try it now.
+  app.get('/admin/api/voice', requireAdminSession, (_req, res) => res.json(getVoiceStatus()));
+  app.post('/admin/api/voice/test', requireAdminSession, async (_req, res) => {
+    try {
+      res.json(await testVoice());
+    } catch (err) {
+      console.warn('[admin] voice test failed:', err.message);
+      res.status(500).json({ error: 'The voice test failed' });
     }
   });
 

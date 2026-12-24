@@ -715,7 +715,7 @@
             }
             let seen = false;
             try { seen = !!localStorage.getItem('sh_avatar_seen'); } catch { /* ignore */ }
-            if (!seen && !saved) setTimeout(openAvatarPicker, 600);
+            if (!seen && !saved) setTimeout(() => { if (!state.gameType) openAvatarPicker(); }, 600);
           }
           if (!state.joinedOnce) showToast('Joined room ' + state.code, 'success');   // not on every reconnect
           state.joinedOnce = true;
@@ -983,6 +983,9 @@
 
     // --- Sections ---
     function showSection(id) {
+      // The first-visit profile sheet must not cover a game someone else just started.
+      const profile = document.getElementById('avatarSheet');
+      if (profile && !profile.hidden && id !== 'lobbySection') closeAvatarPicker();
       document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
       const el = document.getElementById(id);
       if (el) {

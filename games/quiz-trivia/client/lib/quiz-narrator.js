@@ -95,7 +95,7 @@ function createQuizNarrator(onSpeaking = () => {}) {
       if (key === currentKey) return;
       stop();
       currentKey = key;
-      const phaseDurationSec = msg.timeLeft ?? (isCountdown ? 5 : msg.phase === 'reveal' ? 4 : 15);
+      const phaseDurationSec = msg.timeLeft ?? (isCountdown ? 5 : msg.phase === 'reveal' ? 6 : 15);
       expiresAt = Date.now() + phaseDurationSec * 1000;
       if (muted) return;
       const requestRevision = revision;

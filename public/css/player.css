@@ -563,3 +563,28 @@ header > .player-connection-row {
   left: 12px;
   align-items: center;
 }
+
+/* Quiz: what an answer is worth right now, and what it earned */
+.quiz-worth { text-align: center; font-size: 0.95rem; font-weight: 600; color: #a9b6d3; font-variant-numeric: tabular-nums; }
+.quiz-worth b { color: #fff; font-size: 1.15rem; }
+.quiz-points {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  text-align: center;
+  color: #dce3f2;
+}
+.quiz-points-line { font-size: 0.95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.quiz-points-line b { color: #facc15; }
+.quiz-points-total {
+  font-size: 3rem;
+  font-weight: 900;
+  line-height: 1;
+  color: #facc15;
+  font-variant-numeric: tabular-nums;
+  animation: quizPointsIn 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes quizPointsIn { from { transform: scale(0.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .quiz-points-total { animation: none; } }

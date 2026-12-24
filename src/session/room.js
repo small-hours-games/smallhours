@@ -6,6 +6,7 @@ import { AI_PERSONAS } from '../engine/bots/personas.js';
 import { getGame, listGames, resolveGameId } from '../games/registry.js';
 import { isGameVisibleInLobby } from '../games/visibility.js';
 import { randomBytes } from 'node:crypto';
+import { questionHistory } from '../fetcher/question-history.js';
 import { potPublicState, forgetPotPlayer, abortPotGame } from '../pot/pot-room.js';
 
 const AVATAR_POOL = [
@@ -428,12 +429,18 @@ export class Room {
 
     // Let the game definition prepare its own config (fetch questions, load files, etc.)
     if (entry.prepare) {
-      const result = await entry.prepare(gameConfig, { usedQuestionIds: this.usedQuestionIds });
+      // Oldest first: what other rooms played this month, then what this room has seen.
+      const seen = new Set((await questionHistory.recent()).filter(id => !this.usedQuestionIds.has(id)));
+      for (const id of this.usedQuestionIds) seen.add(id);
+      const result = await entry.prepare(gameConfig, { usedQuestionIds: seen });
       gameConfig = result.config;
       for (const id of result.trackIds ?? []) {
         this.usedQuestionIds.delete(id);
         this.usedQuestionIds.add(id);
       }
+      // Only trivia: Music Quiz picks from live playlists, custom quizzes own a fixed list.
+      const trivia = (result.trackIds ?? []).filter(id => id.startsWith('otdb_'));
+      if (trivia.length) await questionHistory.record(trivia);
     }
 
     this.lastActivity = Date.now();

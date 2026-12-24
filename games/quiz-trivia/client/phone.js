@@ -133,12 +133,50 @@
       }
 
       if (msg.phase !== 'question') stopQuizCountdown(msg.phase === 'countdown');
+      renderQuizPoints(msg);
       renderQuizMedia(msg);
 
       if (msg.score != null) {
         document.getElementById('quizScore').style.display = 'inline-flex';
         document.getElementById('quizScoreVal').textContent = msg.score;
       }
+    }
+
+    // --- What speed is worth: locked in after answering, explained at the reveal ---
+    function renderQuizPoints(msg) {
+      const box = document.getElementById('quizPoints');
+      const worth = document.getElementById('quizWorth');
+      const answered = state.selectedAnswer !== null;
+      // Keeps its space after answering, so the answers don't jump under the thumb.
+      worth.style.display = msg.phase === 'question' && msg.timeTotal ? 'block' : 'none';
+      worth.style.visibility = answered ? 'hidden' : 'visible';
+
+      let html = '';
+      let tone = '';
+      if (msg.phase === 'question' && msg.myPossiblePoints) {
+        const p = msg.myPossiblePoints;
+        html = '<span class="quiz-points-line">Answered in ' + p.seconds.toFixed(1) + ' s. If you\'re right: <b>' + p.points + ' points</b></span>';
+      } else if (msg.phase === 'reveal') {
+        const mine = (msg.roundResults || {})[state.playerId];
+        if (mine) {
+          tone = ' is-right';
+          html = '<span class="quiz-points-total">+' + mine.points + '</span>' +
+            '<span class="quiz-points-line">' + mine.base + ' correct + ' + mine.speed + ' speed' + (mine.double ? ', doubled' : '') + '</span>' +
+            '<span class="quiz-points-line">Answered in ' + mine.seconds.toFixed(1) + ' s</span>';
+        } else if (msg.roundResults) {
+          html = '<span class="quiz-points-line">' + (answered ? 'Not this one. No points.' : 'No answer in time. No points.') + '</span>';
+        }
+      }
+      box.className = 'quiz-points' + tone;
+      box.innerHTML = html;
+      box.style.display = html ? 'flex' : 'none';
+    }
+
+    // Same sum as answerPoints() in the engine; the server's own clock decides the real points.
+    function updateQuizWorth(secondsLeft) {
+      const left = state.quizTotal ? Math.min(1, secondsLeft / state.quizTotal) : 0;
+      const points = Math.round(500 + 500 * left) * (state.pendingPowerup === 'double' ? 2 : 1);
+      document.getElementById('quizWorth').innerHTML = 'Answer now for <b>' + points + '</b> points';
     }
 
     // --- Question countdown (bar + seconds), ticked locally from the server's time left ---
@@ -162,6 +200,7 @@
       const text = document.getElementById('quizTimerText');
       const secText = String(Math.ceil(left));
       if (text.textContent !== secText) text.textContent = secText;
+      updateQuizWorth(left);
       if (left <= 0) stopQuizCountdown(true);
     }
 
@@ -322,6 +361,7 @@
         if (i === index) btn.classList.add('selected');
       });
       document.getElementById('quizPowerups').style.display = 'none';
+      document.getElementById('quizWorth').style.visibility = 'hidden';
     }
 
     function usePowerup(type) {

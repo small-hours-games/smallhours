@@ -7,11 +7,44 @@ import { synthesizeSpeech } from './gemini-tts.js';
 const AUDIO_DIR = fileURLToPath(new URL('../../data/audio/', import.meta.url));
 const pending = new Map();
 
-const isQuotaError = error => /\b(429|503)\b/.test(error?.message || '');
+// Google has no voice for us right now: over the limit (429), out of prepaid credit (402) or busy (503).
+const isQuotaError = error => /\bHTTP (402|429|503)\b/.test(error?.message || '');
+const isOutOfCredit = error => /\bHTTP 402\b/.test(error?.message || '');
 // Worth another try: the provider was busy, or a preview model answered without audio.
-const isTemporaryError = error => isQuotaError(error) || error?.code === 'NO_AUDIO';
+const isTemporaryError = error => (isQuotaError(error) && !isOutOfCredit(error)) || error?.code === 'NO_AUDIO';
 // No use asking again for any other text: the key or the request itself is wrong.
 const isPermanentError = error => error?.code === 'NO_API_KEY' || /\bHTTP 40[013]\b/.test(error?.message || '');
+
+// How the last request for new speech went, for /admin. Clips from disk say nothing about it.
+let lastVoice = null;
+function noteVoice(voice, error) {
+  lastVoice = { voice, at: new Date().toISOString(), problem: error ? voiceProblem(error) : null };
+}
+
+/** The provider's error in words an admin can act on; never the raw reply. */
+function voiceProblem(error) {
+  const status = /\bHTTP (\d{3})\b/.exec(error.message || '')?.[1];
+  if (error.code === 'NO_API_KEY') return 'No Gemini API key is set on this server.';
+  if (status === '402') return 'The Google AI Studio account is out of credit.';
+  if (status === '429') return 'Over Google\u2019s limit for now.';
+  if (status === '503') return 'Google\u2019s voice service is busy.';
+  if (status === '400' || status === '401' || status === '403') return 'Google does not accept the API key or the request.';
+  return 'Google\u2019s voice service did not answer with speech.';
+}
+
+/** { voice: 'google' | 'basic' | 'none', at, problem }, or voice null when nothing was spoken since the start. */
+export function getVoiceStatus() {
+  if (!process.env.GEMINI_API_KEY) return { voice: 'none', at: null, problem: voiceProblem({ code: 'NO_API_KEY' }) };
+  return lastVoice || { voice: null, at: null, problem: null };
+}
+
+/** Ask Google for a short clip now. Nothing is saved. */
+export async function testVoice() {
+  const result = await synthesizeSpeech('Welcome to Smallhours.', { style: 'game-show' });
+  if (result.ok) noteVoice('google');
+  else noteVoice(isQuotaError(result.error) && (await synthesizeFallbackSpeech('Welcome to Smallhours.')).ok ? 'basic' : 'none', result.error);
+  return getVoiceStatus();
+}
 
 /**
  * Split text into <=180-character chunks on sentence/word boundaries for fallback TTS.
@@ -46,7 +79,7 @@ function splitTextChunks(text, maxLen = 180) {
 }
 
 /**
- * Server-side fallback TTS when Gemini Free-Tier daily quota (429) is exhausted.
+ * Server-side fallback TTS when Gemini's quota (429) or prepaid credit (402) is used up.
  * Produces an MP3 buffer that is cached on disk in data/audio/tts_<id>.mp3.
  */
 export async function synthesizeFallbackSpeech(text) {
@@ -91,21 +124,24 @@ export async function getNarration(text, options = {}) {
     if (result.ok) {
       await mkdir(AUDIO_DIR, { recursive: true });
       await writeFile(wavPath, result.audioData);
+      noteVoice('google');
       return { ok: true, id, cached: false };
     }
 
-    // Out of Gemini quota: use the robotic fallback for now. It is only used after Gemini
+    // Out of Gemini quota or credit: use the robotic fallback for now. It is only used after Gemini
     // has said no, so the real voice takes over as soon as the quota is back.
     if (isQuotaError(result.error)) {
-      try { await access(mp3Path); return { ok: true, id, cached: true, fallback: true }; } catch { /* make one */ }
+      try { await access(mp3Path); noteVoice('basic', result.error); return { ok: true, id, cached: true, fallback: true }; } catch { /* make one */ }
       const fallback = await synthesizeFallbackSpeech(text);
       if (fallback.ok) {
         await mkdir(AUDIO_DIR, { recursive: true });
         await writeFile(mp3Path, fallback.audioData);
+        noteVoice('basic', result.error);
         return { ok: true, id, cached: false, fallback: true };
       }
     }
 
+    noteVoice('none', result.error);
     return result;
   })();
   pending.set(id, generation);

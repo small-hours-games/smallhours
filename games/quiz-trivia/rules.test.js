@@ -660,3 +660,57 @@ describe('prepare: questions the quality review turned down are swapped for spar
     expect(config.questions.slice(0, 6).every(q => q.review.ok)).toBe(true);
   });
 });
+
+describe('Answer order', () => {
+  const questions = Array.from({ length: 10 }, (_, i) => ({
+    id: 'q' + i, question: `Q${i}?`, correct_answer: 'right', incorrect_answers: ['w1', 'w2', 'w3'],
+  }));
+  const slots = () => {
+    const game = createGame(quiz, { players: ['p1', 'p2'], config: { questions } });
+    return questions.map((_, i) => {
+      const state = { ...game.state, phase: 'question', currentQuestion: i };
+      const a = quiz.view(state, 'p1').question.answers;
+      expect(quiz.view(state, 'p2').question.answers).toEqual(a);
+      expect([...a].sort()).toEqual(['right', 'w1', 'w2', 'w3']);
+      return a.indexOf('right');
+    });
+  };
+
+  it('is the same on every screen, new in every game, and even across A-D', () => {
+    const games = Array.from({ length: 400 }, slots);
+    expect(new Set(games.map(String)).size).toBeGreaterThan(390);
+    const count = [0, 0, 0, 0];
+    for (const game of games) for (const slot of game) count[slot]++;
+    for (const n of count) expect(n / 4000).toBeCloseTo(0.25, 1);
+  });
+});
+
+describe('Points for speed', () => {
+  const question = { id: 'q', question: 'Q?', correct_answer: 'right', incorrect_answers: ['w1', 'w2', 'w3'] };
+  const state = {
+    ...createGame(quiz, { players: ['p1', 'p2', 'p3'], config: { questions: [question] } }).state,
+    phase: 'question', questionStartTime: 1000,
+    answers: {
+      p1: { answerId: 'right', timestamp: 4900, powerupType: null },
+      p2: { answerId: 'w1', timestamp: 2000, powerupType: null },
+      p3: { answerId: 'right', timestamp: 4900, powerupType: 'double' },
+    },
+  };
+
+  it('tells each phone what its own answer is worth, without saying who is right', () => {
+    const wrong = quiz.view(state, 'p2');
+    expect(wrong.myPossiblePoints).toMatchObject({ points: 967, seconds: 1 });
+    expect(wrong.roundResults).toBeUndefined();
+    expect(wrong.correctAnswer).toBeUndefined();
+  });
+
+  it('explains the points at the reveal, and they add up to the score', () => {
+    const { state: after } = quiz.actions.timerExpired(state, { phase: 'question' });
+    const view = quiz.view(after, 'p1');
+    expect(view.roundResults).toEqual({
+      p1: { points: 870, base: 500, speed: 370, double: false, seconds: 3.9 },
+      p3: { points: 1740, base: 500, speed: 370, double: true, seconds: 3.9 },
+    });
+    expect(view.scores).toEqual({ p1: 870, p2: 0, p3: 1740 });
+  });
+});

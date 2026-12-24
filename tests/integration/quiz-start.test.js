@@ -9,11 +9,13 @@ vi.mock('../../src/fetcher/cached-fetcher.js', () => ({
 
 import { fetchQuestions } from '../../src/fetcher/cached-fetcher.js';
 import { Room } from '../../src/session/room.js';
+import { questionHistory } from '../../src/fetcher/question-history.js';
 
 describe('Quiz start flow', () => {
   let room;
 
   beforeEach(() => {
+    questionHistory.clear();
     room = new Room('TEST');
     // Add connected players so startGame meets minPlayers for both quiz and hilow
     room.addPlayer('Alice');

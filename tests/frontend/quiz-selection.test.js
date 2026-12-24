@@ -109,4 +109,24 @@ describe('Actual quiz page renderers', () => {
     expect(context.state.powerupsUsed.double).toBe(true);
     expect(context.state.pendingPowerup).toBeNull();
   });
+
+  it('shows points and time beside right answers on the TV, and marks the fastest', () => {
+    const elements = {};
+    const context = {
+      stopQuizReadyCountdown() {}, quizNarrator: { sync() {} }, setInterval() {}, clearInterval() {}, setTimeout() {},
+      document: { getElementById: id => elements[id] ||= { style: {}, innerHTML: '' } },
+      state: { playerNames: { p1: 'Ann', p2: 'Bob', p3: 'Cy' } }, escapeHtml, playerAvatarHtml: () => '',
+      syncMusic() {}, stopHostCountdown() {}, musicPanel: () => '', hostCountdown: {},
+    };
+    const render = loadRenderer('tv.js', 'renderQuiz', "    SH.registerGame('quiz'", context);
+    render({
+      phase: 'reveal', question, correctIndex: 0, scores: {}, playerAnswers: { p1: 'One', p2: 'One', p3: 'Two' },
+      roundResults: { p1: { points: 870, speed: 370, seconds: 3.9 }, p2: { points: 1800, speed: 400, seconds: 3, double: true } },
+    });
+    const html = elements.gameContent.innerHTML;
+    expect(html).toContain('<b class="answer-points">+870</b><span class="answer-time">3.9 s</span>');
+    expect(html).toContain('is-fastest"><span>Bob</span> <b class="answer-points">+1800</b><span class="answer-time">×2, 3.0 s, fastest</span>');
+    expect(html.match(/is-fastest/g)).toHaveLength(1);
+    expect(html).toContain('<span>Cy</span></span>');
+  });
 });

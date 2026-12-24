@@ -84,7 +84,13 @@ export function buildCustomQuizDefinition(spec) {
     privateKeys: ['hasAnswered', 'selectedAnswer', 'eliminatedAnswers'],
 
     async prepare(config) {
-      const pool = [...spec.questions];
+      // Saved specs use the API's camelCase names; the engine and the narrator read these.
+      const pool = spec.questions.map(({ correctAnswer, incorrectAnswers, imageUrl, ...q }) => ({
+        ...q,
+        correct_answer: correctAnswer,
+        incorrect_answers: incorrectAnswers.slice(0, 3), // the screens have four answer tiles
+        ...(imageUrl ? { image: imageUrl } : {}),
+      }));
       for (let i = pool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -98,7 +104,7 @@ export function buildCustomQuizDefinition(spec) {
         warmQuizNarration(selected).catch(() => {});
       }
       return {
-        config: { ...config, questions: selected },
+        config: { ...config, questions: selected, questionDuration: spec.phases.question },
         trackIds: selected.map(q => q.id),
       };
     },

@@ -3,7 +3,7 @@ vi.mock('node:fs/promises', () => ({ access: vi.fn(), mkdir: vi.fn(), writeFile:
 vi.mock('../../src/fetcher/gemini-tts.js', () => ({ synthesizeSpeech: vi.fn() }));
 import { access, writeFile } from 'node:fs/promises';
 import { synthesizeSpeech } from '../../src/fetcher/gemini-tts.js';
-import { getNarration, warmQuizNarration } from '../../src/fetcher/cached-narration.js';
+import { getNarration, warmQuizNarration, getVoiceStatus, testVoice } from '../../src/fetcher/cached-narration.js';
 beforeEach(() => {
   vi.clearAllMocks();
   access.mockRejectedValue(new Error('missing'));
@@ -61,6 +61,37 @@ describe('Cached host narration', () => {
       access.mockImplementation(notFoundWav);
       synthesizeSpeech.mockResolvedValue({ ok: false, error: { code: 'API_ERROR', message: 'HTTP 429: quota' } });
       expect(await getNarration('Still out', { style: 'game-show' })).toMatchObject({ ok: true, cached: true, fallback: true });
+      expect(writeFile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('out of prepaid credit (HTTP 402)', () => {
+    const noCredit = { ok: false, error: { code: 'API_ERROR', message: 'HTTP 402: Your prepayment credits are depleted' } };
+    beforeEach(() => {
+      process.env.GEMINI_API_KEY = 'test';
+      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1, 2]).buffer })));
+    });
+    afterEach(() => { delete process.env.GEMINI_API_KEY; vi.unstubAllGlobals(); });
+
+    it('uses the backup voice, says why, and returns to Google when there is credit', async () => {
+      synthesizeSpeech.mockResolvedValue(noCredit);
+      expect(await getNarration('No credit?', { style: 'game-show' })).toMatchObject({ ok: true, fallback: true });
+      expect(getVoiceStatus()).toMatchObject({ voice: 'basic', problem: expect.stringContaining('out of credit') });
+      synthesizeSpeech.mockResolvedValue({ ok: true, audioData: Buffer.from('wav') });
+      expect((await getNarration('No credit?', { style: 'game-show' })).fallback).toBeUndefined();
+      expect(getVoiceStatus()).toMatchObject({ voice: 'google', problem: null });
+    });
+
+    it('still prepares every question of the game, asking Google once per text', async () => {
+      synthesizeSpeech.mockResolvedValue(noCredit);
+      await warmQuizNarration([{ question: 'Q1?', correct_answer: 'A1' }, { question: 'Q2?', correct_answer: 'A2' }], { retryDelayMs: 0 });
+      expect(synthesizeSpeech).toHaveBeenCalledTimes(5);
+    });
+
+    it('the admin test saves nothing and never shows the raw reply', async () => {
+      synthesizeSpeech.mockResolvedValue(noCredit);
+      expect(await testVoice()).toMatchObject({ voice: 'basic' });
+      expect(JSON.stringify(getVoiceStatus())).not.toContain('prepayment');
       expect(writeFile).not.toHaveBeenCalled();
     });
   });

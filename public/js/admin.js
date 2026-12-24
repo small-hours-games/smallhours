@@ -1193,4 +1193,35 @@ document.getElementById('serverUpdateBtn')?.addEventListener('click', async () =
   waitForRestart(st.running.commit);
 });
 
-Promise.all([loadMe(), loadKeys(), loadGames(), loadLobbyMusic(), loadGameMusic(), loadLobbyIdle(), hasServerSection ? loadServer() : null]).catch(() => {});
+// --- Quiz voice ---
+const VOICE_STATES = {
+  google: ['text-emerald-300', 'Google\u2019s voice is working.'],
+  basic: ['text-amber-300', 'Using the basic backup voice.'],
+  none: ['text-rose-300', 'No voice from the server. The TV reads with its own voice, if it has one.'],
+};
+
+function renderVoice(st) {
+  const state = document.getElementById('voiceState');
+  const [tone, text] = VOICE_STATES[st.voice] || ['text-slate-300', 'Not used since the server started.'];
+  state.className = 'text-sm font-semibold ' + tone;
+  state.textContent = text;
+  document.getElementById('voiceNote').textContent = [st.problem, st.at && 'Last tried ' + new Date(st.at).toLocaleString() + '.'].filter(Boolean).join(' ');
+}
+
+async function loadVoice() {
+  if (document.getElementById('voiceSection')) renderVoice(await api('/admin/api/voice'));
+}
+
+document.getElementById('voiceTestBtn')?.addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    renderVoice(await api('/admin/api/voice/test', { method: 'POST', body: '{}' }));
+  } catch (err) {
+    document.getElementById('voiceNote').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+Promise.all([loadMe(), loadKeys(), loadGames(), loadLobbyMusic(), loadGameMusic(), loadLobbyIdle(), loadVoice(), hasServerSection ? loadServer() : null]).catch(() => {});

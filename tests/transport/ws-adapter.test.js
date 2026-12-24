@@ -670,14 +670,14 @@ describe('ws-adapter - quiz phase timers', () => {
     expect(phaseOf(ws)).toBe('question');
     await vi.advanceTimersByTimeAsync(1000);
     expect(phaseOf(ws)).toBe('reveal');
-    await vi.advanceTimersByTimeAsync(4000);
+    await vi.advanceTimersByTimeAsync(6000);
     expect(phaseOf(ws)).toBe('between');
     await vi.advanceTimersByTimeAsync(5000);
     expect(phaseOf(ws)).toBe('question');
     expect(ws._sent.filter(m => m.type === 'GAME_STATE').at(-1).currentQuestion).toBe(1);
 
     // Last reveal ends the game and returns the room to the lobby
-    await vi.advanceTimersByTimeAsync(15000 + 4000);
+    await vi.advanceTimersByTimeAsync(15000 + 6000);
     expect(phaseOf(ws)).toBe('finished');
     expect(env.room.game).toBeNull();
     const lobby = ws._sent.filter(m => m.type === 'LOBBY_UPDATE').at(-1);
@@ -742,7 +742,7 @@ describe('ws-adapter - countdown timing', () => {
     await vi.advanceTimersByTimeAsync(9900);
     expect(lastState(ws).phase).toBe('question');
     await vi.advanceTimersByTimeAsync(100);
-    expect(lastState(ws)).toMatchObject({ phase: 'reveal', timeLeft: 4, timeTotal: 4 });
+    expect(lastState(ws)).toMatchObject({ phase: 'reveal', timeLeft: 6, timeTotal: 6 });
   });
 
   it('trivia questions keep 15 s', async () => {
