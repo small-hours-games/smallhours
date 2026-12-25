@@ -44,6 +44,25 @@ describe('the engine sound', () => {
     expect(run(1, 1)).toBeGreaterThan(0.85);
     expect(run(0, 3)).toBeLessThan(IDLE + 0.03);
   });
+  it('takes the power off for a moment in every gear change up, and says so once', () => {
+    const box = createGearbox(), dt = 1 / 60;
+    let ups = 0, cuts = 0, off = false, frames = 0;
+    for (let t = 0; t < 16; t += dt) {
+      box.update({ u: 60 * (1 - Math.exp(-t / 5)), throttle: 1, boost: 0 }, dt);
+      if (box.shifted) ups++;
+      if (box.cut) frames++;
+      if (box.cut && !off) cuts++;
+      off = box.cut;
+    }
+    expect([ups, cuts]).toEqual([4, 4]);
+    expect(frames / cuts * dt).toBeLessThan(0.12);
+  });
+  it('crackles once when the driver lifts off a hot engine, never when it was idling', () => {
+    const box = createGearbox(), dt = 1 / 60, count = (u, throttle, s) => { let n = 0; for (let t = 0; t < s; t += dt) { box.update({ u, throttle, boost: 0 }, dt); if (box.pops) n++; } return n; };
+    expect(count(44, 1, 2)).toBe(0);
+    expect(count(43, 0, 2)).toBe(1);
+    expect(count(5, 0.2, 2) + count(5, 0, 1)).toBe(0);
+  });
   it.skipIf(!existsSync(list))('has a file for each recorded engine, with loops in rising order', () => {
     const engines = JSON.parse(readFileSync(list, 'utf8'));
     // Players sit last on a grid of six, and a car's engine is its place in the list: four players, four engines.

@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+
+const window = {};
+for (const file of ['1-car', '2-track', '3-race', '5-map-city']) new Function('window', readFileSync(new URL(`./client/lib/${file}.js`, import.meta.url), 'utf8'))(window);
+const { createTrack, MAPS } = window.SH_RACE_TRACK, { plan, METRO, METRO_Y, ROOFED } = window.SH_RACE_CITY;
+const track = createTrack(MAPS.city), S = track.samples, WALL = S[0].half + track.kerb + track.grass;
+const metro = createTrack({ points: METRO, width: 5 });
+
+describe('Midnight City', () => {
+  it('is a wide street race of about two kilometres that is never steep', () => {
+    expect(track.length).toBeGreaterThan(1800);
+    expect(track.length).toBeLessThan(2200);
+    S.forEach(p => { expect(p.half).toBeCloseTo(7.5, 1); expect(Math.abs(p.slope)).toBeLessThan(0.1); });
+  });
+  it('has corners no tighter than the inner wall allows, both ways, and a long fast stretch', () => {
+    const sharp = Math.max(...S.map(p => Math.abs(p.bend)));
+    expect(1 / sharp).toBeGreaterThan(WALL + 5);
+    expect(S.some(p => p.bend > 1 / 40)).toBe(true);
+    expect(S.some(p => p.bend < -1 / 40)).toBe(true);
+    let run = 0, best = 0;
+    for (const p of S) { run = Math.abs(p.bend) < 1 / 200 ? run + track.gap : 0; best = Math.max(best, run); }
+    expect(best).toBeGreaterThan(300);
+  });
+  it('goes up past the roofs and down under the street, and starts on the flat', () => {
+    expect(Math.max(...S.map(p => p.y))).toBeGreaterThan(6);
+    expect(S.filter(p => p.y < ROOFED).length * track.gap).toBeGreaterThan(100);
+    for (let s = -60; s < 60; s += 3) expect(Math.abs(track.place(s, 0).y)).toBeLessThan(0.01);
+  });
+  it('never comes near itself', () => {
+    for (let i = 0; i < S.length; i += 3) for (let k = i + 3; k < S.length; k += 3) {
+      const apart = Math.min(S[k].s - S[i].s, track.length - S[k].s + S[i].s);
+      if (apart > 120 && Math.hypot(S[i].x - S[k].x, S[i].z - S[k].z) < WALL * 2 + 30) throw new Error(`too close at ${S[i].s} and ${S[k].s}`);
+    }
+  });
+  it('puts no house on the road or in the way of the metro', () => {
+    const houses = plan(track, metro.samples);
+    expect(houses.length).toBeGreaterThan(80);
+    for (const o of houses) for (let i = -1; i <= 1; i += 0.25) for (let j = -1; j <= 1; j += 0.25) {
+      const s = Math.sin(o.yaw), k = Math.cos(o.yaw), x = o.x + k * i * o.w / 2 + s * j * o.d / 2, z = o.z - s * i * o.w / 2 + k * j * o.d / 2;
+      for (const p of S) if (p.y >= ROOFED && Math.hypot(p.x - x, p.z - z) < WALL + 0.5) throw new Error(`house ${o.n} on the road`);
+      for (const p of metro.samples) if (Math.hypot(p.x - x, p.z - z) < 2.6) throw new Error(`house ${o.n} on the metro`);
+    }
+  });
+  it('lets the metro pass well over the cars', () => {
+    let crossings = 0;
+    for (const m of metro.samples) for (const p of S) if (Math.hypot(m.x - p.x, m.z - p.z) < 1.5) { crossings++; expect(METRO_Y - 1.1 - p.y).toBeGreaterThan(6); }
+    expect(crossings).toBeGreaterThan(0);
+  });
+  it('can be raced: the computer drivers finish without being put back', () => {
+    const race = window.SH_RACE.createRace(track, [0, 1, 2, 3, 4, 5].map(i => ({ id: `c${i}`, bot: true, skill: 0.95 - i * 0.03 })), { laps: 1, countdown: 0.01 });
+    const seen = [];
+    for (let i = 0; i < 60 * 110 && !race.cars.every(c => c.finished); i++) seen.push(...race.advance(1 / 60));
+    expect(race.cars.every(c => c.finished)).toBe(true);
+    expect(seen.some(e => e.type === 'putBack')).toBe(false);
+    expect(race.order[0].finished).toBeGreaterThan(45);
+    expect(race.order[0].finished).toBeLessThan(90);
+  });
+});

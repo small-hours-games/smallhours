@@ -1,0 +1,76 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+
+const window = {};
+const lib = new URL('./client/lib/', import.meta.url);
+for (const f of ['1-car.js', '2-track.js', '3-race.js', '5-map-snow.js']) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
+const map = window.SH_RACE_TRACK.MAPS.snow, track = window.SH_RACE_TRACK.createTrack(map), S = track.samples;
+const { clamp } = window.SH_RACE_CAR;
+
+describe('Snowy Peak', () => {
+  it('is a lap up a mountain and down again, with room in every bend', () => {
+    expect(track.length).toBeGreaterThan(1900);
+    expect(track.length).toBeLessThan(2300);
+    expect(Math.max(...S.map(p => p.y)) - Math.min(...S.map(p => p.y))).toBeGreaterThan(30);
+    S.forEach((p, i) => {
+      expect(1 / Math.max(1e-6, Math.abs(p.bend))).toBeGreaterThan(p.half + 5);
+      expect(Math.abs(p.slope)).toBeLessThan(0.115);
+      expect(Math.abs(S[track.wrap(i + 1)].slope - p.slope)).toBeLessThan(0.03);
+    });
+  });
+
+  it('never comes near another part of itself', () => {
+    const room = 2 * (S[0].half + track.kerb + track.grass) + 20;
+    for (let i = 0; i < track.count; i += 4) for (let k = i + 4; k < track.count; k += 4) {
+      if (Math.min(k - i, track.count - k + i) * track.gap > 140) expect(Math.hypot(S[i].x - S[k].x, S[i].z - S[k].z)).toBeGreaterThan(room);
+    }
+  });
+
+  it('has ice only outside hard corners, and always a dry line past it', () => {
+    expect(map.patches.length).toBeGreaterThan(3);
+    for (const q of map.patches) {
+      expect(q.surface).toBe('ice');
+      const dry = Math.max(1 - q.left, q.right + 1) / 2 * map.width;
+      expect(dry).toBeGreaterThan(6);
+      for (const p of S) if (p.s / track.length >= q.from && p.s / track.length <= q.to) expect(1 / Math.max(1e-6, Math.abs(p.bend)), `ice at ${q.from}`).toBeGreaterThan(75);
+    }
+  });
+
+  it('six computer cars finish on the road, and fly over the crest', () => {
+    const race = window.SH_RACE.createRace(track, Array.from({ length: 6 }, (_, i) => ({ id: 'b' + i, bot: true, skill: 0.95 - i * 0.025 })), { laps: 2 });
+    const seen = [];
+    let off = 0, n = 0, flown = 0;
+    for (let i = 0; i < 160 * 60; i++) {
+      seen.push(...race.advance(1 / 60));
+      for (const c of race.cars) { n++; if (c.wheels.filter(w => w.surface === 'grass').length > 1) off++; flown = Math.max(flown, c.airTime); }
+    }
+    expect(race.cars.every(c => c.finished > 0)).toBe(true);
+    expect(seen.filter(e => e.type === 'putBack')).toEqual([]);
+    expect(off / n).toBeLessThan(0.02);
+    expect(flown).toBeGreaterThan(0.4);
+    expect(flown).toBeLessThan(1.6);
+  });
+
+  it('a person can hold a drift through both hairpins', () => {
+    for (const from of [0.545, 0.655]) {
+      const race = window.SH_RACE.createRace(track, [{ id: 'me' }], { countdown: 0 }), c = race.cars[0], p = track.place(from * track.length, 0);
+      Object.assign(c, { x: p.x, y: p.y, z: p.z, h: p.h, u: 24, at: p.i });
+      let kick = 0, wall = 0, drifted = 0;
+      for (let i = 0; i < 60 * 6; i++) {
+        // Brake with the wheel turned to let the tail go, then steer at the road ahead on the throttle.
+        const bend = S[track.wrap(c.at + 7)].bend, aim = S[track.wrap(c.at + 12)];
+        if (!kick && Math.abs(bend) > 0.026) kick = i;
+        const flick = kick && i - kick < 24;
+        let turn = Math.atan2(aim.x - c.x, aim.z - c.z) - c.h - c.drift.angle;
+        turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+        // In the bend a drift is held by keeping the wheel turned in.
+        const into = Math.abs(S[c.at].bend) > 0.012 ? -Math.sign(S[c.at].bend) * 0.45 : 0;
+        race.drive('me', flick ? -Math.sign(bend) : clamp(into - turn * 1.6, -1, 1), flick ? 0 : c.u > 21 ? 0.3 : 0.9, flick ? 0.7 : 0);
+        wall += race.advance(1 / 60).filter(e => e.type === 'wall').length;
+        if (c.drift.on) drifted++;
+      }
+      expect(drifted, `drift at ${from}`).toBeGreaterThan(80);
+      expect(wall, `walls at ${from}`).toBeLessThan(2);
+    }
+  });
+});

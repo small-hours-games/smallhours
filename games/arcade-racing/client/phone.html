@@ -1,21 +1,37 @@
     <div class="section" id="racingSection">
       <div class="rc-pad" id="rcPad" data-step="aim">
         <div class="rc-turn" id="rcTurn">
-          <div class="rc-pedal rc-stop" id="rcLeft"><i></i><b></b><span></span></div>
-          <div class="rc-middle">
-            <div class="rc-line"><span id="rcPlace"></span><span id="rcLap"></span></div>
-            <div class="rc-dial" id="rcDial" aria-hidden="true"><div class="rc-wheel" id="rcWheel"><i></i></div></div>
-            <div class="rc-title" id="rcTitle">Hold the phone sideways</div>
-            <div class="rc-hint" id="rcHint">Like a steering wheel, and still for a second</div>
-            <div class="rc-buttons">
-              <button type="button" id="rcCentre">Centre</button>
-              <button type="button" id="rcAgain">Calibrate</button>
-              <button type="button" id="rcSkip">Skip</button>
-              <button type="button" id="rcSwap">Swap pedals</button>
-              <button type="button" id="rcQuit">Leave</button>
+          <div class="rc-dash" id="rcDash">
+            <div class="rc-pedal rc-stop" id="rcLeft"><i></i><b></b><div class="rc-plate"><span></span></div></div>
+            <div class="rc-middle">
+              <div class="rc-standing"><span id="rcPlace"></span><span id="rcLap"></span></div>
+              <div class="rc-dial" id="rcDial" aria-hidden="true"><div class="rc-lights" id="rcLights"></div><div class="rc-wheel" id="rcWheel"></div></div>
+              <div class="rc-say"><div class="rc-title" id="rcTitle">Hold the phone sideways</div>
+              <div class="rc-hint" id="rcHint">Like a steering wheel, and still for a second</div></div>
+              <div class="rc-buttons rc-quick">
+                <button type="button" id="rcCentre">Centre</button>
+                <button type="button" id="rcMenu" aria-expanded="false" aria-controls="rcPanel">Menu</button>
+              </div>
+              <div class="rc-buttons rc-panel" id="rcPanel">
+                <button type="button" id="rcSkip">Skip</button>
+                <button type="button" id="rcAgain">Calibrate</button>
+                <button type="button" id="rcSwap">Swap pedals</button>
+                <button type="button" id="rcQuit">Leave</button>
+                <button type="button" id="rcBack">Back to the race</button>
+              </div>
             </div>
+            <div class="rc-garage" id="rcGarage">
+              <div class="rc-car" id="rcCar" aria-hidden="true"></div>
+              <div class="rc-pick">
+                <button type="button" id="rcPrev" aria-label="Previous car"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>
+                <span id="rcCarName" aria-live="polite"></span>
+                <button type="button" id="rcNext" aria-label="Next car"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
+              </div>
+              <div class="rc-taken" id="rcNote" aria-live="polite"></div>
+            </div>
+            <div class="rc-pedal rc-gas" id="rcRight"><i></i><b></b><div class="rc-plate"><span></span></div></div>
           </div>
-          <div class="rc-pedal rc-gas" id="rcRight"><i></i><b></b><span></span></div>
         </div>
+        <div class="rc-flash" id="rcFlash" aria-hidden="true"></div>
       </div>
     </div>

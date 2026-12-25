@@ -5,26 +5,44 @@
   'use strict';
 
   const { createWheel, createCalibration, pageTurn, pedal, RANGE } = window.SH_RACE_WHEEL;
+  const { createGarage, mapPicture, mapList, wheelSvg, lightsSvg, REVS } = window.SH_RACE_DASH;
+  const cars = window.SH_RACE_CARS?.LIST || [];
   const LINK_MS = 11, WS_MS = 45;              // the server takes 30 messages a second from a phone
-  const SWAP_KEY = 'sh-race-swap', RANGE_KEY = 'sh-race-range';
+  const SWAP_KEY = 'sh-race-swap', RANGE_KEY = 'sh-race-range', CAR_KEY = 'sh-race-car';
+  const MENU_S = 6;                            // the menu closes by itself: Leave is in it
 
-  const rc = { active: false, bound: false, listening: false, wheel: createWheel(), motion: 'on', swap: false, range: 0, cal: null, steerAt: null, rate: 0, sentAt: 0, echo: 0, flipped: false, pads: { left: 0, right: 0 }, touch: 0, raf: null, turn: 0, told: false, game: {}, info: {} };
+  /** What the dashboard shows and forgets after a race. */
+  function fresh() { return { going: false, rev: 0, revs: -1, tier: 0, frameAt: 0, shout: '', shoutUntil: 0, menuUntil: 0, buzzUntil: 0, painted: null }; }
+
+  const rc = { active: false, bound: false, listening: false, wheel: createWheel(), motion: 'on', swap: false, range: 0, cal: null, steerAt: null, rate: 0, sentAt: 0, echo: 0, flipped: false, pads: { left: 0, right: 0 }, touch: 0, raf: null, turn: 0, told: false, game: {}, info: {}, ...fresh() };
   const el = id => document.getElementById(id);
   const text = (id, v) => { const e = el(id); if (e && e.textContent !== v) e.textContent = v; };
   const clock = () => performance.now() / 1000;
   const link = SH.phoneLink({ onState() {}, onMessage: fromTv });
 
+  let savedCar = null;
   try {
     rc.swap = localStorage.getItem(SWAP_KEY) === '1';
     const saved = Number(localStorage.getItem(RANGE_KEY));
     if (saved >= RANGE.least && saved <= RANGE.most) rc.range = saved;
+    savedCar = localStorage.getItem(CAR_KEY);
   } catch { /* private window */ }
+
+  let garage = createGarage(cars, savedCar);
+  /** A car can be chosen until the start. The TV may say so itself: state.pick. */
+  const choosing = () => cars.length > 0 && rc.game.phase !== 'finished' && !rc.going && (rc.info.pick === undefined || !!rc.info.pick);
 
   /** How far the phone is turned for full lock. */
   function setRange() { rc.wheel.full = (rc.range || RANGE.first) * Math.PI / 180; }
   setRange();
 
   function vibrate(p) { if (navigator.vibrate) { try { navigator.vibrate(p); } catch { /* not allowed */ } } }
+  /** Kerbs and drifts only tick when nothing stronger is being felt: a new pattern cuts off the old one. */
+  function buzz(p, small) {
+    if (small && clock() < rc.buzzUntil) return;
+    rc.buzzUntil = small ? 0 : clock() + [].concat(p).reduce((a, b) => a + b, 0) / 1000;
+    vibrate(p);
+  }
   const gas = () => (rc.swap ? rc.pads.left : rc.pads.right);
   const stop = () => (rc.swap ? rc.pads.right : rc.pads.left);
   const steer = () => (rc.motion === 'denied' ? rc.touch : rc.cal ? 0 : rc.wheel.steer());
@@ -70,6 +88,7 @@
     rc.steerAt = s;
     rc.sentAt = now;
     const d = { w: Math.round(rc.rate * 100) / 100, c: rc.cal ? rc.cal.step : '', e: rc.echo || undefined, type: 'drive', s: Math.round(steer() * 1000) / 1000, g: Math.round(gas() * 100) / 100, b: Math.round(stop() * 100) / 100, a: rc.told ? 1 : 0 };
+    if (choosing() && garage.car) d.k = garage.car;
     rc.echo = 0;
     if (!direct || !link.stream(d)) send({ type: 'RTC_SIGNAL', signal: { rcIn: d } });
   }
@@ -137,21 +156,79 @@
     if (rc.motion === 'denied' && !rc.told) calibrated();
     if (performance.now() - rc.sentAt > 30) sendDrive();       // no sensor, or it is resting
     for (const side of ['left', 'right']) {
-      const box = el(side === 'left' ? 'rcLeft' : 'rcRight'), v = rc.pads[side];
-      box.firstElementChild.style.transform = `scaleY(${v})`;
-      const label = `${Math.round(v * 100)}`;
-      if (box.children[1].textContent !== label) box.children[1].textContent = label;
+      const box = el(side === 'left' ? 'rcLeft' : 'rcRight'), v = Math.round(rc.pads[side] * 100) / 100;
+      if (box.shown === v) continue;
+      box.shown = v;
+      box.children[0].style.transform = `scaleY(${v})`;
+      box.children[1].textContent = `${Math.round(v * 100)}`;
+      box.children[2].style.transform = `perspective(700px) rotateX(${(v * 24).toFixed(1)}deg)`;
     }
     if (rc.cal) el('rcDial').style.setProperty('--p', `${Math.round(rc.cal.progress * 100)}%`);
-    el('rcWheel').style.transform = `rotate(${(rc.motion === 'denied' ? rc.touch * rc.range : rc.wheel.turned() * 180 / Math.PI).toFixed(1)}deg)`;
+    const turn = `rotate(${(rc.motion === 'denied' ? rc.touch * (rc.range || RANGE.first) : rc.wheel.turned() * 180 / Math.PI).toFixed(1)}deg)`;
+    if (rc.turnShown !== turn) el('rcWheel').style.transform = rc.turnShown = turn;
+    lights();
+    if (rc.menuUntil && clock() > rc.menuUntil) menu(false);
+    if (rc.shout && clock() > rc.shoutUntil) { rc.shout = ''; show(); }
   }
 
-  /** From the TV: { type: 'state' | 'hit' | 'boost' | 'go' } */
+  /** Rev lights: they follow the throttle at once and the real speed when the TV tells it. Only a lamp that changes is drawn. */
+  function lights() {
+    const now = clock(), dt = Math.min(0.1, now - rc.frameAt), v = rc.info.speed;
+    rc.frameAt = now;
+    const want = Number.isFinite(v) ? Math.min(1, 0.72 * v / 200 + 0.34 * gas()) : gas();
+    rc.rev += (want - rc.rev) * (1 - Math.exp(-dt * (want > rc.rev ? 3.2 : 4.5)));
+    const n = Math.round(rc.rev * REVS);
+    if (n === rc.revs) return;
+    rc.revs = n;
+    el('rcLights').querySelectorAll('.rc-rev').forEach((e, i) => { if (e.classList.contains('is-on') !== i < n) e.classList.toggle('is-on', i < n); });
+  }
+  function driftTier(tier) {
+    if (tier === rc.tier) return;
+    if (tier > rc.tier) buzz(8 + tier * 8, true);
+    rc.tier = tier;
+    const box = el('rcLights');
+    if (box) box.dataset.tier = tier;
+  }
+
+  // Short moves run outside the page's own drawing. Nothing keeps moving afterwards.
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  function move(id, frames, ms) { if (!calm?.matches) el(id)?.animate?.(frames, { duration: ms, easing: 'ease-out' }); }
+  function flash(color, strength, ms) {
+    const e = el('rcFlash');
+    if (!e) return;
+    e.style.background = color;
+    move('rcFlash', [{ opacity: strength }, { opacity: 0 }], ms);
+  }
+  function shake(power) {
+    const p = 3 + Math.min(1, power) * 10;
+    move('rcDash', [[0, 0], [-p, p * 0.5], [p * 0.8, -p * 0.4], [-p * 0.4, p * 0.2], [0, 0]].map(([x, y]) => ({ transform: `translate(${x}px, ${y}px)` })), 260);
+  }
+  function shout(words, seconds) { rc.shout = words; rc.shoutUntil = clock() + seconds; show(); }
+
+  /**
+   * From the TV: { type: 'state', t, car, place, of, lap, laps, speed?, pick? }, 'go', { type: 'hit', power },
+   * { type: 'boost', tier? }, { type: 'drift', tier } when it changes, 'kerb' now and then while on one.
+   */
   function fromTv(d) {
-    if (d.type === 'state') { rc.echo = d.t; rc.info = d; show(); }
-    else if (d.type === 'hit') vibrate(Math.round(20 + (d.power || 0) * 90));
-    else if (d.type === 'boost') vibrate([20, 20, 40]);
-    else if (d.type === 'go') vibrate(120);
+    if (d.type === 'state') {
+      const was = rc.info;
+      rc.echo = d.t; rc.info = d;
+      if (d.lap > 1) rc.going = true;                 // back in a race that runs
+      if (choosing()) { if (garage.told(d.car, clock())) rc.noteUntil = clock() + 4; } else garage.settle(d.car);
+      if (Number.isInteger(d.tier)) driftTier(d.tier);
+      if (rc.going && was.place > d.place) move('rcPlace', [{ transform: 'scale(1.45)' }, { transform: 'scale(1)' }], 350);
+      show();
+    }
+    else if (d.type === 'hit') {
+      const power = Math.min(1, d.power || 0);
+      buzz(power > 0.5 ? [Math.round(20 + power * 90), 30, 35] : Math.round(20 + power * 90));
+      shake(power);
+      if (power > 0.35) flash('#fb7185', 0.35 * power, 220);
+    }
+    else if (d.type === 'boost') { driftTier(0); buzz([20, 20, 40, 20, 60]); flash(['#67e8f9', '#38bdf8', '#facc15', '#fb7185'][d.tier] || '#67e8f9', 0.5, 380); shout('Boost!', 0.9); }
+    else if (d.type === 'drift') driftTier(d.tier || 0);
+    else if (d.type === 'kerb') buzz([9, 45, 9, 45, 9], true);
+    else if (d.type === 'go') { rc.going = true; buzz(120); shout('Go!', 0.9); }
   }
 
   const STEPS = {
@@ -160,45 +237,87 @@
     right: ['Now turn right', 'As far as is comfortable'],
   };
 
+  const nth = n => n + (['', 'st', 'nd', 'rd'][n] || 'th');
+
+  function menu(open) {
+    rc.menuUntil = open ? clock() + MENU_S : 0;
+    const pad = el('rcPad');
+    if (!pad) return;
+    pad.dataset.menu = open ? 'open' : '';
+    el('rcMenu').setAttribute('aria-expanded', String(open));
+  }
+
+  /** The chosen car: its picture, name and colour. */
+  function showCar() {
+    const car = cars.find(c => c.id === garage.car), key = car ? car.id : '';
+    text('rcNote', garage.note && clock() < (rc.noteUntil || 0) ? garage.note : '');
+    if (rc.painted === key) return;
+    rc.painted = key;
+    el('rcPad').style.setProperty('--car', car ? '#' + car.color.toString(16).padStart(6, '0') : '#facc15');
+    let picture = '';
+    try { picture = (car && window.SH_RACE_CARS.thumb?.(car.id)) || ''; } catch { /* the name will do */ }
+    el('rcCar').innerHTML = picture;
+    text('rcCarName', car ? car.name : 'Your car');
+  }
+  function pick(dir) {
+    if (!choosing() || !garage.step(dir, clock())) return;
+    try { localStorage.setItem(CAR_KEY, garage.car); } catch { /* private window */ }
+    vibrate(12);
+    show();
+    move('rcCar', [{ transform: `translateX(${dir * 40}px)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], 160);
+  }
+
   function show() {
     const pad = el('rcPad');
     if (!pad) return;
     const over = rc.game.phase === 'finished';
-    pad.dataset.step = over ? 'over' : rc.cal ? 'aim' : 'drive';
+    // Still waiting for somebody: the cars stay on the table. Only when the TV says it listens.
+    const step = over ? 'over' : rc.cal ? 'aim' : choosing() && rc.info.pick ? 'wait' : 'drive';
+    if (pad.dataset.step !== step) { pad.dataset.step = step; menu(false); }
+    pad.dataset.car = choosing() && step !== 'drive' ? 'pick' : over && garage.car ? 'show' : '';
+    showCar();
     pad.dataset.motion = rc.motion;
     for (const [id, isGas] of [['rcLeft', rc.swap], ['rcRight', !rc.swap]]) {
       el(id).className = `rc-pedal ${isGas ? 'rc-gas' : 'rc-stop'}`;
-      el(id).children[2].textContent = isGas ? 'Throttle' : 'Brake';
+      el(id).querySelector('span').textContent = isGas ? 'Throttle' : 'Brake';
     }
     const mine = (rc.game.results || []).find(r => r.id === state.playerId);
-    if (over) { text('rcTitle', mine ? `Place ${mine.place}` : 'Race over'); text('rcHint', ''); }
+    if (over) { text('rcTitle', mine ? `${nth(mine.place)} place` : 'Race over'); text('rcHint', ''); }
     else if (rc.motion === 'touch' && !rc.wheel.hasPose) { text('rcTitle', 'Touch the screen'); text('rcHint', 'to turn on the steering'); }
     else if (rc.cal) {
       const [title, hint] = STEPS[rc.cal.step] || STEPS.centre;
       text('rcTitle', title); text('rcHint', hint);
     }
-    else { text('rcTitle', rc.info.call || ''); text('rcHint', rc.info.call ? '' : rc.motion === 'denied' ? 'Slide here to steer' : rc.flipped ? 'Turn on rotation lock on your phone' : 'Brake into a corner to drift'); }
-    text('rcPlace', rc.info.place ? `Place ${rc.info.place}/${rc.info.of}` : '');
-    text('rcLap', rc.info.lap ? `Lap ${rc.info.lap}/${rc.info.laps}` : '');
+    else if (step === 'wait') { text('rcTitle', 'Ready!'); text('rcHint', 'Waiting for the others'); }
+    else { const say = rc.shout || rc.info.call || ''; text('rcTitle', say); text('rcHint', say ? '' : rc.motion === 'denied' ? 'Slide here to steer' : rc.flipped ? 'Turn on rotation lock on your phone' : rc.info.lap > 1 ? '' : 'Brake into a corner to drift'); }
+    text('rcPlace', rc.info.place ? `${rc.info.place}/${rc.info.of}` : '');
+    text('rcLap', rc.info.lap ? `${rc.info.lap}/${rc.info.laps}` : '');
   }
 
   function bind() {
     const pad = el('rcPad');
     if (rc.bound || !pad) return;
     rc.bound = true;
+    el('rcWheel').innerHTML = wheelSvg();
+    el('rcLights').innerHTML = lightsSvg();
     pad.addEventListener('pointerdown', onDown);
     pad.addEventListener('pointermove', onSlide);
     for (const t of ['pointerup', 'pointercancel']) pad.addEventListener(t, onUp);
     pad.addEventListener('contextmenu', e => e.preventDefault());
     el('rcCentre').addEventListener('click', () => { rc.wheel.centre(); vibrate(15); });
-    el('rcAgain').addEventListener('click', () => { if (rc.motion !== 'denied') { rc.cal = createCalibration(rc.wheel, false); show(); } });
+    el('rcAgain').addEventListener('click', () => { if (rc.motion !== 'denied') { rc.cal = createCalibration(rc.wheel, false); show(); } menu(false); });
+    el('rcMenu').addEventListener('click', () => menu(!rc.menuUntil));
+    el('rcBack').addEventListener('click', () => menu(false));
+    el('rcPrev').addEventListener('click', () => pick(-1));
+    el('rcNext').addEventListener('click', () => pick(1));
     el('rcSkip').addEventListener('click', () => { if (rc.cal) { rc.cal.skip(); calibrated(); } });
     el('rcSwap').addEventListener('click', () => {
       rc.swap = !rc.swap;
       try { localStorage.setItem(SWAP_KEY, rc.swap ? '1' : '0'); } catch { /* private window */ }
+      menu(false);
       show();
     });
-    el('rcQuit').addEventListener('click', () => { if (typeof openSurrenderModal === 'function') openSurrenderModal(); });
+    el('rcQuit').addEventListener('click', () => { menu(false); if (typeof openSurrenderModal === 'function') openSurrenderModal(); });
     document.addEventListener('visibilitychange', letGo);
   }
 
@@ -229,10 +348,13 @@
       else link.signal(sig);
     },
     lobbyOptions(config) {
-      const laps = config.laps || 3;
-      return '<div class="grid grid-cols-3 gap-2">' + [1, 3, 5].map(n =>
-        `<button onclick="setGameOption({ laps: ${n} })" aria-pressed="${laps === n}" class="p-2.5 rounded-xl border-2 text-xs font-extrabold transition ${
-          laps === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${n} lap${n > 1 ? 's' : ''}</button>`).join('') + '</div>';
+      const laps = config.laps || 3, maps = mapList(window.SH_RACE_TRACK.MAPS), map = maps.some(m => m.id === config.map) ? config.map : 'random';
+      const button = (patch, on, body, cls) => `<button onclick="setGameOption(${patch})" aria-pressed="${on}" class="${cls} rounded-xl border-2 text-xs font-extrabold transition ${
+        on ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${body}</button>`;
+      const pictures = [...maps, { id: 'random', name: 'Surprise' }].map(m =>
+        button(`{ map: '${m.id}' }`, map === m.id, `${mapPicture(m.id, window.SH_RACE_TRACK.MAPS[m.id])}<span class="block pt-1">${m.name}</span>`, 'p-1.5')).join('');
+      return `<div class="grid grid-cols-2 gap-2">${pictures}</div><div class="grid grid-cols-3 gap-2 mt-2">${
+        [1, 3, 5].map(n => button(`{ laps: ${n} }`, laps === n, `${n} lap${n > 1 ? 's' : ''}`, 'p-2.5 min-h-[44px]')).join('')}</div>`;
     },
     reset() {
       if (rc.raf !== null) cancelAnimationFrame(rc.raf);
@@ -243,6 +365,8 @@
       link.close();
       document.body.classList.remove('rc-on');
       Object.assign(rc, { active: false, listening: false, wheel: createWheel(), motion: 'on', raf: null, told: false, cal: null, steerAt: null, rate: 0, sentAt: 0, echo: 0, flipped: false, layout: null, game: {}, info: {} });
+      Object.assign(rc, fresh(), { noteUntil: 0 });
+      garage = createGarage(cars, garage.wish ?? garage.car);
       setRange();
     },
   });

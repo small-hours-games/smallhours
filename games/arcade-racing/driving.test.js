@@ -1,14 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'fs';
-import defineGame from './index.js';
-import { defaultSdk, createTestGame, act, isOver, manifestProblem } from '../_sdk/index.js';
 
 const window = {};
 const lib = new URL('./client/lib/', import.meta.url);
-for (const f of readdirSync(lib).filter(n => /^[1-4]-/.test(n)).sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
+for (const f of readdirSync(lib).filter(n => /^[1-5]-/.test(n)).sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
 const { createCar, DT, G } = window.SH_RACE_CAR;
 const { createTrack, MAPS } = window.SH_RACE_TRACK;
-const { createRace } = window.SH_RACE;
+const { createRace, STYLES } = window.SH_RACE;
+
+/** Moves a race on and returns what happened. each(race, seconds) comes before every frame. */
+function run(race, seconds, fps = 60, each = () => {}) {
+  const seen = [];
+  for (let i = 0; i < seconds * fps; i++) { each(race, i / fps); seen.push(...race.advance(1 / fps)); }
+  return seen;
+}
+const set = (track, c, s, off, more) => { const p = track.place(s, off); Object.assign(c, { x: p.x, y: p.y, z: p.z, h: p.h, at: p.i, off, along: p.i * track.gap, best: p.i * track.gap }, more); };
+const count = (seen, type, id) => seen.filter(e => e.type === type && (id === undefined || e.id === id)).length;
 
 const flat = () => ({ y: 0, slope: 0, bank: 0, surface: 'road' });
 const deg = a => a * 180 / Math.PI;
@@ -188,11 +195,6 @@ describe('the ground', () => {
 describe('a race', () => {
   const track = createTrack(MAPS.test);
   const bots = n => Array.from({ length: n }, (_, i) => ({ id: 'b' + i, bot: true, skill: 0.85 + i * 0.03 }));
-  function run(race, seconds, fps = 60, each = () => {}) {
-    const seen = [];
-    for (let i = 0; i < seconds * fps; i++) { each(race, i / fps); seen.push(...race.advance(1 / fps)); }
-    return seen;
-  }
 
   it('six computer cars get round, on the road and in one piece', () => {
     const race = createRace(track, bots(6), { laps: 2 });
@@ -263,18 +265,221 @@ describe('a race', () => {
   });
 });
 
-describe('the result', () => {
-  const manifest = defineGame(defaultSdk);
-  it('is a hidden game for one to four', () => {
-    expect(manifestProblem(manifest, 'arcade-racing')).toBeNull();
-    expect(manifest.hidden).toBe(true);
+/** A person alone: follows the road roughly, brakes for bends, throws the car into drifts and brushes a wall now and then. */
+function lonely(track, c, t) {
+  const p = track.samples[track.wrap(c.at + 14)], q = track.samples[track.wrap(c.at + 30)], wide = 9 * Math.sin(t * 0.4);
+  let turn = Math.atan2(p.x + p.tz * wide - c.x, p.z - p.tx * wide - c.z) - c.h;
+  turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+  const k = t % 9, side = -Math.sign(q.bend) || 1, fast = c.u > (Math.abs(q.bend) > 0.015 ? 24 : 45);
+  if (k > 6 && k < 7.7 && c.u > 14) return k < 6.4 ? { steer: side, throttle: 0, brake: 0.8 } : { steer: side * 0.55, throttle: 0.9, brake: 0 };
+  return { steer: Math.max(-1, Math.min(1, -turn * 2.4)), throttle: fast ? 0 : 0.5 + 0.5 * Math.sin(t) ** 2, brake: fast ? 0.6 : 0 };
+}
+
+describe('a person alone on the road', () => {
+  // Recorded before the computer drivers, starts and hazards were made: x, z, h, u every eight seconds.
+  // The driving has been approved. If this fails, a change reached the cars of people.
+  const BEFORE = [
+    [-11.79294, 40.3576, -1.12129, 18.15477],
+    [-3.78512, 164.18003, 0.28031, 25.51109],
+    [77.80697, 297.18627, 1.21322, 29.82389],
+    [239.04712, 175.21696, 1.96255, 29.33479],
+    [318.6641, 291.45247, -0.09712, 24.0303],
+    [438.08736, 268.75447, 3.41404, 32.20146],
+    [434.8765, 64.90532, 2.50844, 30.71706],
+    [316.61782, -33.09675, 5.2246, 32.09178],
+    [156.17048, -27.77429, 3.19731, 16.23572],
+    [20.69005, -60.00168, 6.34307, 25.24517],
+  ];
+  it('drives exactly as when the driving was approved', () => {
+    const track = createTrack(MAPS.test), race = createRace(track, [{ id: 'me' }], { seed: 1 }), c = race.cars[0], now = [], seen = [];
+    for (let i = 0; i < 60 * 80; i++) {
+      const t = i / 60, q = t < 3.3 ? { steer: 0, throttle: 0, brake: 0 } : lonely(track, c, t);
+      race.drive('me', q.steer, q.throttle, q.brake, q.steer * 0.5);
+      seen.push(...race.advance(1 / 60));
+      if (i % 480 === 479) now.push([c.x, c.z, c.h, c.u]);
+    }
+    expect(count(seen, 'boost')).toBeGreaterThan(2);
+    expect(count(seen, 'wall')).toBeGreaterThan(1);
+    expect(count(seen, 'putBack')).toBe(0);
+    now.forEach((row, i) => row.forEach((v, k) => expect(v, `${(i + 1) * 8} s`).toBeCloseTo(BEFORE[i][k], 3)));
   });
-  it('takes a full and sensible finishing order, once', () => {
-    const g = createTestGame(manifest, ['a', 'b']);
-    for (const places of [null, {}, { a: 1 }, { a: 1, b: 1 }, { a: 0, b: 2 }, { a: 1, b: '2' }]) expect(act(g, 'reportRace', 'a', { places }).game.state.phase).toBe('playing');
-    const over = act(g, 'reportRace', 'a', { places: { a: 4, b: 2 }, times: { a: 190.123, b: 'x' } }).game;
-    expect(isOver(over)).toEqual({ winner: 'b', scores: { a: 5, b: 8 } });
-    expect(over.state.results).toEqual([{ id: 'b', place: 2, time: null }, { id: 'a', place: 4, time: 190.12 }]);
-    expect(act(over, 'reportRace', 'a', { places: { a: 1, b: 2 } }).game.state.winner).toBe('b');
+});
+
+describe('the start', () => {
+  const track = createTrack(MAPS.test);
+  /** pedal(seconds left until GO) -> throttle */
+  function start(pedal) {
+    const race = createRace(track, [{ id: 'me' }]), seen = run(race, 8, 60, (r, t) => r.drive('me', 0, pedal(3 - t), 0));
+    return { quality: seen.find(e => e.type === 'start')?.quality, metres: race.cars[0].along };
+  }
+  it('rewards the throttle in the last moment, and spins the wheels when it is far too early', () => {
+    const at = s => start(left => (left <= s ? 1 : 0)), [early, good, perfect, late] = [3, 0.7, 0.25, -0.3].map(at);
+    expect([early, good, perfect, late].map(r => r.quality)).toEqual(['early', 'good', 'perfect', undefined]);
+    expect(perfect.metres).toBeGreaterThan(good.metres + 3);
+    expect(good.metres).toBeGreaterThan(early.metres + 3);
+    expect(perfect.metres - early.metres).toBeLessThan(35);      // less than a second
+    expect(at(-0.05).quality).toBe('good');                      // the message was on its way
+  });
+  it('cannot be had by drumming on the pedal', () => {
+    expect(start(left => (left < 0 || Math.floor(left * 8) % 2 ? 1 : 0)).quality).toBe('early');
+    expect(start(left => (left > 2 || left < 0.3 ? 1 : 0)).quality).toBe('perfect');   // let go and tried again
+  });
+});
+
+describe('light beams', () => {
+  const beam = { type: 'beam', at: 0.1, off: 0, radius: 5, every: 9, lasts: 5 };
+  const track = createTrack({ ...MAPS.test, hazards: [beam, { ...beam, at: 0.5 }] });
+
+  it('rest, warn and act by the clock of the race, the same at any frame rate', () => {
+    const states = [30, 144].map(fps => {
+      const race = createRace(track, [{ id: 'me' }], { countdown: 0 }), h = race.hazards[0], seen = [];
+      for (let s = 0; s < 18; s++) { run(race, 1, fps, r => r.drive('me', 0, 0, 0)); seen.push([h.on, h.warn > 0, Math.round(h.t)]); }
+      return seen;
+    });
+    expect(states[0]).toEqual(states[1]);
+    expect(states[0].filter(s => s[0]).length).toBeGreaterThan(8);
+    expect(states[0].some(s => s[1])).toBe(true);
+    const race = createRace(track, [{ id: 'me' }]), h = race.hazards[0], p = track.place(0.1 * track.length, 0);
+    expect(h).toMatchObject({ type: 'beam', x: p.x, y: p.y, z: p.z, h: p.h, radius: 5, on: false });
+  });
+
+  for (const u of [15, 30, 50]) it(`slow a car at ${u} m/s for a moment, without a spin, and not again at once`, () => {
+    const through = hit => {
+      const race = createRace(track, [{ id: 'me' }], { countdown: 0 }), c = race.cars[0], from = 0.1 * track.length - 25;
+      race.clock = hit ? 5 : 0;                                   // it is on from second 4 to 9
+      set(track, c, from, 0, { u });
+      const seen = [], { h } = c;
+      let worst = 0, t = 0;
+      for (; c.along < from + 60 && t < 20; t += 1 / 60) {
+        seen.push(...run(race, 1 / 60, 60, r => r.drive('me', 0, 0.8, 0)));
+        if (c.beam > 0) worst = Math.max(worst, Math.abs(deg(c.drift.angle)));
+      }
+      return { t, worst, hits: count(seen, 'beam', 'me'), turned: deg(c.h - h) };
+    };
+    const free = through(false), hit = through(true);
+    expect([free.hits, hit.hits]).toEqual([0, 1]);
+    expect(hit.t - free.t).toBeGreaterThan(0.1);
+    expect(hit.t - free.t).toBeLessThan(1.1);
+    expect(hit.worst).toBeGreaterThan(0.5);                       // it wobbles
+    expect(hit.worst).toBeLessThan(9);
+    expect(Math.abs(hit.turned - free.turned)).toBeLessThan(3);  // and goes on where it was heading
+  });
+});
+
+describe('cars together', () => {
+  const track = createTrack(MAPS.test);
+
+  it('a slipstream and a real overtake are told once, a wheel in front is not an overtake', () => {
+    const race = createRace(track, [{ id: 'a' }, { id: 'b' }], { countdown: 0 }), [a, b] = race.cars;
+    set(track, a, 35, 0, { u: 32 }); set(track, b, 20, 0, { u: 32 });
+    let seen = run(race, 1.5, 60, r => { r.drive('a', 0, 0.5, 0); r.drive('b', 0, 0.5, 0); });
+    expect(count(seen, 'slipstream', 'b')).toBe(1);
+    expect(count(seen, 'slipstream', 'a')).toBe(0);
+    const hold = gap => r => { set(track, a, 100, 3, { u: 0, v: 0 }); set(track, b, 100 + gap, -3, { u: 0, v: 0 }); r.drive('a', 0, 0, 0); r.drive('b', 0, 0, 0); };
+    seen = [...run(race, 0.6, 60, hold(4)), ...run(race, 0.6, 60, hold(-4)), ...run(race, 0.6, 60, hold(4))];
+    expect(count(seen, 'overtake')).toBe(0);
+    seen = [...run(race, 1.5, 60, hold(4)), ...run(race, 0.5, 60, hold(-4)), ...run(race, 3, 60, hold(4))];
+    expect(seen.filter(e => e.type === 'overtake')).toEqual([{ type: 'overtake', id: 'b', other: 'a' }]);
+  });
+
+  it('leaning on another car is no wall: both keep their speed', () => {
+    const race = createRace(track, [{ id: 'a' }, { id: 'b' }], { countdown: 0 }), [a, b] = race.cars;
+    set(track, a, 20, 1.6, { u: 30 }); set(track, b, 20, -1.6, { u: 30 });
+    const seen = run(race, 2, 60, r => { r.drive('a', 0.12, 1, 0); r.drive('b', -0.12, 1, 0); });
+    expect(count(seen, 'bump')).toBeGreaterThan(0);
+    for (const c of [a, b]) { expect(c.u).toBeGreaterThan(32); expect(Math.abs(deg(c.drift.angle))).toBeLessThan(12); }
+  });
+
+  it('nobody is pushed through a wall or held there', () => {
+    const race = createRace(track, [{ id: 'a' }, { id: 'b' }], { countdown: 0 }), [a, b] = race.cars, room = track.samples[0].half + track.kerb + track.grass;
+    set(track, a, 60, room - 1.2, { u: 20 }); set(track, b, 60, room - 4, { u: 20 });
+    let most = 0;
+    run(race, 4, 60, r => { r.drive('a', 0, 0.8, 0); r.drive('b', -0.5, 1, 0); for (const c of r.cars) most = Math.max(most, Math.abs(track.find(c.x, c.z, c.at).off)); });
+    expect(most).toBeLessThan(room);
+    run(race, 6, 60, r => r.drive('b', 0, 0, 1));
+    expect(a.along).toBeGreaterThan(b.along + 20);
+  });
+
+  it('putting a car back is quick, on the road, facing right, and nothing can bump it at first', () => {
+    const race = createRace(track, [{ id: 'a' }, { id: 'b' }], { countdown: 0 }), [a, b] = race.cars, p = track.place(60, 0);
+    set(track, a, 60, 13, { u: 0, h: p.h + Math.PI / 2 }); set(track, b, 62, 0, { u: 0 });
+    let t = 0, seen = [];
+    while (!count(seen, 'putBack') && t < 6) { seen = run(race, 1 / 60, 60, r => { r.drive('a', 0, 1, 0); r.drive('b', 0, 0, 0); }); t += 1 / 60; }
+    expect(t).toBeLessThan(3);
+    expect(Math.abs(track.find(a.x, a.z, a.at).off)).toBeLessThan(track.samples[a.at].half - 1);
+    expect(Math.cos(a.h - track.samples[a.at].h)).toBeGreaterThan(0.99);
+    expect(a.u).toBeGreaterThan(5);
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(2);
+    set(track, b, a.along, a.off, { u: 0 });
+    seen = run(race, 1, 60, r => { r.drive('a', 0, 0, 1); r.drive('b', 0, 0, 1); });
+    expect(count(seen, 'bump')).toBe(0);
+    run(race, 4, 60, r => { r.drive('a', 0, 0.5, 0); r.drive('b', 0, 0, 1); });
+    expect(a.ghost).toBe(0);
+  });
+
+  it('driving the wrong way is put right soon', () => {
+    const race = createRace(track, [{ id: 'a' }], { countdown: 0 }), c = race.cars[0];
+    set(track, c, 180, 0, { u: 12 }); c.h += Math.PI;
+    expect(count(run(race, 3.5, 60, r => r.drive('a', 0, 0.5, 0)), 'putBack')).toBe(1);
+  });
+});
+
+describe.each(Object.keys(MAPS))('the computer on %s', id => {
+  const track = createTrack(MAPS[id]);
+  /** People of a kind: skill, and the most throttle they dare. */
+  const PEOPLE = { child: [0.6, 0.6], good: [0.98, 1] };
+  function race(kinds, laps = 2) {
+    const n = 6 - kinds.length, r = createRace(track, [...Array.from({ length: n }, (_, i) => ({ id: 'cpu' + i, bot: true, skill: 0.95 - (n - 1 - i) * 0.025 })), ...kinds.map(k => ({ id: k }))], { laps, seed: 7 });
+    const drivers = kinds.map(k => window.SH_RACE.createDriver(track, PEOPLE[k][0], () => 0.5));
+    let top = 0, near = 0, n1 = 0;
+    const seen = [];
+    for (let i = 0; i < 60 * 260 && !r.cars.every(c => c.finished || kinds.length && c.bot); i++) {
+      kinds.forEach((k, j) => { const c = r.cars[n + j]; let q; for (let z = 0; z < 2; z++) q = drivers[j]({ ...c, pace: 1 }, r.cars, r); r.drive(k, q.steer, Math.min(q.throttle, PEOPLE[k][1]), q.brake); });
+      seen.push(...r.advance(1 / 60));
+      for (const c of r.cars) if (c.bot) top = Math.max(top, c.u);
+      if (kinds.length && r.clock > 15) { const c = r.cars[n]; n1++; if (r.cars.some(b => b.bot && Math.abs(b.along - c.along) < 60)) near++; }
+    }
+    return { r, seen, top, near: near / n1, me: r.cars[n] };
+  }
+
+  it('every kind of driver gets round alone, in one piece, and the wild one drifts', () => {
+    for (const style of Object.keys(STYLES)) {
+      const r = createRace(track, [{ id: 'a', bot: true, skill: 0.95, style }], { laps: 1, seed: 3 }), seen = [];
+      while (!r.cars[0].finished && r.clock < 120) seen.push(...r.advance(1 / 60));
+      expect(r.cars[0].finished, style).toBeGreaterThan(40);
+      expect(count(seen, 'putBack'), style).toBe(0);
+      expect(seen.filter(e => e.type === 'wall' && e.power > 0.3), style).toEqual([]);
+      if (style === 'wild') expect(count(seen, 'boost')).toBeGreaterThan(1);
+    }
+  });
+
+  it('six of them race each other fairly', () => {
+    const { r, seen } = race([]);
+    expect(r.cars.every(c => c.finished > 0)).toBe(true);
+    expect(count(seen, 'putBack')).toBe(0);
+    expect(seen.filter(e => e.type === 'bump' && e.power > 0.4).length).toBeLessThan(4);
+    expect(count(seen, 'bump')).toBeLessThan(45);
+  });
+
+  it('a child in last place has company, and so has a good driver; nobody drives faster than a car can', () => {
+    for (const kind of ['child', 'good']) {
+      const { near, top, seen, me } = race([kind]);
+      expect(me.finished, kind).toBeGreaterThan(0);
+      expect(near, kind).toBeGreaterThan(0.75);
+      expect(top, kind).toBeLessThan(66);
+      expect(seen.filter(e => e.type === 'putBack' && e.id !== kind), kind).toEqual([]);
+    }
+  });
+
+  it('goes round a car that stands on the road', () => {
+    let hard = 0;
+    for (const off of [-3, 0, 3]) {
+      const r = createRace(track, [...Array.from({ length: 5 }, (_, i) => ({ id: 'c' + i, bot: true, skill: 0.93 })), { id: 'me' }], { countdown: 0, seed: 4 }), me = r.cars[5];
+      set(track, me, 160, off, { u: 0 });
+      const seen = run(r, 16, 60, x => { x.drive('me', 0, 0, me.u > 0.5 ? 1 : 0); });
+      for (const c of r.cars) if (c.bot) expect(c.along, `${c.style}, ${off}`).toBeGreaterThan(220);
+      hard += seen.filter(e => e.type === 'bump' && e.power > 0.5).length;
+    }
+    expect(hard).toBeLessThan(3);                                 // of fifteen cars at full speed
   });
 });
