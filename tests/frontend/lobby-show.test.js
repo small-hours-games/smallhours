@@ -563,6 +563,16 @@ describe('the robots\u2019 dance to LGTM remix', () => {
     }
   });
 
+  it('leaves the floor empty until the music drops, and then all three are there at once', () => {
+    for (const who of dance.LINE) {
+      for (const t of [0, 5, 16, first.jump - 0.001]) expect(pose(t, who).show).toBe(0);
+      expect(pose(first.jump + 0.001, who).show).toBeGreaterThan(0.2);
+      for (const t of [first.jump + 0.1, 17.34, 60, 90, 94.3, 170]) expect(pose(t, who).show).toBe(1);
+      expect(pose(10, who, { reduced: true }).show).toBe(0);
+      expect(pose(20, who, { reduced: true }).show).toBe(1);
+    }
+  });
+
   it('dances double time: a new pose on every half-beat, reached on time', () => {
     // The knees go up and down with the half-beats: in the running man they swap each time.
     const bar = bars.indexOf('runningMan');
@@ -575,11 +585,14 @@ describe('the robots\u2019 dance to LGTM remix', () => {
   });
 
   it('never stands still, from the first beat to the last pose', () => {
-    const still = [];
-    for (let t = beats[0]; t < beats.at(-5); t += 1 / 30) {
-      // The way travelled in an eighth of a second, so a swing that turns round counts as moving.
-      const path = [0, 0.03, 0.06, 0.09, 0.12].map(d => ({ ...pose(t + d) }));
-      if (path.slice(1).reduce((sum, o, i) => sum + far(o, path[i]), 0) < 0.1) still.push(t.toFixed(2));
+    // The way travelled in an eighth of a second, so a swing that turns round counts as moving.
+    const still = [], steps = [];
+    let last = { ...pose(beats[0]) };
+    for (let t = beats[0] + 0.03; t < beats.at(-5) + 0.12; t += 0.03) {
+      const o = { ...pose(t) };
+      steps.push(far(o, last));
+      last = o;
+      if (steps.length >= 4 && steps.slice(-4).reduce((a, b) => a + b) < 0.1) still.push(t.toFixed(2));
     }
     expect(still).toEqual([]);
   });
@@ -610,7 +623,7 @@ describe('the robots\u2019 dance to LGTM remix', () => {
         if (o.y < 0 || o.kL < 0 || o.kR < 0) rough.push(`${who} ${t.toFixed(2)}`);
         if (last) for (const k of Object.keys(o)) {
           const d = k === 'turn' ? Math.atan2(Math.sin(o[k] - last[k]), Math.cos(o[k] - last[k])) : o[k] - last[k];
-          if (!Number.isFinite(d) || (k !== 'hop' && Math.abs(d) > 0.5)) rough.push(`${who} ${k} ${t.toFixed(2)} ${d.toFixed(2)}`);
+          if (!Number.isFinite(d) || (k !== 'hop' && k !== 'show' && Math.abs(d) > 0.5)) rough.push(`${who} ${k} ${t.toFixed(2)} ${d.toFixed(2)}`);
         }
         last = o;
       }
@@ -639,19 +652,20 @@ describe('the robots\u2019 dance to LGTM remix', () => {
   });
 
   describe('in the lobby', () => {
-    let doc, ctx, audio, show, made, frames, now;
+    let doc, ctx, audio, show, made, frames, now, steps;
     const settle = () => new Promise(r => setTimeout(r));
     const step = n => { for (let i = 0; i < n; i++) { now += 16; frames.splice(0).forEach(f => f(now)); } };
     const seek = t => { audio.currentTime = t; audio.dispatchEvent(new Event('seeked')); step(2); };
-    const small = () => ['lobby-live', 'lobby-live-small'].every(c => doc.body.classList.contains(c));
-    async function boot(t = 0) {
+    const small = () => doc.body.classList.contains('lobby-live-small');
+    async function boot(t = 0, extra) {
       doc = page(); made = []; frames = []; now = 1000;
       const header = new El('header', 'studio-header');
       header.append(new El('img', 'brand-logo'));
       doc.body.append(header);
+      if (extra) doc.body.append(extra);
       audio = Object.assign(new EventTarget(), { paused: true, playbackRate: 1, currentTime: t, currentSrc: 'http://tv/music/lobby/LGTM-remix.mp3', getAttribute: () => '' });
       const SH = { ...kit.SH, stage3d: {}, toon: {}, loadThree: () => Promise.resolve(THREE) };
-      SH.lobbyStage = { ...stage, create: vi.fn(() => { const s = { renderer: { domElement: new EventTarget() }, render: vi.fn(), portrait: vi.fn(), headOf: () => null, pixels: () => 1, dispose: vi.fn() }; made.push(s); return s; }) };
+      SH.lobbyStage = { ...stage, create: vi.fn(() => { const s = { steps: (steps = [vi.fn(), vi.fn(), vi.fn()]), renderer: { domElement: new EventTarget() }, render: vi.fn(), portrait: vi.fn(), headOf: () => null, pixels: () => 1, dispose: vi.fn() }; made.push(s); return s; }) };
       ctx = { SH, document: doc, window: { innerWidth: 1920, innerHeight: 1080, addEventListener() {} }, performance: { now: () => now }, console, getComputedStyle: () => ({ getPropertyValue: () => '1' }),
         requestAnimationFrame: f => frames.push(f), cancelAnimationFrame: () => { frames.length = 0; }, setTimeout, clearTimeout };
       runInNewContext(read('js/lobby-show.js'), ctx);
@@ -660,16 +674,45 @@ describe('the robots\u2019 dance to LGTM remix', () => {
       await settle();
     }
 
-    it('opens the bar when the song starts and keeps the robots on for all of it', async () => {
+    const built = () => vi.waitFor(() => expect(steps.every(f => f.mock.calls.length === 1)).toBe(true), { timeout: 3000 }).then(settle);
+
+    it('gets ready unseen, opens for the first drop and stays open until the song ends', async () => {
       await boot();
-      for (const t of [0, 10, 16.95, 60, 92, 130, 172]) { seek(t); expect(small(), `at ${t}`).toBe(true); }
-      expect(made).toHaveLength(1);
-      expect(made[0].render.mock.calls.length).toBeGreaterThan(10);
-      audio.dispatchEvent(new Event('ended'));
-      step(60);
+      expect(steps[1]).not.toHaveBeenCalled();                  // one step at a time
+      seek(13); await built(); await settle();
+      seek(16.3);
       expect(small()).toBe(false);
-      expect(doc.body.classList.contains('lobby-live')).toBe(false);
+      expect(made[0].render).not.toHaveBeenCalled();
+      expect(doc.body.classList.contains('lobby-small-ready')).toBe(true);
+      for (const t of [16.6, 16.95, 60, 92, 130, 172]) { seek(t); expect(small(), `at ${t}`).toBe(true); }
+      expect(made).toHaveLength(1);
+      expect(made[0].render.mock.calls.length).toBeGreaterThan(8);
+      audio.dispatchEvent(new Event('ended'));
+      step(2);
+      expect(small()).toBe(false);                              // slides shut, then goes
+      step(60);
+      expect(doc.body.classList.contains('lobby-small-ready')).toBe(false);
       expect(made[0].dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets a running card duel finish before it builds, and allows no new one', async () => {
+      const duel = new El('div', 'mascot-duel-stage is-active');
+      await boot(0, duel);
+      expect(made).toHaveLength(0);
+      expect(doc.body.classList.contains('lobby-duel-rest')).toBe(true);
+      duel.classList.remove('is-active');
+      await vi.waitFor(() => expect(made).toHaveLength(1), { timeout: 2000 });
+      audio.dispatchEvent(new Event('ended')); step(60);
+      expect(doc.body.classList.contains('lobby-duel-rest')).toBe(false);
+    });
+
+    it('never opens half built, also when the song is joined after the drop', async () => {
+      await boot(30);
+      step(2);
+      expect(small()).toBe(false);
+      await built(); await settle(); await settle();
+      step(2);
+      expect(small()).toBe(true);
     });
 
     it('is gone at once when a game starts', async () => {

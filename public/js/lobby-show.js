@@ -213,20 +213,18 @@ function createLobbyShow(opts) {
       if (mine !== turn) return;
       if (!loaded || !wanted()) { running = false; return; }
       song = loaded;
+      if (song.map.drops) document.body.classList.add('lobby-duel-rest');      // no new card duel (mascot-duel.js)
       clock.reset();
       hint = -1; lastNow = 0;
       if (!raf) raf = requestAnimationFrame(tick);
       if (noStage || stage || !SH.loadThree || !SH.stage3d || !SH.toon) return;
-      SH.loadThree().then(function (THREE) {
+      Promise.all([SH.loadThree(), song.map.drops ? duelOver() : null]).then(function (got) {
+        var THREE = got[0];
         if (mine !== turn || !running || stage) return;
         var small = !!song.map.drops, made = stage = stageApi.create(THREE, stageEl, small ? { dance: song.map } : undefined);
         // Only a context the TV took away: closing a stage gives its own back, with the same event.
         made.renderer.domElement.addEventListener('webglcontextlost', function () { if (stage === made) { noStage = true; dropStage(); } });
-        if (small) {
-          show(songLocate(song.map, 0), 16);     // one frame first: building the picture and opening the bar in one go made a long stop
-          openSmall();
-          return;
-        }
+        if (small) { prepare(made); return; }
         made.portrait('turbo', picture);
         document.body.append(flight);
         document.body.classList.add('lobby-live');           // the bar opens up
@@ -240,37 +238,60 @@ function createLobbyShow(opts) {
     });
   }
 
-  // The small show: a lower bar, with the robots next to the logo.
-  var shutTimer = 0;
-  function openSmall() {
-    var on = document.body.classList, logo = document.querySelector('.studio-header .brand-logo'), bar = stageEl.getBoundingClientRect();
+  // The small show: a lower bar, with the robots next to the logo. It opens for the first drop, and the
+  // time until then is used to get everything ready bit by bit. Opening only moves layers that are
+  // already there (lobby-show.css): laying the lobby out again cost a TV half a second of late frames.
+  var OPEN = 0.4, ready = false, open = false;
+  /** Each step stops the page for a moment, which nobody sees in a lobby at rest: a card duel plays on first. */
+  function duelOver() {
+    return new Promise(function (done) {
+      (function look() {
+        var left = song ? song.map.drops[0].jump - clock.now(performance.now(), 0) : 0;
+        var duel = document.querySelector('.mascot-duel-stage');
+        if (left < 6 || !duel || !duel.classList.contains('is-active')) done(); else setTimeout(look, 250);
+      })();
+    });
+  }
+  function prepare(made) {
+    var steps = (made.steps || []).slice();
+    document.body.classList.add('lobby-small-ready');
+    measure();
+    (function next() {
+      if (stage !== made) return;
+      if (!steps.length) { ready = true; return; }
+      // A breath in between, so that the lobby keeps moving; not when the drop is near or gone.
+      var hurry = clock.now(performance.now(), 0) > song.map.drops[0].jump - 5;
+      Promise.resolve(steps.shift()()).then(function () { setTimeout(next, hurry ? 0 : 200); }).catch(function (err) {
+        console.warn('[lobby-show] no 3D stage:', err && err.message);
+        if (stage === made) { noStage = true; dropStage(); }
+      });
+    })();
+  }
+  /** What the slide needs to know: where the logo ends, and how much the lobby shrinks to make room. */
+  function measure() {
+    var logo = document.querySelector('.studio-header .brand-logo'), view = document.getElementById('lobbyView'), bar = root.getBoundingClientRect();
     frame.logo = logo && bar.width ? (logo.getBoundingClientRect().right - bar.left) / bar.width : 0;
-    on.remove('lobby-small-shut');
-    on.add('lobby-live', 'lobby-live-small');
+    var high = view ? view.offsetHeight * (Number(getComputedStyle(document.documentElement).getPropertyValue('--host-scale')) || 1) : 0;
+    if (high) document.body.style.setProperty('--small-scale', (1 - Math.max(0, bar.height - 64) / high).toFixed(4));
   }
-  // Back to the normal bar in one step; lobby-small-shut is on while the lobby slides up (lobby-show.css).
-  function shutSmall() {
-    var on = document.body.classList;
-    if (!on.contains('lobby-live-small')) return;
-    on.remove('lobby-live', 'lobby-live-small', 'lobby-live-out');
-    on.add('lobby-small-shut');
-    clearTimeout(shutTimer);
-    shutTimer = setTimeout(function () { on.remove('lobby-small-shut'); }, 500);
-  }
+  window.addEventListener('resize', function () { if (document.body.classList.contains('lobby-small-ready')) measure(); });
+  function openSmall() { open = true; document.body.classList.add('lobby-live-small'); }
   function show(loc, ms) {
     frame.talk = {}; frame.mouth = frame.wide = frame.wordHit = 0; frame.crashAt = null;
     frame.loc = loc; frame.ms = ms; frame.dt = Math.min(0.05, Math.max(0.001, ms / 1000)); frame.no = ++no; frame.reduced = reduced;
     stage.render(frame);
   }
   function dropStage() {
-    shutSmall();
+    ready = open = false;
+    document.body.classList.remove('lobby-live-small', 'lobby-small-ready', 'lobby-duel-rest');
     land();
     if (flight.remove) flight.remove();
     lyricsEl.style.transform = lyricsEl.style.width = '';
     placed = null;
     if (stage) { var s = stage; stage = null; s.dispose(); }
+    document.body.classList.remove('lobby-live-out');
     if (document.body.classList.contains('lobby-live')) {
-      document.body.classList.remove('lobby-live', 'lobby-live-out', 'lobby-crash');
+      document.body.classList.remove('lobby-live', 'lobby-crash');
       if (opts.onStop) opts.onStop();
     }
   }
@@ -287,7 +308,7 @@ function createLobbyShow(opts) {
   function stop(now) {
     if (!running) return;
     if (now || !stage || !raf) { finish(); return; }
-    if (!leaving) { leaving = performance.now(); document.body.classList.add('lobby-live-out'); lyrics.clear(); }
+    if (!leaving) { leaving = performance.now(); document.body.classList.remove('lobby-live-small'); document.body.classList.add('lobby-live-out'); lyrics.clear(); }
   }
   function check() {
     if (wanted()) { if (!running || leaving || name !== trackName()) { if (running) finish(); start(trackName()); } } else stop(document.body.classList.contains('in-game'));
@@ -418,7 +439,10 @@ function createLobbyShow(opts) {
     var loc = songLocate(song.map, t, hint);
     hint = loc.i;
     if (song.map.drops) {
-      if (stage) show(loc, ms);
+      if (stage && ready) {
+        if (!open && !leaving && t >= song.map.drops[0].jump - OPEN) openSmall();
+        if (open) show(loc, ms);
+      }
       raf = requestAnimationFrame(tick);
       return;
     }
@@ -450,7 +474,7 @@ function createLobbyShow(opts) {
   return {
     setMuted: function (value) { muted = !!value; check(); },
     stop: function () { stop(true); },
-    state: function () { return { running: running, track: trackName(), stage: !!stage, pixels: stage ? stage.pixels() : 0, leaving: !!leaving }; },
+    state: function () { return { running: running, track: trackName(), stage: !!stage, open: open, pixels: stage ? stage.pixels() : 0, leaving: !!leaving }; },
   };
 }
 

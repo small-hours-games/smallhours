@@ -7,7 +7,7 @@
 // In the parts with bass they dance double time: a new pose on every half-beat, eight to a bar.
 // Nothing is held: they flow through the poses on one smooth curve that passes each pose on its beat, and
 // forearms and head trail a little behind the body. In the quiet parts they groove at the back, one pose a beat, and
-// they jump forward on the bass hit of a drop.
+// they jump forward on the bass hit of a drop. The first drop is their entrance: before it the floor is empty.
 // Angles: h thigh forward, k knee bent, w leg out to the side; a arm out and up, s arm forward,
 // e forearm forward, f forearm curled up. L is the robot's side on screen left.
 (function () {
@@ -20,6 +20,7 @@
   var LINE = ['glitch', 'nova', 'turbo'];      // from the logo outwards
   var GAP = 1.75, BACK = -1.6, FRONT = 0.3;    // metres between them; where they groove, and where they dance
   var REACH = 1.1;                             // how far a step goes to the right
+  var POP = 0.12;                              // seconds in which they grow to full size at the first drop
   var CROUCH = 0.42;                           // seconds before a drop in which they go down
 
   function blank(o) {
@@ -180,7 +181,10 @@
   function pose(map, loc, who, ctx) {
     var c = ctx || {}, i = LINE.indexOf(who), t = loc.t, o = blank(c.out || {});
     if (i < 0) return null;
-    if (c.reduced) { o.lean = 0.05 * Math.sin(Math.PI * (loc.i + loc.phase) / 2); o.x = i * GAP; return o; }
+    // Nobody there until the music drops; then they pop up on the very hit.
+    var show = ease((t - map.drops[0].jump) / POP + 0.35);
+    if (t < map.drops[0].jump) show = 0;
+    if (c.reduced) { o.lean = 0.05 * Math.sin(Math.PI * (loc.i + loc.phase) / 2); o.x = i * GAP; o.show = show && 1; return o; }
     var drop = dropAt(map, t), q = 2 * (loc.i + loc.phase), k;
     if (drop && t >= drop.jump) {
       // Off the floor on the hit, down on the beat.
@@ -204,6 +208,7 @@
       }
     }
     o.x += i * GAP;
+    o.show = show;
     return o;
   }
   /** Low, arms back: ready to jump. */

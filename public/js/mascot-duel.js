@@ -283,7 +283,7 @@
     function triggerDuel() {
       if (!isLobbyVisible() || isRunning) return false;
       // The live show has the stage: the lion and the frog watch, and the TV saves the frames.
-      if (document.body.classList.contains('lobby-live')) return false;
+      if (['lobby-live', 'lobby-duel-rest'].some(c => document.body.classList.contains(c))) return false;
       ensureStage();
       if (!stageEl) return false;
 
