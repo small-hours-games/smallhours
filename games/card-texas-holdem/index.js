@@ -16,6 +16,7 @@ export default function defineGame(sdk) {
     min: 2,
     max: 8,
     blurb: '2–8 players • No-Limit Hold’em on the TV, hole cards on your phone!',
+    tagline: 'bluff your friends',
     soloBlurb: 'Solo vs AI • Play No-Limit Hold’em against the bots!',
     music: true,
     roundCountdown: false,

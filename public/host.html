@@ -47,6 +47,7 @@
   <link rel="stylesheet" href="/css/table-cards.css">
   <link rel="stylesheet" href="/css/get-ready.css">
   <link rel="stylesheet" href="/css/lobby-show.css">
+  <link rel="stylesheet" href="/css/arcade-lobby.css">
   <!-- game-styles -->
   <link rel="icon" type="image/svg+xml" href="/images/smallhours-icon.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="/images/smallhours-favicon.png">
@@ -62,12 +63,9 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
       <div class="flex items-center gap-3">
         <img class="brand-logo" src="/images/smallhours-logo.svg" alt="Smallhours — Good games. Better together." width="280" height="64">
-        <span class="studio-on-air-badge hidden md:inline-flex items-center gap-1.5">
-          <span class="studio-live-dot"></span> LIVE STUDIO
-        </span>
-        <span id="headerInfo" class="hidden sm:inline-block ml-1 text-xs font-extrabold px-3 py-1 rounded-full bg-sky-100 text-sky-800 border border-sky-200 shadow-sm"></span>
       </div>
       <div class="flex items-center gap-2">
+        <span class="live-badge"><span class="live-badge-dot"></span> Live studio</span>
         <button id="muteBtn" onclick="toggleMute()" class="text-sm font-semibold px-3 py-1.5 rounded-lg text-slate-600 bg-white border border-sky-200 hover:bg-sky-50 transition">🔊 Sound</button>
         <button type="button" id="hostFullscreenBtn" onclick="toggleHostFullscreen()" aria-label="Full screen" aria-pressed="false" hidden class="text-sm font-semibold px-2.5 py-1.5 rounded-lg text-slate-600 bg-white border border-sky-200 hover:bg-sky-50 transition items-center justify-center"><i class="fa-solid fa-expand"></i></button>
       </div>
@@ -85,57 +83,40 @@
   </div>
 
   <main class="host-main">
-    <!-- Lobby: join info, live vote, players & score -->
-    <div id="lobbyView" class="w-full max-w-7xl grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] items-start">
+    <!-- Lobby: join panel, one arcade cabinet per game section, players and chat -->
+    <div id="lobbyView">
 
-      <section class="invite-panel lobby-panel device-screen bg-sky-100 border-4 border-white rounded-[2.5rem] p-6 flex flex-col items-center text-center">
-        <span class="studio-vip-pill inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold">
-          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> JOIN THE GAME SHOW
-        </span>
-        <p class="mt-3 text-xs font-extrabold uppercase tracking-widest text-slate-500">Room Code</p>
-        <div class="studio-room-code font-mono font-bold text-6xl tracking-[0.2em] text-sky-900 bg-white border-2 border-sky-200 rounded-2xl px-5 py-3 mt-1.5" id="roomCode">----</div>
-        <div class="qr-stage-frame mt-3">
-          <span class="qr-scan-ribbon">📱 SCAN WITH PHONE</span>
-          <div id="qrContainer" class="bg-white p-1 rounded-2xl border border-sky-200 shadow-sm flex items-center justify-center"></div>
-        </div>
-        <p class="text-sm font-bold text-sky-900 break-all mt-2" id="joinUrl"></p>
-        <div class="join-steps-row" aria-hidden="true">
-          <span class="join-step-pill"><b>1</b> Scan QR</span>
-          <span class="join-step-pill"><b>2</b> Pick Avatar</span>
-          <span class="join-step-pill"><b>3</b> Vote!</span>
-        </div>
-        <div class="invite-foot"><p>Good games.<br>Better together.</p></div>
+      <section class="invite-panel lobby-panel">
+        <h2>Scan to join</h2>
+        <div id="qrContainer"></div>
+        <p class="invite-or">or enter the room code</p>
+        <div class="room-keys" id="roomCode" role="text">----</div>
+        <p class="invite-url" id="joinUrl"></p>
+        <ol class="join-steps">
+          <li><b>1</b> Scan the code</li>
+          <li><b>2</b> Pick your avatar</li>
+          <li><b>3</b> <span id="joinStep3">Vote for a game</span></li>
+        </ol>
+        <p class="invite-foot">Good games. Better together.</p>
       </section>
 
-      <section class="vote-panel lobby-panel device-screen bg-sky-100 border-4 border-white rounded-[2.5rem] p-6 flex flex-col gap-4">
-        <div class="studio-panel-head flex items-center justify-between pb-3 border-b border-sky-200">
-          <div class="flex items-center gap-2.5">
-            <span class="studio-panel-icon" aria-hidden="true">🎬</span>
-            <h2 class="font-display font-bold text-2xl text-slate-800" id="voteTitle">Vote for next activity</h2>
-          </div>
-          <span class="studio-count-pill text-xs bg-emerald-100 text-emerald-800 font-extrabold px-3 py-1 rounded-full border border-emerald-300" id="voteCount">0 votes</span>
+      <div class="lobby-stage">
+        <div class="vote-head">
+          <h2 id="voteTitle">Pick the next game</h2>
+          <p id="voteHint">Vote on your phone. The most picked game is played.</p>
+          <span class="lobby-count-pill" id="voteCount">0 votes</span>
         </div>
-        <div id="hostVotes" class="space-y-2.5"></div>
-        <p class="text-xs text-slate-500 text-center font-medium" id="voteHint">Wish for a game on your phone. The most picked game is chosen and the next phase begins.</p>
-      </section>
-
-      <div class="lobby-right-column">
-      <section class="players-panel lobby-panel device-screen bg-sky-100 border-4 border-white rounded-[2.5rem] p-6 flex flex-col gap-3">
-        <div class="studio-panel-head flex items-center justify-between pb-3 border-b border-sky-200">
-          <div class="flex items-center gap-2">
-            <span class="studio-panel-icon" aria-hidden="true">🌟</span>
-            <h2 class="font-display font-bold text-2xl text-slate-800">Contestants</h2>
-          </div>
-          <span class="studio-count-pill text-xs text-sky-800 bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-full font-extrabold" id="playerCount">(0)</span>
+        <div class="vote-panel"><div id="hostVotes"></div></div>
+        <div class="lobby-low">
+          <section class="players-panel lobby-panel">
+            <div class="low-head"><h2>Players</h2><span id="playerCount">0 in lobby</span></div>
+            <ul id="playerGrid"></ul>
+          </section>
+          <div id="lobbyChatMount"></div>
         </div>
-        <div class="space-y-1.5" id="playerGrid">
-          <div class="studio-empty-players text-sm text-slate-500">Waiting for players to join... Scan the QR code on your phone!</div>
-        </div>
-      </section>
-      <div id="lobbyChatMount"></div>
       </div>
     </div>
-    <p class="lobby-footer">✦ Party games best played in the small hours ✦</p>
+    <p class="lobby-footer">Party games best played in the small hours</p>
 
     <!-- Game View -->
     <div id="gameView" class="game-view">
@@ -364,11 +345,12 @@
         return;
       }
 
-      document.getElementById('roomCode').textContent = state.code;
-      document.getElementById('headerInfo').textContent = 'Room: ' + state.code;
+      const codeEl = document.getElementById('roomCode');
+      codeEl.innerHTML = [...state.code].map(c => '<span>' + escapeHtml(c) + '</span>').join('');
+      codeEl.setAttribute('aria-label', 'Room code ' + [...state.code].join(' '));
 
       const joinUrl = window.location.origin + '/player/' + state.code;
-      document.getElementById('joinUrl').textContent = joinUrl;
+      document.getElementById('joinUrl').textContent = joinUrl.replace(/^https?:\/\//, '');
 
       // Generate branded QR code locally
       const qrContainer = document.getElementById('qrContainer');
@@ -618,89 +600,92 @@
       const grid = document.getElementById('playerGrid');
       const online = state.players.filter(p => p.connected !== false).length;
       document.getElementById('playerCount').textContent = online + ' in lobby';
-      // A full room goes to two columns, so every face fits on the TV without scrolling.
-      grid.classList.toggle('is-crowded', state.players.length > 6);
-      grid.classList.toggle('is-packed', state.players.length > 12);
-
-      if (state.players.length === 0) {
-        setSwayHtml(grid, '<div class="studio-empty-players text-sm text-slate-500">Waiting for players to join... Scan the QR code on your phone!</div>');
-        return;
-      }
+      // A full room gets smaller faces in more rows, so everyone who joined fits on the TV.
+      const total = state.players.length;
+      grid.classList.toggle('is-crowded', total > 8);
+      grid.classList.toggle('is-packed', total > 20);
 
       const suggestions = (state.lobby && state.lobby.gameSuggestions) || {};
       const ranked = [...state.players].sort((a, b) => (b.sessionScore || 0) - (a.sessionScore || 0));
-      // Before anyone has scored, "0 pts" on every row is noise: names get the room.
+      // Before anyone has scored, "0 pts" under every name is noise.
       const anyScore = state.players.some(p => (p.sessionScore || 0) > 0);
-      setSwayHtml(grid, ranked.map((p, i) => {
+      const seats = ranked.map((p, i) => {
         const voted = suggestions[p.playerId];
         const isLeader = i === 0 && (p.sessionScore || 0) > 0;
-        const crown = p.isAdmin ? '<span class="contestant-host-pill" title="Room Host">' + (state.players.length > 6 ? '👑' : '👑 HOST') + '</span>' : '';
-        const votedBadge = voted
-          ? '<span class="contestant-vote-pill" title="Voted ' + escapeHtml(shGame(voted).label) + '">' + shGame(voted).icon + '</span>'
-          : '';
-        return '<div class="studio-contestant-card flex justify-between items-center py-2 px-3 rounded-xl ' +
-            (isLeader ? 'is-score-leader bg-white text-slate-800' : 'bg-white/80 text-slate-700') +
-            (p.connected === false ? ' opacity-50' : '') + '">' +
-          '<span class="flex items-center gap-2.5 min-w-0 font-semibold">' +
-            '<span class="lobby-player-avatar">' +
-              '<span class="lobby-avatar-glyph">' + escapeHtml(p.avatar || '🎮') + '</span>' +
-              '<span class="contestant-online-dot' + (p.connected === false ? ' is-offline' : '') + '"></span>' +
-            '</span>' +
-            '<span class="truncate font-bold text-slate-800">' + escapeHtml(p.username || p.name) + '</span>' +
-            crown +
-            votedBadge +
+        return '<li class="seat' + (isLeader ? ' is-score-leader' : '') + (p.connected === false ? ' is-offline' : '') + '">' +
+          '<span class="seat-face">' +
+            '<span class="lobby-avatar-glyph">' + escapeHtml(p.avatar || '🎮') + '</span>' +
+            (p.isAdmin ? '<span class="seat-crown">👑</span>' : '') +
+            (voted ? '<span class="seat-voted">✓</span>' : '') +
           '</span>' +
-          (anyScore ? '<span class="contestant-score-pill font-bold text-sky-700 shrink-0">' + (p.sessionScore || 0) + ' pts</span>' : '') +
-        '</div>';
-      }).join(''));
+          '<b>' + escapeHtml(p.username || p.name) + '</b>' +
+          (anyScore ? '<small>' + (p.sessionScore || 0) + ' pts</small>' : '') +
+        '</li>';
+      });
+      // Free seats keep inviting people in while the first row has room.
+      for (let i = total; i < 8; i++) seats.push('<li class="seat is-free"><span class="seat-face">+</span><b>Scan to join</b></li>');
+      setSwayHtml(grid, seats.join(''));
     }
 
-    // Live tallies: game wishes, or the quiz category vote once it opens.
+    // Live tallies: one arcade cabinet per game section, or the quiz topics once that vote opens.
+    // Tiles keep their place while votes come in, so nobody loses track of a game.
     function renderHostVotes() {
       const lobby = state.lobby || {};
       const list = document.getElementById('hostVotes');
       const title = document.getElementById('voteTitle');
       const hint = document.getElementById('voteHint');
-      let rows, total;
+      let total;
 
       if (lobby.votingActive) {
-        title.textContent = 'Quiz Category';
-        hint.textContent = 'Vote for a topic on your phone. The most picked category is played.';
+        title.textContent = 'Pick a quiz topic';
+        hint.textContent = 'Vote on your phone. The most picked topic is played.';
         const tallies = lobby.voteTallies || {};
+        const topics = lobby.availableCategories || [];
         total = Object.values(tallies).reduce((s, n) => s + n, 0);
-        rows = (lobby.availableCategories || [])
-          .map(c => ({ icon: shCategoryIcon(c.name), label: shCategoryLabel(c.name), count: tallies[c.id] || 0 }))
-          .sort((a, b) => b.count - a.count)
-          .slice(0, 8);
+        const lead = Math.max(0, ...topics.map(c => tallies[c.id] || 0));
+        list.className = 'is-topics' + (topics.length > 6 ? ' is-many' : '');
+        list.innerHTML = topics.map(c => {
+          const count = tallies[c.id] || 0;
+          return lobbyTile({ type: 'category', art: shCategoryIcon(c.name), label: shCategoryLabel(c.name), count, leading: count > 0 && count === lead });
+        }).join('');
       } else {
-        title.textContent = lobby.pot ? 'Tonight\'s pot game' : 'Vote for next activity';
+        title.textContent = lobby.pot ? 'Tonight\'s pot game' : 'Pick the next game';
         hint.textContent = lobby.pot
           ? 'Pay in on your phone. The game starts when at least ' + lobby.pot.minPlayers + ' have paid.'
-          : 'Wish for a game on your phone. The most picked game is chosen and the next phase begins.';
-        const counts = {};
-        Object.values(lobby.gameSuggestions || {}).forEach(g => { counts[g] = (counts[g] || 0) + 1; });
-        total = Object.values(counts).reduce((s, n) => s + n, 0);
-        rows = SH_GAMES.filter(g => (g.hasUi || counts[g.type]) && (!lobby.pot || g.type === lobby.pot.gameType))
-          .map(g => ({ type: g.type, blurb: g.blurb, players: g.players, icon: g.icon, label: g.label, count: counts[g.type] || 0, leader: g.type === lobby.leadingGame }))
-          .sort((a, b) => b.leader - a.leader || b.count - a.count);
+          : 'Vote on your phone. The most picked game is played.';
+        const voters = {};
+        Object.entries(lobby.gameSuggestions || {}).forEach(([id, g]) => { (voters[g] = voters[g] || []).push(id); });
+        total = Object.values(voters).reduce((s, v) => s + v.length, 0);
+        const faces = {};
+        (state.players || []).forEach(p => { faces[p.playerId] = p.avatar; });
+        const games = SH_GAMES.filter(g => (g.hasUi || voters[g.type]) && (!lobby.pot || g.type === lobby.pot.gameType));
+        const sections = shSections(games);
+        list.className = 'is-cabinets has-' + sections.length;
+        list.innerHTML = sections.map(s => {
+          const lit = s.games.some(g => g.type === lobby.leadingGame);
+          const n = s.games.length;
+          const size = n <= 2 ? 'is-big' : n === 3 ? 'is-roomy' : n > 12 ? 'is-dense is-double' : n > 6 ? 'is-dense' : '';
+          return '<section class="cabinet ' + size + (lit ? ' is-lit' : '') + '" style="--sign:' + s.color + '">' +
+            '<div class="cabinet-sign"><i class="cabinet-bulbs" aria-hidden="true"></i><h3>' + s.title + '</h3><p>' + s.hint + '</p></div>' +
+            '<div class="cabinet-games">' + s.games.map(g => lobbyTile({
+              type: g.type, tile: g.tile, art: g.icon, label: g.label, text: shTileText(g), color: g.theme && g.theme.color,
+              count: (voters[g.type] || []).length, leading: g.type === lobby.leadingGame,
+              faces: (voters[g.type] || []).map(id => faces[id]).filter(Boolean).slice(0, n <= 2 ? 3 : 2),
+            })).join('') + '</div></section>';
+        }).join('');
       }
-
       document.getElementById('voteCount').textContent = total + ' vote' + (total === 1 ? '' : 's');
-      const leadCount = Math.max(0, ...rows.map(r => r.count));
-      list.innerHTML = rows.map(r => {
-        const leading = r.leader || (lobby.votingActive && r.count > 0 && r.count === leadCount);
-        const pct = total > 0 ? Math.round((r.count / total) * 100) : 0;
-        const playersTag = r.players ? '<span class="lobby-game-players-pill">' + escapeHtml(r.players) + 'p</span>' : '';
-        return '<div class="lobby-game-option' + (leading ? ' is-selected' : '') + '" data-game="' + escapeHtml(r.type || 'category') + '">' +
-          '<span class="lobby-game-icon" aria-hidden="true">' + r.icon + '</span>' +
-          '<div class="lobby-game-info">' +
-            '<div class="lobby-game-title-row"><div class="lobby-game-name">' + escapeHtml(r.label) + '</div>' + playersTag + '</div>' +
-            '<div class="lobby-game-description">' + escapeHtml(r.blurb || 'Choose this topic on your phone') + '</div>' +
-            '<div class="lobby-vote-bar" aria-hidden="true"><div class="lobby-vote-bar-fill" style="width:' + pct + '%"></div></div>' +
-          '</div>' +
-          '<div class="lobby-vote-side"><span class="lobby-vote-count">' + r.count + '</span>' +
-          (leading ? '<span class="lobby-leading-label">★ Most picked</span>' : '') + '</div></div>';
-      }).join('');
+    }
+
+    function lobbyTile(t) {
+      const color = /^#[0-9a-f]{6}$/i.test(t.color || '') ? ' style="--game-color:' + t.color + '"' : '';
+      return '<div class="lobby-game-option' + (t.leading ? ' is-selected' : '') + '" data-game="' + escapeHtml(t.type) + '"' + color + '>' +
+        '<span class="tile-art" aria-hidden="true">' + (t.tile ? '<img src="' + escapeHtml(t.tile) + '" alt="">' : escapeHtml(t.art)) + '</span>' +
+        '<div class="tile-text"><div class="lobby-game-name">' + escapeHtml(t.label) + '</div>' +
+          (t.text ? '<div class="lobby-game-description">' + escapeHtml(t.text) + '</div>' : '') + '</div>' +
+        '<div class="tile-votes">' + (t.faces || []).map(f => '<span class="tile-voter">' + escapeHtml(f) + '</span>').join('') +
+          (t.count ? '<span class="lobby-vote-count">' + t.count + '</span>' : '') + '</div>' +
+        (t.leading ? '<span class="lobby-leading-label">Most picked</span>' : '') + '</div>';
     }
 
     function placePartyChat(inGame) {
@@ -1057,6 +1042,7 @@
         el.setAttribute('aria-live', 'polite');
         document.body.appendChild(el);
       }
+      document.getElementById('joinStep3').textContent = 'Pay in on your phone';
       const p = String(pot.payee || '');
       const payee = /^123\d{7}$/.test(p) ? p.slice(0, 3) + ' ' + p.slice(3, 6) + ' ' + p.slice(6, 8) + ' ' + p.slice(8)
         : /^07\d{8}$/.test(p) ? p.slice(0, 3) + '-' + p.slice(3, 6) + ' ' + p.slice(6, 8) + ' ' + p.slice(8) : p;
@@ -1074,7 +1060,7 @@
         html = '<span class="pot-tv-size">💰 ' + pot.potSize + ' kr</span><span class="pot-tv-text">' +
           ('<b>' + pot.stake + ' kr</b> to play · ' + paid + ' paid in<br>Pay on your phone, or to <b>' + escapeHtml(payee) + '</b></span>' +
           // Swish's official logo, unedited, alone on a white plate (Swish brand guidelines).
-          '<span class="pot-tv-swish"><img src= + LOGO +  alt="Swish" onerror="this.replaceWith(document.createTextNode(\'Swish\'))"></span>');
+          '<span class="pot-tv-swish"><img src="https://images.ctfassets.net/zrqoyh8r449h/5dYSjiUWZq3ITy9acKxDGq/b11b197ae975131489c79311f0f9abeb/Swish_Logo_Secondary_Light_BG_P3.png?w=480" alt="Swish" onerror="this.replaceWith(document.createTextNode(\'Swish\'))"></span>');
         el.classList.remove('is-result');
       }
       if (el._html !== html) { el._html = html; el.innerHTML = html; }

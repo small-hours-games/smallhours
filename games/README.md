@@ -21,8 +21,9 @@ Set `hidden: true` while a game has no screens.
 | `client/phone.js`, `client/phone.html` | The phone screen |
 | `client/tv.js` | The TV screen |
 | `client/style.css`, `client/lib/*.js` | Optional styles and helpers |
+| `client/tile.svg` | Optional art for the game's tile in the TV lobby (the `icon` emoji without it). Draw it in dark ink, for a tile in the game's `theme.color`; no fonts or outside files |
 
-Manifest options: `order`, `title`, `icon`, `blurb`, `soloBlurb`, `hidden`, `music`, `phases` (timed phases), `story` (intro on the TV), `privateKeys`, and `ai: { default, max, cardsPerSeat, choose, delay }`.
+Manifest options: `order`, `title`, `icon`, `blurb`, `tagline` (a few words for the TV lobby, after the player count), `soloBlurb`, `hidden`, `music`, `phases` (timed phases), `story` (intro on the TV), `privateKeys`, and `ai: { default, max, cardsPerSeat, choose, delay }`.
 
 The screens register themselves with `SH.registerGame`; `public/js/game-api.js` lists the hooks. Do not edit `host.html` or `player.html` for one game: if a game needs something new, add it to the shell as something every game can use. A game simulated on the TV gets its phone input over `SH.phoneLink` / `SH.tvLink` (`public/js/input-link.js`). A game that uses the phone's motion sensors starts them with `SH.motionAccess` (`public/js/motion-access.js`) and shows no permission button.
 

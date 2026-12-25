@@ -57,5 +57,5 @@ button.pot-pay { width: 100%; border: 0; cursor: pointer; }
 .pot-pay-swish:active { background: #f1f5f9; }
 .pot-pay-swish span { white-space: nowrap; }
 .swish-logo { height: 28px; width: auto; display: block; }
-.pot-tv-swish { display: flex; align-items: center; background: #fff; border-radius: 12px; padding: 8px 14px; }
+.pot-tv-swish { display: flex; align-items: center; background: #fff; color: #0b1530; font-weight: 700; border-radius: 12px; padding: 8px 14px; }
 .pot-tv-swish img { height: 34px; width: auto; display: block; }

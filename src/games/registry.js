@@ -114,6 +114,7 @@ export async function loadGames(dir = resolveGamesDirs(), { sdk = platformSdk } 
           folder: entry.name,
           sourceDir,
           hasClientFiles,
+          hasLobbyTile: existsSync(join(sourceDir, 'client', 'tile.svg')),
         };
         games.set(game.id, game);
         for (const alias of aliases) {
@@ -239,6 +240,8 @@ export function publicGames(games = listGames()) {
     max: g.max,
     hasUi: g.hasUi !== undefined ? Boolean(g.hasUi) : (!isGameDefaultHidden(g) || Boolean(g.hasClientFiles) || getVisibilityOverride(g) === true),
     blurb: g.blurb,
+    ...(g.tagline ? { tagline: g.tagline } : {}),
+    ...(g.hasLobbyTile ? { tile: `/games/${g.id}/tile.svg` } : {}),
     ...(g.soloBlurb ? { soloBlurb: g.soloBlurb } : {}),
     ...(g.ai ? { aiMax: g.ai.max } : {}),
   }));

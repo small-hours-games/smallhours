@@ -13,6 +13,7 @@ export default function defineGame() {
     min: 1,
     max: 4,
     blurb: '1–4 players • Run on truck roofs, dodge walls, bump rivals & collect H-O-U-R-S!',
+    tagline: 'swipe to dodge, raise to jump',
     soloBlurb: 'Solo vs AI • Race the synthwave cosmos and outlast the bots!',
     music: true,
     roundCountdown: false,

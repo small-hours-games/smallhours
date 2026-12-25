@@ -13,6 +13,7 @@ export default function defineGame() {
     min: 2,
     max: 2,
     blurb: '1v1 • Your phone is the racket. Split screen, first to 11!',
+    tagline: 'your phone is the racket',
     soloBlurb: 'Solo vs AI • Your phone is the racket!',
     music: true,
     roundCountdown: false,

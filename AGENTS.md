@@ -115,6 +115,8 @@ Tennis and Runner draw a Three.js stage on the TV (`public/vendor/three/`, loade
 
 Games simulated on the TV get their input over `public/js/input-link.js`. Send a one-off input (a swing, a jump) with `link.input`: it goes over the WebRTC channel and the WebSocket with one id, and the TV plays the first copy (`link.accept`), because the channel never resends and can look open long after it died. Use `link.stream` only where the newest value replaces the last (a racket pose). Tilt-Ball has its own line for its tilt stream. Show local feedback in the input handler itself, not in `requestAnimationFrame`.
 
+The TV lobby is styled in `public/css/arcade-lobby.css`: a join panel, one cabinet per game section, players and chat. Sections come from each manifest's `category` (`SH_SECTIONS` and `shSections` in `public/js/games.js`; an unknown category lands in "More games"). A game brings its own tile: `client/tile.svg` for the art (the `icon` emoji without it), `tagline` for the text, `theme.color` for the colour. Every size is `calc(N * var(--u))`, where `--u` is one pixel of the 1600×900 design and follows the lobby's own box, so do not add plain px or rem sizes there. The live show and the card duel measure `.vote-panel`, `#hostVotes`, `.lobby-game-option`, `.invite-panel` and `#qrContainer`, so keep those names.
+
 Shared styling lives in `public/css/`; brand images live in `public/images/`.
 
 ## Verification

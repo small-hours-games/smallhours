@@ -14,6 +14,7 @@ export default function defineGame(sdk) {
     min: 1,
     max: 8,
     blurb: '1–8 players • Beat the dealer to 21 without busting!',
+    tagline: 'beat the dealer',
     soloBlurb: 'Solo vs Dealer • Bet chips, hit, stand or double down!',
     music: true,
     roundCountdown: false,

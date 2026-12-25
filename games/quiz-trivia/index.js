@@ -17,6 +17,7 @@ export default function defineGame(sdk) {
     min: 1,
     max: 20,
     blurb: 'Trivia challenge • Pick a topic & race the clock',
+    tagline: 'pick a topic and race the clock',
     music: true,
     phases: PHASE_DURATIONS,
     privateKeys: ['hasAnswered', 'selectedAnswer', 'eliminatedAnswers'],

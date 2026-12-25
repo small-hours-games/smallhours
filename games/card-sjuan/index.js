@@ -16,6 +16,7 @@ export default function defineGame(sdk) {
     min: 2,
     max: 8,
     blurb: '2–8 players • Build from the sevens, be first out!',
+    tagline: 'build from the sevens',
     soloBlurb: 'Solo vs AI • Build from the sevens, beat the bots!',
     music: true,
     ai: { default: 2, max: 4, choose: chooseSjuanAction },

@@ -22,6 +22,7 @@ export default function defineGame(sdk) {
     min: 2,
     max: 6,
     blurb: '2–6 players • Beat the pile, don’t be last!',
+    tagline: 'beat the pile',
     soloBlurb: 'Solo vs AI • Beat the bots, don’t be last!',
     music: true,
     ai: { default: 2, max: 4, cardsPerSeat: 9, choose: choosePalaceAction, delay: afterFlight },

@@ -16,6 +16,7 @@ export default function defineGame(sdk) {
     min: 2,
     max: 2,
     blurb: '2 players • Build sets & runs, knock low!',
+    tagline: 'build sets and runs',
     soloBlurb: 'Solo vs AI • Knock before Nova-7 does!',
     music: true,
     ai: { default: 1, max: 1, choose: chooseGinAction },

@@ -15,6 +15,7 @@ export default function defineGame(sdk) {
     min: 1,
     max: 20,
     blurb: 'Audio trivia • Hear the track & guess the hit',
+    tagline: 'hear the track, guess the hit',
     phases: PHASE_DURATIONS,
     privateKeys: ['hasAnswered', 'selectedAnswer', 'eliminatedAnswers'],
   };

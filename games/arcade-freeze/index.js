@@ -16,6 +16,7 @@ export default function defineGame() {
     min: 1,
     max: 8,
     blurb: '1–8 players • Dance with your phone, freeze when the music stops!',
+    tagline: 'dance, then hold still',
     music: true,
     roundCountdown: false,
   };
