@@ -96,12 +96,6 @@ export default {
         ],
       };
     },
-
-    // Fallback/manual swing action over WS when WebRTC DataChannel is unavailable
-    swing(state, { playerId }) {
-      if (state.phase !== 'playing' || !state.players.includes(playerId)) return { state, events: [] };
-      return { state, events: [] };
-    },
   },
 
   view(state) {
