@@ -23,8 +23,12 @@
   // How much a movement must look like a hit, see follow(). Strokes reach 1 and more, wind-ups and
   // tosses mostly stay under 0.3. A small soft stroke hardly gets away from its own wind-up, so it
   // reaches less than a big one.
-  const SHAPE_SLOW = 0.6, SHAPE_FAST = 0.55, SLOW = 2, FAST = 6;
-  const STROKE_SPEED = 1.9;      // m/s at the blade
+  const SHAPE_SLOW = 0.65, SHAPE_FAST = 0.55, SLOW = 2, FAST = 6;
+  const STROKE_SPEED = 2.4;      // m/s at the blade
+  // At ease the arm first drops, going forward, and then swings across the ball. The drop looks just like a
+  // chop, a tenth of a second too early: going down this steeply with an open face is only a stroke when it
+  // is fast. (A forehand smash goes down too, but not with an open face.)
+  const FALL = -0.5, FALL_OPEN = 0.3, FALL_SPEED = 10;
   // When the racket would meet the ball: the first of these.
   const TURN_PAST = 0.95, TURN_SPEED = 0.99;   // the gyro, which is ahead of the pose, says the turning slows down
   const PAST_BEST = 0.9;         // without a gyro: the blade has dropped to this share of its best speed
@@ -33,14 +37,15 @@
   // Then the stroke swings out, to this share of its speed or for this long, before another can come.
   const REST = 0.35, CALM_SPEED = 1.5, SWING_S = 0.5;
   const HARDER = 1.6;            // a wind-up that passed for a stroke does not hide the real one
-  // Afterwards the arm comes back the other way. At ease it does so at no more than about a
-  // quarter of the stroke's speed, and a real stroke that way is faster.
-  const BACK_SHARE = 0.28, BACK_S = 1, BACK_GONE_S = 1.3;
+  // Afterwards the arm comes back the other way: right away at up to half the stroke's speed (after a soft
+  // one; no ball is back that soon), later at no more than about a quarter. A real stroke that way is faster.
+  const HOME_SHARE = 0.65, HOME_S = 0.9, BACK_SHARE = 0.28, BACK_S = 1, BACK_GONE_S = 1.3;
   // In a hurry it comes back as fast as a stroke, but not like one: the back of the phone does not look
   // at the table, and the blade sinks where a backhand is level or rises. Under NO_LOOK it is none,
-  // under SURE_LOOK it has to be faster, by DOUBT. A chop sinks too, but steeply and fast; it is doubted
+  // under SURE_LOOK it has to be faster, by DOUBT.
+  // A phone held flat, for a soft brushed backhand, looks a little away from the table: that is still one. A chop sinks too, but steeply and fast; it is doubted
   // only a little. Forehands swing round too much to be judged by their looks.
-  const NO_LOOK = -0.1, SURE_LOOK = 0.3, DOUBT = 2.5, CHOP_SINK = -0.65, CHOP_SPEED = 5, CHOP_LOOK = 0.15;
+  const NO_LOOK = -0.28, SURE_LOOK = 0.3, DOUBT = 2.5, CHOP_SINK = -0.65, CHOP_SPEED = 5, CHOP_LOOK = 0.15;
   const LIFT_QUIET = 1.2, AFTER_S = 0.8;       // a toss: the blade hardly turns, and no stroke came just before
   const LIFT_SPEED = 0.42;       // m/s straight up, with a quiet wrist: the toss of a serve
 
@@ -148,11 +153,13 @@
     function enough(hit, side, now) {
       const rise = hit.v[1] / hit.speed, chop = rise < CHOP_SINK && hit.speed > CHOP_SPEED;
       // How far the back looks at the table, and how much the blade rises.
-      const look = side === 'fh' ? 1 : chop ? CHOP_LOOK : turn(hit.q, [0, 0, 1])[2] + rise;
-      if (look < NO_LOOK) return Infinity;
+      const glass = turn(hit.q, [0, 0, 1]), look = side === 'fh' ? 1 : chop ? CHOP_LOOK : glass[2] + rise;
+      const drop = rise < FALL && hit.speed < FALL_SPEED && (side === 'bh' || glass[1] > FALL_OPEN);
+      if (look < NO_LOOK || drop) return Infinity;
       if (!last || side === last.side) return STROKE_SPEED;
-      const gone = clamp((now - last.at - BACK_S) / (BACK_GONE_S - BACK_S), 0, 1);
-      return Math.max(STROKE_SPEED, last.speed * (BACK_SHARE + Math.max(0, SURE_LOOK - look) * DOUBT) * (1 - gone));
+      const since = now - last.at, share = since < HOME_S ? HOME_SHARE : BACK_SHARE;
+      const gone = clamp((since - BACK_S) / (BACK_GONE_S - BACK_S), 0, 1);
+      return Math.max(STROKE_SPEED, last.speed * (share + Math.max(0, SURE_LOOK - look) * DOUBT) * (1 - gone));
     }
 
     function stroke(now, dt, v, w) {

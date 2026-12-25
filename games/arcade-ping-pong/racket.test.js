@@ -93,20 +93,21 @@ describe('the phone as a racket', () => {
  * Glass side meets the ball = forehand, back of the phone = backhand.
  */
 describe("the owner's strokes", () => {
-  const { aim, takes } = JSON.parse(readFileSync(new URL('../../tests/frontend/fixtures/ping-pong-strokes/right-android.json', import.meta.url)));
+  const recording = name => JSON.parse(readFileSync(new URL(`../../tests/frontend/fixtures/ping-pong-strokes/${name}.json`, import.meta.url)));
+  const { aim, takes } = recording('right-android'), soft = recording('right-android-soft');
   const sideOf = kind => (kind.startsWith('bh') ? 'bh' : 'fh');
 
   /** Plays every take. slow: takes that many times longer; off: "straight ahead" is that many degrees wrong. */
-  function replay({ left = false, slow = 1, off = 0 } = {}) {
+  function replay({ left = false, slow = 1, off = 0 } = {}, { aim: ahead, takes: list } = { aim, takes }) {
     const m = left ? -1 : 1, out = [];
     let r = null, set = null;
     const pose = (a, b, c, t) => r.orient({ alpha: (360 + m * a) % 360, beta: b, gamma: m * c }, t);
-    for (const { set: name, kind, rows } of takes) {
+    for (const { set: name, kind, rows, beat } of list) {
       if (name !== set) {                                      // the takes of a set follow each other
         set = name;
         r = R.createRacket({ left });
         const t0 = rows[0][1] / 1000 * slow - 1;
-        for (let i = 0; i < 20; i++) pose(aim.alpha + m * off, aim.beta, aim.gamma, t0 + i / 60);
+        for (let i = 0; i < 20; i++) pose(ahead.alpha + m * off, ahead.beta, ahead.gamma, t0 + i / 60);
         r.aim();
       }
       const read = [];
@@ -115,7 +116,7 @@ describe("the owner's strokes", () => {
         const t = ms / 1000 * slow;
         if (type === 'o') { const s = pose(a, b, c, t); if (s) read.push({ ...s, t }); continue; }
         const turning = Math.hypot(ra, rb, rc), k = 1 / slow / slow;
-        if (turning > peak) { peak = turning; at = t; }
+        if (turning > peak && (list === takes || Math.abs(ms - beat) < 620)) { peak = turning; at = t; }
         r.move({
           acceleration: { x: m * a * k, y: b * k, z: c * k }, accelerationIncludingGravity: { x: m * gx, y: gy, z: gz },
           rotationRate: { alpha: ra / slow, beta: m * rb / slow, gamma: m * rc / slow },
@@ -149,6 +150,23 @@ describe("the owner's strokes", () => {
     expect(all.filter(t => t.kind === 'none').map(t => t.extra)).toEqual([0, 0, 0, 0, 0]);
     expect(all.reduce((n, t) => n + t.extra, 0)).toBeLessThanOrEqual(mostFalse);
     expect(strokes.reduce((sum, t) => sum + t.late, 0) / strokes.length).toBeLessThanOrEqual(0.05);
+  });
+
+  // Recorded at ease: some 60 % as fast as the first time, with the glass up, a drop of the arm before the
+  // forehand and a quick way back after it. Before, 45 of these 54 were read right, with 18 false ones.
+  // The brushed ones come out as drives: with the glass up nothing brushes over the ball.
+  it.each([
+    ['as recorded', {}, 1, 5],
+    ['in the left hand', { left: true }, 1, 5],
+    ['softer still', { slow: 1.5 }, 2, 3],
+    ['aimed 25 degrees to one side', { off: 25 }, 1, 3],
+  ])('are also read when played softly: %s', (_, how, mostLost, mostFalse) => {
+    const all = replay(how, soft), strokes = all.filter(t => t.kind !== 'none' && t.kind !== 'serve');
+    const lost = strokes.filter(t => t.hit?.side !== sideOf(t.kind) || !['drive', 'topspin', 'smash'].includes(t.shot));
+    expect(lost.length).toBeLessThanOrEqual(mostLost);
+    expect(all.filter(t => t.kind === 'serve' && t.hit)).toHaveLength(6);
+    expect(all.filter(t => t.kind === 'smash').map(t => t.shot)).toEqual(Array(6).fill('smash'));
+    expect(all.reduce((n, t) => n + t.extra, 0)).toBeLessThanOrEqual(mostFalse);
   });
 
   /** One stroke of a take as poses, the hit at time 0. */

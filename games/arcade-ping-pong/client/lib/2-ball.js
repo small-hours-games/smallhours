@@ -60,9 +60,9 @@
     n = n.map(a => a * side);
     const power = clamp((speed - 1.7) / 11, 0, 1), rise = v[1] / speed;
     // Spin comes from going up or down past the ball. A closed face only gets a ball over the net by
-    // brushing it; an open one cuts under it, but only on the way down: many hold it open and hit flat.
+    // brushing it; an open one cuts under it, but only when it clearly goes down: many hold it open and hit flat.
     const closed = Math.max(0, -n[1]), open = Math.max(0, n[1]);
-    let spin = clamp(rise * clamp(speed / 4, 0, 1) + closed * 0.6 - open * 0.6 * clamp(-rise * 3, 0, 1), -1, 1);
+    let spin = clamp(rise * clamp(speed / 4, 0, 1) + closed * 0.6 - open * 0.6 * clamp((-rise - 0.3) * 3, 0, 1), -1, 1);
     let kind = spin > 0.3 ? 'topspin' : spin < -0.3 ? 'chop' : 'drive', pace = 3.1 + power * 3.4;
     let x = 0.42 * Math.tanh(1.5 * (n[0] * 0.6 + v[0] / speed * 0.4)), z = -(0.62 + power * 0.5);
     // Hitting down on a high ball is a smash, not a chop: from up there the table lies below.
