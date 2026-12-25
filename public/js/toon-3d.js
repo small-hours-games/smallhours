@@ -177,7 +177,8 @@
     var inv = new THREE.Matrix4().copy(src.matrixWorld).invert();
     var names = ['head', 'legL', 'legR', 'armL', 'armR'];
     // opts.joints: knees, feet and elbows stay parts of their own (six more draws), where the rig has them.
-    var bends = opts && opts.joints && rig.joints ? { kneeL: 'legL', kneeR: 'legR', footL: 'kneeL', footR: 'kneeR', elbowL: 'armL', elbowR: 'armR' } : {};
+    var bends = opts && opts.joints && rig.joints ? { kneeL: 'legL', kneeR: 'legR', footL: 'kneeL', footR: 'kneeR', elbowL: 'armL', elbowR: 'armR', handR: 'elbowR' } : {};
+    Object.keys(bends).forEach(function (n) { if (!rig.joints[n]) delete bends[n]; });
     if (Object.keys(bends).length) { rig = Object.assign({}, rig, rig.joints); names = names.concat(Object.keys(bends)); }
     var buckets = { torso: [], eyes: [] };
     names.forEach(function (n) { buckets[n] = []; });
@@ -238,7 +239,7 @@
     return {
       group: group, torso: parts.torso, head: parts.head, eyes: parts.eyes,
       armL: parts.armL, armR: parts.armR, legL: parts.legL, legR: parts.legR,
-      kneeL: parts.kneeL, kneeR: parts.kneeR, footL: parts.footL, footR: parts.footR, elbowL: parts.elbowL, elbowR: parts.elbowR,
+      kneeL: parts.kneeL, kneeR: parts.kneeR, footL: parts.footL, footR: parts.footR, elbowL: parts.elbowL, elbowR: parts.elbowR, handR: parts.handR,
       material: mat, meta: rig.meta, shoulderY: rig.shoulderY,
       phase: 0, clock: Math.random() * 4, blinkIn: 1 + Math.random() * 3, mix: { run: 0, mood: 0 },
     };

@@ -29,45 +29,53 @@
   };
   var CREW = Object.keys(CAST);
 
-  // The same steps for everybody, each in their own way: how late, how big, how stiff.
-  var STYLE = { nova: { late: 0, big: 0.95, stiff: 4 }, glitch: { late: 0, big: 1.05, twitch: true }, byte: { late: 0.2, big: 0.72 }, turbo: { late: -0.04, big: 1.2 } };
+  // The same steps for everybody, each in their own way: how late, how big, how sharp.
+  var STYLE = { nova: { late: 0, big: 0.95, sharp: 0.12 }, glitch: { late: 0, big: 1.05, sharp: 0.08, twitch: true }, byte: { late: 0.2, big: 0.72, sharp: 0 }, turbo: { late: -0.04, big: 1.2, sharp: 0.05 } };
 
+  // Angles as in robot-dance.js, L is the left of the screen: h thigh forward, k knee bent, w leg out to the
+  // side; a arm out and up, s arm forward, e forearm forward, f forearm curled up. squash: down in both knees.
   function blank() {
-    return { x: 0, y: 0, z: 0, squash: 0, lean: 0, tip: 0, turn: 0, twist: 0, headX: 0, headY: 0, headZ: 0,
-      armL: 0.2, armR: 0.2, swingL: 0, swingR: 0, legL: 0, legR: 0, spread: 0.06, show: 1 };
+    return { x: 0, y: 0, z: 0, squash: 0, lean: 0, tip: 0, turn: 0, twist: 0, headX: 0, headY: 0, headZ: 0, boost: 0,
+      aL: 0.2, aR: 0.2, sL: 0, sR: 0, eL: 0.25, eR: 0.25, fL: 0, fR: 0, hL: 0, hR: 0, kL: 0.06, kR: 0.06, wL: 0.06, wR: 0.06, show: 1 };
   }
+  var ZERO = blank();
+  function leg(o, s, h, k, w) { var L = s > 0 ? 'R' : 'L'; o['h' + L] = h; o['k' + L] = k; if (w != null) o['w' + L] = w; }
+  function arm(o, s, a, fwd, e, f) { var L = s > 0 ? 'R' : 'L'; o['a' + L] = a; o['s' + L] = fwd; o['e' + L] = e; o['f' + L] = f || 0; }
+  function both(o, a, fwd, e, f) { arm(o, 1, a, fwd, e, f); arm(o, -1, a, fwd, e, f); }
+  function walk(o, u) { o.hL = 0.65 * Math.sin(u); o.hR = -o.hL; o.kL = 0.2 + 0.8 * Math.max(0, Math.cos(u)); o.kR = 0.2 + 0.8 * Math.max(0, -Math.cos(u)); }
 
-  // Each step takes the time in the bar (0..4 beats) and writes the pose. `h` is 1 on the beat.
+  // Each step writes the pose of half-beat n of a bar, 0..7; they flow from one to the next.
   var STEPS = [
-    function punch(o, b, h, air) {
-      var up = Math.floor(b) % 2;
-      o.y = 0.34 * air; o.squash = 0.16 * h;
-      o.armL = up ? 2.7 : 0.7; o.armR = up ? 0.7 : 2.7;
-      o.lean = (up ? 1 : -1) * 0.12 * air; o.spread = 0.2 * air + 0.06;
+    function punch(o, n) {
+      var s = n % 4 < 2 ? 1 : -1;
+      if (n % 2) { o.squash = 0.34; both(o, 0.5, 0.5, 1.5); o.twist = 0.12 * s; return; }
+      arm(o, s, 2.5, 0, 0.1, 0.2); arm(o, -s, 0.5, 0.4, 1.5); o.lean = -0.14 * s; o.twist = -0.2 * s; o.headX = -0.1;
+      leg(o, -s, 0.5, 0.9, 0.2);
     },
-    function sideStep(o, b, h, air) {
-      var s = Math.sin(Math.PI * b / 2);
-      o.x = 0.42 * s; o.y = 0.08 * air; o.lean = -0.16 * s; o.squash = 0.1 * h;
-      o.swingL = 0.9 * s; o.swingR = -0.9 * s; o.legL = 0.4 * s; o.legR = -0.4 * s; o.headZ = 0.15 * s;
+    function sideStep(o, n) {
+      var s = n < 4 ? 1 : -1, out = n % 4 < 2;
+      o.x = (out ? 0.42 : 0.12) * s; o.squash = n % 2 ? 0.24 : 0.06; o.lean = (out ? 0.12 : -0.06) * s; o.headZ = -0.12 * s;
+      if (n % 2) leg(o, out ? -s : s, 0.7, 1.3, 0.1); else leg(o, s, 0.1, 0.2, out ? 0.4 : 0.1);
+      arm(o, s, 0.5, out ? 0.9 : -0.5, 1.1); arm(o, -s, 0.5, out ? -0.5 : 0.9, 1.1);
     },
-    function wave(o, b, h) {
-      var s = Math.sin(Math.PI * b / 2);
-      o.lean = 0.16 * s; o.armL = 2.6 - 0.45 * s; o.armR = 2.6 + 0.45 * s; o.squash = 0.12 * h; o.headZ = -0.14 * s;
+    function wave(o, n) {
+      var s = n % 4 < 2 ? 1 : -1, k = n % 2 ? 0.35 : 1;
+      o.lean = 0.18 * s * k; o.squash = n % 2 ? 0.22 : 0.05; o.headZ = -0.14 * s * k; o.x = 0.1 * s * k;
+      arm(o, s, 2.05, 0, 0.1, 0.1 + 0.3 * k); arm(o, -s, 2.45, 0, 0.1, 0.9 - 0.4 * k);
     },
-    function twist(o, b, h) {
-      var s = Math.cos(Math.PI * b);
-      o.twist = 0.6 * s; o.armL = 1.25; o.armR = 1.25; o.swingL = 0.5 * s; o.swingR = -0.5 * s;
-      o.squash = 0.14 * h; o.legL = 0.22 * s; o.legR = -0.22 * s; o.headY = -0.35 * s;
+    function twist(o, n) {
+      var s = n % 2 ? 1 : -1;
+      o.squash = n % 4 > 1 ? 0.4 : 0.22; o.twist = 0.55 * s; o.headY = -0.3 * s; both(o, 0.9, 0.5, 1.2);
+      leg(o, s, 0.25, 0.5, 0.2); leg(o, -s, 0, 0.1, 0.2);
     },
-    function clap(o, b, h, air) {
-      var off = Math.floor(b) % 2;
-      o.y = off ? 0.16 * air : 0; o.squash = 0.12 * h;
-      o.armL = o.armR = off ? 2.95 - 0.3 * (1 - h) : 1.5; o.headX = off ? -0.2 : 0.12 * h;
+    function clap(o, n) {
+      if (n % 2) { o.squash = 0.36; both(o, 0.9, 0.2, 1.1, 0.4); o.headX = 0.12; return; }
+      if (n % 4) { both(o, 2.35, 0, 0.1, 0.85); o.headX = -0.2; } else { both(o, 0.35, 1.2, 0.8); leg(o, n ? 1 : -1, 0.6, 1.1, 0.15); o.headX = 0.1; }
     },
-    function march(o, b, h, air) {
-      var up = Math.floor(b) % 2;
-      o.legL = up ? -1.05 * air : 0; o.legR = up ? 0 : -1.05 * air;
-      o.swingL = up ? 0.8 * air : -0.8 * air; o.swingR = -o.swingL; o.y = 0.06 * air; o.squash = 0.08 * h;
+    function march(o, n) {
+      var s = n % 4 < 2 ? 1 : -1;
+      if (n % 2) { o.squash = 0.2; both(o, 0.3, 0.2, 1.2); return; }
+      leg(o, s, 1.35, 1.6, 0.1); arm(o, -s, 0.3, 1.1, 1.2); arm(o, s, 0.3, -0.7, 0.9); o.twist = 0.2 * s; o.tip = 0.06;
     },
   ];
 
@@ -77,9 +85,20 @@
     return (k * 2 + Math.floor(hash(Math.floor(k / STEPS.length), 11) * 2) + Math.floor(k / 3)) % STEPS.length;
   }
 
-  // In a drop the robots dance after her: her pose of half a beat ago, with what their joints can do.
+  /** Their own steps at beat x of a bar, on the same kind of curve as her dance. */
+  var keys = [blank(), blank(), blank(), blank()];
+  function steps(o, bar, x, sharp) {
+    var q = 2 * x, q0 = Math.floor(q);
+    for (var n = 0; n < 4; n++) {
+      var at = q0 - 1 + n, on = bar + Math.floor(at / 8);
+      STEPS[stepOf(on)](Object.assign(keys[n], ZERO), ((at % 8) + 8) % 8);
+    }
+    return SH.lobbySinger.curve(o, keys[0], keys[1], keys[2], keys[3], q - q0, sharp);
+  }
+
+  // In a drop the robots dance after her: her pose of half a beat ago, with their own arms and legs.
   var echo = {}, echoCtx = { out: echo }, echoLoc = {}, echoOf = null;
-  function follow(o, loc, h) {
+  function follow(o, loc) {
     var her = echo;
     if (echoOf !== loc) {   // worked out once for all four
       var i = loc.beatInBar + loc.phase - 0.5;
@@ -91,17 +110,19 @@
       SH.lobbySinger.pose(echoLoc, echoCtx);
       echoOf = loc;
     }
-    // Their arms have no elbows: a bent arm points where her hand is.
-    o.armL = Math.max(0.1, Math.min(3, her.aL + 0.4 * her.eL)); o.armR = Math.max(0.1, Math.min(3, her.aR + 0.4 * her.eR));
-    o.swingL = Math.max(-1.6, her.sL - 0.4 * her.fL); o.swingR = Math.max(-1.6, her.sR - 0.4 * her.fR);
-    o.y = 0.4 * her.y; o.x = 0.5 * her.hip; o.lean = 0.5 * her.lean - 0.6 * her.hip; o.twist = her.twist; o.turn = her.flip ? 0 : 0.6 * her.turn;
-    o.squash = 0.1 * h + 0.2 * Math.min(1, Math.min(her.kL, her.kR)); o.spread = 0.06 + 0.4 * Math.max(her.wL, her.wR) - 0.04;
+    // Their heads are wide: hands go up beside them, not over them.
+    ['L', 'R'].forEach(function (L) {
+      o['a' + L] = Math.max(0.1, Math.min(2.6, her['a' + L])); o['s' + L] = Math.min(1.6, -her['s' + L]);
+      o['e' + L] = Math.max(0, 0.9 * her['f' + L]); o['f' + L] = Math.max(-0.9, Math.min(her['a' + L] > 1.4 ? 0.8 : 1.6, her['e' + L]));
+      o['h' + L] = 0.85 * her['h' + L]; o['k' + L] = 0.85 * her['k' + L]; o['w' + L] = 0.06 + 0.8 * her['w' + L];
+    });
+    o.y = 0.4 * her.y; o.x = 0.5 * her.hip + 0.5 * her.sway; o.lean = 0.5 * her.lean - 0.6 * her.hip; o.tip = 0.4 * her.tip; o.twist = her.twist; o.turn = her.flip ? 0 : 0.6 * Math.atan2(Math.sin(her.turn), Math.cos(her.turn));
     o.headZ = her.headZ; o.headX = 0.6 * her.headX;
   }
 
   /**
    * A performer's pose at a located moment (songLocate). ctx: { talk: has a line now, reduced }.
-   * x, y, z are metres from the spot; angles in radians; armL/armR 0 hangs down, 3 points up.
+   * x, y, z are metres from the spot; angles in radians (see blank).
    */
   function pose(loc, who, ctx) {
     var c = ctx || {}, o = c.out ? Object.assign(c.out, blank()) : blank();
@@ -119,41 +140,40 @@
     }
     if (loc.stage === 'fall') {
       var f = clamp(loc.fallProgress);
-      o.squash = 0.2 * f; o.headX = -0.35; o.armL = o.armR = 0.7;
+      o.squash = 0.35 * f; o.headX = -0.35; both(o, 0.7, 0.3, 0.8);
       return o;
     }
     if (loc.stage === 'outro') {
-      o.armL = 2.5 + 0.35 * Math.sin(loc.t * 9 + CREW.indexOf(who)); o.headZ = 0.1; o.lean = 0.05 * Math.sin(loc.t * 3);
+      arm(o, -1, 2.2, 0, 0.1, 0.5 + 0.45 * Math.sin(loc.t * 9 + CREW.indexOf(who))); o.headZ = 0.1; o.lean = 0.05 * Math.sin(loc.t * 3);
       return o;
     }
-    var late = style.late;
-    b = (b - late + 4) % 4;
-    var p = b % 1;
-    if (style.stiff) { p = Math.min(1, Math.floor(p * style.stiff * 1.0001) / (style.stiff - 1)); b = Math.floor(b) + Math.min(0.99, p); }
-    var h = Math.pow(1 - p, 3), air = Math.sin(Math.PI * Math.min(1, p / 0.88));
+    b -= style.late;
     if (loc.riser) {
       // Everyone crouches lower and lower, trembling, then the drop throws them up.
       var r = (loc.beatInBar + loc.phase) / 4;
-      o.squash = 0.3 * r; o.headX = 0.25 * r; o.armL = o.armR = 0.4 + 0.5 * r;
+      o.squash = 0.75 * r; o.headX = 0.25 * r; both(o, 0.4 + 0.3 * r, -0.6 * r, 0.5 + 0.5 * r); o.tip = 0.15 * r;
       o.x = 0.03 * r * Math.sin(loc.t * 70 + CREW.indexOf(who));
     } else if (loc.kind === 'b') {
       // Quiet parts: slow swaying together, one arm up like a lighter.
-      var s = Math.sin(Math.PI * b / 2);
-      o.lean = 0.11 * s; o.headZ = -0.12 * s; o.x = 0.12 * s; o.squash = 0.04 * Math.pow(1 - (b % 2) / 2, 3);
-      o.armL = c.talk ? 1.1 + 0.5 * s : 2.5 - 0.3 * s; o.armR = 0.25;
+      var s = Math.sin(Math.PI * b / 2), dip = 0.5 - 0.5 * Math.cos(TAU * b);
+      o.lean = 0.11 * s; o.headZ = -0.12 * s; o.x = 0.12 * s; o.squash = 0.05 + 0.1 * dip;
+      if (c.talk) arm(o, -1, 0.7 + 0.3 * s, 0.4, 1 + 0.3 * dip, 0.4); else arm(o, -1, 2.2 - 0.2 * s, 0, 0.1, 0.45 - 0.35 * s);
+      arm(o, 1, 0.3, 0.2 * s, 0.7 + 0.3 * dip);
+      leg(o, s > 0 ? -1 : 1, 0.25 * s * s, 0.6 * s * s, 0.12);
     } else {
-      var after = loc.kind === 'd' && loc.bars && SH.lobbySinger;
-      if (after) follow(o, loc, h); else STEPS[stepOf(loc.bar)](o, b, h, air);
-      var size = style.big * (loc.kind === 'd' ? 0.75 + 0.35 * loc.energy : 0.62) * (0.7 + 0.3 * (loc.kick == null ? 1 : loc.kick));
-      ['x', 'y', 'lean', 'twist', 'legL', 'legR', 'swingL', 'swingR', 'headZ', 'headX', 'headY'].forEach(function (k) { o[k] *= size; });
-      o.squash *= Math.min(1.2, size);
+      var after = loc.kind === 'd';
+      if (after) follow(o, loc); else steps(o, loc.bar, b, style.sharp);
+      var size = style.big * (after ? 0.75 + 0.35 * loc.energy : 0.95);
+      ['x', 'y', 'lean', 'twist', 'headZ', 'headX', 'headY'].forEach(function (k) { o[k] *= size; });
+      size = Math.min(1.05, 0.25 + 0.8 * style.big);
+      ['hL', 'kL', 'hR', 'kR', 'squash'].forEach(function (k) { o[k] *= size; });
       if (loc.sectionStart) o.turn = TAU * ease(loc.phase);            // a spin into every drop
       if (who === 'turbo' && !after && loc.bar % 4 === 3) o.turn = TAU * ease(b / 4);
     }
     if (style.twitch && hash(loc.i * 2 + (loc.phase > 0.5 ? 1 : 0), 5) > 0.72) { o.x += 0.09; o.headZ += 0.3; o.twist -= 0.25; }
     if (loc.sinceDrop < loc.beatLen) {
       var up = Math.sin(Math.PI * loc.sinceDrop / loc.beatLen);
-      o.y = 0.5 * up; o.armL = o.armR = 2.8;
+      o.y = 0.5 * up; both(o, 2.4, 0, 0.1, 0.3); o.hL = o.hR = 0.8 * up; o.kL = o.kR = 1.4 * up;
     }
     // Whoever has a line steps up to the front.
     if (c.talk) { o.z += 0.6 * clamp(c.talk); o.headY *= 0.3; }
@@ -182,24 +202,24 @@
     var k, jump = Math.sin(Math.PI * clamp((u - CRASH.hit) / 0.5));
     function goTo(a, b, t, lift) { o.x = mix(a.x, b.x, t); o.z = mix(a.z, b.z, t); o.y = (lift || 0) * Math.sin(Math.PI * t); }
     if (who === 'turbo') {
-      if (u < CRASH.off) { k = (u + CRASH.pre) / (CRASH.pre + CRASH.off); o.squash = 0.3 * k; o.x += 0.05 * k * Math.sin(u * 70); o.boost = k; o.armL = o.armR = 0.5; }
+      if (u < CRASH.off) { k = (u + CRASH.pre) / (CRASH.pre + CRASH.off); o.x += 0.05 * k * Math.sin(u * 70); o.boost = k; o.squash = 0.6 * k; both(o, 0.5, -0.4, 0.6); }
       else if (u < CRASH.home) o.show = 0;
       else { o.headX = 0.5; o.tip = 0.18; o.turn = 0.7; if (u > 10 && u < 10.9) { o.y = 0.3 * Math.sin(Math.PI * clamp((u - 10) / 0.5)); o.turn = -0.5; o.headX = 0; } }
       return o;
     }
     if (who === 'nova') {
       if (u < CRASH.hit) return null;
-      if (u < 1.9) { o.y = 0.45 * jump; o.armL = o.armR = 1.6; o.headX = 0.3; }
+      if (u < 1.9) { o.y = 0.45 * jump; both(o, 1.5, 0.2, 0.3, 1); o.hL = o.hR = 0.6 * jump; o.kL = o.kR = 1.1 * jump; o.headX = 0.3; }
       else if (u < 14.4) {
         goTo(home, at, ease((u - 1.9) / 0.8), 0.5);
         if (u > 2.7) {
           var calm = 1 - ease((u - 6.1) / 0.9);                       // walking up and down the edge
           o.x = at.x + Math.sin((u - 2.7) * 1.7) * 0.65 * calm; o.turn = 1.1 * Math.cos((u - 2.7) * 1.7) * calm;
-          if (u < 7) { o.legL = 0.6 * Math.sin(u * 10); o.legR = -o.legL; o.armL = o.armR = 2.3 + 0.12 * Math.sin(u * 16); }
-          else if (u < 9.2) { o.tip = 0.42; o.headX = 0.35; o.armL = o.armR = 0.9; }                 // peering down at the board
-          else if (u < 10) { o.armL = o.armR = 1.5; }
-          else if (u < 11.6) { o.turn = 1.1; o.armR = 1.7 + 0.25 * Math.sin(u * 22); o.swingR = -1.2; o.y = 0.08 * Math.abs(Math.sin(u * 11)); }  // telling Turbo off
-          else { o.headX = 0.2; o.armL = o.armR = 0.8 + 0.3 * Math.sin(u * 9); }
+          if (u < 7) { walk(o, u * 10); both(o, 1.9, 0, 0.2, 1 + 0.15 * Math.sin(u * 16)); }
+          else if (u < 9.2) { o.tip = 0.42; o.squash = 0.35; o.headX = 0.35; both(o, 0.6, 0.6, 1); }                 // peering down at the board
+          else if (u < 10) both(o, 1.2, 0, 0.2, 1.1);
+          else if (u < 11.6) { o.turn = 1.1; arm(o, 1, 0.7, 1.2, 0.5 + 0.45 * Math.sin(u * 22)); arm(o, -1, 0.9, 0, 0.2, -1.2); o.y = 0.08 * Math.abs(Math.sin(u * 11)); }  // telling Turbo off
+          else { o.headX = 0.2; both(o, 0.7, 0.5, 1 + 0.4 * Math.sin(u * 9)); }
         }
       } else goTo(at, home, ease((u - 14.4) / 1), 0.8);
       return o;
@@ -213,15 +233,15 @@
         o.show = (u >= 8.2 && u < 8.6) || (u >= 14.5 && u < 15) ? (Math.floor(u * 24) % 2 ? 0 : 1) : 1;
         return o;
       }
-      o.x = at.x; o.z = at.z; o.tip = 0.3 * (1 - toss); o.armL = 0.6 + 2.1 * toss; o.armR = 0.4 + 1.2 * toss; o.squash = 0.12 * (1 - toss);
+      o.x = at.x; o.z = at.z; o.tip = 0.3 * (1 - toss); arm(o, -1, 0.5 + 1.9 * toss, 0.5 * (1 - toss), 1.1 * (1 - toss), 0.3 * toss); arm(o, 1, 0.4 + 0.9 * toss, 0.5, 0.9); o.squash = 0.5 * (1 - toss);
       o.show = u < 8.6 || u >= 14.5 ? (Math.floor(u * 24) % 2 ? 0 : 1) : 1;
       return o;
     }
     if (u < CRASH.hit) return null;
-    if (u < 7.4) { o.lean = 0.35 * (1 - clamp((u - CRASH.hit) / 1.1)) * Math.sin(u * 14); o.headX = 0.25; o.armR = 1.1 + 0.2 * Math.sin(u * 12); o.swingR = -0.9; return o; }
-    if (u < 8.9) { k = ease((u - 7.4) / 1.5); goTo(home, at, k, 0.25); o.lean = 0.22 * Math.sin(u * 8); o.legL = 0.6 * Math.sin(u * 14); o.legR = -o.legL; }
-    else if (u < 14.6) { o.x = at.x; o.z = at.z; o.tip = 0.28 * (1 - toss); o.armR = 0.6 + 2.1 * toss; o.armL = 0.4 + 1.2 * toss; o.squash = 0.12 * (1 - toss); }
-    else { k = ease((u - 14.6) / 1.4); goTo(at, home, k, 0.25); o.legL = 0.6 * Math.sin(u * 14); o.legR = -o.legL; }
+    if (u < 7.4) { o.lean = 0.35 * (1 - clamp((u - CRASH.hit) / 1.1)) * Math.sin(u * 14); o.headX = 0.25; arm(o, -1, 0.6, 1, 0.8 + 0.4 * Math.sin(u * 12)); return o; }
+    if (u < 8.9) { k = ease((u - 7.4) / 1.5); goTo(home, at, k, 0.25); o.lean = 0.22 * Math.sin(u * 8); walk(o, u * 14); }
+    else if (u < 14.6) { o.x = at.x; o.z = at.z; o.tip = 0.28 * (1 - toss); arm(o, -1, 0.5 + 1.9 * toss, 0.5 * (1 - toss), 1.1 * (1 - toss), 0.3 * toss); arm(o, 1, 0.3 + 0.5 * toss, 0.2, 0.4); o.squash = 0.45 * (1 - toss); }
+    else { k = ease((u - 14.6) / 1.4); goTo(at, home, k, 0.25); walk(o, u * 14); }
     return o;
   }
 
@@ -231,7 +251,7 @@
   var MIDDLE = 0.5;      // where the stage's middle is across the bar
   // The small show, only the robots' own dance (robot-dance.js): a lower bar, no singer, no Prof. Byte.
   var SMALL = 2.25;
-  /** opts.dance: a beat map with drops, for the small show. */
+  /** opts.dance: a beat map with drops, for the small show; opts.map: the song's map otherwise. Nothing is on stage until all `steps` have run. */
   function create(THREE, el, opts) {
     var dance = (opts && opts.dance) || null, crew = dance ? SH.robotDance.LINE : CREW;
     var S = SH.stage3d, T = SH.toon, low = S.lowPower;
@@ -373,7 +393,7 @@
     var sparks = S.createSparkPool(THREE, scene, low ? 28 : 48, new THREE.OctahedronGeometry(0.05), { glow: true });
 
     // ---- The cast ----
-    var actors = {}, spare = {}, star = dance ? null : singer.create(THREE, scene), starPose = {}, starCtx = { out: starPose };
+    var actors = {}, spare = {}, star = null, starPose = {}, starCtx = { out: starPose };
     function ring(color, size) {
       var m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2), T.groundMark(THREE, color));
       m.scale.setScalar(size);
@@ -383,12 +403,13 @@
     }
     var starRing = ring('#facc15', 0.5);
     starRing.visible = false;
-    // The small show is built in steps, while nothing of it is seen (lobby-show.js runs them one by one).
-    var steps = [];
+    // Built in steps, while nothing of it is seen (lobby-show.js runs them one by one).
+    var build = [];
+    if (!dance) build.push(function () { star = api.star = singer.create(THREE, scene); });
     function cast(who, n, rig) {
       var d = CAST[who];
       rig = rig || (SH.aiRobotRig && SH.aiRobotRig(THREE, d.persona)) || SH.avatarRig(THREE, '🤖', { smooth: true });
-      var body = T.bake(THREE, rig, { joints: !!dance }), holder = new THREE.Group();
+      var body = T.bake(THREE, rig, { joints: true }), holder = new THREE.Group();
       holder.add(body.group);
       holder.scale.setScalar(d.size);
       scene.add(holder);
@@ -396,47 +417,69 @@
       spare[who] = {};
     }
     crew.forEach(function (who, n) {
-      if (!dance) { cast(who, n); return; }
       var rig = null;
-      steps.push(function () { rig = SH.aiRobotRig(THREE, CAST[who].persona); }, function () { cast(who, n, rig); rig = null; });
+      build.push(function () { rig = SH.aiRobotRig(THREE, CAST[who].persona); }, function () { cast(who, n, rig); rig = null; });
     });
-    if (dance) steps.push(
+    build.push(
       function () { return renderer.compileAsync ? renderer.compileAsync(scene, camera) : null; },
       function () {
         // One picture with everything in it, for the textures and the shapes. Nobody sees it.
-        var t = dance.drops[0].jump + 0.2;
-        api.render({ loc: songLocate(dance, t), dt: 0.016, ms: 16, no: 0, talk: {} });
-        lastDrop = -1; burst.value = 99; live = 0;
+        var map = dance || opts.map;
+        if (map) api.render({ loc: songLocate(map, dance ? dance.drops[0].jump + 0.2 : map.dropTime + 1), dt: 0.016, ms: 16, no: 0, talk: {}, mouth: 0, wordHit: 0, crashAt: null });
+        lastDrop = -1; burst.value = 99; live = heat.value = lastFeet = 0;
+        if (!dance) { ext = WIDE; camY = 1.1; camX = 0; }
+        crew.forEach(function (who) { actors[who].shown = null; });
         renderer.clear();
       }
     );
 
+    var q2 = {}, level = new THREE.Quaternion();
+    /** Arms and legs from their angles. Returns how far the body comes down, so that the lower foot stands on the floor. */
+    function limbs(b, o) {
+      if (!b.kneeL) return 0;     // a stand-in without joints
+      var low = 0, reach = [0, 0];
+      ['L', 'R'].forEach(function (L, n) {
+        var h = o['h' + L], k = o['k' + L], w = o['w' + L];
+        reach[n] = -b['knee' + L].position.y * Math.cos(h) * Math.cos(w) - b['foot' + L].position.y * (Math.cos(w) * Math.cos(h) * Math.cos(k) + Math.sin(h) * Math.sin(k));
+        low = Math.max(low, reach[n]);
+      });
+      ['L', 'R'].forEach(function (L, n) {
+        var side = n ? 1 : -1, h = o['h' + L], k = o['k' + L], flat = 1 - clamp((low - reach[n]) / 0.1);
+        b['leg' + L].rotation.set(-h, 0, side * o['w' + L]);
+        b['knee' + L].rotation.x = k;
+        // Flat on the floor, toes down in the air.
+        b['foot' + L].rotation.set((h - k) * flat + 0.45 * (1 - flat), 0, -side * o['w' + L] * flat);
+        // Prof. Byte's glass arm is made bent already, and bends less.
+        var less = n && b.handR ? 0.4 : 1;
+        b['arm' + L].rotation.set(-o['s' + L], 0, side * o['a' + L] * (less < 1 ? 0.6 : 1));
+        b['elbow' + L].rotation.set(-o['e' + L] * less, 0, side * o['f' + L] * less);
+      });
+      // The martini stays level, whatever the arm does.
+      if (b.handR) b.handR.quaternion.copy(level.copy(b.torso.quaternion).multiply(b.armR.quaternion).multiply(b.elbowR.quaternion).invert());
+      return low + b.kneeL.position.y + b.footL.position.y;
+    }
     function apply(who, o, dt, frame) {
       var a = actors[who], b = a.body, d = a.def, onStage = o.stage;
-      var near = onStage ? 1 : Math.min(1, ext / WIDE);
-      // When the picture closes in on her, the robots keep their size and place in the bar.
-      var x = onStage ? o.x : camX + (d.x + o.x) * near, y = onStage ? o.y : (1 - near) * (camY - 0.02) + o.y * near, z = onStage ? o.z : d.z + o.z;
-      a.holder.scale.setScalar(d.size * near);
+      // Each stands on its own spot of the floor, also when the camera closes in on her.
+      var x = onStage ? o.x : d.x + o.x, y = o.y, z = onStage ? o.z : d.z + o.z;
+      a.holder.scale.setScalar(d.size);
       a.holder.visible = o.show > 0.5;
-      if (a.mark) { a.mark.visible = o.show > 0.5; a.mark.position.set(x, 0.02 + y - o.y * near, z); a.mark.material.uniforms.uLift.value = Math.max(0, o.y); }
+      if (a.mark) { a.mark.visible = o.show > 0.5; a.mark.position.set(x, 0.02, z); a.mark.material.uniforms.uLift.value = Math.max(0, o.y); }
       if (o.show <= 0.5) return;
-      var sq = o.squash;
-      // Knees: the body comes down and the legs fold out a little, instead of sinking into the floor.
-      b.group.position.set(0, 0, 0);
       a.holder.position.set(x, y, z);
-      a.holder.rotation.set(0, o.turn, o.lean > 0.5 || o.lean < -0.5 ? o.lean : o.lean * 0.45);
-      b.torso.position.y = -sq * 0.42;
-      b.torso.scale.set(1 + sq * 0.12, 1 - sq * 0.16, 1 + sq * 0.12);
-      b.torso.rotation.set(o.tip, o.twist, Math.abs(o.lean) > 0.5 ? 0 : o.lean * 0.7);
-      b.legL.scale.y = b.legR.scale.y = 1 - sq * 0.72;
-      b.legL.position.y = a.legY != null ? a.legY - sq * 0.42 : (a.legY = b.legL.position.y) - sq * 0.42;
-      b.legR.position.y = b.legL.position.y;
-      b.legL.rotation.set(o.legL, 0, -o.spread - sq * 0.4);
-      b.legR.rotation.set(o.legR, 0, o.spread + sq * 0.4);
-      b.armL.rotation.set(o.swingL, 0, -o.armL);
-      b.armR.rotation.set(o.swingR, 0, o.armR);
+      a.holder.rotation.set(0, o.turn, Math.abs(o.lean) > 0.5 ? o.lean : o.lean * 0.45);
+      // From one part of the show to the next they glide; what goes round or travels is taken as it is.
+      var q = a.shown || (a.shown = Object.assign({}, o)), k = dt ? 1 - Math.exp(-dt * 34) : 1;
+      for (var part in ZERO) q[part] += (o[part] - q[part]) * k;
+      // Down in the knees.
+      var fold = Math.acos(1 - 0.56 * Math.min(1, q.squash));
+      q2.hL = q.hL + fold; q2.hR = q.hR + fold; q2.kL = q.kL + 2 * fold; q2.kR = q.kR + 2 * fold;
+      q2.wL = q.wL + 0.3 * q.squash; q2.wR = q.wR + 0.3 * q.squash;
+      ['aL', 'aR', 'sL', 'sR', 'eL', 'eR', 'fL', 'fR'].forEach(function (n) { q2[n] = q[n]; });
+      b.torso.rotation.set(q.tip, q.twist, Math.abs(q.lean) > 0.5 ? 0 : q.lean * 0.7);
+      b.group.position.set(0, limbs(b, q2), 0);
       // A robot with a line looks up and nods on its words.
-      b.head.rotation.set(o.headX - 0.14 * frame.wordHit * a.talk, o.headY - o.twist * 0.5, o.headZ);
+      b.head.rotation.set(q.headX - 0.14 * frame.wordHit * a.talk, q.headY - q.twist * 0.5, q.headZ);
       a.blink -= dt;
       if (a.blink < -0.13) a.blink = 1.6 + Math.random() * 3.4;
       b.eyes.scale.y = a.blink < 0 ? 0.12 : 1;
@@ -470,23 +513,8 @@
     }
     /** A robot with knees, feet and elbows (robot-dance.js has the angles). Its height follows from its legs. */
     function bend(a, o, dt) {
-      var b = a.body, size = a.def.size, low = 0, reach = [0, 0];
-      ['L', 'R'].forEach(function (L, n) {
-        var h = o['h' + L], k = o['k' + L], w = o['w' + L];
-        reach[n] = -b['knee' + L].position.y * Math.cos(h) * Math.cos(w) - b['foot' + L].position.y * (Math.cos(w) * Math.cos(h) * Math.cos(k) + Math.sin(h) * Math.sin(k));
-        low = Math.max(low, reach[n]);
-      });
-      ['L', 'R'].forEach(function (L, n) {
-        var side = n ? 1 : -1, h = o['h' + L], k = o['k' + L], flat = 1 - clamp((low - reach[n]) / 0.1);
-        b['leg' + L].rotation.set(-h, 0, side * o['w' + L]);
-        b['knee' + L].rotation.x = k;
-        // Flat on the floor, toes down in the air.
-        b['foot' + L].rotation.set((h - k) * flat + 0.45 * (1 - flat), 0, -side * o['w' + L] * flat);
-        b['arm' + L].rotation.set(-o['s' + L], 0, side * o['a' + L]);
-        b['elbow' + L].rotation.set(-o['e' + L], 0, side * o['f' + L]);
-      });
-      var hang = -b.kneeL.position.y - b.footL.position.y;
-      a.holder.position.set(o.x, o.y + (low - hang) * size, o.z);
+      var b = a.body, size = a.def.size;
+      a.holder.position.set(o.x, o.y + limbs(b, o) * size, o.z);
       a.holder.rotation.set(0, o.turn, 0);
       a.holder.visible = a.mark.visible = o.show > 0;
       a.holder.scale.setScalar(size * Math.max(0.01, o.show));
@@ -517,7 +545,7 @@
     var probe = new THREE.Vector3(), tables = {}, live = 0, lastDrop = -1;
 
     var api = {
-      steps: steps, renderer: renderer, scene: scene, camera: camera, actors: actors, star: star,
+      steps: build, renderer: renderer, scene: scene, camera: camera, actors: actors, star: star,
       /**
        * frame: { loc, dt, ms, no, reduced, talk: { who: true }, mouth 0..1, wordHit 0..1, crashAt: u or null }
        */
@@ -601,7 +629,7 @@
       /** A picture of a robot on its own, standing, on a see-through ground: canvas is 2.1 metres of it high. */
       portrait: function (who, canvas) {
         var a = actors[who], w = canvas.width, h = canvas.height, hidden = [], px8 = new Uint8Array(w * h * 4);
-        apply(who, Object.assign(blank(), { stage: true, armL: 0.35, armR: 0.35 }), 0, { no: 1, wordHit: 0 });
+        apply(who, Object.assign(blank(), { stage: true, aL: 0.35, aR: 0.35 }), 0, { no: 1, wordHit: 0 });
         scene.children.forEach(function (o) { if (o !== a.holder && !o.isLight && o.visible) { o.visible = false; hidden.push(o); } });
         a.holder.scale.setScalar(1);
         var eye = new THREE.OrthographicCamera(-1.05 * w / h, 1.05 * w / h, 1.95, -0.15, 0.1, 30);
