@@ -171,12 +171,9 @@
         const label = amReady
           ? 'Ready ✓ (' + rc + '/' + rt + ') — Tap to Cancel'
           : 'Ready Next Hand (' + rc + '/' + rt + ')';
-        const adminAdvance = state.isAdmin
-          ? '<button type="button" class="tc-btn tc-btn-lg w-full min-h-[44px]" onclick="thSend(\'nextHand\')">Admin: Advance Now</button>'
-          : '';
         el.innerHTML =
           '<button type="button" class="tc-cta tc-cta-big' + (amReady ? ' tc-cta-gin' : '') + '" onclick="thSend(\'readyNextHand\')">' + label + '</button>' +
-          adminAdvance;
+          (msg.timeLeft != null ? '<p class="tc-auto-next">Goes on by itself after 30 seconds</p>' : '');
         return;
       }
       if (msg.phase === 'finished') {

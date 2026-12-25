@@ -18,6 +18,7 @@ export default function defineGame(sdk) {
     soloBlurb: 'Solo vs Dealer • Bet chips, hit, stand or double down!',
     music: true,
     roundCountdown: false,
+    phases: { settled: 30_000 },
     privateKeys: ['mySeat', 'myCanDouble', 'myCanSplit'],
   };
 }

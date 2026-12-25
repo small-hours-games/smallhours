@@ -20,6 +20,7 @@ export default function defineGame(sdk) {
     soloBlurb: 'Solo vs AI • Play No-Limit Hold’em against the bots!',
     music: true,
     roundCountdown: false,
+    phases: { showdown: 30_000 },
     ai: { default: 3, max: 5, choose: chooseHoldemAction },
     privateKeys: ['myHand', 'myToCall', 'myMinRaiseTo', 'myMaxBetTo', 'myCanCheck'],
   };

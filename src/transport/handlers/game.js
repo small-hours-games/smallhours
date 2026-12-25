@@ -2,140 +2,98 @@
 
 import { processAction, getView, checkEnd } from '../../engine/engine.js';
 import { getGame } from '../../games/registry.js';
-import { handleStartCategoryVote } from './vote.js';
+import { openCategoryVote } from './vote.js';
+import { updateLobby } from '../auto-start.js';
 import { getHostView } from '../host-view.js';
 import { computeSessionPoints } from '../../session/scoring.js';
 import { potStartBlocker, startPotGame, settlePot, isPotSpectator } from '../../pot/pot-room.js';
 
 /**
- * Handle START_VOTED_GAME message — admin starts whichever game the players voted for most.
- * Quiz chains through the category vote: first call opens it, second call starts the quiz.
+ * The countdown ran out: start the game with the most votes. A game with a category vote
+ * (Quiz) opens that first; when its countdown runs out too, the game starts.
  *
- * @param {import('ws')} ws
- * @param {object} meta
  * @param {object} room
- * @param {object} msg
  * @param {object} ctx
  */
-export async function handleStartVotedGame(ws, meta, room, msg, ctx) {
-  const { send } = ctx;
-
-  if (!meta.playerId) {
-    send(ws, { type: 'ERROR', message: 'Not joined yet' });
-    return;
-  }
-  const player = room.players.get(meta.playerId);
-  if (!player || !player.isAdmin) {
-    send(ws, { type: 'ERROR', message: 'Only admin can start a game' });
-    return;
-  }
-
-  if (room.game || room.startingGame) return; // a repeated tap on Start
-
+export async function startVotedGame(room, ctx) {
   const gameType = room.pot ? room.pot.gameType : room.resolveWinningGame();
   if (!gameType) {
-    send(ws, { type: 'ERROR', message: 'No playable game has been voted for yet' });
+    updateLobby(room, ctx);
     return;
   }
-  const potBlocked = potStartBlocker(room, gameType);
-  if (potBlocked) {
-    send(ws, { type: 'ERROR', message: potBlocked });
+  const categoryVote = getGame(gameType)?.categoryVote;
+  if (categoryVote && !room.votingActive) {
+    await openCategoryVote(room, ctx);
     return;
   }
+  const config = room.optionsFor(gameType);
+  if (categoryVote) config.categoryId = room.resolveWinningCategory();
+  await startGameInRoom(room, gameType, config, ctx);
+}
 
-  if (getGame(gameType)?.categoryVote && !room.votingActive) {
-    await handleStartCategoryVote(ws, meta, room, msg, ctx);
-    return;
-  }
-
-  await handleStartMiniGame(ws, meta, room, { type: 'START_MINI_GAME', gameType, config: msg.config }, ctx);
+/** A start failed: tell everyone, and clear the votes so it isn't tried again on its own. */
+export function failStart(room, gameType, message, ctx) {
+  // Log it too, or a failed start leaves no trace on the server.
+  console.error(`[game] ${gameType} failed to start in room ${room.code}:`, message);
+  room.startingGame = false;
+  room.clearVotes();
+  ctx.broadcastToRoom(room.code, { type: 'ERROR', message, startFailed: true });
+  updateLobby(room, ctx);
 }
 
 /**
- * Handle START_MINI_GAME message — admin starts a mini-game (async: may fetch questions).
+ * Start a game in a room (async: may fetch questions).
  *
- * @param {import('ws')} ws
- * @param {object} meta
  * @param {object} room
- * @param {object} msg
+ * @param {string} gameType
+ * @param {object} config
  * @param {object} ctx
  */
-export async function handleStartMiniGame(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom, sendToPlayer, roomGameTypes, schedulePhaseTimer, getPlayerNames } = ctx;
+export async function startGameInRoom(room, gameType, config, ctx) {
+  const { broadcastToRoom, sendToPlayer, roomGameTypes, schedulePhaseTimer, getPlayerNames } = ctx;
 
-  if (!meta.playerId) {
-    send(ws, { type: 'ERROR', message: 'Not joined yet' });
-    return;
-  }
-
-  const player = room.players.get(meta.playerId);
-  if (!player || !player.isAdmin) {
-    send(ws, { type: 'ERROR', message: 'Only admin can start a game' });
-    return;
-  }
-
-  if (!msg.gameType) {
-    send(ws, { type: 'ERROR', message: 'gameType required' });
-    return;
-  }
-
-  // Preparing a quiz can take seconds. A second tap meanwhile would start a second
+  // Preparing a quiz can take seconds. Another start meanwhile would make a second
   // game and restart the countdown on every screen.
   if (room.game || room.startingGame) return;
 
-  const potBlocked = potStartBlocker(room, msg.gameType);
+  const potBlocked = potStartBlocker(room, gameType);
   if (potBlocked) {
-    send(ws, { type: 'ERROR', message: potBlocked });
+    failStart(room, gameType, potBlocked, ctx);
     return;
   }
 
-  let config = msg.config || {};
-
-  // Category-vote games (Quiz): resolve winning category from votes if no explicit override (per D-12, D-16)
-  if (getGame(msg.gameType)?.categoryVote && room.votingActive && !config.categoryId) {
-    config = { ...config, categoryId: room.resolveWinningCategory() };
-  }
-
   room.startingGame = true;
+  updateLobby(room, ctx);
   try {
-    const game = await room.startGame(msg.gameType, config);
-
-    // A concurrent RETURN_TO_LOBBY or second start may have cleared the game
-    // while we awaited. Guard before touching room.game to avoid a crash.
-    if (!room.game) {
-      send(ws, { type: 'ERROR', message: 'Game was cancelled before it started' });
-      return;
-    }
+    const game = await room.startGame(gameType, config);
 
     if (room.pot) startPotGame(room);
 
     broadcastToRoom(room.code, {
       type: 'MINI_GAME_STARTING',
-      gameType: msg.gameType,
+      gameType,
       gameId: game.id,
     });
 
     // Schedule phase timer for timer-driven games (first, so the views carry the time left)
-    roomGameTypes.set(room.code, msg.gameType);
-    const counting = ctx.startRoundCountdown?.(room, msg.gameType, 1);
-    if (!counting) schedulePhaseTimer(room, msg.gameType, { force: true });
+    roomGameTypes.set(room.code, gameType);
+    const counting = ctx.startRoundCountdown?.(room, gameType, 1);
+    if (!counting) schedulePhaseTimer(room, gameType, { force: true });
     const clock = ctx.timing ? ctx.timing(room) : {};
 
     // Send initial game state to each player
     const pNames = getPlayerNames(room);
     for (const [id] of room.players) {
       const view = getView(room.game, id);
-      sendToPlayer(id, { type: 'GAME_STATE', ...view, ...clock, gameType: msg.gameType, playerNames: pNames });
+      sendToPlayer(id, { type: 'GAME_STATE', ...view, ...clock, gameType, playerNames: pNames });
     }
     // Also broadcast to host displays
     // Host displays get the shared table straight away (same view as every later update)
     const hostView = getHostView(room.game, room.players.keys().next().value);
-    broadcastToRoom(room.code, { type: 'GAME_STATE', ...hostView, gameType: msg.gameType, phase: room.game.state.phase, ...clock, playerNames: pNames }, { hostsOnly: true });
+    broadcastToRoom(room.code, { type: 'GAME_STATE', ...hostView, gameType, phase: room.game.state.phase, ...clock, playerNames: pNames }, { hostsOnly: true });
     if (!counting) ctx.scheduleBotTurn?.(room);
   } catch (err) {
-    // The phone sees the message; log it too, or a failed start leaves no trace on the server.
-    console.error(`[game] ${msg.gameType} failed to start in room ${room.code}:`, err.message);
-    send(ws, { type: 'ERROR', message: err.message });
+    failStart(room, gameType, err.message, ctx);
   } finally {
     room.startingGame = false;
   }
@@ -165,6 +123,12 @@ export function handleGameAction(ws, meta, room, msg, ctx) {
 
   if (!msg.action || !msg.action.type) {
     send(ws, { type: 'ERROR', message: 'action with type required' });
+    return;
+  }
+
+  // The server's own clock sends this one; a phone must not cut a phase short.
+  if (msg.action.type === 'timerExpired') {
+    send(ws, { type: 'ERROR', message: 'Unknown action: timerExpired' });
     return;
   }
 
@@ -306,7 +270,7 @@ export function finishGame(room, endResult, ctx) {
   }
 
   stopRoomGame(room, ctx);
-  broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+  updateLobby(room, ctx);
 }
 
 /**
@@ -332,7 +296,7 @@ export function handleSurrender(ws, meta, room, _msg, ctx) {
       playerId: meta.playerId,
       username: player.username,
     });
-    broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+    updateLobby(room, ctx);
     return;
   }
 
@@ -352,7 +316,7 @@ export function handleSurrender(ws, meta, room, _msg, ctx) {
       playerId: meta.playerId,
       username: player.username,
     });
-    broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+    updateLobby(room, ctx);
     return;
   }
 

@@ -3,8 +3,9 @@
 // page's globals: state, send, escapeHtml, showToast, and audio on the TV.
 //
 // Phone: section (element id), render(msg), and optionally onEnter(), reset(),
-//        redraw() (after a resize, an error or a setting), lobbyOptions(),
-//        startConfig(), startLabel().
+//        redraw() (after a resize, an error or a setting), lobbyOptions(config):
+//        HTML for the game's options in the lobby; a button calls
+//        setGameOption({ name: value }), and the game's setup gets it in config.
 // TV:    render(msg), and optionally onEnter(msg), onLeave(msg), onMute(muted),
 //        scoreboard(msg, { names, ids, scores }) -> { entries?, roundLabel? },
 //        alwaysScoreboard (show it even before the game has scores),

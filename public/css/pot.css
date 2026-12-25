@@ -35,7 +35,7 @@
 .pot-tv-close { margin-top: 4px; font-size: .85rem; opacity: .7; }
 
 /* Pay to enter */
-#lobbySection.pot-locked #adminControls,
+#lobbySection.pot-locked #lobbyStart,
 #lobbySection.pot-locked #voteList,
 #lobbySection.pot-locked #lobbyPlayers,
 #lobbySection.pot-locked .lobby-chat,

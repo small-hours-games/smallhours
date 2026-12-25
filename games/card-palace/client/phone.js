@@ -3,7 +3,6 @@
     Object.assign(state, {
       shSelectedCards: [],
       shSwapSelected: { hand: null, faceUp: null },
-      shitheadDecks: 1,
       shWasTurn: false,
       shMoveTimer: null,
       shBurnTimer: null,
@@ -596,8 +595,7 @@
     }
 
     function setShDecks(n) {
-      state.shitheadDecks = n;
-      renderAdminControls();
+      setGameOption({ decks: n });
     }
 
     function shRedraw() {
@@ -613,13 +611,12 @@
       },
       redraw: shRedraw,
       reset: shMoveAnswered,
-      lobbyOptions() {
+      lobbyOptions(config) {
         return '<div class="grid grid-cols-3 gap-2">' + [1, 2, 4].map(n =>
           '<button onclick="setShDecks(' + n + ')" class="p-2.5 rounded-xl border-2 text-xs font-extrabold transition ' +
-          (state.shitheadDecks === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700') + '">' +
+          ((config.decks || 1) === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700') + '">' +
           n + ' deck' + (n > 1 ? 's' : '') + '<br><span class="font-normal text-[10px] opacity-75">' + (52 * n) + ' cards</span></button>'
         ).join('') + '</div>';
       },
-      startConfig() { return { decks: state.shitheadDecks || 1 }; },
     });
     if (SH.aliasGame) SH.aliasGame('card-palace', 'shithead');

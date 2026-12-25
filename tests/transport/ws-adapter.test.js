@@ -63,6 +63,7 @@ vi.mock('ws', () => ({
 
 // Mock fetchers (quiz.js imports cached-fetcher, ws-adapter imports cached-fetcher too)
 vi.mock('../../src/fetcher/cached-fetcher.js', () => ({
+  MAIN_CATEGORY_IDS: [9],
   fetchQuestions: vi.fn(),
   fetchCategories: vi.fn().mockResolvedValue({
     ok: true,
@@ -115,6 +116,16 @@ function connectPlayer(env, username, roomCode) {
   // Send JOIN_LOBBY
   ws.emit('message', JSON.stringify({ type: 'JOIN_LOBBY', username }));
   return ws;
+}
+
+/** Everyone votes for a game (and the quiz topic) and its countdown runs out. Needs fake timers. */
+async function startByVote(env, players, gameType, config = {}) {
+  env.room.gameOptions.set(gameType, config);
+  for (const ws of players) ws.emit('message', JSON.stringify({ type: 'SUGGEST_GAME', gameType }));
+  await vi.advanceTimersByTimeAsync(5000);
+  if (!env.room.votingActive) return;
+  for (const ws of players) ws.emit('message', JSON.stringify({ type: 'CATEGORY_VOTE', categoryId: 9 }));
+  await vi.advanceTimersByTimeAsync(5000);
 }
 
 /** Grab the playerId from the JOIN_OK response. */
@@ -560,46 +571,6 @@ describe('ws-adapter - GAME_ACTION', () => {
 });
 
 // -----------------------------------------------------------------------
-// RETURN_TO_LOBBY
-// -----------------------------------------------------------------------
-describe('ws-adapter - RETURN_TO_LOBBY', () => {
-  let env;
-  afterEach(() => env.manager.destroy());
-
-  it('returns ERROR when not joined', () => {
-    env = makeEnv();
-    const ws = makeFakeWs(env.room.code, 'player');
-    fakeWss.emit('connection', ws, makeFakeReq(`/ws/player/${env.room.code}`));
-    ws.emit('message', JSON.stringify({ type: 'RETURN_TO_LOBBY' }));
-    const err = ws._sent.find(m => m.type === 'ERROR' && /not joined/i.test(m.message));
-    expect(err).toBeDefined();
-  });
-
-  it('returns ERROR when player is not admin', () => {
-    env = makeEnv();
-    connectPlayer(env, 'Admin');    // first → admin
-    const ws2 = connectPlayer(env, 'Bob'); // second → not admin
-    ws2.emit('message', JSON.stringify({ type: 'RETURN_TO_LOBBY' }));
-    const err = ws2._sent.find(m => m.type === 'ERROR' && /only admin/i.test(m.message));
-    expect(err).toBeDefined();
-  });
-
-  it('admin can return to lobby and triggers LOBBY_UPDATE', async () => {
-    env = makeEnv();
-    const ws = connectPlayer(env, 'Admin');
-    connectPlayer(env, 'Bob');
-    await env.room.startGame('hilow', {});
-    expect(env.room.game).not.toBeNull();
-
-    ws.emit('message', JSON.stringify({ type: 'RETURN_TO_LOBBY' }));
-    expect(env.room.game).toBeNull();
-
-    const update = ws._sent.find(m => m.type === 'LOBBY_UPDATE');
-    expect(update).toBeDefined();
-  });
-});
-
-// -----------------------------------------------------------------------
 // Phase timers (quiz): each phase lasts its full duration, the next phase is
 // scheduled automatically, and the game ends on its last timer.
 // -----------------------------------------------------------------------
@@ -614,47 +585,60 @@ describe('ws-adapter - quiz phase timers', () => {
   const Q = (id) => ({ id, question: id + '?', correct_answer: 'A', incorrect_answers: ['B', 'C', 'D'], category: 'Test', difficulty: 'easy' });
   const phaseOf = (ws) => ws._sent.filter(m => m.type === 'GAME_STATE').at(-1)?.phase;
 
-  it('ignores repeated starts while a quiz is being prepared', async () => {
+  it('never starts twice while a quiz is being prepared', async () => {
     let answer;
     fetchQuestions.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
-    const start = JSON.stringify({ type: 'START_MINI_GAME', gameType: 'quiz', config: { categoryId: 9, questionCount: 1 } });
-    ws.emit('message', start);
-    ws.emit('message', start);
-    await vi.advanceTimersByTimeAsync(2000);
-    ws.emit('message', start);
+    await startByVote(env, [ws], 'quiz', { questionCount: 1 });
+    expect(env.room.startingGame).toBe(true);
+    expect(ws._sent.at(-1).state).toMatchObject({ starting: true, countdown: null });
+
+    ws.emit('message', JSON.stringify({ type: 'SUGGEST_GAME', gameType: 'gin-rummy' }));
+    ws.emit('message', JSON.stringify({ type: 'START_NOW' }));
+    connectPlayer(env, 'Bob');
+    await vi.advanceTimersByTimeAsync(35_000);
     answer({ ok: true, questions: [Q('q1')] });
     await vi.advanceTimersByTimeAsync(0);
     expect(ws._sent.filter(m => m.type === 'MINI_GAME_STARTING')).toHaveLength(1);
-    expect(fetchQuestions).toHaveBeenCalledTimes(1);
+    expect(env.room.gameType).toBe('quiz');
     expect(env.room.startingGame).toBe(false);
-
-    // ...and also once the game is running
-    ws.emit('message', start);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(ws._sent.filter(m => m.type === 'MINI_GAME_STARTING')).toHaveLength(1);
   });
 
-  it('allows a new start after preparing a quiz failed', async () => {
-    fetchQuestions.mockResolvedValueOnce({ ok: false, error: { message: 'down' } }).mockResolvedValueOnce({ ok: false, error: { message: 'down' } });
+  it('tells everyone when a start fails, and waits for new votes instead of retrying', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchQuestions.mockResolvedValue({ ok: false, error: { message: 'down' } });
+    env = makeEnv();
+    const a = connectPlayer(env, 'Alice');
+    const b = connectPlayer(env, 'Bob');
+    await startByVote(env, [a, b], 'quiz', { questionCount: 1 });
+    for (const ws of [a, b]) expect(ws._sent.filter(m => m.startFailed)).toHaveLength(1);
+    expect(a._sent.at(-1).state).toMatchObject({ starting: false, countdown: null, vote: { voted: 0, total: 2 } });
+
+    fetchQuestions.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchQuestions).not.toHaveBeenCalled();
+
+    fetchQuestions.mockResolvedValue({ ok: true, questions: [Q('q1')] });
+    await startByVote(env, [a, b], 'quiz', { questionCount: 1 });
+    expect(a._sent.filter(m => m.type === 'MINI_GAME_STARTING')).toHaveLength(1);
+    logged.mockRestore();
+  });
+
+  it('does not let a phone cut a phase short', async () => {
+    fetchQuestions.mockResolvedValue({ ok: true, questions: [Q('q1')] });
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
-    const start = JSON.stringify({ type: 'START_MINI_GAME', gameType: 'quiz', config: { categoryId: 9, questionCount: 1 } });
-    ws.emit('message', start);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(env.room.startingGame).toBe(false);
-    fetchQuestions.mockResolvedValue({ ok: true, questions: [Q('q1')] });
-    ws.emit('message', start);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(ws._sent.filter(m => m.type === 'MINI_GAME_STARTING')).toHaveLength(1);
+    await startByVote(env, [ws], 'quiz', { questionCount: 1 });
+    ws.emit('message', JSON.stringify({ type: 'GAME_ACTION', action: { type: 'timerExpired', phase: 'countdown' } }));
+    expect(env.room.game.state.phase).toBe('countdown');
   });
 
   it('runs a quiz to the end on timers alone', async () => {
     fetchQuestions.mockResolvedValue({ ok: true, questions: [Q('q1'), Q('q2')] });
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
-    ws.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'quiz', config: { categoryId: 9, questionCount: 2 } }));
+    await startByVote(env, [ws], 'quiz', { questionCount: 2 });
     await vi.advanceTimersByTimeAsync(0);
     expect(phaseOf(ws)).toBe('countdown');
 
@@ -698,7 +682,7 @@ describe('ws-adapter - broken timer step', () => {
     fetchQuestions.mockResolvedValue({ ok: true, questions: [{ id: 'q1', question: '?', correct_answer: 'A', incorrect_answers: ['B', 'C', 'D'], category: 'T', difficulty: 'easy' }] });
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
-    ws.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'quiz', config: { categoryId: 9, questionCount: 1 } }));
+    await startByVote(env, [ws], 'quiz', { questionCount: 1 });
     await vi.advanceTimersByTimeAsync(5000); // -> question
     // Corrupt the state so the question timer throws (as an empty quiz used to)
     env.room.game = { ...env.room.game, state: { ...env.room.game.state, questions: [] } };
@@ -726,7 +710,7 @@ describe('ws-adapter - countdown timing', () => {
   it('Music Quiz questions last 20 s and every state carries the time left', async () => {
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
-    ws.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'music-quiz', config: { questionCount: 2 } }));
+    await startByVote(env, [ws], 'music-quiz', { questionCount: 2 });
     await vi.advanceTimersByTimeAsync(0);
     expect(lastState(ws)).toMatchObject({ phase: 'countdown', timeLeft: 5, timeTotal: 5 });
 
@@ -749,7 +733,7 @@ describe('ws-adapter - countdown timing', () => {
     fetchQuestions.mockResolvedValue({ ok: true, questions: [{ id: 'q1', question: '?', correct_answer: 'A', incorrect_answers: ['B', 'C', 'D'], category: 'T', difficulty: 'easy' }] });
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
-    ws.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'quiz', config: { categoryId: 9, questionCount: 1 } }));
+    await startByVote(env, [ws], 'quiz', { questionCount: 1 });
     await vi.advanceTimersByTimeAsync(5000);
     expect(lastState(ws)).toMatchObject({ phase: 'question', timeLeft: 15, timeTotal: 15 });
   });
@@ -764,12 +748,12 @@ describe('ws-adapter - AI opponents for a lone player', () => {
   let env;
   afterEach(() => { vi.useRealTimers(); env.manager.destroy(); });
 
-  it('plays Gin Rummy against one AI seat to the end and scores only the person', () => {
+  it('plays Gin Rummy against one AI seat to the end and scores only the person', async () => {
     vi.useFakeTimers();
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
     const me = getPlayerId(ws);
-    ws.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'gin-rummy', config: { targetScore: 40 } }));
+    await startByVote(env, [ws], 'gin-rummy', { targetScore: 40 });
     return vi.waitFor(() => expect(env.room.game).not.toBeNull()).then(() => {
       const start = ws._sent.find(m => m.type === 'GAME_STATE');
       expect(start.playerNames.bot_1).toBe('Nova-7');
@@ -796,16 +780,16 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     });
   });
 
-  it('offers Palace with 1-4 AI seats to one player and stops the AI on return to lobby', async () => {
+  it('offers Palace with 1-4 AI seats to one player and stops the AI on surrender', async () => {
     vi.useFakeTimers();
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
     expect(env.room.availableGames().find(g => g.type === 'card-palace')?.vsAi).toBe(true);
-    ws.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'shithead', config: { bots: 9 } }));
+    await startByVote(env, [ws], 'shithead', { bots: 9 });
     await vi.waitFor(() => expect(env.room.game).not.toBeNull());
     expect(env.room.bots.map(b => b.playerId)).toEqual(['bot_1', 'bot_2', 'bot_3', 'bot_4']);
 
-    ws.emit('message', JSON.stringify({ type: 'RETURN_TO_LOBBY' }));
+    ws.emit('message', JSON.stringify({ type: 'SURRENDER' }));
     expect(env.room.game).toBeNull();
     const count = ws._sent.length;
     vi.advanceTimersByTime(5000);
@@ -813,10 +797,11 @@ describe('ws-adapter - AI opponents for a lone player', () => {
   });
 
   it('adds no AI seats once a second person is in the room', async () => {
+    vi.useFakeTimers();
     env = makeEnv();
     const a = connectPlayer(env, 'Alice');
-    connectPlayer(env, 'Bob');
-    a.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'shithead', config: { bots: 2 } }));
+    const b = connectPlayer(env, 'Bob');
+    await startByVote(env, [a, b], 'shithead', { bots: 2 });
     await vi.waitFor(() => expect(env.room.game).not.toBeNull());
     expect(env.room.bots).toEqual([]);
     expect(env.room.game.state.players).toHaveLength(2);
@@ -826,7 +811,7 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     vi.useFakeTimers();
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
-    ws.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'shithead', config: { bots: 1 } }));
+    await startByVote(env, [ws], 'shithead', { bots: 1 });
     await vi.waitFor(() => expect(env.room.game).not.toBeNull());
 
     const startCd = ws._sent.find(m => m.type === 'ROUND_COUNTDOWN');
@@ -844,9 +829,11 @@ describe('ws-adapter - AI opponents for a lone player', () => {
   });
 
   it('does not emit ROUND_COUNTDOWN for quiz (which has its own countdown phase)', async () => {
+    vi.useFakeTimers();
+    fetchQuestions.mockResolvedValue({ ok: true, questions: [{ id: 'q1', question: '?', correct_answer: 'A', incorrect_answers: ['B', 'C', 'D'], category: 'T', difficulty: 'easy' }] });
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
-    ws.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'quiz', config: { categoryId: 9, questionCount: 1 } }));
+    await startByVote(env, [ws], 'quiz', { questionCount: 1 });
     await vi.waitFor(() => expect(env.room.game).not.toBeNull());
     expect(ws._sent.some(m => m.type === 'ROUND_COUNTDOWN')).toBe(false);
   });
@@ -857,7 +844,7 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     const a = connectPlayer(env, 'Alice');
     const b = connectPlayer(env, 'Bob');
 
-    a.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'blackjack' }));
+    await startByVote(env, [a, b], 'blackjack');
     await vi.advanceTimersByTimeAsync(50);
     expect(env.room.game).not.toBeNull();
     expect(a._sent.some(m => m.type === 'ROUND_COUNTDOWN')).toBe(false);
@@ -872,7 +859,7 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     // Switch to texas-holdem and advance from showdown -> hand 2
     env.room.endGame();
     a._sent.length = 0;
-    a.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'texas-holdem' }));
+    await startByVote(env, [a, b], 'texas-holdem');
     await vi.advanceTimersByTimeAsync(50);
     expect(env.room.game).not.toBeNull();
     expect(a._sent.some(m => m.type === 'ROUND_COUNTDOWN')).toBe(false);
@@ -884,6 +871,37 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     expect(a._sent.some(m => m.type === 'ROUND_COUNTDOWN')).toBe(false);
   });
 
+  it('Blackjack and Hold\'em go on by themselves 30 seconds after a round', async () => {
+    vi.useFakeTimers();
+    env = makeEnv();
+    const a = connectPlayer(env, 'Alice');
+    const b = connectPlayer(env, 'Bob');
+    for (const [game, phase, counter, ready] of [['blackjack', 'settled', 'round', 'readyNextRound'], ['texas-holdem', 'showdown', 'handNumber', 'readyNextHand']]) {
+      await startByVote(env, [a, b], game);
+      env.room.game.state = { ...env.room.game.state, phase, [counter]: 1 };
+      a.emit('message', JSON.stringify({ type: 'GAME_ACTION', action: { type: ready } }));   // Bob is idle
+      expect(a._sent.filter(m => m.type === 'GAME_STATE').at(-1).timeLeft).toBe(30);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(env.room.game.state[counter]).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(env.room.game.state[counter]).toBe(2);
+      env.room.endGame();
+    }
+  });
+
+  it('counts down again without a player who dropped off', async () => {
+    vi.useFakeTimers();
+    env = makeEnv();
+    const a = connectPlayer(env, 'Alice');
+    const b = connectPlayer(env, 'Bob');
+    a.emit('message', JSON.stringify({ type: 'SUGGEST_GAME', gameType: 'shithead' }));
+    expect(a._sent.at(-1).state.countdown).toBeNull();
+    b.emit('close');
+    expect(a._sent.at(-1).state.countdown).toMatchObject({ mode: 'all', secondsLeft: 5 });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(env.room.game).not.toBeNull();
+  });
+
   it('emits ROUND_COUNTDOWN when Gin Rummy advances to hand 2', async () => {
     vi.useFakeTimers();
     env = makeEnv();
@@ -891,7 +909,7 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     const b = connectPlayer(env, 'Bob');
     const p1 = getPlayerId(a);
     const p2 = getPlayerId(b);
-    a.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'gin-rummy', config: { targetScore: 100 } }));
+    await startByVote(env, [a, b], 'gin-rummy', { targetScore: 100 });
     await vi.waitFor(() => expect(env.room.game).not.toBeNull());
     vi.advanceTimersByTime(3000);
 
@@ -937,7 +955,7 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     env.wss.emit('connection', host, makeFakeReq(`/ws/host/${env.room.code}`));
     const a = connectPlayer(env, 'Alice');
 
-    a.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'shithead', config: { bots: 2 } }));
+    await startByVote(env, [a], 'shithead', { bots: 2 });
     await vi.advanceTimersByTimeAsync(3500);
     expect(env.room.game).not.toBeNull();
     expect(env.room.bots.length).toBe(2);
@@ -954,7 +972,7 @@ describe('ws-adapter - AI opponents for a lone player', () => {
 
     // Player can immediately choose and start a new game in the lobby
     a.emit('message', JSON.stringify({ type: 'SUGGEST_GAME', gameType: 'gin-rummy' }));
-    a.emit('message', JSON.stringify({ type: 'START_VOTED_GAME', config: { bots: 1 } }));
+    a.emit('message', JSON.stringify({ type: 'START_NOW' }));
     await vi.advanceTimersByTimeAsync(50);
     expect(env.room.game).not.toBeNull();
     expect(env.room.gameType).toBe('gin-rummy');
@@ -969,7 +987,7 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     const b = connectPlayer(env, 'Bob');
 
     // Start a game with 2 humans; force a bot seat to simulate mixed human+AI field
-    a.emit('message', JSON.stringify({ type: 'START_MINI_GAME', gameType: 'shithead' }));
+    await startByVote(env, [a, b], 'shithead');
     await vi.advanceTimersByTimeAsync(50);
     env.room.bots = [{ playerId: 'bot_1', username: 'Bot 1', avatar: '🤖' }];
 

@@ -10,6 +10,7 @@ import * as voteHandlers from './handlers/vote.js';
 import { getHostView } from './host-view.js';
 import { nextBotAction } from '../engine/bots/index.js';
 import { getGame } from '../games/registry.js';
+import { createAutoStart, updateLobby } from './auto-start.js';
 import { parseUserAgent } from './device-info.js';
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
@@ -50,6 +51,11 @@ export function setupWebSocket(server, manager) {
   // roomCode -> pending 3-2-1 round countdown timer
   const roundCountdowns = new Map();
   const ROUND_COUNTDOWN_MS = 3000;
+
+  const autoStart = createAutoStart({
+    start: room => gameHandlers.startVotedGame(room, ctx),
+    isOpen: room => manager.getRoom(room.code) === room,
+  });
 
   // --- Helpers ---
 
@@ -131,7 +137,7 @@ export function setupWebSocket(server, manager) {
         console.error(`[timer] ${gameType} ${phase} failed in room ${room.code}:`, err);
         stopRoomGame(room);
         broadcastToRoom(room.code, { type: 'ERROR', message: 'The game hit a problem and was stopped' });
-        broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+        updateLobby(room, ctx);
       }
     }, duration);
 
@@ -321,6 +327,7 @@ export function setupWebSocket(server, manager) {
     botTimers.clear();
     for (const timer of roundCountdowns.values()) clearTimeout(timer);
     roundCountdowns.clear();
+    autoStart.stop();
   });
 
   // --- Connection handling ---
@@ -460,6 +467,7 @@ export function setupWebSocket(server, manager) {
       stopRoomGame,
       getPlayerNames,
       checkChatRateLimit,
+      autoStart,
     };
   }
   const ctx = makeCtx();
@@ -469,13 +477,11 @@ export function setupWebSocket(server, manager) {
   const OBSERVER_BLOCKED_TYPES = new Set([
     'GAME_ACTION',
     'SET_READY',
-    'START_MINI_GAME',
-    'START_VOTED_GAME',
     'SUGGEST_GAME',
+    'SET_GAME_OPTIONS',
+    'START_NOW',
     'SET_AVATAR',
     'SET_USERNAME',
-    'RETURN_TO_LOBBY',
-    'START_CATEGORY_VOTE',
     'CATEGORY_VOTE',
     'RTC_SIGNAL',
     'POT_SET_SWISH',
@@ -522,18 +528,11 @@ export function setupWebSocket(server, manager) {
       case 'POT_CHECK_PAYMENT':
         lobbyHandlers.handleCheckPotPayment(ws, meta, room, msg, ctx);
         break;
-      case 'START_MINI_GAME':
-        gameHandlers.handleStartMiniGame(ws, meta, room, msg, ctx).catch(err => {
-          send(ws, { type: 'ERROR', message: err.message });
-        });
+      case 'SET_GAME_OPTIONS':
+        lobbyHandlers.handleSetGameOptions(ws, meta, room, msg, ctx);
         break;
-      case 'START_VOTED_GAME':
-        gameHandlers.handleStartVotedGame(ws, meta, room, msg, ctx).catch(err => {
-          send(ws, { type: 'ERROR', message: err.message });
-        });
-        break;
-      case 'RETURN_TO_LOBBY':
-        lobbyHandlers.handleReturnToLobby(ws, meta, room, msg, ctx);
+      case 'START_NOW':
+        lobbyHandlers.handleStartNow(ws, meta, room, msg, ctx);
         break;
       case 'GAME_ACTION':
         gameHandlers.handleGameAction(ws, meta, room, msg, ctx);
@@ -543,11 +542,6 @@ export function setupWebSocket(server, manager) {
         break;
       case 'CHAT_MESSAGE':
         chatHandlers.handleChatMessage(ws, meta, room, msg, ctx);
-        break;
-      case 'START_CATEGORY_VOTE':
-        voteHandlers.handleStartCategoryVote(ws, meta, room, msg, ctx).catch(err => {
-          send(ws, { type: 'ERROR', message: err.message });
-        });
         break;
       case 'CATEGORY_VOTE':
         voteHandlers.handleCategoryVote(ws, meta, room, msg, ctx);
@@ -588,7 +582,7 @@ export function setupWebSocket(server, manager) {
     if (player) {
       player.connected = false;
       player.lastSeen = Date.now();
-      broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+      updateLobby(room, ctx);
     }
 
     const hasActiveHuman = () => [...room.players.entries()].some(
@@ -614,7 +608,7 @@ export function setupWebSocket(server, manager) {
         } else if (room.game?.definition?.actions?.forfeit) {
           gameHandlers.applyGameAction(room, { type: 'forfeit', playerId }, ctx);
         }
-        broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+        updateLobby(room, ctx);
       }
     }, graceMs);
 
@@ -692,7 +686,7 @@ export function setupWebSocket(server, manager) {
       gameHandlers.applyGameAction(room, { type: 'forfeit', playerId }, ctx);
     }
 
-    broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+    updateLobby(room, ctx);
     return { ok: true, code: room.code, playerId, username };
   }
 
@@ -709,6 +703,7 @@ export function setupWebSocket(server, manager) {
       playerSockets.delete(playerId);
     }
 
+    autoStart.cancel(room);
     stopRoomGame(room);
     broadcastToRoom(room.code, { type: 'ERROR', message: 'Table closed by administrator', roomClosed: true });
 
@@ -730,7 +725,7 @@ export function setupWebSocket(server, manager) {
   // The admin portal changed a room (a pot payment ticked off): tell its screens.
   function broadcastLobby(code) {
     const room = manager.getRoom(code);
-    if (room) broadcastToRoom(code, { type: 'LOBBY_UPDATE', state: room.getState() });
+    if (room) updateLobby(room, ctx);
   }
 
   // Broadcast a message to every connected host/TV screen across all rooms.

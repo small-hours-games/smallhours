@@ -1,52 +1,42 @@
 // Small Hours - Category vote message handlers
 
 import { fetchCategories, MAIN_CATEGORY_IDS } from '../../fetcher/cached-fetcher.js';
-import { listGames } from '../../games/registry.js';
-import { potStartBlocker } from '../../pot/pot-room.js';
+import { updateLobby } from '../auto-start.js';
+import { failStart } from './game.js';
 
 /**
- * Handle START_CATEGORY_VOTE message — admin kicks off a category vote by fetching categories.
+ * Open the category vote (Quiz won the game vote): offer the main categories.
  *
- * @param {import('ws')} ws
- * @param {object} meta
  * @param {object} room
- * @param {object} msg
  * @param {object} ctx
  */
-export async function handleStartCategoryVote(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom } = ctx;
-
-  if (!meta.playerId) {
-    send(ws, { type: 'ERROR', message: 'Not joined yet' });
-    return;
+export async function openCategoryVote(room, ctx) {
+  // Nothing else may start while the categories load.
+  room.startingGame = true;
+  updateLobby(room, ctx);
+  let result;
+  try {
+    result = await fetchCategories();
+  } catch (err) {
+    result = { ok: false, error: { message: err.message } };
   }
-  const player = room.players.get(meta.playerId);
-  if (!player || !player.isAdmin) {
-    send(ws, { type: 'ERROR', message: 'Only admin can start voting' });
-    return;
-  }
-  const categoryGameId = room.pot?.gameType || listGames().find(g => g.categoryVote)?.id || 'quiz';
-  const potBlocked = potStartBlocker(room, categoryGameId);
-  if (potBlocked) {
-    send(ws, { type: 'ERROR', message: potBlocked });
-    return;
-  }
-  const result = await fetchCategories();
+  room.startingGame = false;
   if (!result.ok) {
-    send(ws, { type: 'ERROR', message: result.error.message });
+    failStart(room, 'category vote', result.error.message, ctx);
     return;
   }
   // Only the main categories, in display order (music has its own Music Quiz game)
   room.availableCategories = MAIN_CATEGORY_IDS
     .map(id => result.categories.find(c => c.id === id))
     .filter(Boolean);
-  room.votingActive = true;
   room.categoryVotes.clear();
-  broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+  room.votingActive = !room.game;
+  updateLobby(room, ctx);
 }
 
 /**
- * Handle CATEGORY_VOTE message — player casts a vote for a category.
+ * Handle CATEGORY_VOTE message — player casts a vote for a category;
+ * categoryId null takes it back.
  *
  * @param {import('ws')} ws
  * @param {object} meta
@@ -55,7 +45,7 @@ export async function handleStartCategoryVote(ws, meta, room, msg, ctx) {
  * @param {object} ctx
  */
 export function handleCategoryVote(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom } = ctx;
+  const { send } = ctx;
 
   if (!meta.playerId) {
     send(ws, { type: 'ERROR', message: 'Not joined yet' });
@@ -63,6 +53,12 @@ export function handleCategoryVote(ws, meta, room, msg, ctx) {
   }
   if (!room.votingActive) {
     send(ws, { type: 'ERROR', message: 'Voting not active' });
+    return;
+  }
+  if (msg.categoryId === null) {
+    room.categoryVotes.delete(meta.playerId);
+    room.lastActivity = Date.now();
+    updateLobby(room, ctx);
     return;
   }
   const categoryId = Number(msg.categoryId);
@@ -75,7 +71,8 @@ export function handleCategoryVote(ws, meta, room, msg, ctx) {
     send(ws, { type: 'ERROR', message: 'Invalid categoryId' });
     return;
   }
+  const before = room.categoryVotes.get(meta.playerId);
   room.categoryVotes.set(meta.playerId, categoryId);
   room.lastActivity = Date.now();
-  broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+  updateLobby(room, ctx, { restart: before !== undefined && before !== categoryId });
 }

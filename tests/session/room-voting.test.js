@@ -58,42 +58,30 @@ describe('Room voting state', () => {
     expect(room.resolveWinningCategory()).toBe(10);
   });
 
-  it('Test 6: resolveWinningCategory() on tie returns admin vote if admin voted for a tied category', () => {
+  it('Test 6: a tie between categories is drawn at random among the tied ones, and the draw stands', () => {
     const room = new Room('TEST');
-    // First player is admin
-    const { playerId: adminId } = room.addPlayer('Admin');
-    const { playerId: p2 } = room.addPlayer('Bob');
-    room.availableCategories = [{ id: 9, name: 'Gen' }, { id: 10, name: 'Books' }];
-    // Tie: 1 vote each
-    room.categoryVotes.set(adminId, 9);
-    room.categoryVotes.set(p2, 10);
-    // Admin voted for 9, so 9 should win
-    expect(room.resolveWinningCategory()).toBe(9);
+    const ids = ['Alice', 'Bob', 'Charlie', 'Diana', 'Eve'].map(n => room.addPlayer(n).playerId);
+    room.votingActive = true;
+    room.availableCategories = [{ id: 9, name: 'Gen' }, { id: 10, name: 'Books' }, { id: 11, name: 'Sci' }];
+    [9, 9, 10, 10, 11].forEach((cat, i) => room.categoryVotes.set(ids[i], cat));
+    expect(room.resolveWinningCategory()).toBeNull();
+    room.drawTie();
+    const drawn = room.resolveWinningCategory();
+    expect([9, 10]).toContain(drawn);
+    for (let i = 0; i < 20; i++) { room.drawTie(); expect(room.resolveWinningCategory()).toBe(drawn); }
   });
 
-  it('Test 7: resolveWinningCategory() on tie where admin did not vote among tied returns lowest ID', () => {
+  it('Test 7: votes of disconnected players do not count', () => {
     const room = new Room('TEST');
-    const { playerId: adminId } = room.addPlayer('Admin');
+    const { playerId: p1 } = room.addPlayer('Alice');
     const { playerId: p2 } = room.addPlayer('Bob');
-    const { playerId: p3 } = room.addPlayer('Charlie');
-    const { playerId: p4 } = room.addPlayer('Diana');
-    room.availableCategories = [{ id: 9, name: 'Gen' }, { id: 10, name: 'Books' }, { id: 11, name: 'Sci' }];
-    // Admin voted for 11 (1 vote), p2 and p3 both vote 9, p4 votes 10 (9 and 10 are tied at... wait)
-    // Need: 9 and 10 tied at maxCount, admin's vote (11) below maxCount
-    // With 4 players: admin→11 (1 vote), p2→9 (1 vote), p3→10 (1 vote), p4→9 (1 vote)
-    // Tallies: 9→2, 10→1, 11→1. 9 wins outright. Not a tie test.
-    // Correct setup: admin→11, p2→9, p3→10, p4→10
-    // Tallies: 9→1, 10→2, 11→1. 10 wins outright.
-    // Need equal max votes in 2 categories, admin NOT in either:
-    // admin→11, p2→9, p3→9, p4→10, p5→10 → but that's 5 players
-    // Simplest: just don't include admin in the vote at all — admin didn't vote
-    // Tallies: 9→1, 10→1, admin has no vote → 9 and 10 tied, admin didn't vote → lowest ID = 9
-    room.categoryVotes.set(p2, 9);
-    room.categoryVotes.set(p3, 10);
-    // adminId has no vote — not in categoryVotes
-    // p4 doesn't vote either
-    // 9 and 10 are tied, admin didn't vote → lowest ID wins
-    expect(room.resolveWinningCategory()).toBe(9);
+    room.votingActive = true;
+    room.availableCategories = [{ id: 9, name: 'Gen' }, { id: 10, name: 'Books' }];
+    room.categoryVotes.set(p1, 9);
+    room.categoryVotes.set(p2, 10);
+    room.players.get(p1).connected = false;
+    expect(room.resolveWinningCategory()).toBe(10);
+    expect(room.getState().voteTallies).toEqual({ 10: 1 });
   });
 
   it('Test 8: resolveWinningCategory() with no votes returns first available category ID', () => {

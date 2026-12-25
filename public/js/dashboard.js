@@ -183,7 +183,6 @@ function renderTableCard(table) {
       const uaKey = `player:${table.code}:${p.playerId}`;
       const expanded = state.expandedUaIds.has(uaKey);
       const roleFlags = [];
-      if (p.isAdmin) roleFlags.push('<span class="text-sky-400 font-medium">Table Host</span>');
       roleFlags.push(p.connected
         ? '<span class="text-emerald-400">Connected</span>'
         : '<span class="text-amber-400">Disconnected</span>');

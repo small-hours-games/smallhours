@@ -103,7 +103,7 @@
       <div class="lobby-stage">
         <div class="vote-head">
           <h2 id="voteTitle">Pick the next game</h2>
-          <p id="voteHint">Vote on your phone. The most picked game is played.</p>
+          <p id="voteHint">Vote on your phone. The game starts when everyone has voted.</p>
           <span class="lobby-count-pill" id="voteCount">0 votes</span>
         </div>
         <div class="vote-panel"><div id="hostVotes"></div></div>
@@ -508,10 +508,6 @@
           showToast(msg.name + ' left', 'info');
           break;
 
-        case 'ADMIN_CHANGED':
-          showToast(msg.name + ' is now the admin');
-          break;
-
         case 'MINI_GAME_STARTING':
           document.getElementById('potTv')?.remove();
           if (state.gameType && !lobbyTimer && !(msg.resume && state.gameType === msg.gameType)) {   // the last game was stopped, not finished: it is still here
@@ -519,6 +515,7 @@
             pendingLeave ||= () => stopped?.onLeave?.({ phase: 'lobby' });
             clearGameScreen();
           }
+          clearInterval(state.startTicker);
           state.gameType = msg.gameType;
           showGameView(msg);
           break;
@@ -577,6 +574,7 @@
             clearTimeout(state.reconnectTimer);
             location.replace(TV_MODE ? '/tv' : '/');
           }
+          if (msg.startFailed) showToast(msg.message, 'error');
           break;
 
         default:
@@ -605,18 +603,17 @@
       grid.classList.toggle('is-crowded', total > 8);
       grid.classList.toggle('is-packed', total > 20);
 
-      const suggestions = (state.lobby && state.lobby.gameSuggestions) || {};
+      // Once the first vote is in, show who the room is waiting for.
+      const waiting = state.players.some(p => p.voted);
       const ranked = [...state.players].sort((a, b) => (b.sessionScore || 0) - (a.sessionScore || 0));
       // Before anyone has scored, "0 pts" under every name is noise.
       const anyScore = state.players.some(p => (p.sessionScore || 0) > 0);
       const seats = ranked.map((p, i) => {
-        const voted = suggestions[p.playerId];
         const isLeader = i === 0 && (p.sessionScore || 0) > 0;
         return '<li class="seat' + (isLeader ? ' is-score-leader' : '') + (p.connected === false ? ' is-offline' : '') + '">' +
           '<span class="seat-face">' +
             '<span class="lobby-avatar-glyph">' + escapeHtml(p.avatar || '🎮') + '</span>' +
-            (p.isAdmin ? '<span class="seat-crown">👑</span>' : '') +
-            (voted ? '<span class="seat-voted">✓</span>' : '') +
+            (p.voted ? '<span class="seat-voted">✓</span>' : waiting && p.connected !== false ? '<span class="seat-voted is-waiting" title="Has not voted">…</span>' : '') +
           '</span>' +
           '<b>' + escapeHtml(p.username || p.name) + '</b>' +
           (anyScore ? '<small>' + (p.sessionScore || 0) + ' pts</small>' : '') +
@@ -638,7 +635,7 @@
 
       if (lobby.votingActive) {
         title.textContent = 'Pick a quiz topic';
-        hint.textContent = 'Vote on your phone. The most picked topic is played.';
+        hint.textContent = 'Vote on your phone. The quiz starts when everyone has voted.';
         const tallies = lobby.voteTallies || {};
         const topics = lobby.availableCategories || [];
         total = Object.values(tallies).reduce((s, n) => s + n, 0);
@@ -651,8 +648,8 @@
       } else {
         title.textContent = lobby.pot ? 'Tonight\'s pot game' : 'Pick the next game';
         hint.textContent = lobby.pot
-          ? 'Pay in on your phone. The game starts when at least ' + lobby.pot.minPlayers + ' have paid.'
-          : 'Vote on your phone. The most picked game is played.';
+          ? 'Pay in and tap Ready. It starts when everyone who paid is ready, at least ' + lobby.pot.minPlayers + '.'
+          : 'Vote on your phone. The game starts when everyone has voted.';
         const voters = {};
         Object.entries(lobby.gameSuggestions || {}).forEach(([id, g]) => { (voters[g] = voters[g] || []).push(id); });
         total = Object.values(voters).reduce((s, v) => s + v.length, 0);
@@ -674,7 +671,35 @@
             })).join('') + '</div></section>';
         }).join('');
       }
-      document.getElementById('voteCount').textContent = total + ' vote' + (total === 1 ? '' : 's');
+      const vote = lobby.vote;
+      document.getElementById('voteCount').textContent = vote && vote.total
+        ? vote.voted + ' of ' + vote.total + (lobby.pot && !lobby.votingActive ? ' ready' : ' voted')
+        : total + ' vote' + (total === 1 ? '' : 's');
+      renderStartCountdown(lobby, title, hint);
+    }
+
+    // The countdown takes over the vote's headline: "Palace starts in 5".
+    function renderStartCountdown(lobby, title, hint) {
+      if (state.startTicker) clearInterval(state.startTicker);
+      state.startTicker = null;
+      const topic = lobby.votingActive && (lobby.availableCategories || []).find(c => c.id === lobby.leadingCategory);
+      const type = lobby.pot ? lobby.pot.gameType : lobby.leadingGame;
+      const name = topic ? shCategoryLabel(topic.name) : type ? shGame(type).label : 'The game';
+      if (lobby.starting) {
+        title.textContent = 'Starting…';
+        hint.textContent = '';
+        return;
+      }
+      const countdown = lobby.countdown;
+      if (!countdown) return;
+      const endsAt = performance.now() + countdown.secondsLeft * 1000;
+      title.innerHTML = escapeHtml(name) + ' starts in <b class="start-countdown"></b>';
+      const num = title.querySelector('.start-countdown');
+      const tick = () => { num.textContent = Math.max(0, Math.ceil((endsAt - performance.now()) / 1000)); };
+      tick();
+      state.startTicker = setInterval(tick, 200);
+      hint.textContent = (countdown.tie ? 'It was a tie, so it was drawn at random. ' : '') +
+        (countdown.mode === 'majority' ? 'Not voted yet? There is still time.' : '');
     }
 
     function lobbyTile(t) {

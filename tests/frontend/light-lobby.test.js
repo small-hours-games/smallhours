@@ -143,7 +143,7 @@ describe('Light lobby uses the multiplayer state', () => {
     const context = {
       performance: { now: () => 1234 },
       state: {
-        players: [{ playerId: 'p1', name: 'Alice', avatar: '🦁', connected: true, isAdmin: true, sessionScore: 10 }],
+        players: [{ playerId: 'p1', name: 'Alice', avatar: '🦁', connected: true, sessionScore: 10 }],
         lobby: { gameSuggestions: { p1: 'quiz' } },
       },
       document,

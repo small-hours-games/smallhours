@@ -68,17 +68,13 @@ describe('Room - addPlayer', () => {
     expect(result).toHaveProperty('avatar');
   });
 
-  it('first player becomes admin', () => {
-    const room = new Room('ABCD');
-    const { playerId } = room.addPlayer('Alice');
-    expect(room.players.get(playerId).isAdmin).toBe(true);
-  });
-
-  it('second player is not admin', () => {
+  it('gives nobody a special role', () => {
     const room = new Room('ABCD');
     room.addPlayer('Alice');
-    const { playerId } = room.addPlayer('Bob');
-    expect(room.players.get(playerId).isAdmin).toBe(false);
+    room.addPlayer('Bob');
+    const keys = room.getState().players.map(p => Object.keys(p));
+    expect(keys[0]).toEqual(keys[1]);
+    expect(keys[0]).not.toContain('isAdmin');
   });
 
   it('player starts with ready: false', () => {
@@ -174,58 +170,6 @@ describe('Room - removePlayer', () => {
     const before = Date.now();
     room.removePlayer(playerId);
     expect(room.lastActivity).toBeGreaterThanOrEqual(before);
-  });
-});
-
-// -----------------------------------------------------------------------
-// Admin promotion
-// -----------------------------------------------------------------------
-describe('Room - admin promotion', () => {
-  it('promotes first connected player when admin leaves', () => {
-    const room = new Room('ABCD');
-    const { playerId: adminId } = room.addPlayer('Admin');
-    const { playerId: bobId } = room.addPlayer('Bob');
-    room.removePlayer(adminId);
-    expect(room.players.get(bobId).isAdmin).toBe(true);
-  });
-
-  it('promotes first player (even if disconnected) if no one is connected', () => {
-    const room = new Room('ABCD');
-    const { playerId: adminId } = room.addPlayer('Admin');
-    const { playerId: bobId } = room.addPlayer('Bob');
-    // Mark bob as disconnected
-    room.players.get(bobId).connected = false;
-    room.removePlayer(adminId);
-    // Bob should still be promoted (only player)
-    expect(room.players.get(bobId).isAdmin).toBe(true);
-  });
-
-  it('prefers connected players over disconnected for promotion', () => {
-    const room = new Room('ABCD');
-    const { playerId: adminId } = room.addPlayer('Admin');
-    const { playerId: bobId } = room.addPlayer('Bob');
-    const { playerId: charlieId } = room.addPlayer('Charlie');
-    // Bob is disconnected
-    room.players.get(bobId).connected = false;
-    room.removePlayer(adminId);
-    // Charlie should be promoted (connected), not Bob
-    expect(room.players.get(charlieId).isAdmin).toBe(true);
-    expect(room.players.get(bobId).isAdmin).toBe(false);
-  });
-
-  it('no promotion needed when room becomes empty', () => {
-    const room = new Room('ABCD');
-    const { playerId } = room.addPlayer('Admin');
-    room.removePlayer(playerId);
-    expect(room.players.size).toBe(0);
-  });
-
-  it('non-admin removal does not change admin', () => {
-    const room = new Room('ABCD');
-    const { playerId: adminId } = room.addPlayer('Admin');
-    const { playerId: bobId } = room.addPlayer('Bob');
-    room.removePlayer(bobId);
-    expect(room.players.get(adminId).isAdmin).toBe(true);
   });
 });
 

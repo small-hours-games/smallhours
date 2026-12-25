@@ -2,7 +2,7 @@
 
 import { getView } from '../../engine/engine.js';
 import { AVATAR_POOL } from '../../session/room.js';
-import { stopRoomGame } from './game.js';
+import { updateLobby } from '../auto-start.js';
 import { attachPotPlayer, registerSwish, potPrivateState, startPotPayment, confirmPotPayment, playerForPayment } from '../../pot/pot-room.js';
 import { getSwishClient } from '../../pot/swish.js';
 
@@ -16,7 +16,7 @@ import { getSwishClient } from '../../pot/swish.js';
  * @param {object} ctx
  */
 export function handleJoinLobby(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom, sendToPlayer, playerSockets, graceTimers, getPlayerNames } = ctx;
+  const { send, sendToPlayer, playerSockets, graceTimers, getPlayerNames } = ctx;
 
   if (!msg.username) {
     send(ws, { type: 'ERROR', message: 'Username required' });
@@ -74,7 +74,7 @@ export function handleJoinLobby(ws, meta, room, msg, ctx) {
     }
     send(ws, { type: 'POT_PRIVATE', ...potPrivateState(room, playerId) });
   }
-  broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+  updateLobby(room, ctx);
 
   // If a game is running and this player hasn't surrendered, send current game state
   if (room.game && !room.surrendered?.has(playerId)) {
@@ -86,7 +86,8 @@ export function handleJoinLobby(ws, meta, room, msg, ctx) {
 }
 
 /**
- * Handle SET_READY message — mark a player as ready/not-ready.
+ * Handle SET_READY message — mark a player as ready/not-ready. In a pot room
+ * (its game is already set) this is what starts the game.
  *
  * @param {import('ws')} ws
  * @param {object} meta
@@ -95,18 +96,23 @@ export function handleJoinLobby(ws, meta, room, msg, ctx) {
  * @param {object} ctx
  */
 export function handleSetReady(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom } = ctx;
+  const { send } = ctx;
 
   if (!meta.playerId) {
     send(ws, { type: 'ERROR', message: 'Not joined yet' });
     return;
   }
+  if (room.pot && !room.voterIds().includes(meta.playerId)) {
+    send(ws, { type: 'ERROR', message: 'Pay in first' });
+    return;
+  }
   room.setReady(meta.playerId, msg.ready);
-  broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+  updateLobby(room, ctx);
 }
 
 /**
- * Handle SUGGEST_GAME message — player proposes a game type.
+ * Handle SUGGEST_GAME message — player votes for a game, which also means
+ * "I'm ready". gameType null takes the vote back.
  *
  * @param {import('ws')} ws
  * @param {object} meta
@@ -115,45 +121,51 @@ export function handleSetReady(ws, meta, room, msg, ctx) {
  * @param {object} ctx
  */
 export function handleSuggestGame(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom } = ctx;
+  const { send } = ctx;
 
   if (!meta.playerId) {
     send(ws, { type: 'ERROR', message: 'Not joined yet' });
     return;
   }
-  if (!msg.gameType) {
+  if (msg.gameType !== null && (typeof msg.gameType !== 'string' || !msg.gameType)) {
     send(ws, { type: 'ERROR', message: 'gameType required' });
     return;
   }
+  if (room.startingGame) return;   // too late: the winner is being prepared
+  const before = room.gameSuggestions.get(meta.playerId);
   room.suggestGame(meta.playerId, msg.gameType);
-  broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+  updateLobby(room, ctx, { restart: before !== undefined && before !== msg.gameType });
 }
 
 /**
- * Handle RETURN_TO_LOBBY message — admin ends the current game and returns to lobby.
+ * Handle SET_GAME_OPTIONS message — someone who voted for the leading game picks its
+ * options (AI seats, decks, …). The countdown runs again, so the others can see them.
  *
  * @param {import('ws')} ws
  * @param {object} meta
  * @param {object} room
- * @param {object} msg
+ * @param {object} msg - { gameType, config }
  * @param {object} ctx
  */
-export function handleReturnToLobby(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom } = ctx;
-
+export function handleSetGameOptions(ws, meta, room, msg, ctx) {
   if (!meta.playerId) {
-    send(ws, { type: 'ERROR', message: 'Not joined yet' });
+    ctx.send(ws, { type: 'ERROR', message: 'Not joined yet' });
     return;
   }
+  const restart = !room.game && !room.startingGame && room.setGameOptions(meta.playerId, msg.gameType, msg.config);
+  // Refused (the lead just changed hands): the phone gets the current options back.
+  updateLobby(room, ctx, { restart });
+}
 
-  const player = room.players.get(meta.playerId);
-  if (!player || !player.isAdmin) {
-    send(ws, { type: 'ERROR', message: 'Only admin can return to lobby' });
+/**
+ * Handle START_NOW message — a lone player skips the countdown.
+ */
+export function handleStartNow(ws, meta, room, _msg, ctx) {
+  if (!meta.playerId) {
+    ctx.send(ws, { type: 'ERROR', message: 'Not joined yet' });
     return;
   }
-
-  stopRoomGame(room, ctx);
-  broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+  if (room.voterIds().includes(meta.playerId)) ctx.autoStart?.startNow(room);
 }
 
 /**
@@ -166,7 +178,7 @@ export function handleReturnToLobby(ws, meta, room, msg, ctx) {
  * @param {object} ctx
  */
 export function handleSetAvatar(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom } = ctx;
+  const { send } = ctx;
   if (!meta.playerId) {
     send(ws, { type: 'ERROR', message: 'Not joined yet' });
     return;
@@ -177,7 +189,7 @@ export function handleSetAvatar(ws, meta, room, msg, ctx) {
     return;
   }
   send(ws, { type: 'AVATAR_OK', avatar: result.avatar });
-  broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+  updateLobby(room, ctx);
 }
 
 /**
@@ -190,7 +202,7 @@ export function handleSetAvatar(ws, meta, room, msg, ctx) {
  * @param {object} ctx
  */
 export function handleSetUsername(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom } = ctx;
+  const { send } = ctx;
   if (!meta.playerId) {
     send(ws, { type: 'ERROR', message: 'Not joined yet' });
     return;
@@ -201,7 +213,7 @@ export function handleSetUsername(ws, meta, room, msg, ctx) {
     return;
   }
   send(ws, { type: 'USERNAME_OK', username: result.username });
-  broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+  updateLobby(room, ctx);
 }
 
 /**
@@ -216,7 +228,7 @@ export function handleSetUsername(ws, meta, room, msg, ctx) {
  * @param {object} ctx
  */
 export function handleSetSwish(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom } = ctx;
+  const { send } = ctx;
   if (!meta.playerId) {
     send(ws, { type: 'ERROR', message: 'Not joined yet' });
     return;
@@ -233,7 +245,7 @@ export function handleSetSwish(ws, meta, room, msg, ctx) {
     return;
   }
   send(ws, { type: 'POT_PRIVATE', last2: result.last2 });
-  broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+  updateLobby(room, ctx);
 }
 
 /**
@@ -262,7 +274,7 @@ export async function handleStartPotPayment(ws, meta, room, msg, ctx) {
  * it went (in case Swish's callback is late or never came).
  */
 export async function handleCheckPotPayment(ws, meta, room, msg, ctx) {
-  const { send, broadcastToRoom } = ctx;
+  const { send } = ctx;
   if (!meta.playerId || !room.pot) return;
   const entry = room.pot.entries.get(meta.playerId);
   const client = getSwishClient();
@@ -276,7 +288,7 @@ export async function handleCheckPotPayment(ws, meta, room, msg, ctx) {
   try {
     const result = await confirmPotPayment(entry.payment.id, { client, getRoom: () => room });
     send(ws, { type: 'POT_PAYMENT_STATUS', status: result.status || 'UNKNOWN' });
-    if (result.changed) broadcastToRoom(room.code, { type: 'LOBBY_UPDATE', state: room.getState() });
+    if (result.changed) updateLobby(room, ctx);
   } catch (err) {
     console.error('[pot] could not check a payment:', err.message);
     send(ws, { type: 'POT_PAYMENT_STATUS', status: 'UNKNOWN' });

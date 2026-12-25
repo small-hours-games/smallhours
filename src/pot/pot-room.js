@@ -150,6 +150,7 @@ export function setPotPaid(room, playerId, paid, store, { bySwish = false } = {}
   const entry = entryFor(room, playerId);
   if (paid && !entry.potPlayerId) return { ok: false, error: `${p.username} has not given a Swish number yet` };
   entry.paid = Boolean(paid);
+  if (!entry.paid) p.ready = false;
   if (entry.potPlayerId) S(store).setPaid(room.pot.id, { playerId: entry.potPlayerId, nickname: p.username, avatar: p.avatar, paid: entry.paid });
   room.stateVersion += 1;
   return { ok: true };

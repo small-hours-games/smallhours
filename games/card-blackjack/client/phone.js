@@ -123,12 +123,9 @@
         const readyLabel = amReady
           ? 'Ready ✓ (' + readyCount + '/' + readyTotal + ') — Tap to Cancel'
           : 'Ready for Next Round (' + readyCount + '/' + readyTotal + ')';
-        const adminAdvance = state.isAdmin
-          ? '<button type="button" class="tc-btn tc-btn-lg w-full min-h-[44px]" onclick="bjSend(\'nextRound\')">Admin: Advance Now</button>'
-          : '';
         el.innerHTML =
           '<button type="button" class="tc-cta tc-cta-big' + (amReady ? ' tc-cta-gin' : '') + '" onclick="bjSend(\'readyNextRound\')">' + readyLabel + '</button>' +
-          adminAdvance;
+          (msg.timeLeft != null ? '<p class="tc-auto-next">Goes on by itself after 30 seconds</p>' : '');
         return;
       }
 

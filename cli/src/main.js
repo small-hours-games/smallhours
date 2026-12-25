@@ -55,7 +55,7 @@ const HELP = {
   play: `smallhours play [game] [--server-login <host>]
 
   Opens a test room (no Discord notification) and prints the TV and phone links.
-  Open the TV link on a screen, join with phones; the first phone picks the game.`,
+  Open the TV link on a screen, join with phones; the game everyone votes for starts by itself.`,
 };
 
 export async function main(argv, io = defaultIo()) {
@@ -227,7 +227,7 @@ async function play(rest, flags, io) {
   io.out(`  Phones: ${phone}\n`);
   const qr = await io.qr(phone);
   if (qr) io.out(qr);
-  io.out(game ? `Join with phones; the first phone picks "${game}" and starts it.` : 'Join with phones and pick a game.');
+  io.out(game ? `Join with phones; vote for "${game}" and it starts by itself.` : 'Join with phones and pick a game.');
   return 0;
 }
 

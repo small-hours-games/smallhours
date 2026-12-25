@@ -7,7 +7,7 @@ import { getGame, listGames, resolveGameId } from '../games/registry.js';
 import { isGameVisibleInLobby } from '../games/visibility.js';
 import { randomBytes } from 'node:crypto';
 import { questionHistory } from '../fetcher/question-history.js';
-import { potPublicState, forgetPotPlayer, abortPotGame } from '../pot/pot-room.js';
+import { potPublicState, forgetPotPlayer, abortPotGame, paidPlayerIds, potStartBlocker } from '../pot/pot-room.js';
 
 const AVATAR_POOL = [
   '\u{1F98A}', '\u{1F438}', '\u{1F43C}', '\u{1F981}', '\u{1F42F}',
@@ -28,9 +28,9 @@ function generatePlayerId() {
 }
 
 // Cryptographically unguessable token used to authenticate reconnection /
-// admin reclaim, so identity cannot be hijacked by guessing a username.
+// session reclaim, so identity cannot be hijacked by guessing a username.
 // Uses crypto.randomBytes (not Math.random) since this token is the
-// admin-identity secret.
+// player's identity secret.
 function generateReconnectToken() {
   return `rt_${randomBytes(18).toString('base64url')}`;
 }
@@ -76,7 +76,22 @@ function sanitizeUsername(raw) {
 const MAX_PLAYERS = 30;
 const MAX_OBSERVERS = 30;
 
+const MAX_OPTIONS_LENGTH = 1000;   // JSON characters of one game's options
+
 export { AVATAR_POOL };
+
+/** The keys with the most votes: one winner, or several when tied. */
+function mostVoted(votes) {
+  const tallies = new Map();
+  for (const pick of votes.values()) tallies.set(pick, (tallies.get(pick) || 0) + 1);
+  const most = Math.max(0, ...tallies.values());
+  return [...tallies.keys()].filter(pick => tallies.get(pick) === most);
+}
+
+function winnerOf(tied, drawn) {
+  if (tied.length === 1) return tied[0];
+  return tied.includes(drawn) ? drawn : null;
+}
 
 export class Room {
   constructor(code) {
@@ -92,6 +107,9 @@ export class Room {
     this.categoryVotes = new Map();      // Map<playerId, categoryId>
     this.availableCategories = [];       // [{id, name}]
     this.votingActive = false;
+    this.tiePick = {};                   // { game, category }: who won the draw while they are tied
+    this.gameOptions = new Map();        // Map<gameType, config>: options picked by its voters
+    this.autoStart = null;               // running countdown: { mode, stage, endsAt } (transport/auto-start.js)
     this.stateVersion = 0;
     this.bots = [];                      // AI seats of the running game: [{ playerId, username, avatar }]
     this.startingGame = false;           // a game is being prepared; further starts are ignored
@@ -100,7 +118,6 @@ export class Room {
 
   /**
    * Add a player to the room.
-   * First player automatically becomes admin.
    * Returns { playerId, avatar }.
    */
   addPlayer(username) {
@@ -112,14 +129,12 @@ export class Room {
     const clean = sanitizeUsername(username);
     const playerId = generatePlayerId();
     const avatar = this.freeAvatar(avatarFromUsername(clean));
-    const isAdmin = this.players.size === 0;
     const reconnectToken = generateReconnectToken();
 
     this.players.set(playerId, {
       username: clean,
       avatar,
       ready: false,
-      isAdmin,
       isBot: false,
       connected: true,
       lastSeen: Date.now(),
@@ -186,36 +201,17 @@ export class Room {
 
   /**
    * Remove a player from the room.
-   * If the removed player was admin, promote the next connected player.
    * NOTE: When a player is removed their sessionScore is lost along with their record.
    */
   removePlayer(playerId) {
     this.stateVersion += 1;
     this.lastActivity = Date.now();
-    const player = this.players.get(playerId);
-    if (!player) return;
+    if (!this.players.has(playerId)) return;
 
-    const wasAdmin = player.isAdmin;
     this.players.delete(playerId);
     forgetPotPlayer(this, playerId);
     this.gameSuggestions.delete(playerId);
     this.categoryVotes.delete(playerId);
-
-    if (wasAdmin && this.players.size > 0) {
-      // Promote the first connected player, or first player if none connected
-      let promoted = false;
-      for (const [id, p] of this.players) {
-        if (p.connected) {
-          p.isAdmin = true;
-          promoted = true;
-          break;
-        }
-      }
-      if (!promoted) {
-        const firstPlayer = this.players.values().next().value;
-        if (firstPlayer) firstPlayer.isAdmin = true;
-      }
-    }
   }
 
   /**
@@ -258,76 +254,122 @@ export class Room {
   }
 
   /**
-   * Record a game suggestion from a player.
+   * Record a player's vote for a game; null takes it back.
    */
   suggestGame(playerId, gameType) {
     this.stateVersion += 1;
     this.lastActivity = Date.now();
-    if (this.players.has(playerId)) {
-      this.gameSuggestions.set(playerId, gameType);
-    }
+    if (!this.players.has(playerId)) return;
+    if (gameType === null) this.gameSuggestions.delete(playerId);
+    else this.gameSuggestions.set(playerId, gameType);
   }
 
-  /**
-   * Resolve the most-suggested game among those compatible with the connected player count.
-   * Tie-break 1: admin's suggestion wins if admin voted for a tied game.
-   * Tie-break 2: alphabetically first game type wins.
-   * Returns null if no compatible game has been suggested.
-   */
+  /** The players whose votes count: those who are here and, in a pot room, have paid. */
+  voterIds() {
+    if (this.pot) return paidPlayerIds(this);
+    return [...this.players.entries()].filter(([, p]) => p.connected).map(([id]) => id);
+  }
+
+  /** Votes that count, for games this many players can play: Map<playerId, gameType>. */
+  countedGameVotes() {
+    const playable = new Set(this.availableGames().flatMap(g => [g.type, ...(g.aliases || [])]));
+    return new Map(this.voterIds()
+      .filter(id => playable.has(this.gameSuggestions.get(id)))
+      .map(id => [id, this.gameSuggestions.get(id)]));
+  }
+
+  countedCategoryVotes() {
+    return new Map(this.voterIds().filter(id => this.categoryVotes.has(id)).map(id => [id, this.categoryVotes.get(id)]));
+  }
+
+  /** Has this player done their part to start? A vote, or Ready in a pot room (its game is set). */
+  votedIds() {
+    if (this.votingActive) return [...this.countedCategoryVotes().keys()];
+    if (this.pot) return this.voterIds().filter(id => this.players.get(id).ready);
+    return [...this.countedGameVotes().keys()];
+  }
+
+  voteStatus() {
+    return {
+      stage: this.votingActive ? 'category' : this.pot ? 'pot' : 'game',
+      voted: this.votedIds().length,
+      total: this.voterIds().length,
+    };
+  }
+
+  potCanStart() {
+    return !potStartBlocker(this, this.pot?.gameType);
+  }
+
+  /** Draw winners at random where a vote is tied. A draw stands for as long as the tie does. */
+  drawTie() {
+    const draw = (kind, votes) => {
+      const tied = mostVoted(votes);
+      // Once Quiz has won and its topics are up, a tie with another game keeps Quiz.
+      if (tied.length === 1 && kind === 'game' && this.votingActive) this.tiePick.game = tied[0];
+      else if (tied.length < 2) delete this.tiePick[kind];
+      else if (!tied.includes(this.tiePick[kind])) this.tiePick[kind] = tied[Math.floor(Math.random() * tied.length)];
+    };
+    draw('game', this.countedGameVotes());
+    draw('category', this.countedCategoryVotes());
+  }
+
+  /** While topics are voted on, the players may still switch to a game that has no topics. */
+  topicsStillWanted() {
+    if (this.pot) return true;
+    this.drawTie();
+    return Boolean(getGame(this.resolveWinningGame())?.categoryVote);
+  }
+
+  /** The most-voted game, or null when nobody has voted or a tie is not drawn yet. */
   resolveWinningGame() {
-    const compatible = new Set(this.availableGames().flatMap(g => [g.type, ...(g.aliases || [])]));
-    const tallies = new Map();
-    for (const gameType of this.gameSuggestions.values()) {
-      if (!compatible.has(gameType)) continue;
-      tallies.set(gameType, (tallies.get(gameType) || 0) + 1);
-    }
-    if (tallies.size === 0) return null;
-    const maxCount = Math.max(...tallies.values());
-    const tied = [...tallies.entries()]
-      .filter(([, count]) => count === maxCount)
-      .map(([gameType]) => gameType);
-    if (tied.length === 1) return tied[0];
-    let adminId = null;
-    for (const [id, p] of this.players) {
-      if (p.isAdmin) { adminId = id; break; }
-    }
-    if (adminId && this.gameSuggestions.has(adminId)) {
-      const adminVote = this.gameSuggestions.get(adminId);
-      if (tied.includes(adminVote)) return adminVote;
-    }
-    return tied.sort()[0];
+    return winnerOf(mostVoted(this.countedGameVotes()), this.tiePick.game);
+  }
+
+  /** Like resolveWinningGame, for the quiz topic. Without any votes: the first topic. */
+  resolveWinningCategory() {
+    const votes = this.countedCategoryVotes();
+    if (votes.size === 0) return this.availableCategories[0]?.id ?? null;
+    return winnerOf(mostVoted(votes), this.tiePick.category);
   }
 
   /**
-   * Resolve the winning category from player votes using plurality with tie-breaking.
-   * Tie-break 1: admin's vote wins if admin voted for a tied category.
-   * Tie-break 2: lowest category ID wins.
-   * If no votes cast, returns first available category ID (or null).
+   * Set the options (AI seats, decks, …) of the leading game. Only its voters may.
+   * Returns true when something was set.
    */
-  resolveWinningCategory() {
-    if (this.categoryVotes.size === 0) {
-      return this.availableCategories[0]?.id ?? null;
-    }
-    const tallies = new Map();
-    for (const [, catId] of this.categoryVotes) {
-      tallies.set(catId, (tallies.get(catId) || 0) + 1);
-    }
-    const maxCount = Math.max(...tallies.values());
-    const tied = [...tallies.entries()]
-      .filter(([, count]) => count === maxCount)
-      .map(([catId]) => catId);
-    if (tied.length === 1) return tied[0];
-    // Tie-break: admin's vote
-    let adminId = null;
-    for (const [id, p] of this.players) {
-      if (p.isAdmin) { adminId = id; break; }
-    }
-    if (adminId && this.categoryVotes.has(adminId)) {
-      const adminVote = this.categoryVotes.get(adminId);
-      if (tied.includes(adminVote)) return adminVote;
-    }
-    // Final fallback: lowest ID
-    return tied.sort((a, b) => a - b)[0];
+  setGameOptions(playerId, gameType, config) {
+    if (this.pot || this.votingActive || gameType !== this.resolveWinningGame()) return false;
+    if (this.countedGameVotes().get(playerId) !== gameType) return false;
+    if (!config || typeof config !== 'object' || Array.isArray(config)) return false;
+    if (JSON.stringify(config).length > MAX_OPTIONS_LENGTH) return false;
+    this.gameOptions.set(gameType, config);
+    this.stateVersion += 1;
+    this.lastActivity = Date.now();
+    return true;
+  }
+
+  /** The options the leading game starts with; alone, that includes the AI seats. */
+  optionsFor(gameType) {
+    const config = { ...this.gameOptions.get(gameType) };
+    const entry = getGame(gameType);
+    const bots = entry ? this.aiSeatCount(entry, this.voterIds().length, config) : 0;
+    if (bots) config.bots = bots;
+    return config;
+  }
+
+  /** Forget every vote: after a start, or when a start failed, so it isn't retried forever. */
+  clearVotes() {
+    this.gameSuggestions.clear();
+    for (const player of this.players.values()) player.ready = false;
+    this.closeCategoryVote();
+    this.tiePick = {};
+  }
+
+  closeCategoryVote() {
+    this.categoryVotes.clear();
+    this.availableCategories = [];
+    this.votingActive = false;
+    delete this.tiePick.category;
   }
 
   /**
@@ -360,6 +402,7 @@ export class Room {
    * Get the current lobby state suitable for broadcast.
    */
   getState() {
+    const voted = new Set(this.votedIds());
     const players = [];
     for (const [id, p] of this.players) {
       players.push({
@@ -367,7 +410,7 @@ export class Room {
         username: p.username,
         avatar: p.avatar,
         ready: p.ready,
-        isAdmin: p.isAdmin,
+        voted: voted.has(id),
         isBot: p.isBot,
         connected: p.connected,
         sessionScore: p.sessionScore,
@@ -376,28 +419,41 @@ export class Room {
 
     const suggestions = {};
     for (const [id, gameType] of this.gameSuggestions) {
-      suggestions[id] = gameType;
+      if (this.players.get(id)?.connected) suggestions[id] = gameType;
     }
 
+    const leadingGame = this.resolveWinningGame();
+    const { stage, ...vote } = this.voteStatus();
     const state = {
       code: this.code,
       players,
       gameRunning: this.game !== null,
       gameSuggestions: suggestions,
-      leadingGame: this.resolveWinningGame(),
+      leadingGame,
+      gameOptions: leadingGame ? this.optionsFor(leadingGame) : {},
+      vote,
+      starting: this.startingGame,
+      countdown: null,
       language: this.language,
       observerCount: this.observers.size,
     };
+    if (this.autoStart && !this.game) {
+      const { mode, endsAt } = this.autoStart;
+      const tie = stage === 'category' ? this.tiePick.category : stage === 'game' ? this.tiePick.game : undefined;
+      // Seconds left, not a deadline: the screens' clocks differ.
+      state.countdown = { mode, secondsLeft: Math.max(0, endsAt - Date.now()) / 1000, tie: tie !== undefined };
+    }
     if (this.pot) state.pot = potPublicState(this);
 
     if (this.votingActive) {
       const tallies = {};
-      for (const categoryId of this.categoryVotes.values()) {
+      for (const categoryId of this.countedCategoryVotes().values()) {
         tallies[categoryId] = (tallies[categoryId] || 0) + 1;
       }
       state.votingActive = true;
       state.availableCategories = this.availableCategories;
       state.voteTallies = tallies;
+      if (this.categoryVotes.size) state.leadingCategory = this.resolveWinningCategory();
     }
 
     return state;
@@ -448,10 +504,7 @@ export class Room {
     this.game = createGame(entry, { players: playerIds, config: gameConfig });
     this.gameType = gameType;
     this.bots = bots;
-    this.gameSuggestions.clear();
-    this.categoryVotes.clear();
-    this.availableCategories = [];
-    this.votingActive = false;
+    this.clearVotes();
     return this.game;
   }
 
@@ -498,9 +551,7 @@ export class Room {
     for (const [, player] of this.players) {
       player.ready = false;
     }
-    this.categoryVotes.clear();
-    this.availableCategories = [];
-    this.votingActive = false;
+    this.closeCategoryVote();
   }
 
   /**

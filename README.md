@@ -104,8 +104,8 @@ Experimental / hidden games included in `games/` (`Högt/Lågt`, `Uno`, and the 
 
 1. **Start the room:** Open `/tv` on your TV or shared display (or `/host/CODE` to rejoin an existing room). A four-character code and branded QR code appear.
 2. **Join on phones:** Scan the QR code or visit `/player` on each phone and enter the room code.
-3. **Pick avatars & vote:** Everyone chooses a nickname and avatar, chats, and votes on what to play next. The first player in becomes the room admin.
-4. **Play:** The admin starts the voted game. Private cards, bets, quiz answers, and motion controls stay on each phone while shared animations and scores play out on the TV.
+3. **Pick avatars & vote:** Everyone chooses a nickname and avatar, chats, and votes on what to play next. A vote means you are ready: nobody hosts the room.
+4. **Play:** The most-voted game starts by itself 5 seconds after everyone has voted, or 30 seconds after more than half have. Ties are drawn at random. Private cards, bets, quiz answers, and motion controls stay on each phone while shared animations and scores play out on the TV.
 
 ---
 

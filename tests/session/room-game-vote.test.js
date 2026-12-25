@@ -24,19 +24,41 @@ describe('Room game vote resolution', () => {
     expect(room.getState().leadingGame).toBe('quiz');
   });
 
-  it('breaks ties with the admin vote', () => {
-    const { room, ids } = roomWith(2);
-    expect(room.players.get(ids[0]).isAdmin).toBe(true);
-    room.suggestGame(ids[0], 'quiz');
-    room.suggestGame(ids[1], 'shithead');
-    expect(room.resolveWinningGame()).toBe('quiz');
+  it('draws a tie at random, whoever joined first', () => {
+    const drawn = new Set();
+    for (let i = 0; i < 200; i++) {
+      const { room, ids } = roomWith(2);
+      room.suggestGame(ids[0], 'quiz');
+      room.suggestGame(ids[1], 'shithead');
+      expect(room.resolveWinningGame()).toBeNull();   // not drawn yet
+      room.drawTie();
+      drawn.add(room.resolveWinningGame());
+    }
+    expect([...drawn].sort()).toEqual(['quiz', 'shithead']);
   });
 
-  it('falls back to alphabetical order when admin did not vote for a tied game', () => {
+  it('counts only connected players and lets a vote be taken back', () => {
     const { room, ids } = roomWith(3);
+    room.suggestGame(ids[0], 'quiz');
+    room.suggestGame(ids[1], 'quiz');
+    expect(room.voteStatus()).toMatchObject({ voted: 2, total: 3 });
+    room.players.get(ids[0]).connected = false;
+    expect(room.voteStatus()).toMatchObject({ voted: 1, total: 2 });
+    room.suggestGame(ids[1], null);
+    expect(room.voteStatus()).toMatchObject({ voted: 0, total: 2 });
+    expect(room.resolveWinningGame()).toBeNull();
+  });
+
+  it('lets only voters of the leading game set its options', () => {
+    const { room, ids } = roomWith(3);
+    room.suggestGame(ids[0], 'shithead');
     room.suggestGame(ids[1], 'shithead');
     room.suggestGame(ids[2], 'quiz');
-    expect(room.resolveWinningGame()).toBe('quiz');
+    expect(room.setGameOptions(ids[2], 'shithead', { decks: 4 })).toBe(false);
+    expect(room.setGameOptions(ids[2], 'quiz', { questionCount: 1 })).toBe(false);
+    expect(room.setGameOptions(ids[1], 'shithead', { junk: 'x'.repeat(5000) })).toBe(false);
+    expect(room.setGameOptions(ids[1], 'shithead', { decks: 2 })).toBe(true);
+    expect(room.getState().gameOptions).toEqual({ decks: 2 });
   });
 
   it('ignores games incompatible with the player count', () => {

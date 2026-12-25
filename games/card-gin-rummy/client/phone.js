@@ -322,8 +322,7 @@
     }
 
     function setGrHandTimer(sec) {
-      state.grHandTimeLimitSec = sec;
-      renderAdminControls();
+      setGameOption({ handTimeLimitSec: sec });
     }
 
     SH.registerGame('gin-rummy', {
@@ -336,8 +335,8 @@
         state.grSeenSeq = null;
         document.getElementById('ginRummySection')?.classList.remove('tc-my-turn-glow');
       },
-      lobbyOptions() {
-        const cur = state.grHandTimeLimitSec || 0;
+      lobbyOptions(config) {
+        const cur = config.handTimeLimitSec || 0;
         const opts = [
           { sec: 0, label: 'No limit', sub: 'Manual next hand' },
           { sec: 20, label: '20 sec', sub: 'Between hands' },
@@ -349,6 +348,5 @@
           o.label + '<br><span class="font-normal text-[10px] opacity-75">' + o.sub + '</span></button>'
         ).join('') + '</div>';
       },
-      startConfig() { return { handTimeLimitSec: state.grHandTimeLimitSec || 0 }; },
     });
     if (SH.aliasGame) SH.aliasGame('card-gin-rummy', 'gin-rummy');

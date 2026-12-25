@@ -91,7 +91,7 @@ describe('handleSurrender', () => {
   it('dispatches engine forfeit when a turn-holding human surrenders in 3-player Palace', () => {
     const ctx = makeMockCtx();
     const room = makeRoom([
-      { id: 'p1', username: 'Alice', isAdmin: true },
+      { id: 'p1', username: 'Alice' },
       { id: 'p2', username: 'Bob' },
       { id: 'p3', username: 'Cy' },
     ]);
@@ -105,12 +105,12 @@ describe('handleSurrender', () => {
     expect(room.game.state.players[room.game.state.currentPlayerIndex]).toBe('p2');
   });
 
-  it('requires consensus readyNextRound on Blackjack before advancing unless admin forces nextRound', () => {
+  it('requires consensus readyNextRound on Blackjack before advancing', () => {
     const ctx = makeMockCtx();
     ctx.roomGameTypes.set('ABCD', 'blackjack');
     const room = makeRoom([
-      { id: 'p1', username: 'Alice', isAdmin: true },
-      { id: 'p2', username: 'Bob', isAdmin: false },
+      { id: 'p1', username: 'Alice' },
+      { id: 'p2', username: 'Bob' },
     ]);
     room.game = createGame(blackjack, { players: ['p1', 'p2'], config: {} });
     room.game.state = { ...room.game.state, phase: 'settled' };

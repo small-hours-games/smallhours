@@ -397,6 +397,5 @@
       section: 'quizSection',
       render: renderQuizState,
       onEnter() { Object.assign(state, quizFreshState()); },
-      startLabel() { return state.votingActive ? null : 'Start Quiz &rarr; Pick Topic'; },
     };
     SH.registerGame('quiz', quizPhone);

@@ -142,7 +142,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
     if (!room) return res.status(404).json({ error: 'Room not found' });
     res.json({
       code: room.code,
-      players: [...room.players.values()].map(p => ({ id: p.id, username: p.username, isAdmin: p.isAdmin, connected: p.connected })),
+      players: [...room.players.values()].map(p => ({ id: p.id, username: p.username, connected: p.connected })),
       bots: room.bots || [],
       scores: Object.fromEntries(room.scores),
       hasActiveGame: Boolean(room.game),

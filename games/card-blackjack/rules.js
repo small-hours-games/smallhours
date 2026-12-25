@@ -447,6 +447,11 @@ export default {
       return { state: advanceToNextRound(state), events: [] };
     },
 
+    // Nobody has to wait for an idle phone: the next round starts on its own.
+    timerExpired(state) {
+      return { state: state.phase === 'settled' ? advanceToNextRound(state) : state, events: [] };
+    },
+
     readyNextRound(state, { playerId }) {
       if (state.phase !== 'settled') return error(state, playerId, 'Round is not settled yet.');
       if (!state.seats[playerId]) return error(state, playerId, 'Unknown player.');

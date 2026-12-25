@@ -408,6 +408,19 @@ export default {
       };
     },
 
+    // Nobody has to wait for an idle phone: the next hand starts on its own.
+    timerExpired(state) {
+      if (state.phase !== 'showdown') return { state, events: [] };
+      return {
+        state: dealNewHand({
+          ...state,
+          handNumber: state.handNumber + 1,
+          dealerCursor: state.dealerCursor + 1,
+        }),
+        events: [],
+      };
+    },
+
     readyNextHand(state, { playerId }) {
       if (state.phase !== 'showdown') return error(state, playerId, 'Not at showdown.');
       if (!state.players.includes(playerId)) return error(state, playerId, 'Unknown player.');

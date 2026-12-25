@@ -190,6 +190,13 @@
   box-shadow: none;
   cursor: not-allowed;
 }
+/* Phone: where the vote stands, and the countdown to the start. */
+.vote-status { padding: 10px 14px; border-radius: 15px; background: #fff; border: 2px solid #bae6fd; color: #0f172a; text-align: center; }
+.vote-status-title { font-size: 1.05rem; font-weight: 800; }
+.vote-status-note { margin-top: 2px; font-size: 0.8rem; font-weight: 600; color: #475569; }
+.vote-status.is-counting { border-color: #f59e0b; }
+.vote-countdown-num { display: inline-block; min-width: 1.6em; padding: 0 6px; border-radius: 9px; background: #0b1530; color: #facc15; font-variant-numeric: tabular-nums; }
+.vote-status .start-game-cta { margin-top: 10px; }
 @media (max-width: 1120px) {
   .host-screen #lobbyView { grid-template-columns: minmax(230px,.8fr) minmax(360px,1.25fr); }
 }
@@ -1100,6 +1107,9 @@ body.in-game .mascot-duel-stage {
 .phone-screen #lobbySection .lobby-chat .chat-messages { background: var(--night); color: #dce3f2; }
 .phone-screen #lobbySection .lobby-chat input { background: var(--night); border-color: var(--night-line-strong); color: #fff; }
 .phone-screen #lobbySection .lobby-chat button { background: var(--game-quiz); color: var(--night); }
+:is(#lobbySection, #categorySection) .vote-status { background: var(--night-panel); border-color: var(--night-line-strong); color: #fff; }
+:is(#lobbySection, #categorySection) .vote-status-note { color: var(--night-muted); }
+:is(#lobbySection, #categorySection) .vote-status.is-counting { border-color: var(--night-sun); }
 .phone-screen #lobbySection .start-game-cta { background: var(--night-sun); color: var(--night); border-color: transparent; box-shadow: none; }
 .phone-screen #lobbySection .start-game-cta:hover:not(:disabled) { box-shadow: none; filter: brightness(1.06); }
 .phone-screen #lobbySection .start-game-cta:disabled { background: var(--night-raised); color: var(--night-muted); }

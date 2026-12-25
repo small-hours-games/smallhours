@@ -87,7 +87,6 @@ function buildTablesSnapshot(manager) {
         playerId,
         username: p.username,
         avatar: p.avatar,
-        isAdmin: Boolean(p.isAdmin),
         connected: Boolean(p.connected),
         ready: Boolean(p.ready),
         sessionScore: Number(p.sessionScore || 0),
@@ -97,7 +96,6 @@ function buildTablesSnapshot(manager) {
     }
 
     players.sort((a, b) => {
-      if (a.isAdmin !== b.isAdmin) return a.isAdmin ? -1 : 1;
       if (a.connected !== b.connected) return a.connected ? -1 : 1;
       return a.username.localeCompare(b.username);
     });

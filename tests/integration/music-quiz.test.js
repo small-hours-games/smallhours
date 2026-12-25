@@ -18,8 +18,8 @@ import { fetchQuestions, fetchCategories, MAIN_CATEGORY_IDS } from '../../src/fe
 import { buildMixedQuestions } from '../../games/quiz-music/rules.js';
 import { Room } from '../../src/session/room.js';
 import { processAction, getView } from '../../src/engine/engine.js';
-import { handleStartCategoryVote } from '../../src/transport/handlers/vote.js';
-import { handleStartVotedGame } from '../../src/transport/handlers/game.js';
+import { openCategoryVote } from '../../src/transport/handlers/vote.js';
+import { startVotedGame } from '../../src/transport/handlers/game.js';
 
 // 12 tracks per playlist, ids unique across playlists
 function tracksFor(playlistId) {
@@ -53,8 +53,8 @@ describe('Quiz category vote', () => {
 
   it('offers only the main categories, in order', async () => {
     const room = new Room('CATS');
-    const admin = room.addPlayer('Alice').playerId;
-    await handleStartCategoryVote({}, { playerId: admin }, room, {}, makeCtx());
+    room.addPlayer('Alice');
+    await openCategoryVote(room, makeCtx());
     expect(room.availableCategories.map(c => c.id)).toEqual(MAIN_CATEGORY_IDS);
     expect(MAIN_CATEGORY_IDS.length).toBeGreaterThanOrEqual(5);
     expect(MAIN_CATEGORY_IDS.length).toBeLessThanOrEqual(6);
@@ -88,20 +88,20 @@ describe('Quiz never starts empty', () => {
 });
 
 describe('Music Quiz', () => {
-  let room, admin;
+  let room, alice;
 
   beforeEach(() => {
     vi.clearAllMocks();
     fetchPlaylistTracks.mockImplementation(async id => ({ ok: true, title: 'Deezer ' + id, tracks: tracksFor(id) }));
     room = new Room('MUSC');
-    admin = room.addPlayer('Alice').playerId;
+    alice = room.addPlayer('Alice').playerId;
     room.addPlayer('Bob');
   });
 
   it('starts straight from the dashboard vote, without a category vote', async () => {
-    room.suggestGame(admin, 'music-quiz');
+    room.suggestGame(alice, 'music-quiz');
     const ctx = makeCtx();
-    await handleStartVotedGame({}, { playerId: admin }, room, {}, ctx);
+    await startVotedGame(room, ctx);
     expect(ctx.sent.find(m => m.type === 'ERROR')).toBeUndefined();
     expect(room.votingActive).toBe(false);
     expect(fetchCategories).not.toHaveBeenCalled();
@@ -132,12 +132,12 @@ describe('Music Quiz', () => {
   it('hides the song until reveal, but always exposes the clip and genre', async () => {
     await room.startGame('music-quiz', { questionCount: 4 });
     let game = processAction(room.game, { type: 'timerExpired', phase: 'countdown' }).game;
-    const q = getView(game, admin).question;
+    const q = getView(game, alice).question;
     expect(q.media).toEqual({ preview: expect.stringContaining('dzcdn.net') });
     expect(q.category).toBeTruthy();
 
     game = processAction(game, { type: 'timerExpired', phase: 'question' }).game;
-    const revealed = getView(game, admin).question.media;
+    const revealed = getView(game, alice).question.media;
     expect(revealed).toEqual(expect.objectContaining({ cover: expect.any(String), artist: expect.any(String), title: expect.any(String) }));
   });
 
@@ -157,10 +157,10 @@ describe('Music Quiz', () => {
 
   it('logs a failed start on the server as well as telling the phone', async () => {
     fetchPlaylistTracks.mockResolvedValue({ ok: false, error: { code: 'NETWORK_ERROR', message: 'fetch failed' } });
-    room.suggestGame(admin, 'music-quiz');
+    room.suggestGame(alice, 'music-quiz');
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const ctx = makeCtx();
-    await handleStartVotedGame({}, { playerId: admin }, room, {}, ctx);
+    await startVotedGame(room, ctx);
     expect(ctx.sent.find(m => m.type === 'ERROR').message).toMatch(/Failed to load music: fetch failed/);
     expect(logged).toHaveBeenCalledWith(expect.stringContaining(`music-quiz failed to start in room ${room.code}`), expect.stringMatching(/fetch failed/));
     expect(room.startingGame).toBe(false);
