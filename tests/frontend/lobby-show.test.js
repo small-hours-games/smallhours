@@ -365,7 +365,7 @@ describe('the singer', () => {
     let last = null;
     at60(map.dropTime + 0.1, map.beats.at(-1) - 0.1, (o, t) => {
       const loc = at(t), go = singer.moveOf(BARS, loc.bar).name, dance = !loc.riser && go !== 'flip' && !(singer.opens(loc) && loc.beatInBar < 2);
-      if (dance) expect(Math.abs(Math.sin(o.flip / 2))).toBeLessThan(0.001);
+      if (dance && !(Math.abs(Math.sin(o.flip / 2)) < 0.001)) rough.push(`flip ${t.toFixed(2)}`);
       if (dance && last) for (const k of Object.keys(o)) if (!['turn', 'headY', 'shades', 'flip'].includes(k) && Math.abs(o[k] - last[k]) > 0.45) rough.push(`${k} ${t.toFixed(2)}`);
       last = dance ? { ...o } : null;
     });

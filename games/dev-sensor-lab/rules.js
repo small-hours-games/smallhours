@@ -61,6 +61,22 @@ function sanitizeDevice(obj) {
   };
 }
 
+const TESTS = ['delay', 'point', 'shake', 'draw', 'mic', 'buzz'];
+const MAX_INK = 1600; // numbers in a drawing: x, y pairs, with -1, -1 between two lines
+
+/** Small flat numbers and texts only: what a test shows live, or its result. */
+function sanitizeFacts(obj) {
+  const out = {};
+  if (!obj || typeof obj !== 'object') return out;
+  for (const [key, v] of Object.entries(obj).slice(0, 12)) {
+    if (!/^[a-z]{1,16}$/i.test(key)) continue;
+    if (typeof v === 'boolean') out[key] = v;
+    else if (typeof v === 'string') out[key] = v.slice(0, 80);
+    else if (Number.isFinite(v)) out[key] = clampNum(v, -1e6, 1e6, 3);
+  }
+  return out;
+}
+
 export default {
   setup({ players }) {
     const ids = players.map(p => (typeof p === 'string' ? p : (p.id ?? p.playerId)));
@@ -72,6 +88,10 @@ export default {
       phase: 'live',
       players: ids,
       sensors,
+      tests: {},
+      results: {},
+      ink: {},
+      pings: {},
     };
   },
 
@@ -105,6 +125,34 @@ export default {
       };
     },
 
+    // ---- The control tests ----
+    /** What the phone's running test looks like now; test: null when it stops. */
+    testLive(state, { playerId, test, live }) {
+      if (!state.players.includes(playerId) || (test !== null && !TESTS.includes(test))) return { state, events: [] };
+      const { [playerId]: _was, ...rest } = state.tests;
+      return { state: { ...state, tests: test ? { ...rest, [playerId]: { test, ...sanitizeFacts(live), id: test } } : rest }, events: [] };
+    },
+
+    testResult(state, { playerId, test, result }) {
+      if (!state.players.includes(playerId) || !TESTS.includes(test)) return { state, events: [] };
+      const mine = { ...state.results[playerId], [test]: sanitizeFacts(result) };
+      return { state: { ...state, results: { ...state.results, [playerId]: mine } }, events: [] };
+    },
+
+    /** More of the drawing, as whole numbers 0..1000. fresh starts a new sheet. */
+    ink(state, { playerId, add, fresh }) {
+      if (!state.players.includes(playerId) || !Array.isArray(add)) return { state, events: [] };
+      const more = add.slice(0, 200).map(n => clampNum(n, -1, 1000, 0) ?? 0);
+      const all = [...(fresh ? [] : state.ink[playerId] ?? []), ...more].slice(0, MAX_INK);
+      return { state: { ...state, ink: { ...state.ink, [playerId]: all } }, events: [] };
+    },
+
+    /** Comes back to the phone with the next state: the way a move travels. */
+    ping(state, { playerId, n }) {
+      if (!state.players.includes(playerId)) return { state, events: [] };
+      return { state: { ...state, pings: { ...state.pings, [playerId]: clampNum(n, 0, 1e6, 0) ?? 0 } }, events: [] };
+    },
+
     finish(state) {
       if (state.phase === 'finished') return { state, events: [] };
       return {
@@ -119,6 +167,10 @@ export default {
       phase: state.phase,
       players: state.players,
       sensors: state.sensors,
+      tests: state.tests,
+      results: state.results,
+      ink: state.ink,
+      pings: state.pings,
     };
   },
 

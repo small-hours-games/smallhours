@@ -179,12 +179,66 @@
     }
   }
 
+  // ---- Control tests: the running ones fill the TV, the results stay under the phones ----
+  const COLOURS = ['#38bdf8', '#fb7185', '#facc15', '#a78bfa', '#4ade80', '#fb923c', '#f472b6', '#22d3ee'];
+  function who(id, names) { return `${escapeHtml((state.playerAvatars || {})[id] || '📱')} ${escapeHtml(names[id] || id)}`; }
+
+  function drawInk(canvas, ink) {
+    const pen = canvas.getContext('2d');
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    Object.assign(pen, { lineWidth: 9, lineCap: 'round', lineJoin: 'round', strokeStyle: '#0f172a' });
+    pen.beginPath();
+    let up = true;
+    for (let i = 0; i + 1 < ink.length; i += 2) {
+      if (ink[i] < 0) { up = true; continue; }
+      const x = ink[i] * 0.6, y = ink[i + 1] * 0.6;
+      if (up) { pen.moveTo(x, y); pen.lineTo(x, y + 0.01); } else pen.lineTo(x, y);
+      up = false;
+    }
+    pen.stroke();
+  }
+
+  function renderTests(content, msg, names, running) {
+    const C = SH.controlTests, key = running.map(id => id + msg.tests[id].id).join(' ');
+    let stage = content.querySelector('.sl-live');
+    if (!stage || stage.dataset.key !== key) {
+      content.innerHTML = `<div class="sl-live" data-key="${escapeHtml(key)}">${running.map((id, i) => {
+        const test = C.TESTS.find(t => t.id === msg.tests[id].id), colour = COLOURS[msg.players.indexOf(id) % COLOURS.length];
+        const body = test.id === 'point' ? '' : test.id === 'draw' ? '<canvas class="sl-sheet" width="600" height="600"></canvas>' : '<div class="sl-count"></div><div class="sl-level"><i></i></div>';
+        return `<div class="sl-live-one sl-live-${test.id}" data-i="${i}" style="--c:${colour}"><div class="sl-live-head">${test.icon} ${who(id, names)}</div>${body}</div>`;
+      }).join('')}<div class="sl-aim" ${running.some(id => msg.tests[id].id === 'point') ? '' : 'hidden'}>${running.map((id, i) => `<div class="sl-ring" data-ring="${i}" style="--c:${COLOURS[msg.players.indexOf(id) % COLOURS.length]}"></div><div class="sl-dot" data-dot="${i}" style="--c:${COLOURS[msg.players.indexOf(id) % COLOURS.length]}"></div>`).join('')}</div></div>`;
+      stage = content.querySelector('.sl-live');
+    }
+    running.forEach((id, i) => {
+      const t = msg.tests[id], one = stage.querySelector(`[data-i="${i}"]`), ring = stage.querySelector(`[data-ring="${i}"]`), dot = stage.querySelector(`[data-dot="${i}"]`);
+      const target = t.id === 'point' ? (t.step < 0 ? [0.5, 0.5] : C.TARGETS[t.step]) : null;
+      ring.hidden = !target;
+      dot.hidden = !target || t.step < 0 || t.step === C.TARGETS.length - 1;      // the last target is hit without the dot
+      if (target) { ring.style.left = target[0] * 100 + '%'; ring.style.top = target[1] * 100 + '%'; dot.style.left = t.x * 100 + '%'; dot.style.top = t.y * 100 + '%'; }
+      if (t.id === 'draw') drawInk(one.querySelector('canvas'), msg.ink?.[id] || []);
+      if (t.id === 'shake') one.querySelector('.sl-count').textContent = t.count ?? 0;
+      if (t.id === 'mic') { one.querySelector('.sl-count').textContent = t.loud ? 'Shout!' : 'Quiet …'; one.querySelector('i').style.width = (t.level || 0) * 100 + '%'; }
+    });
+  }
+
+  function resultsHtml(msg, names) {
+    const C = SH.controlTests, ids = Object.keys(msg.results || {});
+    return ids.map(id => {
+      const mine = msg.results[id], phone = Object.values(mine).map(r => r.phone).find(Boolean) || '';
+      return `<div class="sl-result"><b>${who(id, names)}</b> <small>${escapeHtml(phone)}</small><ul>${C.TESTS.filter(t => mine[t.id]).map(t => `<li>${t.icon} ${t.name}: ${escapeHtml(C.sum(t.id, mine[t.id]))}</li>`).join('')}</ul></div>`;
+    }).join('');
+  }
+
   function renderSensorLabTv(msg) {
     slLastMsg = msg;
     const content = document.getElementById('gameContent');
     if (!content) return;
     const names = state.playerNames || msg.playerNames || {};
     const players = msg.players || Object.keys(msg.sensors || {});
+    const running = players.filter(id => msg.tests?.[id]);
+    if (running.length) { renderTests(content, msg, names, running); return; }
+    const results = resultsHtml(msg, names), box = content.querySelector('.sl-results');
+    if (box && box.innerHTML !== results) box.innerHTML = results;
 
     // Patch in-place if the grid is already mounted for these players (keeps 60 Hz P2P smooth).
     const existingGrid = content.querySelector('.sl-tv-grid');
@@ -198,6 +252,7 @@
           <span class="sl-tv-title">📱 Sensor Lab — Live Phone Orientation & Telemetry</span>
           <span class="sl-tv-hint">Tilt or rotate your phone · P2P WebRTC when on same LAN</span>
         </div>
+        <div class="sl-results">${results}</div>
         <div class="sl-tv-grid">
           ${players.map(id => renderPlayerCard(id, activeSnap(id), names)).join('')}
         </div>

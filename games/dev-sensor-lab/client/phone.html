@@ -11,6 +11,15 @@
         <button type="button" class="tc-btn" id="slZeroBtn" onclick="slZero()">Zero / Calibrate</button>
       </div>
 
+      <div class="sl-tests" id="slTests"></div>
+      <div class="sl-test" id="slTest" hidden>
+        <p class="sl-test-text" id="slTestText"></p>
+        <canvas class="sl-pad" id="slPad" width="600" height="600" hidden></canvas>
+        <div class="sl-big" id="slTestBig" hidden></div>
+        <button type="button" class="tc-btn sl-go" id="slTestGo" onclick="slTestGo()"></button>
+        <button type="button" class="tc-btn" id="slTestNo" onclick="slTestNo()">Stop this test</button>
+      </div>
+
       <div class="sl-preview-card">
         <div class="sl-stage sl-stage-sm">
           <div class="sl-phone-3d" id="slPhoneLocal">
