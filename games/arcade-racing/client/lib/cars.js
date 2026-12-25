@@ -60,13 +60,17 @@
   const unit = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
   const middle = pts => [0, 1, 2].map(k => pts.reduce((s, p) => s + p[k], 0) / pts.length);
 
-  /** Collects a car's triangles. Nose towards +z, left is +x. */
-  function createShape() {
+  /** The middle of a lamp: there it is brightest. */
+  const core = p => { p.core = true; return p; };
+
+  /** Collects a car's triangles. Nose towards +z, left is +x. few: the same car with far fewer corners, to be seen from afar. */
+  function createShape(few = false) {
     const tris = [], parts = [];
     let part = null;
     const begin = (name, more) => { part = { name, id: parts.length, faces: [], ...more }; parts.push(part); };
     function tri(a, b, c, p, uv) {
       const n = cross(sub(b, a), sub(c, a)), area = Math.hypot(...n);
+      if (p.none || (n[1] < -0.7 * area && Math.max(a[1], b[1], c[1]) < 0.6)) return;       // nobody sees a car from below
       if (area > 1e-7) tris.push({ v: [a, b, c], n, paint: p, uv, part: part.id });
     }
     function quad(a, b, c, d, p, uv) {
@@ -97,37 +101,41 @@
        */
       hull({ keys, r = 0.14, deck = 0.42, wheel, body, sill = DARK, ends, extra = [], rows = () => null }) {
         const line = smooth(keys), R = wheel + 0.065, stations = [...keys.map(k => [k[0], k[4]]), ...extra.map(z => [z, null])], arch = [];
-        if (wheel) for (const w of [REAR, FRONT]) {
+        if (few) stations.length = keys.length;
+        else if (wheel) for (const w of [REAR, FRONT]) {
           for (const a of [10, 50, 90, 130, 170]) arch.push([w + R * Math.cos(a * Math.PI / 180), wheel + R * Math.sin(a * Math.PI / 180)]);
           arch.push([w - R - 0.02, null], [w + R + 0.02, null]);
         }
-        const inArch = z => wheel && [REAR, FRONT].some(w => Math.abs(z - w) < R + 0.05);
+        const inArch = z => wheel && !few && [REAR, FRONT].some(w => Math.abs(z - w) < R + 0.05);
         const all = [...stations.filter(([z], i) => !inArch(z) || i === 0 || i === keys.length - 1), ...arch].sort((a, b) => a[0] - b[0]);
         const rings = all.map(([z, low]) => {
           const [w, side, mid, bot] = line(z), y0 = low ?? bot, h = side - y0, e = Math.min(r, h * 0.42);
           const half = [[w - 0.05, y0], [w - 0.005, y0 + Math.min(0.09, h * 0.25)], [w, y0 + h * 0.5], [w - 0.02, side - e], [w - 0.02 - e * 0.3, side - e * 0.28], [w - 0.02 - e, side], [w * deck, mid]];
+          if (few) half.splice(0, 7, half[0], half[2], half[5], half[6]);
           return [...half, ...half.map(([x, y]) => [-x, y]).reverse()].map(([x, y]) => [x, y, z]);
         });
         begin('hull', { rings, wheel });
-        skin(rings, (i, j) => rows(i, (all[j][0] + all[j + 1][0]) / 2) || (i === 0 ? sill : body), ends || [body, body]);
+        skin(rings, (i, j) => rows(few ? i * 2 : i, (all[j][0] + all[j + 1][0]) / 2) || (i === 0 ? sill : body), ends || [body, body]);
       },
       /** The part with the windows. keys: [z, half width below, half width of the roof, y below, y roof]; looks: per gap g glass or p paint for side, corner, corner, roof. */
       cabin(keys, looks, body, r = 0.12, crown = 0.03) {
         const rings = keys.map(([z, wb, wr, yb, yr]) => {
           const e = Math.min(r, (yr - yb) * 0.6), half = [[wb, yb], [wr, yr - e], [wr - e * 0.3, yr - e * 0.28], [wr - e, yr], [wr * 0.35, yr + Math.min(crown, (yr - yb) * 0.3)]];
+          if (few) half.splice(0, 5, half[0], half[1], half[3]);
           return [...half, ...half.map(([x, y]) => [-x, y]).reverse()].map(([x, y]) => [x, y, z]);
         });
         begin('cabin', { rings });
-        skin(rings, (i, j) => { const l = looks[j][Math.min(i, 3)]; return l === 'g' ? GLASS : l === 'd' ? DARK : l === 'w' ? WHITE : body; });
+        skin(rings, (i, j) => { const l = looks[j][few && i > 1 ? 3 : Math.min(i, 3)]; return l === 'g' ? GLASS : l === 'd' ? DARK : l === 'w' ? WHITE : body; });
       },
       /** A bar along z with bevelled edges, or a plain box with b = 0. Middle at x, y, z. tilt: nose down. */
       bar(x, y, z, w, h, d, p, { b = 0.04, end = b, tilt = 0, top = p } = {}) {
+        if (few) { if (!b && p === BLACK) return; b = end = 0; }        // the dark box under the car is only seen up close
         const X = w / 2, Y = h / 2, Z = d / 2, si = Math.sin(tilt), co = Math.cos(tilt), put = (px, py, pz) => [x + px, y + py * co - pz * si, z + py * si + pz * co];
         const ring = (k, pz) => (b ? [[X - k, b - Y], [X - k, Y - b], [X - k - b, Y - k], [b + k - X, Y - k], [k - X, Y - b], [k - X, b - Y], [b + k - X, k - Y], [X - k - b, k - Y]] : [[X, -Y], [X, Y], [-X, Y], [-X, -Y]]).map(([a, c]) => put(a, c, pz));
         const rings = b && end ? [ring(end, -Z), ring(0, end - Z), ring(0, Z - end), ring(end, Z)] : [ring(0, -Z), ring(0, Z)], n = rings[0].length, mid = [x, y, z];
         begin('bar');
         for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n; away(mid, [rings[j][i], rings[j][k], rings[j + 1][k], rings[j + 1][i]], b && i === 2 || !b && i === 1 ? top : p); }
-        for (const g of [rings[0], rings[rings.length - 1]]) { if (b) { away(mid, [g[0], g[1], g[4], g[5]], p); away(mid, [g[1], g[2], g[3], g[4]], p); away(mid, [g[5], g[6], g[7], g[0]], p); } else away(mid, g, p); }
+        for (const g of [rings[0], rings[rings.length - 1]]) { if (b && p.lamp === 1 && g === rings[0]) { const tip = core(middle(g)); for (let i = 0; i < n; i++) away(mid, [g[i], g[(i + 1) % n], tip], p); } else if (b) { away(mid, [g[0], g[1], g[4], g[5]], p); away(mid, [g[1], g[2], g[3], g[4]], p); away(mid, [g[5], g[6], g[7], g[0]], p); } else away(mid, g, p); }
       },
       /** Closed rings of points, joined: a surfboard. */
       loft(rings, paintOf) {
@@ -136,6 +144,7 @@
       },
       /** A round pipe through points in one plane; flat: the direction across that plane. */
       pipe(pts, r, p, flat, sides = 5) {
+        if (few) sides = 3;
         begin('pipe');
         const rings = pts.map((q, i) => {
           const t = unit(sub(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)])), u = cross(t, flat);
@@ -146,11 +155,12 @@
       /** A round thing standing out along an axis (0 x, 1 y, 2 z) by `deep` (a sign): a lamp, an exhaust. */
       round(x, y, z, r, axis, deep, p, face = p, sides = 10, ry = r, back = null) {
         begin('round');
+        if (few) sides = face === TAIL ? 6 : 5;
         const a1 = (axis + 1) % 3, a2 = (axis + 2) % 3, centre = [x, y, z], y1 = a1 === 1 ? ry : r, y2 = a2 === 1 ? ry : r;
         const ring = (k, d) => Array.from({ length: sides }, (_, i) => { const a = (i + 0.5) / sides * 2 * Math.PI, q = [...centre]; q[a1] += Math.cos(a) * y1 * k; q[a2] += Math.sin(a) * y2 * k; q[axis] += d; return q; });
         const A = ring(1, 0), B = ring(1, deep * 0.75), C = ring(0.84, deep), mid = [...centre], tip = [...centre];
-        mid[axis] -= deep; tip[axis] += deep;
-        for (let i = 0; i < sides; i++) { const k = (i + 1) % sides; away(mid, [A[i], A[k], B[k], B[i]], p); away(mid, [B[i], B[k], C[k], C[i]], p); away(mid, [C[i], C[k], tip], face); if (back) away(tip, [A[i], A[k], centre], back); }
+        mid[axis] -= deep; tip[axis] += deep; core(tip);
+        for (let i = 0; i < sides; i++) { const k = (i + 1) % sides; if (few) { away(mid, [A[i], A[k], C[k], C[i]], p); away(mid, [C[i], C[k], tip], face); if (back) away(tip, [A[i], A[k], centre], back); continue; } away(mid, [A[i], A[k], B[k], B[i]], p); away(mid, [B[i], B[k], C[k], C[i]], p); away(mid, [C[i], C[k], tip], face); if (back) away(tip, [A[i], A[k], centre], back); }
       },
       /** A flat plate seen from the side: corners [z, y] of a convex shape, at x, `t` thick. */
       plate(x, corners, t, p) {
@@ -161,6 +171,7 @@
       },
       ball(x, y, z, rx, ry, rz, paintOf, nu = 8, nv = 4) {
         begin('ball');
+        if (few) { nu = 5; nv = 3; }
         const q = (i, j) => { const a = i / nu * 2 * Math.PI, b = j / nv * Math.PI; return [x + Math.sin(a) * Math.sin(b) * rx, y + Math.cos(b) * ry, z + Math.cos(a) * Math.sin(b) * rz]; };
         for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const g = [q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1)], p = paintOf(i, j); if (j === 0) away([x, y, z], [g[0], g[2], g[3]], p); else if (j === nv - 1) away([x, y, z], [g[0], g[1], g[2]], p); else away([x, y, z], g, p); }
       },
@@ -169,6 +180,8 @@
        * u, v: its middle (sideways x or z, and y; for the top x and z). what: a picture of the texture or a paint.
        */
       stick(side, u, v, w, h, what, { nx = 2, ny = 1, off = 0.008, reach = 9, turn = 0 } = {}) {
+        // From afar: only the logo at the back, stripes, and windows.
+        if (few) { if (what === BLACK || (Array.isArray(what) && !(what === LOGO && side === 'back'))) return; nx = 1; ny = Math.min(ny, 2); off *= 3; }
         // Which way it is seen from, which way is right in the picture, which way is up.
         const [axis, sign, ua, us, va] = { back: [2, -1, 0, -1, 1], front: [2, 1, 0, 1, 1], left: [0, 1, 2, -1, 1], right: [0, -1, 2, 1, 1], top: [1, 1, 0, -1, 2] }[side];
         const wide = Math.hypot(w, h) / 2 + 0.01, below = tris.filter(({ v: q, n }) => n[axis] * sign > 0
@@ -233,16 +246,16 @@
       // The wing
       s.both(k => { s.plate(k * 0.5, [[-1.98, 0.8], [-1.6, 0.8], [-1.72, 1.2], [-2.02, 1.2]], 0.05, DARK); s.plate(k * 0.93, [[-2.16, 1.1], [-1.62, 1.12], [-1.62, 1.3], [-2.16, 1.4]], 0.05, body); });
       s.bar(0, 1.24, -1.88, 1.84, 0.1, 0.46, body, { b: 0.035, end: 0, tilt: 0.2 });
-      s.bar(0, 0.56, -2.02, 1.5, 0.32, 0.08, DARK, { b: 0.03 });
-      s.bar(0, 0.69, -2.05, 1.62, 0.11, 0.1, TAIL, { b: 0.03 });
-      s.bar(0, 0.27, -1.98, 1.24, 0.14, 0.24, DARK, { b: 0.03 });
-      s.both(k => { s.round(k * 0.15, 0.37, -2.0, 0.115, 2, -0.16, CHROME, BLACK); s.plate(k * 0.42, [[-2.12, 0.18], [-1.86, 0.14], [-1.86, 0.32], [-2.08, 0.32]], 0.03, BLACK); });
-      s.stick('back', -0.47, 0.54, 0.34, 0.11, plate, { nx: 1 });
-      s.stick('back', 0.47, 0.54, 0.42, 0.105, LOGO, { nx: 1 });
+      s.bar(0, 0.55, -2.02, 1.5, 0.36, 0.08, DARK, { b: 0.03 });
+      s.bar(0, 0.75, -2.05, 1.62, 0.1, 0.1, TAIL, { b: 0.03 });
+      s.bar(0, 0.27, -1.98, 1.24, 0.2, 0.24, DARK, { b: 0.03 });
+      s.both(k => { s.round(k * 0.15, 0.29, -2.0, 0.105, 2, -0.16, CHROME, BLACK, 8); s.plate(k * 0.62, [[-2.12, 0.18], [-1.86, 0.14], [-1.86, 0.32], [-2.08, 0.32]], 0.03, BLACK); });
+      s.stick('back', 0, 0.55, 1.18, 0.295, LOGO, { nx: 1 });
+      s.stick('back', -0.43, 0.27, 0.3, 0.097, plate, { nx: 1 });
       s.both(k => { s.bar(k * 0.62, 0.56, 1.8, 0.3, 0.13, 0.3, HEAD, { b: 0.03, tilt: -0.3 }); s.stick('top', k * 0.13, -0.38, 0.1, 0.5, WHITE, { nx: 1 }); s.stick('top', k * 0.13, 1.3, 0.1, 1.1, WHITE, { nx: 1, ny: 4 }); });
       s.stick('front', 0, 0.36, 0.9, 0.12, BLACK, { nx: 3 });
       s.sides(0.14, 0.59, 0.3, 0.3, MARK, { ny: 3 });
-      return [[0.15, 0.37, -2.16], [-0.15, 0.37, -2.16]];
+      return [[0.15, 0.29, -2.16], [-0.15, 0.29, -2.16]];
     },
     /** Tall and square with soft corners, an open bed, a roll bar with four lamps, a tailgate with the logo. */
     pickup(s, body, plate) {
@@ -253,9 +266,9 @@
       s.cabin([[-0.42, 0.8, 0.68, 0.96, 1.6], [-0.36, 0.82, 0.7, 0.96, 1.66], [0.16, 0.82, 0.71, 0.96, 1.68], [0.26, 0.82, 0.71, 0.96, 1.68], [0.5, 0.82, 0.7, 0.98, 1.62], [1.0, 0.78, 0.7, 1.0, 1.08]], ['pppp', 'gppp', 'pppp', 'gppp', 'gpgg'], body, 0.13, 0.02);
       s.bar(0, 1.32, -0.42, 1.2, 0.34, 0.06, GLASS, { b: 0 });
       // The roll bar
-      s.pipe([[0.8, 0.95, -0.72], [0.78, 1.62, -0.66], [0.62, 1.8, -0.64], [-0.62, 1.8, -0.64], [-0.78, 1.62, -0.66], [-0.8, 0.95, -0.72]], 0.055, CHROME, [0, 0, 1], 6);
-      s.both(k => { s.pipe([[k * 0.77, 1.58, -0.66], [k * 0.8, 1.0, -1.45]], 0.045, CHROME, [1, 0, 0]); for (const x of [0.2, 0.52]) s.round(k * x, 1.92, -0.66, 0.115, 2, 0.12, DARK, HEAD, 8, 0.115, DARK); });
-      s.both(k => { s.bar(k * 0.93, 0.36, -0.05, 0.14, 0.09, 1.36, DARK, { b: 0.03 }); s.bar(k * 0.83, 0.84, -1.98, 0.17, 0.4, 0.13, TAIL, { b: 0.04 }); s.round(k * 0.66, 0.8, 1.9, 0.16, 2, 0.1, CHROME, HEAD); });
+      s.pipe([[0.8, 0.95, -0.72], [0.78, 1.62, -0.66], [0.62, 1.8, -0.64], [-0.62, 1.8, -0.64], [-0.78, 1.62, -0.66], [-0.8, 0.95, -0.72]], 0.055, CHROME, [0, 0, 1], 5);
+      s.both(k => { s.pipe([[k * 0.77, 1.58, -0.66], [k * 0.8, 1.0, -1.45]], 0.045, CHROME, [1, 0, 0]); for (const x of [0.2, 0.52]) s.round(k * x, 1.92, -0.66, 0.115, 2, 0.12, DARK, HEAD, 7, 0.115, DARK); });
+      s.both(k => { s.bar(k * 0.93, 0.36, -0.05, 0.14, 0.09, 1.36, DARK, { b: 0.03 }); s.bar(k * 0.83, 0.84, -1.98, 0.17, 0.4, 0.13, TAIL, { b: 0.04 }); s.round(k * 0.66, 0.8, 1.9, 0.16, 2, 0.1, CHROME, HEAD, 8); });
       s.bar(0, 0.48, -2.02, 1.78, 0.24, 0.2, CHROME, { b: 0.035 }); s.bar(0, 0.46, 1.98, 1.8, 0.24, 0.2, CHROME, { b: 0.06 });
       s.stick('back', 0, 0.815, 1.3, 0.325, LOGO, { nx: 1 });
       s.stick('back', 0, 0.48, 0.52, 0.166, plate, { nx: 1 });
@@ -271,9 +284,9 @@
       s.cabin([[-1.86, 0.7, 0.6, 0.9, 1.0], [-1.6, 0.78, 0.64, 0.92, 1.4], [-1.25, 0.8, 0.67, 0.92, 1.58], [-1.05, 0.8, 0.68, 0.92, 1.62], [-0.36, 0.8, 0.69, 0.92, 1.66], [-0.26, 0.8, 0.69, 0.92, 1.66], [0.22, 0.78, 0.66, 0.92, 1.58], [0.95, 0.7, 0.6, 0.86, 0.98]], ['ppgg', 'ppgg', 'pppw', 'gppw', 'pppw', 'gppw', 'gpgg'], body, 0.2, 0.05);
       s.bar(0, 1.68, -1.42, 1.24, 0.06, 0.36, body, { b: 0.02, end: 0, tilt: 0.1 });
       s.bar(0, 1.73, 0.1, 1.1, 0.06, 0.08, DARK, { b: 0 });
-      for (const x of [-0.42, -0.14, 0.14, 0.42]) s.round(x, 1.82, 0.03, 0.13, 2, 0.13, WHITE, HEAD, 8, 0.13, WHITE);
+      for (const x of [-0.42, -0.14, 0.14, 0.42]) s.round(x, 1.82, 0.03, 0.13, 2, 0.13, WHITE, HEAD, 7, 0.13, WHITE);
       s.both(k => {
-        s.round(k * 0.59, 0.72, -1.93, 0.16, 2, -0.1, WHITE, TAIL, 12); s.round(k * 0.6, 0.66, 1.82, 0.17, 2, 0.14, WHITE, HEAD, 12);
+        s.round(k * 0.59, 0.72, -1.93, 0.16, 2, -0.1, WHITE, TAIL, 10); s.round(k * 0.6, 0.66, 1.82, 0.17, 2, 0.14, WHITE, HEAD, 9);
         s.bar(k * 0.84, 0.28, -1.76, 0.26, 0.34, 0.03, WHITE, { b: 0 });
         s.round(k * 0.86, 1.02, 0.55, 0.09, 2, 0.1, body, body, 6, 0.09, CHROME);
       });
@@ -293,12 +306,12 @@
       s.cabin([[-1.72, 0.72, 0.6, 0.92, 0.99], [-0.92, 0.78, 0.6, 0.88, 1.32], [-0.72, 0.79, 0.62, 0.88, 1.37], [-0.1, 0.79, 0.62, 0.86, 1.37], [0.62, 0.74, 0.62, 0.82, 0.92]], ['ppgg', 'pppp', 'gppp', 'gpgg'], body, 0.12);
       s.bar(0, 1.03, -1.93, 1.72, 0.09, 0.32, body, { b: 0.03, tilt: -0.25 });
       s.bar(0, 0.97, 1.05, 0.52, 0.18, 0.7, body, { b: 0.05, tilt: 0.03 }); s.stick('front', 0, 0.99, 0.4, 0.08, BLACK, { nx: 1 });
-      s.bar(0, 0.73, -2.03, 1.66, 0.24, 0.07, BLACK, { b: 0.02, end: 0 });
-      s.both(k => { for (const x of [0.36, 0.55, 0.74]) s.bar(k * x, 0.73, -2.06, 0.155, 0.17, 0.09, TAIL, { b: 0.02, end: 0 }); s.round(k * 0.62, 0.62, 1.98, 0.12, 2, 0.08, CHROME, HEAD); s.round(k * 0.36, 0.62, 1.98, 0.09, 2, 0.08, CHROME, HEAD, 8); });
+      s.bar(0, 0.73, -2.03, 1.72, 0.27, 0.07, BLACK, { b: 0.02, end: 0 });
+      s.stick('front', 0, 0.62, 1.4, 0.24, GRILLE, { nx: 2, off: 0.002 });
+      s.both(k => { for (const x of [0.575, 0.685, 0.795]) s.bar(k * x, 0.73, -2.06, 0.095, 0.2, 0.09, TAIL, { b: 0.02, end: 0 }); s.round(k * 0.62, 0.62, 2.045, 0.12, 2, 0.08, CHROME, HEAD, 8); s.round(k * 0.36, 0.62, 2.045, 0.09, 2, 0.08, CHROME, HEAD, 7); });
       s.bar(0, 0.42, -2.03, 1.76, 0.17, 0.16, CHROME, { b: 0.05 }); s.bar(0, 0.4, 2.0, 1.72, 0.15, 0.16, CHROME, { b: 0.05 });
       s.both(k => { s.stick('top', k * 0.2, 1.36, 0.2, 1.24, WHITE, { nx: 1, ny: 5 }); s.stick('top', k * 0.2, -0.41, 0.2, 0.62, WHITE, { nx: 1, ny: 2 }); s.stick('top', k * 0.2, -1.92, 0.2, 0.26, WHITE, { nx: 1 }); s.pipe([[k * 0.93, 0.2, 0.6], [k * 0.95, 0.2, -0.72]], 0.06, CHROME, [0, 1, 0]); });
-      s.stick('back', 0, 0.73, 0.5, 0.125, LOGO, { nx: 1 }); s.stick('back', 0, 0.55, 0.44, 0.14, plate, { nx: 1 });
-      s.stick('front', 0, 0.62, 1.4, 0.24, GRILLE, { nx: 2, off: 0.002 });
+      s.stick('back', 0, 0.73, 1, 0.25, LOGO, { nx: 1 }); s.stick('back', 0, 0.55, 0.44, 0.14, plate, { nx: 1 });
       s.sides(0.1, 0.56, 0.38, 0.38, MARK, { ny: 2 });
       return [[0.62, 0.27, -2.12], [-0.62, 0.27, -2.12]].map(e => { s.round(e[0], e[1], -1.95, 0.085, 2, -0.17, CHROME, BLACK, 8); return e; });
     },
@@ -307,7 +320,7 @@
       s.hull({ wheel: 0, body, r: 0.16, keys: [[-1.95, 0.24, 0.6, 0.64, 0.3], [-1.5, 0.36, 0.72, 0.82, 0.2], [-0.8, 0.56, 0.74, 0.98, 0.16], [-0.35, 0.6, 0.72, 0.84, 0.15], [0.1, 0.56, 0.68, 0.72, 0.15], [0.7, 0.36, 0.62, 0.7, 0.17], [1.4, 0.22, 0.48, 0.54, 0.22], [1.95, 0.13, 0.34, 0.36, 0.24]] });
       s.bar(0, 0.16, -0.1, 1.42, 0.08, 2.0, DARK, { b: 0.03 });
       // Cockpit, driver and the fin
-      s.ball(0, 0.76, 0.05, 0.3, 0.12, 0.55, () => BLACK, 10, 4);
+      s.ball(0, 0.76, 0.05, 0.3, 0.12, 0.55, () => BLACK, 8, 4);
       s.ball(0, 0.95, -0.08, 0.2, 0.21, 0.23, (i, j) => (j === 1 && (i === 0 || i === 7) ? GLASS : j === 0 ? WHITE : paint(0xfacc15)), 8, 5);
       s.pipe([[0.32, 0.8, -0.3], [0.3, 1.0, 0.1], [0, 1.04, 0.42], [-0.3, 1.0, 0.1], [-0.32, 0.8, -0.3]], 0.035, DARK, [0, 1, 0], 4);
       s.plate(0, [[-1.86, 0.62], [-0.35, 0.8], [-0.45, 1.16], [-0.8, 1.26], [-1.7, 1.06]], 0.06, body);
@@ -325,15 +338,15 @@
     },
     /** Tall and round in two colours, a surfboard on the roof, a big rear window, small round lights. */
     van(s, body, plate) {
-      const wheel = WHEELS.van.radius, CREAM = paint(0xfff1d6);
-      s.hull({ wheel, body, r: 0.1, extra: [0], keys: [[-2.02, 0.76, 0.94, 0.94, 0.32], [-1.94, 0.87, 0.96, 0.96, 0.26], [-1.32, 0.91, 0.97, 0.97, 0.22], [1.22, 0.91, 0.97, 0.97, 0.22], [1.7, 0.86, 0.97, 0.97, 0.22], [1.94, 0.72, 0.95, 0.95, 0.26], [2.04, 0.54, 0.92, 0.92, 0.32]] });
+      const wheel = WHEELS.van.radius, CREAM = paint(0xfff1d6), INSIDE = { ...body, none: true };       // the top of the lower half: the cabin stands on it
+      s.hull({ wheel, body, r: 0.1, extra: [0], keys: [[-2.02, 0.76, 0.94, 0.94, 0.32], [-1.94, 0.87, 0.96, 0.96, 0.26], [-1.32, 0.91, 0.97, 0.97, 0.22], [1.22, 0.91, 0.97, 0.97, 0.22], [1.7, 0.86, 0.97, 0.97, 0.22], [1.94, 0.72, 0.95, 0.95, 0.26], [2.04, 0.54, 0.92, 0.92, 0.32]], rows: (i, z) => (i > 4 && z > -1.9 && z < 1.7 ? INSIDE : null) });
       s.bar(0, 0.42, 0, 1.24, 0.54, 3.5, BLACK, { b: 0 });
       const p = 'pppp', g = 'gppp';
       s.cabin([[-2.0, 0.78, 0.66, 0.92, 1.5], [-1.9, 0.86, 0.72, 0.92, 1.68], [-1.66, 0.87, 0.75, 0.92, 1.76], [-0.92, 0.88, 0.76, 0.92, 1.79], [-0.78, 0.88, 0.76, 0.92, 1.79], [-0.02, 0.88, 0.76, 0.92, 1.79], [0.12, 0.88, 0.76, 0.92, 1.79], [0.84, 0.88, 0.75, 0.92, 1.76], [0.94, 0.87, 0.74, 0.92, 1.74], [1.3, 0.84, 0.71, 0.92, 1.62], [1.84, 0.74, 0.66, 0.92, 1.0]], [p, p, g, p, g, p, g, p, g, 'gpgg'], CREAM, 0.2, 0.05);
       s.plate(0, [[-1.99, 0.94], [-1.9, 0.94], [-1.9, 1.6], [-1.99, 1.48]], 1.34, CREAM);
       s.stick('back', 0, 1.25, 1.02, 0.4, GLASS, { nx: 1 });
       s.pipe([[0.8, 0.95, -1.9], [0.62, 0.95, -2.04], [-0.62, 0.95, -2.04], [-0.8, 0.95, -1.9]], 0.035, CHROME, [0, 1, 0], 4);
-      s.both(k => { s.round(k * 0.62, 0.72, -1.96, 0.12, 2, -0.1, CHROME, TAIL, 10, 0.16); s.round(k * 0.5, 0.66, 1.94, 0.18, 2, 0.13, CHROME, HEAD, 12); s.pipe([[k * 0.52, 1.8, -1.2], [k * 0.52, 1.92, -1.18], [k * 0.52, 1.92, 0.42], [k * 0.52, 1.8, 0.44]], 0.03, CHROME, [1, 0, 0], 4); });
+      s.both(k => { s.round(k * 0.62, 0.72, -1.96, 0.13, 2, -0.1, DARK, TAIL, 10, 0.17); s.round(k * 0.5, 0.66, 1.94, 0.18, 2, 0.13, CHROME, HEAD, 9); s.pipe([[k * 0.52, 1.8, -1.2], [k * 0.52, 1.92, -1.18], [k * 0.52, 1.92, 0.42], [k * 0.52, 1.8, 0.44]], 0.03, CHROME, [1, 0, 0], 4); });
       s.bar(0, 0.36, -2.0, 1.72, 0.17, 0.18, CREAM, { b: 0.05 }); s.bar(0, 0.36, 2.0, 1.6, 0.17, 0.2, CREAM, { b: 0.05 });
       // The surfboard, nose up: that is what shows over the roof from behind.
       const board = smooth([[-1.75, 0.03, 2.02], [-1.6, 0.13, 1.99], [-1.0, 0.27, 1.97], [0, 0.32, 2.03], [0.7, 0.24, 2.14], [1.05, 0.02, 2.24]]);
@@ -348,9 +361,9 @@
     },
   };
 
-  /** One car as plain numbers, without THREE: { tris, parts, exhausts }. */
-  function draw(id, color) {
-    const spec = find(id), s = createShape();
+  /** One car as plain numbers, without THREE: { tris, parts, exhausts }. few: the simple one for afar. */
+  function draw(id, color, few) {
+    const spec = find(id), s = createShape(few);
     const exhausts = DRAW[spec.id](s, paint(color ?? spec.color), plateOf(at(spec.id)));
     return { tris: s.tris, parts: s.parts, exhausts };
   }
@@ -381,7 +394,7 @@
       let same = t.at[i].made.find(m => m.p === p && m.uv[0] === uv[0] && m.uv[1] === uv[1] && dot(m.u, u) > 0.999);
       if (!same) {
         t.at[i].made.push(same = { p, uv, u, index: count++ });
-        out.position.push(...v); out.normal.push(...u); out.uv.push(...uv); out.paint.push(p.c); out.kind.push(p.k, p.lamp, p.lamp || v[2] > -1.3 ? 0 : halo(v));
+        out.position.push(...v); out.normal.push(...u); out.uv.push(...uv); out.paint.push(p.c); out.kind.push(p.k, p.lamp === 1 && v.core ? 1.4 : p.lamp, p.lamp || v[2] > -1.3 ? 0 : halo(v));
       }
       out.index.push(same.index);
     }
@@ -444,10 +457,12 @@
       float much = k * (0.08 + 0.3 * k * k + (0.5 - 0.1 * k) * bend) * (1.0 - 0.6 * pic.a);
       vec3 c = base * lightOn(n) * (1.0 - much) + seen * much + sky * (s * s * k * 0.8);
       c += mix(far, base, 0.5) * bend * edge * 0.4 * smoothstep(-0.3, 0.5, n.y);                       // rim light
-      c += vec3(1.0, 0.05, 0.04) * vKind.z * vKind.z * (uBrake * 0.42 + 0.1 * (1.0 - day)) * (1.0 - 0.8 * pic.a);
+      c += vec3(1.0, 0.05, 0.04) * vKind.z * vKind.z * (uBrake * 0.12 + 0.1 * (1.0 - day)) * (1.0 - 0.8 * pic.a);
       float tail = step(0.5, vKind.y) * step(vKind.y, 1.5), head = step(1.5, vKind.y);
-      vec3 hot = vec3(1.0, 0.03, 0.03) * (0.42 + 0.25 * (1.0 - day)) + uBrake * (vec3(0.75, 0.05, 0.03) + vec3(0.35, 0.2, 0.1) * facing * facing);
-      c = mix(c, hot + seen * 0.04, tail);
+      // Braking: pure bright red, so that it also shows on an orange car, and nearly white in the middle of the lamp.
+      vec3 hot = vec3(1.0, 0.03, 0.03) * (0.3 + 0.2 * (1.0 - day)) + uBrake * vec3(0.8, -0.01, -0.015);
+      hot += uBrake * vec3(0.3, 0.75, 0.55) * smoothstep(1.24, 1.4, vKind.y);
+      c = mix(c, hot + seen * 0.04 * (1.0 - uBrake), tail);
       c = mix(c, base * (0.95 + 0.3 * facing), head);
       gl_FragColor = vec4(c, 1.0);
       #include <fog_fragment>
@@ -524,8 +539,15 @@
   /** A car's numbers for the mesh, kept: trying cars on in the lobby must not make the picture stop. */
   function model(id, color) {
     const key = `${id}|${color}`;
-    if (!made.has(key)) { const { tris, exhausts } = draw(id, color); made.set(key, { ...corners(tris), exhausts }); }
+    if (!made.has(key)) { const { tris, exhausts } = draw(id, color); made.set(key, { ...both(corners(tris), corners(draw(id, color, true).tris)), exhausts }); }
     return made.get(key);
+  }
+  /** The car and its simple twin in one list: `near` says how many of the corners in index belong to the first. */
+  function both(a, b) {
+    const n = a.position.length / 3, out = { near: a.index.length };
+    for (const k of ['position', 'normal', 'paint', 'uv', 'kind']) out[k] = a[k].concat(b[k]);
+    out.index = a.index.concat(b.index.map(i => i + n));
+    return out;
   }
 
   /** A car: { body, exhausts, update(dt, car) }. The body stands on y = 0, without wheels. */
@@ -535,6 +557,7 @@
     g.setIndex(a.index);
     for (const [name, list, n] of [['position', a.position, 3], ['normal', a.normal, 3], ['tint', tint, 3], ['kind', a.kind, 3], ['uv', a.uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
     g.computeBoundingSphere();
+    g.setDrawRange(0, a.near);
     if (!pictures) { pictures = SH.stage3d.canvasTexture(THREE, 512, 512, paintPictures); pictures.premultiplyAlpha = true; pictures.anisotropy = 2; }
     const m = shader(THREE, CAR_VERT, CAR_FRAG), brake = { value: 0 };
     m.uniforms.uPic = { value: pictures }; m.uniforms.uBrake = brake;
@@ -544,7 +567,7 @@
     c.set(mine.rim);
     const rim = [c.r, c.g, c.b];
     return {
-      body: new THREE.Mesh(g, m), exhausts,
+      body: new THREE.Mesh(g, m), exhausts, near: a.near, all: a.index.length,
       update(dt, now) {
         brake.value += (Math.min(1, now.reverse ? 0 : now.brake * 1.3) - brake.value) * Math.min(1, dt * 18);
         const at = (now.index ?? car?.index ?? 0) * 4;
@@ -561,9 +584,25 @@
     };
   }
 
+  const FAR = 35;       // metres from the camera to where the simple car will do
+
+  /** Just before one player's picture is drawn: cars far from that camera get the simple shape. */
+  function eachView(v, bodies) {
+    const eye = v.camera.position;
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i], look = b.look;
+      if (!look) continue;
+      const dx = b.x - eye.x, dy = b.y - eye.y, dz = b.z - eye.z, geometry = look.body.geometry;
+      if (dx * dx + dy * dy + dz * dz > FAR * FAR) geometry.setDrawRange(look.near, look.all - look.near); else geometry.setDrawRange(0, look.near);
+    }
+  }
+
+  /** After the race: lets go of the last wheels, which hold on to the whole scene. */
+  function close() { rack = null; }
+
   /** The wheels of all cars: one draw call. Radius 1, width 1 along x; view.js scales them to `size`. */
   function wheels(THREE, count) {
-    const N = 12, pos = [], nor = [], index = [];
+    const N = 10, pos = [], nor = [], index = [];
     const ring = (x, r, nx, nr) => { const from = pos.length / 3; for (let i = 0; i < N; i++) { const a = i / N * 2 * Math.PI; pos.push(x, Math.sin(a) * r, Math.cos(a) * r); nor.push(nx, Math.sin(a) * nr, Math.cos(a) * nr); } return from; };
     const join = (a, b) => { for (let i = 0; i < N; i++) { const k = (i + 1) % N; index.push(a + i, b + i, b + k, a + i, b + k, a + k); } };
     // The tread, a slanted shoulder on both sides and two flat faces.
@@ -628,5 +667,5 @@
     return (thumbs[spec.id] = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60" role="img" aria-label="${spec.name}"><ellipse cx="60" cy="57" rx="54" ry="2.4" fill="#0b1530" opacity=".28"/>${arches}${list.map(p => p.svg).join('')}${wheel(REAR)}${wheel(FRONT)}</svg>`);
   }
 
-  window.SH_RACE_CARS = { LIST, find, build, wheels, size, thumb, draw, model };
+  window.SH_RACE_CARS = { LIST, find, build, wheels, size, thumb, draw, model, eachView, close };
 })();

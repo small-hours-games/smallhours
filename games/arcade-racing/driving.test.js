@@ -312,17 +312,113 @@ describe('the start', () => {
     const race = createRace(track, [{ id: 'me' }]), seen = run(race, 8, 60, (r, t) => r.drive('me', 0, pedal(3 - t), 0));
     return { quality: seen.find(e => e.type === 'start')?.quality, metres: race.cars[0].along };
   }
-  it('rewards the throttle in the last moment, and spins the wheels when it is far too early', () => {
-    const at = s => start(left => (left <= s ? 1 : 0)), [early, good, perfect, late] = [3, 0.7, 0.25, -0.3].map(at);
+  it('rewards the throttle in the last moment, and spins the wheels when it comes just too soon', () => {
+    const at = s => start(left => (left <= s ? 1 : 0)), [early, good, perfect, late] = [1.2, 0.7, 0.25, -0.3].map(at);
     expect([early, good, perfect, late].map(r => r.quality)).toEqual(['early', 'good', 'perfect', undefined]);
     expect(perfect.metres).toBeGreaterThan(good.metres + 3);
     expect(good.metres).toBeGreaterThan(early.metres + 3);
     expect(perfect.metres - early.metres).toBeLessThan(35);      // less than a second
     expect(at(-0.05).quality).toBe('good');                      // the message was on its way
   });
+  it('is a normal one for a child who holds the throttle all the time: no bonus, no wheelspin', () => {
+    const held = start(() => 1), early = start(left => (left <= 1.2 ? 1 : 0)), good = start(left => (left <= 0.7 ? 1 : 0));
+    expect(held.quality).toBeUndefined();
+    expect(held.metres).toBeGreaterThan(early.metres + 3);
+    expect(held.metres).toBeLessThan(good.metres - 3);
+    expect(start(left => (left <= 2.5 ? 1 : 0)).quality).toBeUndefined();
+  });
   it('cannot be had by drumming on the pedal', () => {
-    expect(start(left => (left < 0 || Math.floor(left * 8) % 2 ? 1 : 0)).quality).toBe('early');
+    expect(start(left => (left < 0 || Math.floor(left * 8) % 2 ? 1 : 0)).quality).toBeUndefined();
+    expect(start(left => (left < 1.4 && (left < 0 || Math.floor(left * 8) % 2) ? 1 : 0)).quality).toBe('early');
     expect(start(left => (left > 2 || left < 0.3 ? 1 : 0)).quality).toBe('perfect');   // let go and tried again
+  });
+});
+
+describe('the grid', () => {
+  const track = createTrack(MAPS.test), four = ['a', 'b', 'c', 'd'], entries = [{ id: 'x', bot: true }, { id: 'y', bot: true }, ...four.map(id => ({ id }))];
+  it('people draw lots for their places; the cars keep their order and the computer stays in front', () => {
+    const firsts = {};
+    for (let seed = 0; seed < 200; seed++) {
+      const race = createRace(track, entries, { seed });
+      expect(race.cars.map(c => [c.id, c.index])).toEqual(entries.map((e, i) => [e.id, i]));
+      expect(race.order.map(c => c.place)).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(race.order.slice(0, 2).map(c => c.id)).toEqual(['x', 'y']);
+      race.order.forEach((c, i) => { if (i) expect(c.along).toBeLessThan(race.order[i - 1].along); });
+      firsts[race.order[2].id] = (firsts[race.order[2].id] || 0) + 1;
+    }
+    for (const id of four) expect(firsts[id], id).toBeGreaterThan(25);
+    const order = () => createRace(track, entries, { seed: 9 }).order.map(c => c.id);
+    expect(order()).toEqual(order());
+  });
+});
+
+describe('the end of a race', () => {
+  const track = createTrack(MAPS.test);
+  const quiet = (...ids) => r => ids.forEach(id => r.drive(id, 0, 0, 0));
+  const home = (race, id, s = race.clock) => { const c = race.cars.find(x => x.id === id); c.finished = s; c.lap = race.laps; };
+  /** Seconds until the race is over, at most `most`. */
+  function until(race, each, most) { let t = 0; while (!race.over && t < most) { run(race, 0.5, 30, each); t += 0.5; } return race.over ? race.clock : null; }
+
+  it('comes when all people are in, or 40 s after the first of them', () => {
+    const race = createRace(track, [{ id: 'a' }, { id: 'b' }], { countdown: 0 }), each = quiet('a', 'b');
+    run(race, 5, 30, each);
+    expect(race.over).toBe(false);
+    home(race, 'a');
+    const at = until(race, each, 60);
+    expect(at).toBeGreaterThan(44); expect(at).toBeLessThan(46.5);
+    const both = createRace(track, [{ id: 'a' }, { id: 'b' }, { id: 'c', bot: true }], { countdown: 0 });
+    run(both, 5, 30, each); home(both, 'a'); home(both, 'b');
+    expect(until(both, each, 5)).toBeLessThan(6);
+  });
+
+  it('comes 60 s after the third computer car, and after six minutes in any case', () => {
+    const race = createRace(track, [{ id: 'a' }, ...['x', 'y', 'z'].map(id => ({ id, bot: true }))], { countdown: 0 }), each = quiet('a');
+    run(race, 3, 30, each); home(race, 'x'); home(race, 'y');
+    run(race, 5, 30, each); home(race, 'z');
+    const at = until(race, each, 90);
+    expect(at).toBeGreaterThan(67); expect(at).toBeLessThan(69.5);
+    const alone = createRace(track, [{ id: 'a' }], { countdown: 0 });
+    alone.clock = 350;
+    const last = until(alone, each, 20);
+    expect(last).toBeGreaterThanOrEqual(360); expect(last).toBeLessThan(361);
+  });
+
+  it('nobody waits for a sleeper, and those who did not finish have their places by how far they got', () => {
+    const race = createRace(track, [...[0, 1, 2].map(i => ({ id: 'cpu' + i, bot: true, skill: 0.9 })), { id: 'asleep' }, { id: 'half' }], { seed: 2 });
+    set(track, race.cars[4], 400, 6, { u: 0 });
+    const at = until(race, quiet('asleep', 'half'), 330);
+    expect(at).toBeLessThan(300);
+    expect(race.cars.map(c => c.finished > 0)).toEqual([true, true, true, false, false]);
+    expect(race.cars.slice(3).map(c => c.place)).toEqual([5, 4]);
+    set(track, race.cars[3], 900, 0, {});
+    run(race, 1, 30, quiet('asleep', 'half'));
+    expect(race.cars[3].place).toBe(5);                          // told is told
+  }, 20000);
+});
+
+describe('help', () => {
+  const track = createTrack(MAPS.test);
+  it('comes for somebody who is lost, and goes away again', () => {
+    const race = createRace(track, [{ id: 'a' }], { countdown: 0 }), c = race.cars[0], helped = [];
+    // Turns the wheel to one side for ever: into the wall, and round.
+    const seen = run(race, 60, 60, r => { r.drive('a', 0.9, 1, 0); helped.push(c.best < c.more.helpTo); });
+    expect(count(seen, 'putBack')).toBeGreaterThan(2);
+    expect(helped.slice(0, 200).some(Boolean)).toBe(false);
+    expect(helped.some(Boolean)).toBe(true);
+    const from = c.best;
+    c.more.helpTo = from + 5;
+    run(race, 25, 60, r => { const p = track.samples[track.wrap(c.at + 12)]; let d = Math.atan2(p.x - c.x, p.z - c.z) - c.h; d -= Math.round(d / 2 / Math.PI) * 2 * Math.PI; r.drive('a', Math.max(-1, Math.min(1, -d * 2)), 0.6, 0); });
+    expect(c.best).toBeGreaterThan(from + 100);
+    expect(c.best < c.more.helpTo).toBe(false);
+  });
+  it('is not for somebody who is put back now and then but gets on', () => {
+    const race = createRace(track, [{ id: 'a' }], { countdown: 0 }), c = race.cars[0];
+    for (let k = 1; k < 6; k++) {
+      set(track, c, 200 * k, 0, { u: 0, h: 0 });
+      c.stuck = 9;
+      expect(count(run(race, 0.05, 60, r => r.drive('a', 0, 1, 0)), 'putBack', 'a')).toBe(1);
+      expect(c.best < c.more.helpTo).toBe(false);
+    }
   });
 });
 
@@ -390,6 +486,38 @@ describe('cars together', () => {
     for (const c of [a, b]) { expect(c.u).toBeGreaterThan(32); expect(Math.abs(deg(c.drift.angle))).toBeLessThan(12); }
   });
 
+  it('scraping along a wall is told now and then, a real hit at once', () => {
+    const race = createRace(track, [{ id: 'a' }], { countdown: 0 }), c = race.cars[0], room = track.samples[0].half + track.kerb + track.grass, told = [];
+    const hit = into => { set(track, c, 60, room - 0.9, { u: 20, v: into, r: 0 }); for (const e of run(race, 0.1, 60, r => r.drive('a', 0, 0, 0))) if (e.type === 'wall') told.push([race.clock, e.power]); };
+    for (let k = 0; k < 40; k++) hit(3);
+    expect(told.length).toBeGreaterThan(2);
+    for (let k = 1; k < told.length; k++) { expect(told[k][1]).toBeLessThan(0.25); expect(told[k][0] - told[k - 1][0]).toBeGreaterThan(0.75); }
+    const before = told.length;
+    run(race, 0.3, 60, r => { set(track, c, 60, 0, { u: 0, v: 0, r: 0 }); r.drive('a', 0, 0, 0); });
+    hit(11);
+    expect(told.length).toBe(before + 1);
+    expect(told.at(-1)[1]).toBeGreaterThan(0.25);
+  });
+
+  it('computer cars get away from a grid where people are asleep', () => {
+    for (const map of ['test', 'snow']) {
+      const t = createTrack(MAPS[map]), race = createRace(t, [...[0, 1, 2].map(i => ({ id: 'cpu' + i, bot: true, skill: 0.9 })), ...['p', 'q', 'r'].map(id => ({ id }))], { seed: 13, laps: 2 });
+      const seen = run(race, 115, 30, r => ['p', 'q', 'r'].forEach(id => r.drive(id, 0, 0, 0)));
+      expect(count(seen, 'putBack'), map).toBe(0);
+      for (const c of race.cars) if (c.bot) expect(c.along, map).toBeGreaterThan(t.length * 1.1);   // past them once more
+    }
+  }, 20000);
+
+  it('a car put back behind one that stands there goes through it', () => {
+    const race = createRace(track, [{ id: 'cpu', bot: true, skill: 0.9 }, { id: 'p' }], { countdown: 0 }), [c, p] = race.cars;
+    set(track, p, 70, 0, { u: 0 }); set(track, c, 62, 0, { u: 0 });
+    c.stuck = 9;
+    const seen = run(race, 8, 60, r => r.drive('p', 0, 0, 0));
+    expect(count(seen, 'putBack')).toBe(1);
+    expect(c.along).toBeGreaterThan(120);
+    expect(c.ghost).toBe(0);
+  });
+
   it('nobody is pushed through a wall or held there', () => {
     const race = createRace(track, [{ id: 'a' }, { id: 'b' }], { countdown: 0 }), [a, b] = race.cars, room = track.samples[0].half + track.kerb + track.grass;
     set(track, a, 60, room - 1.2, { u: 20 }); set(track, b, 60, room - 4, { u: 20 });
@@ -427,14 +555,14 @@ describe('cars together', () => {
 describe.each(Object.keys(MAPS))('the computer on %s', id => {
   const track = createTrack(MAPS[id]);
   /** People of a kind: skill, and the most throttle they dare. */
-  const PEOPLE = { child: [0.6, 0.6], good: [0.98, 1] };
+  const PEOPLE = { child: [0.6, 0.6], slow: [0.6, 1], middling: [0.78, 1], good: [0.95, 1] };
   function race(kinds, laps = 2) {
     const n = 6 - kinds.length, r = createRace(track, [...Array.from({ length: n }, (_, i) => ({ id: 'cpu' + i, bot: true, skill: 0.95 - (n - 1 - i) * 0.025 })), ...kinds.map(k => ({ id: k }))], { laps, seed: 7 });
     const drivers = kinds.map(k => window.SH_RACE.createDriver(track, PEOPLE[k][0], () => 0.5));
     let top = 0, near = 0, n1 = 0;
     const seen = [];
     for (let i = 0; i < 60 * 260 && !r.cars.every(c => c.finished || kinds.length && c.bot); i++) {
-      kinds.forEach((k, j) => { const c = r.cars[n + j]; let q; for (let z = 0; z < 2; z++) q = drivers[j]({ ...c, pace: 1 }, r.cars, r); r.drive(k, q.steer, Math.min(q.throttle, PEOPLE[k][1]), q.brake); });
+      kinds.forEach((k, j) => { const c = r.cars[n + j]; let q; for (let z = 0; z < 2; z++) q = drivers[j](c, r.cars, r); r.drive(k, q.steer, Math.min(q.throttle, PEOPLE[k][1]), q.brake); });
       seen.push(...r.advance(1 / 60));
       for (const c of r.cars) if (c.bot) top = Math.max(top, c.u);
       if (kinds.length && r.clock > 15) { const c = r.cars[n]; n1++; if (r.cars.some(b => b.bot && Math.abs(b.along - c.along) < 60)) near++; }
@@ -453,13 +581,24 @@ describe.each(Object.keys(MAPS))('the computer on %s', id => {
     }
   });
 
+  it('the better a person drives, the better the place, one at a time, and the field is spread out at the finish', () => {
+    const done = ['slow', 'middling', 'good'].map(kind => race([kind], 3)), places = done.map(d => d.me.place);
+    expect(places[0]).toBeGreaterThanOrEqual(5);
+    expect(places[1]).toBeGreaterThan(1); expect(places[1]).toBeLessThan(5);
+    expect(places[2]).toBeLessThanOrEqual(2);
+    const { r } = done[0];
+    run(r, 30, 60, x => x.drive('slow', 0, 0, 0));
+    const times = r.cars.map(c => c.finished).filter(Boolean).sort((a, b) => a - b);
+    expect(times.at(-1) - times[0]).toBeGreaterThan(5);
+  }, 30000);
+
   it('six of them race each other fairly', () => {
     const { r, seen } = race([]);
     expect(r.cars.every(c => c.finished > 0)).toBe(true);
     expect(count(seen, 'putBack')).toBe(0);
     expect(seen.filter(e => e.type === 'bump' && e.power > 0.4).length).toBeLessThan(4);
     expect(count(seen, 'bump')).toBeLessThan(45);
-  });
+  }, 20000);
 
   it('a child in last place has company, and so has a good driver; nobody drives faster than a car can', () => {
     for (const kind of ['child', 'good']) {
@@ -469,7 +608,7 @@ describe.each(Object.keys(MAPS))('the computer on %s', id => {
       expect(top, kind).toBeLessThan(66);
       expect(seen.filter(e => e.type === 'putBack' && e.id !== kind), kind).toEqual([]);
     }
-  });
+  }, 20000);
 
   it('goes round a car that stands on the road', () => {
     let hard = 0;

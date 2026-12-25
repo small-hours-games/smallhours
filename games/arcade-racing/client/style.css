@@ -117,28 +117,31 @@ body.rc-on *, body.rc-on *::before, body.rc-on *::after { animation: none !impor
 .rc-hud[data-n="3"][data-side="left"] .rc-gauge, .rc-hud[data-n="4"][data-side="left"] .rc-gauge, .rc-hud[data-n="2"][data-side="left"] .rc-gauge { right: auto; left: calc(3 * var(--u)); }
 .rc-ring { position: absolute; left: 0; top: 0; width: 100%; height: calc(13.5 * var(--u)); overflow: hidden; }
 .rc-ring svg { position: absolute; left: 0; top: 0; width: 100%; display: block; fill: none; stroke: #0b1530; stroke-width: 17; opacity: 0.82; }
-.rc-sweep { position: absolute; left: 0; top: 0; width: 100%; height: calc(27 * var(--u)); will-change: transform; transition: transform 0.12s linear; }
+.rc-sweep { position: absolute; left: 0; top: 0; width: 100%; height: calc(27 * var(--u)); will-change: transform; }
 .rc-sweep svg { stroke: #38bdf8; stroke-width: 9; opacity: 1; }
 .rc-gauge[data-fast="true"] .rc-sweep svg { stroke: #facc15; }
 .rc-speed { position: absolute; left: 0; right: 0; top: calc(5 * var(--u)); text-align: center; font-size: calc(9.6 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums; }
 .rc-kmh { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: calc(3 * var(--u)); line-height: 1; }
 
 /* Drift: three parts, one per tier; on a boost one bar runs out. */
-.rc-drift { position: absolute; left: 50%; bottom: calc(4 * var(--u)); width: calc(38 * var(--u)); height: calc(3.6 * var(--u)); margin-left: calc(-19 * var(--u)); display: flex; gap: calc(0.6 * var(--u)); padding: calc(0.7 * var(--u)); border-radius: calc(1.4 * var(--u)); background: #0b1530; opacity: 0; transform: translateY(40%) skewX(-14deg); transition: opacity 0.16s linear, transform 0.16s ease-out; overflow: hidden; }
+.rc-drift { position: absolute; left: 50%; bottom: calc(4 * var(--u)); width: calc(38 * var(--u)); height: calc(5 * var(--u)); margin-left: calc(-19 * var(--u)); display: flex; box-sizing: border-box; padding: calc(0.7 * var(--u)); border-radius: calc(1.4 * var(--u)); background: #0b1530; opacity: 0; transform: translateY(40%) skewX(-14deg); transition: opacity 0.16s linear, transform 0.16s ease-out; overflow: hidden; }
 .rc-drift[data-on="true"] { opacity: 1; transform: skewX(-14deg); }
 .rc-drift[data-on="true"][data-tier="1"] { transform: skewX(-14deg) scale(1.05); }
 .rc-drift[data-on="true"][data-tier="2"] { transform: skewX(-14deg) scale(1.11); }
 .rc-drift[data-on="true"][data-tier="3"] { transform: skewX(-14deg) scale(1.18); }
 .rc-hud[data-n="2"] .rc-drift { bottom: calc(24 * var(--u)); }
-.rc-slot { position: relative; flex: 1; border-radius: calc(0.7 * var(--u)); background: #24345f; overflow: hidden; }
-.rc-fill, .rc-drain { transform-origin: left; transform: scaleX(0); transition: transform 0.11s linear; }
+.rc-slot { position: relative; flex: 1; background: #24345f; overflow: hidden; }
+.rc-fill, .rc-drain { transform-origin: left; transform: scaleX(0); }
 .rc-fill { position: absolute; inset: 0; }
-.rc-drain { position: absolute; inset: calc(0.7 * var(--u)); border-radius: calc(0.7 * var(--u)); }
+.rc-drain { position: absolute; inset: calc(0.7 * var(--u)); }
+/* The gaps between the cells: 5 in each part. They lie still on top, also of the bar that runs out. */
+.rc-drift::after { content: ''; position: absolute; inset: calc(0.7 * var(--u)); background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 15 - 0.35 * var(--u)), #0b1530 calc(100% / 15 - 0.35 * var(--u)) calc(100% / 15)); }
 
 .rc-call { position: absolute; left: 0; right: 0; top: 25%; text-align: center; font-size: calc(11 * var(--u)); line-height: 1.05; opacity: 0; }
 .rc-call[data-kind="count"] { font-size: calc(34 * var(--u)); top: 11%; line-height: 1; }
 .rc-call[data-kind="big"] { font-size: calc(14 * var(--u)); }
 .rc-call[data-kind="side"] { font-size: calc(8 * var(--u)); }
+.rc-call[data-kind="soft"] { font-size: calc(5.6 * var(--u)); }
 .rc-hud[data-n="2"] .rc-call { top: 31%; }
 .rc-note { position: absolute; left: 50%; bottom: 34%; width: calc(44 * var(--u)); margin-left: calc(-22 * var(--u)); padding: calc(1.2 * var(--u)) 0; border-radius: calc(1.6 * var(--u)); text-align: center; font-size: calc(4.2 * var(--u)); line-height: 1; background: #0b1530; opacity: 0; }
 .rc-note[data-bad="true"] { background: #fb7185; color: #0b1530; }
@@ -164,20 +167,21 @@ body.rc-on *, body.rc-on *::before, body.rc-on *::after { animation: none !impor
 .rc-split { position: absolute; left: calc(50% - 3px); top: 0; bottom: 0; width: 6px; background: #0b1530; }
 .rc-split.rc-across { left: 0; right: 0; width: auto; top: calc(50% - 3px); bottom: auto; height: 6px; }
 
-/* The map */
-.rc-map { position: absolute; right: calc(3 * var(--u)); top: calc(3 * var(--u)); width: calc(27 * var(--u)); height: calc(27 * var(--u)); }
-.rc-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-linejoin: round; }
+/* The map: a line on a navy plate. The dots are sized in percent of the map, like hud.js places them. */
+.rc-map { position: absolute; right: calc(3 * var(--u)); top: calc(3 * var(--u)); width: calc(29 * var(--u)); height: calc(29 * var(--u)); border-radius: calc(3 * var(--u)); background: #0b1530; }
+.rc-map::before { content: ''; position: absolute; inset: calc(0.7 * var(--u)); border-radius: calc(2.3 * var(--u)); background: #1b2e5c; }
+.rc-map > svg { fill: none; stroke-linejoin: round; }
+.rc-map > svg, .rc-dot { position: absolute; left: 5%; top: 5%; width: 90%; height: 90%; }
 .rc-map-edge { stroke: #0b1530; stroke-width: 8.5; }
-.rc-map-road { stroke: #f8fafc; stroke-width: 4; }
+.rc-map-road { stroke: #f8fafc; stroke-width: 3.6; }
 .rc-map-start { stroke: #fb7185; stroke-width: 3; }
-.rc-dot { position: absolute; left: 0; top: 0; width: 100%; height: 100%; will-change: transform; transition: transform 0.12s linear; }
-.rc-dot-in { position: absolute; left: -4.25%; top: -4.25%; width: 8.5%; height: 8.5%; border-radius: 50%; background: var(--car); border: calc(0.3 * var(--u)) solid #0b1530; box-sizing: border-box; }
-.rc-dot-me { left: -5.5%; top: -5.5%; width: 11%; height: 11%; border: calc(0.45 * var(--u)) solid #0b1530; outline: calc(0.35 * var(--u)) solid #fff; }
-.rc-map[data-n="4"] .rc-dot-in { left: -5.5%; top: -5.5%; width: 11%; height: 11%; }
-.rc-map[data-n="4"] .rc-dot-me { left: -7%; top: -7%; width: 14%; height: 14%; }
-.rc-map[data-n="2"] { left: 50%; right: auto; margin-left: calc(-12 * var(--u)); width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
-.rc-map[data-n="4"] { left: 50%; top: 50%; right: auto; width: calc(25 * var(--u)); height: calc(25 * var(--u)); margin: calc(-12.5 * var(--u)) 0 0 calc(-12.5 * var(--u)); border-radius: 50%; background: #0b1530; }
-.rc-map[data-n="4"]::before { content: ''; position: absolute; inset: calc(0.7 * var(--u)); border-radius: 50%; background: #1b2e5c; }
+.rc-dot { will-change: transform; }
+.rc-dot-in { position: absolute; left: -2.75%; top: -2.75%; width: 5.5%; height: 5.5%; border-radius: 50%; background: var(--car); border: calc(0.2 * var(--u)) solid #0b1530; box-sizing: border-box; }
+.rc-dot-me { left: -4.75%; top: -4.75%; width: 9.5%; height: 9.5%; border: calc(0.3 * var(--u)) solid #fff; outline: calc(0.25 * var(--u)) solid #0b1530; }
+/* Two players: it hangs from the top edge and is as dark as the split line, so the line seems to grow out of it. */
+.rc-map[data-n="2"] { left: 50%; top: 0; right: auto; margin-left: calc(-14 * var(--u)); width: calc(28 * var(--u)); height: calc(28 * var(--u)); border-radius: 0 0 calc(3 * var(--u)) calc(3 * var(--u)); }
+.rc-map[data-n="4"] { left: 50%; top: 50%; right: auto; width: calc(27 * var(--u)); height: calc(27 * var(--u)); margin: calc(-13.5 * var(--u)) 0 0 calc(-13.5 * var(--u)); border-radius: 50%; }
+.rc-map[data-n="4"]::before { border-radius: 50%; }
 .rc-map[data-n="4"] > svg, .rc-map[data-n="4"] .rc-dot { left: 11%; top: 11%; width: 78%; height: 78%; }
 
 /* Three players: the fourth quarter */
@@ -207,3 +211,11 @@ body.rc-on *, body.rc-on *::before, body.rc-on *::after { animation: none !impor
 .rc-b-car { width: calc(15.6 * var(--u)); height: calc(7.8 * var(--u)); }
 .rc-b-name { padding-left: calc(1.6 * var(--u)); font-size: calc(4.4 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rc-all[data-board="true"] .rc-map, .rc-all[data-board="true"] .rc-call, .rc-all[data-board="true"] .rc-order, .rc-all[data-board="true"] .rc-spare .rc-logo { visibility: hidden; }
+
+/* While the race is being built */
+.rc-load { position: absolute; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; background: #0b1530; font-weight: 700; text-align: center; --u: min(1vh, 0.5625vw); }
+.rc-load .rc-logo { display: block; height: calc(15 * var(--u)); margin: 0 auto calc(7 * var(--u)); }
+.rc-load-map { font-size: calc(9 * var(--u)); line-height: 1.1; color: #facc15; }
+.rc-load-track { width: calc(74 * var(--u)); height: calc(3.4 * var(--u)); margin: calc(5 * var(--u)) auto calc(2.6 * var(--u)); padding: calc(0.6 * var(--u)); border-radius: calc(1.4 * var(--u)); background: #24345f; overflow: hidden; }
+.rc-load-bar { height: 100%; border-radius: calc(0.8 * var(--u)); background: #38bdf8; transform: scaleX(0); transform-origin: left; }
+.rc-load-text { min-height: 1.3em; font-size: calc(3.8 * var(--u)); line-height: 1.3; color: #b9c5e2; }

@@ -348,7 +348,7 @@
       else link.signal(sig);
     },
     lobbyOptions(config) {
-      const laps = config.laps || 3, maps = mapList(window.SH_RACE_TRACK.MAPS), map = maps.some(m => m.id === config.map) ? config.map : 'random';
+      const laps = config.laps || 3, maps = mapList(window.SH_RACE_TRACK.MAPS), map = maps.some(m => m.id === config.map) || config.map === 'random' ? config.map : 'coast';
       const button = (patch, on, body, cls) => `<button onclick="setGameOption(${patch})" aria-pressed="${on}" class="${cls} rounded-xl border-2 text-xs font-extrabold transition ${
         on ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${body}</button>`;
       const pictures = [...maps, { id: 'random', name: 'Surprise' }].map(m =>

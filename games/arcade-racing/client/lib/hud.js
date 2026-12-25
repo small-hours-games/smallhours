@@ -1,23 +1,25 @@
 // Small Hours Racing: everything written on the TV. Place, lap, speed, drift bar and calls in each
 // player's picture; the track map, the line-up before the start and the board after the finish.
-// update() comes ten times a second: it changes the page only where a value changed, reads no sizes,
-// and lets CSS glide between two updates with transform and opacity.
+// update() comes ten times a second: it changes the page only where a value changed and reads no sizes.
+// Nothing glides between two updates: a transition that is started again ten times a second never ends,
+// and then the browser works out all styles on every frame. The bars have cells, so their steps look meant.
 (function () {
   'use strict';
 
-  const TOP_KMH = 240, OVERTAKE_S = 2.5, BOARD_S = 1.4, LOGO = '/images/smallhours-logo.svg';
+  const TOP_KMH = 240, OVERTAKE_S = 2.5, SLIP_S = 8, CELLS = 5, DOT_GAP = 10.4, BOARD_S = 1.4, LOGO = '/images/smallhours-logo.svg';
   /** The colours of the drift sparks (fx.js), a little lighter: they are read against the road. */
   const TIER = ['#cbe7ff', '#38a0ff', '#ffb02e', '#ff5c8d'];
   const LOUD = {
     3: ['count', '#fb7185'], 2: ['count', '#facc15'], 1: ['count', '#38bdf8'], 'GO!': ['count', '#4ade80'],
     'Nice drift!': ['pop', TIER[1]], 'Great drift!': ['pop', TIER[2]], 'Super drift!': ['pop', TIER[3]],
-    'Last lap!': ['big', '#facc15'], 'Overtake!': ['side', '#4ade80'],
+    'Last lap!': ['big', '#facc15'], 'Overtake!': ['side', '#4ade80'], 'Slipstream!': ['soft', '#cbe7ff'],
   };
   const MOVES = {
     count: [[{ transform: 'scale(2.1)', opacity: 0 }, { transform: 'scale(0.92)', opacity: 1, offset: 0.3 }, { transform: 'scale(1)', opacity: 1 }], 380],
     pop: [[{ transform: 'scale(0.4) rotate(-7deg)', opacity: 0 }, { transform: 'scale(1.14) rotate(2deg)', opacity: 1, offset: 0.55 }, { transform: 'scale(1) rotate(0deg)', opacity: 1 }], 300],
     big: [[{ transform: 'translateY(-60%) scale(0.6)', opacity: 0 }, { transform: 'translateY(6%) scale(1.1)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], 420],
     side: [[{ transform: 'translateX(-28%) skewX(-14deg)', opacity: 0 }, { transform: 'translateX(2%) skewX(4deg)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], 320],
+    soft: [[{ transform: 'translateY(30%)', opacity: 0 }, { transform: 'none', opacity: 0.9 }], 260],
     jump: [[{ transform: 'scale(1)' }, { transform: 'scale(1.38)', offset: 0.35 }, { transform: 'scale(1)' }], 340],
     rise: [[{ transform: 'translateY(9%) scale(0.96)', opacity: 0 }, { transform: 'none', opacity: 1 }], 420],
     leave: [[{ opacity: 1 }, { opacity: 0 }], 180],
@@ -40,6 +42,41 @@
     for (let i = 0; i < samples.length; i += step) line += `${line ? 'L' : 'M'}${at(samples[i].x, samples[i].z).map(v => v.toFixed(1)).join(' ')}`;
     return { line: line + 'Z', at };
   }
+
+  /** People close together on the map stand side by side across the road, so that everybody sees their own dot.
+   *  spots: [{ x, y, nx, ny }], the place on the map and the direction across the road there. How far they move
+   *  apart grows smoothly as they get closer, and the first player always keeps to the same side: no jumping.
+   *  keep(p) may hold a dot on the map's plate. */
+  function fanOut(spots, gap, keep) {
+    const out = spots.map(p => [p.x, p.y]);
+    for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) {
+      const a = spots[i], b = spots[j], push = clamp(1.6 - Math.hypot(a.x - b.x, a.y - b.y) / gap) * gap / 2;
+      out[i][0] -= a.nx * push; out[i][1] -= a.ny * push;
+      out[j][0] += a.nx * push; out[j][1] += a.ny * push;
+    }
+    // In a bend "across the road" is not the same for everybody: whoever is still too close is pushed apart.
+    for (let k = 0; k < 12; k++) {
+      if (keep) out.forEach(keep);
+      for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+        const dx = out[j][0] - out[i][0], dy = out[j][1] - out[i][1], d = Math.hypot(dx, dy), push = (gap * 0.92 - d) / 2;
+        if (push <= 0 || d < 0.001) continue;
+        out[i][0] -= dx / d * push; out[i][1] -= dy / d * push;
+        out[j][0] += dx / d * push; out[j][1] += dy / d * push;
+      }
+    }
+    if (keep) out.forEach(keep);
+    return out;
+  }
+
+  /** Holds a dot on the plate: a disc in the middle of four pictures, otherwise a square. */
+  function onDisc(p) {
+    const x = p[0] - 50, y = p[1] - 50, d = Math.hypot(x, y);
+    if (d > 55) { p[0] = 50 + x / d * 55; p[1] = 50 + y / d * 55; }
+  }
+  function onSquare(p) { p[0] = Math.max(2, Math.min(98, p[0])); p[1] = Math.max(2, Math.min(98, p[1])); }
+
+  /** A bar moves in whole cells, and shows its first cell as soon as there is something in it. */
+  const cells = (v, n) => Math.max(0, Math.ceil(clamp(v) * n - 0.001)) / n;
 
   /** How full the three parts of the drift bar are, 0..1 each. */
   const fills = (charge, tiers) => tiers.map((t, i) => clamp((charge - (tiers[i - 1] || 0)) / (t - (tiers[i - 1] || 0))));
@@ -119,7 +156,7 @@
       Object.assign(el.style, { left: `${l * 100}%`, bottom: `${b * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
       el.dataset.n = String(n);
       el.dataset.side = n > 1 && l > 0 ? 'right' : 'left';     // everything keeps to the outer edge
-      const me = { car, el, until: 0, loud: 0, final: false, place: 0, placeAt: 0, boostMost: 0, boostTier: 1, note: '' };
+      const me = { car, el, until: 0, loud: 0, final: false, place: 0, overAt: 0, slipAt: 0, boostMost: 0, boostTier: 1, note: '' };
 
       const top = html('rc-top', el), first = html('rc-first', top), tag = html('rc-tag', first), img = picture('rc-thumb', tag), name = html('rc-name', tag);
       dress(car, el, img, name);
@@ -169,6 +206,8 @@
       dress(car, dot);
       return { car, slide };
     });
+    const dotOf = people.map(car => dots.find(d => d.car === car)), spots = people.map(() => ({ x: 0, y: 0, nx: 1, ny: 0 }));
+    const move = (d, x, y) => style(d.slide, 'transform', `translate(${x.toFixed(1)}%,${y.toFixed(1)}%)`);
     // --- With three players the fourth quarter also has the running order.
     const rows = spare ? race.cars.map(car => {
       const list = spare.querySelector('.rc-order') || html('rc-order', spare), row = html('rc-row', list);
@@ -193,7 +232,7 @@
       mark(h.call, 'kind', kind);
       style(h.call, 'opacity', '1');
       h.until = now() + seconds;
-      h.loud = kind === 'side' ? 0 : h.until;
+      h.loud = kind === 'side' || kind === 'soft' ? 0 : h.until;
       if (again) play(h.call, kind);
     }
     function hush(h) {
@@ -229,8 +268,6 @@
           mark(h.el, 'done', String(!!car.finished));
 
           if (car.place !== h.place) {
-            // Somebody was passed. The pack changes places all the time, so it is not said every time.
-            if (h.place && going && car.place < h.place && race.clock > 3 && t > h.placeAt && t > h.loud) { h.placeAt = t + OVERTAKE_S; say(h, 'Overtake!', 1); }
             const first = !h.place;
             h.place = car.place;
             put(h.place1, String(car.place)); put(h.place2, suffix(car.place));
@@ -241,17 +278,17 @@
           if (put(h.lap, `Lap ${lap}/${race.laps}`) && lap > 1) play(h.lap, 'jump');
           mark(h.lap, 'last', String(lap === race.laps && race.laps > 1));
 
-          // The number five times a second (it could not be read faster), the ring between them glides.
+          // The number five times a second (it could not be read faster), the ring in steps of 2 degrees.
           const kmh = Math.abs(car.u) * 3.6;
           if (beat % 2) put(h.speed, String(Math.round(kmh)));
-          style(h.sweep, 'transform', `rotate(${Math.round(clamp(kmh / TOP_KMH) * 180)}deg)`);
+          style(h.sweep, 'transform', `rotate(${Math.round(clamp(kmh / TOP_KMH) * 90) * 2}deg)`);
           mark(h.dial, 'fast', String(car.boost > 0));
 
           const { charge, tier } = car.drift, boosting = car.boost > 0.02;
           if (boosting) h.boostMost = Math.max(h.boostMost, car.boost); else h.boostMost = 0;
           const full = fills(charge, tiers);
-          h.parts.forEach((p, k) => style(p, 'transform', `scaleX(${boosting ? 0 : full[k].toFixed(2)})`));
-          style(h.drain, 'transform', `scaleX(${boosting ? clamp(car.boost / h.boostMost).toFixed(2) : 0})`);
+          h.parts.forEach((p, k) => style(p, 'transform', `scaleX(${boosting ? 0 : cells(full[k], CELLS)})`));
+          style(h.drain, 'transform', `scaleX(${boosting ? cells(car.boost / h.boostMost, CELLS * 3).toFixed(3) : 0})`);
           if (boosting) style(h.drain, 'backgroundColor', TIER[h.boostTier]);
           mark(h.bar, 'on', String(going && (boosting || charge > 0.12)));
           mark(h.bar, 'tier', String(boosting ? h.boostTier : tier));
@@ -264,9 +301,16 @@
           }
         }
         for (const d of dots) {
+          if (people.includes(d.car)) continue;
           const [x, y] = shape.at(d.car.x, d.car.z);
-          style(d.slide, 'transform', `translate(${x.toFixed(1)}%,${y.toFixed(1)}%)`);
+          move(d, x, y);
         }
+        people.forEach((car, i) => {
+          const p = race.track.samples[car.at] || s0, spot = spots[i];
+          [spot.x, spot.y] = shape.at(car.x, car.z);
+          spot.nx = -p.tz; spot.ny = p.tx;                     // across the road, as seen on the map
+        });
+        fanOut(spots, DOT_GAP, n === 4 ? onDisc : onSquare).forEach(([x, y], i) => move(dotOf[i], x, y));
         for (const r of rows) {
           if (!put(r.num, String(r.car.place))) continue;
           style(r.row, 'transform', `translateY(${(r.car.place - 1) * 100}%)`);
@@ -277,6 +321,10 @@
       event(e, car) {
         const h = huds.find(x => x.car === car);
         if (e.type === 'boost' && h) { h.boostTier = e.tier || 1; h.boostMost = 0; }
+        const t = now(), driving = h && race.phase !== 'grid' && !car.finished;
+        // Said softly, and never over something else that is being said.
+        if (e.type === 'overtake' && driving && t > h.overAt && t > h.loud) { h.overAt = t + OVERTAKE_S; say(h, 'Overtake!', 1); }
+        if (e.type === 'slipstream' && driving && t > h.slipAt && !h.until) { h.slipAt = t + SLIP_S; say(h, 'Slipstream!', 0.9); }
         if (e.type !== 'finish') return;
         if (board) hud.results();                              // somebody else came in: fill in the time
         else if (people.every(c => c.finished)) boardAt = now() + BOARD_S;
@@ -306,7 +354,7 @@
           const src = photo(car), img = picture('rc-b-car', line, src);
           if (!src) img.style.visibility = 'hidden';
           html('rc-b-name', line, title(car));
-          html('rc-b-time', line, r.time ? clockTime(r.time) : 'Driving');
+          html('rc-b-time', line, r.time ? clockTime(r.time) : race.over ? 'No time' : 'Driving');
           html('', line, r.best ? clockTime(r.best) : '-');
           html('', line, !r.time ? '-' : r.gap > 0 ? `+${r.gap.toFixed(1)}` : 'First');
           if (isNew) line.animate?.([{ transform: 'translateX(-6%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: 120 + (list.length - i) * 90, easing: 'ease-out', fill: 'backwards' });
@@ -321,5 +369,22 @@
     return hud;
   }
 
-  window.SH_RACE_HUD = { create, mapShape, fills, resultRows, clockTime };
+  /** The screen while the race is being built. step() only moves the bar forward; the caller lets the browser draw. */
+  function loading(box, mapName) {
+    const el = html('rc-load', box), middle = html('rc-load-in', el);
+    picture('rc-logo', middle, LOGO);
+    html('rc-load-map', middle, mapName || '');
+    const bar = html('rc-load-bar', html('rc-load-track', middle)), text = html('rc-load-text', middle, '');
+    let full = 0;
+    return {
+      step(what, share) {
+        if (what != null) put(text, what);
+        if (Number.isFinite(share)) full = Math.max(full, clamp(share));
+        style(bar, 'transform', `scaleX(${full.toFixed(3)})`);
+      },
+      done() { el.remove(); },
+    };
+  }
+
+  window.SH_RACE_HUD = { create, loading, fanOut, onDisc, onSquare, cells, mapShape, fills, resultRows, clockTime };
 })();

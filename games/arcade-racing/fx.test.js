@@ -36,6 +36,8 @@ describe('racing effects', () => {
     expect(weather('coast', { sky: 0x8fd3ff }).spray).toBe('none');
     expect(weather('x', { fx: { spray: 'snow' } }).spray).toBe('snow');
     expect(weather('city', { sky: 0x0b1530, fx: { spray: 'none' } }).spray).toBe('none');
+    const own = weather('snow', { sky: 0x8fd3ff, fx: { spray: 'water', dust: 1, smoke: 2, clod: 3, water: 4, skid: 5 } });
+    expect(own).toEqual({ spray: 'water', dust: 1, smoke: 2, clod: 3, water: 4, skid: [5, 0.34] });
     const lum = c => (c >> 16 & 255) + (c >> 8 & 255) + (c & 255);
     expect(lum(weather('x', { sky: 0x0b1530 }).smoke)).toBeLessThan(lum(weather('x', { sky: 0x8fd3ff }).smoke));
   });

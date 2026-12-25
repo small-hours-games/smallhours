@@ -157,8 +157,8 @@
     m.moves(1.5, 0, ph);
     if (far) {
       for (const [x, z] of [[0.3, 0], [0, 0.3]]) m.quad([-x, 0, -z], [x, 0, z], [lx + x * 0.6, h, lz + z * 0.6], [lx - x * 0.6, h, lz - z * 0.6], C.trunk, [0.5, 0.3, 0.2]);
-      for (let k = 0; k < 7; k++) {
-        const b = turn + k / 7 * 6.2832, s = Math.sin(b), c = Math.cos(b), q = (l, w, y) => [lx + s * l + c * w, h + y, lz + c * l - s * w], green = [C.leaf, C.leaf2, C.leaf3][k % 3];
+      for (let k = 0; k < 6; k++) {
+        const b = turn + k / 6 * 6.2832, s = Math.sin(b), c = Math.cos(b), q = (l, w, y) => [lx + s * l + c * w, h + y, lz + c * l - s * w], green = [C.leaf, C.leaf2, C.leaf3][k % 3];
         m.tri([lx, h + 0.1, lz], q(1.9, 0.75, 0.4), q(1.9, -0.75, 0.4), green, null, null, [0, 0.9, 0]); m.tri(q(1.9, 0.75, 0.4), q(1.9, -0.75, 0.4), q(3.7, 0, -0.9), green, null, null, [s * 0.3, 0.8, c * 0.3]);
       }
       m.moves();
@@ -182,12 +182,12 @@
         }
       }
     }
-    m.ball(lx + 0.25, h - 0.2, lz, 0.24, 0.26, 0.24, C.trunk2, 4, 3);
+    m.ball(lx + 0.25, h - 0.2, lz, 0.26, 0.28, 0.26, C.trunk2, 4, 2);
     m.moves();
   }
 
   function parasol(m, rand, color) {
-    m.tube(0, 0, 0, 0.06, 0.06, 2.6, 4, C.white);
+    m.tube(0, 0, 0, 0.07, 0.07, 2.6, 3, C.white);
     m.moves(0.8, 0, rand());
     m.tube(0, 2.1, 0, 1.9, 0, 0.85, 10, [color, C.white]);
     m.moves();
@@ -196,17 +196,23 @@
       const towel = HAPPY[Math.floor(rand() * 6)];
       m.box(x, 0.28, 0.2, 0.75, 0.1, 1.5, towel);
       m.quad([x - 0.37, 0.38, -0.5], [x + 0.37, 0.38, -0.5], [x + 0.37, 0.95, -1.05], [x - 0.37, 0.95, -1.05], towel, [0, 0.8, 0.6]);
-      m.box(x, 0, 0.75, 0.65, 0.28, 0.1, C.white); m.box(x, 0, -0.4, 0.65, 0.28, 0.1, C.white);
+      for (const e of [1, -1]) m.quad([x + e * 0.3, 0, -0.5], [x + e * 0.3, 0, 0.85], [x + e * 0.3, 0.28, 0.85], [x + e * 0.3, 0.28, -0.5], C.white, [e, 0, 0]);
     }
   }
 
   /** A house with a pitched roof along z. */
-  function house(m, w, h, d, wall, roof, trim) {
+  function house(m, w, h, d, wall, roof, trim, turned) {
     const r = w * 0.42, e = 0.45, W = w / 2 + e, D = d / 2 + e;
     m.box(0, -2, 0, w, h + 2, d, wall);
     for (const q of [1, -1]) {
       m.tri([-w / 2, h, q * d / 2], [w / 2, h, q * d / 2], [0, h + r, q * d / 2], wall, null, null, [0, 0, q]);
       m.quad([0, h + r, -D], [0, h + r, D], [q * W, h - e * 0.84, D], [q * W, h - e * 0.84, -D], roof, [q * 0.64, 0.77, 0]);
+      if (m.far) {      // windows only where a driver looks: towards the road and back along it
+        const front = turned ? 1 : -1;
+        if (q === front) for (const z of [-d / 4, d / 4]) pane(m, q * (w / 2 + 0.06), h * 0.42, z, 1.4, h * 0.36, null, 'x', q);
+        if (q > 0) continue;
+        for (const x of [-w / 4, w / 4]) pane(m, x, h * 0.42, q * (d / 2 + 0.06), 1.4, h * 0.36, null, 'z', q);
+      }
       m.quad([0, h + r + 0.05, q * D], [W, h - e * 0.84, q * D], [W, h - e * 0.84 - 0.35, q * D], [0, h + r - 0.35, q * D], trim, [0, 0.2, q]);
       m.quad([0, h + r + 0.05, q * D], [-W, h - e * 0.84, q * D], [-W, h - e * 0.84 - 0.35, q * D], [0, h + r - 0.35, q * D], trim, [0, 0.2, q]);
       if (m.far) continue;
@@ -218,11 +224,12 @@
     const put = (e, ww, hh, color) => axis === 'x'
       ? m.quad([x + e * q, y - hh, z - ww], [x + e * q, y - hh, z + ww], [x + e * q, y + hh + h, z + ww], [x + e * q, y + hh + h, z - ww], color, [q, 0, 0])
       : m.quad([x - ww, y - hh, z + e * q], [x + ww, y - hh, z + e * q], [x + ww, y + hh + h, z + e * q], [x - ww, y + hh + h, z + e * q], color, [0, 0, q]);
-    put(0, w / 2 + 0.15, 0.15, trim); put(0.05, w / 2, 0, 0x5fc9f2);
+    if (trim != null) put(0, w / 2 + 0.15, 0.15, trim); put(0.05, w / 2, 0, 0x5fc9f2);
   }
 
   /** The red beach hut on stilts, with a veranda towards the sea and a lifebelt. */
   function beachHut(m) {
+    if (m.far) { m.box(-1, 0, 0, 7.4, 1.1, 6.2, C.wood); m.lift(1.1); house(m, 5, 3, 5.4, 0xe23b36, 0x9aa7bd, C.white); m.lift(0); return; }
     for (const [x, z] of [[-2.4, -2.6], [2.4, -2.6], [-2.4, 2.6], [2.4, 2.6], [-4.4, -2.6], [-4.4, 2.6]]) m.box(x, -2, z, 0.3, 3, 0.3, C.wood);
     m.box(-1, 0.9, 0, 7.4, 0.22, 6.2, C.wood);
     m.lift(1.1);
@@ -258,27 +265,28 @@
     const a = r * (0.9 + rand() * 0.4), b = r * (0.55 + rand() * 0.4), c = r * (0.9 + rand() * 0.4), paint = color || (rand() < 0.5 ? C.rock : C.rock2);
     return m => m.ball(0, r * 0.15, 0, a, b, c, paint, m.far ? 5 : 6, m.far ? 3 : 4, 0.34);
   }
-  function roundTree(rand, r) {
+  function roundTree(rand, r) {      // simple: a little plainer, for trees that never stand near the road
     const ph = rand(), g = [C.leaf, C.leaf2, C.leaf3][Math.floor(rand() * 3)];
     return (m, simple) => {
       const far = m.far || simple;
-      m.tube(0, -0.4, 0, 0.26, 0.2, r + 0.9, far ? 3 : 5, C.trunk2);
+      m.tube(0, -0.4, 0, m.far ? 0.4 : 0.26, m.far ? 0 : 0.2, r + 0.9, far ? 3 : 5, C.trunk2);
       m.moves(0.25, 0, ph);
-      if (far) m.ball(0.2, r * 1.4 + 0.3, 0.15, r * 1.1, r, r * 1.1, g, 5, 4, 0.12);
+      if (far) m.ball(0.2, r * 1.4 + 0.3, 0.15, r * 1.1, r, r * 1.1, g, 5, m.far ? 3 : 4, 0.12);
       else { m.ball(0, r * 1.45 + 0.3, 0, r, r * 0.95, r, g, 7, 5, 0.12); m.ball(r * 0.5, r + 0.4, r * 0.4, r * 0.62, r * 0.55, r * 0.62, g, 6, 4, 0.12); }
       m.moves();
     };
   }
   function cypress(rand) {
     const h = 5 + rand() * 3, ph = rand();
-    return (m, simple) => { const far = m.far || simple, k = far ? 4 : 6; if (!far) m.tube(0, -0.3, 0, 0.18, 0.18, 1, 4, C.trunk2); m.moves(0.35, 0, ph); m.tube(0, 0.5, 0, 0.7, 1, h * 0.35, k, C.leaf3); m.tube(0, 0.5 + h * 0.35, 0, 1, 0, h * 0.65, k, C.leaf3); m.moves(); };
+    return (m, simple) => { const far = m.far || simple, k = far ? 4 : 5; if (!far) m.tube(0, -0.3, 0, 0.18, 0.18, 1, 4, C.trunk2); m.moves(0.35, 0, ph); m.tube(0, 0.5, 0, 0.7, 1, h * 0.35, k, C.leaf3); m.tube(0, 0.5 + h * 0.35, 0, 1, 0, h * 0.65, k, C.leaf3); m.moves(); };
   }
 
-  function balloon(m, rand, colors) {
-    m.moves(0, 150, rand());
-    const sides = 10;
-    m.ball(0, 9, 0, 4.6, 5.2, 4.6, (i, y) => (Math.abs(y) < 0.18 ? colors[2] : colors[i % 2]), sides, 7);
+  function balloon(m, ph, colors) {
+    m.moves(0, 150, ph);
+    const sides = m.far ? 8 : 10;
+    m.ball(0, 9, 0, 4.6, 5.2, 4.6, (i, y) => (Math.abs(y) < 0.18 ? colors[2] : colors[i % 2]), sides, m.far ? 5 : 7);
     m.tube(0, 2.4, 0, 0.9, 2.3, 2.5, sides, [colors[0], colors[1]]);
+    if (m.far) { m.box(0, -0.3, 0, 1.6, 1.3, 1.6, C.wood, 1.1); m.moves(); return; }
     for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.quad([x * 0.62, 0.9, z * 0.62], [x * 0.7, 0.9, z * 0.7], [x * 0.75, 2.6, z * 0.75], [x * 0.67, 2.6, z * 0.67], C.dark, [0, 0, 1]);
     m.box(0, -0.3, 0, 1.5, 1.2, 1.5, C.wood, 1.12); m.box(0, 0.85, 0, 1.75, 0.16, 1.75, 0x8d5a30);
     m.moves();
@@ -294,6 +302,12 @@
   }
 
   function kiosk(m, color, sign) {
+    if (m.far) {
+      m.box(0, 1, 0, 4, 1.7, 3, C.cream); m.box(0, 0, 0, 4.1, 1, 3.1, color); m.box(0, 2.7, 0, 4.3, 0.2, 3.3, C.white);
+      m.quad([2, 2.75, -1.65], [2, 2.75, 1.65], [3.2, 2.2, 1.65], [3.2, 2.2, -1.65], color, [0.4, 0.9, 0]);
+      if (sign === 'ice') { m.tube(0, 2.9, 0, 0.12, 0.62, 1.5, 4, 0xe9a656); m.ball(0, 5, 0, 0.78, 1.05, 0.78, C.rose, 5, 4); } else m.ball(0, 3.9, 0, 0.95, 0.95, 0.95, C.orange, 6, 4);
+      return;
+    }
     m.box(0, 0, 0, 4, 2.7, 3, C.cream); m.box(0, 0, 0, 4.1, 1, 3.1, color);
     m.box(2.02, 1.15, 0, 0.1, 1.15, 2.2, C.dark); m.box(2.3, 1, 0, 0.6, 0.12, 2.5, C.white);
     for (let k = 0; k < 6; k++) m.quad([2, 2.75, -1.65 + k * 0.55], [2, 2.75, -1.1 + k * 0.55], [3.2, 2.2, -1.1 + k * 0.55], [3.2, 2.2, -1.65 + k * 0.55], k % 2 ? C.white : color, [0.4, 0.9, 0]);
@@ -327,7 +341,7 @@
         vec4 q = modelViewMatrix * vec4(p, 1.0);
         vC = mix(tint.rgb, fogColor, smoothstep(fogNear, fogFar, -q.z));
         gl_Position = projectionMatrix * q; }`,
-    fragmentShader: 'varying mediump vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0); }',
+    fragmentShader: 'precision mediump float; varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0); }',
   });
 
   /** The sea: colour by distance to the shore, light patterns from one small texture, foam that rolls in. */
@@ -337,7 +351,7 @@
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: time, uMap: { value: seaTexture(THREE) } },
       vertexShader: `attribute float shore; uniform float uTime; ${FOG}
         varying vec2 vUv; varying mediump vec3 vC; varying mediump vec4 vW;
-        void main(){ vec3 p = position; float near = 1.0 - smoothstep(20.0, 44.0, shore);
+        void main(){ vec3 p = position; float near = 1.0 - smoothstep(8.0, 21.0, shore);
           p.y += (sin(p.x * 0.21 + uTime * 1.3) + sin(p.z * 0.27 - uTime * 1.1)) * 0.13 * near;
           vec4 q = modelViewMatrix * vec4(p, 1.0); float far = smoothstep(fogNear, fogFar, -q.z);
           vec3 c = mix(vec3(0.44, 0.95, 0.86), vec3(0.09, 0.78, 0.86), smoothstep(0.0, 13.0, shore));
@@ -346,11 +360,12 @@
           vC = mix(c, fogColor, far);
           vUv = p.xz * 0.055 + vec2(uTime * 0.021, uTime * 0.014);
           float roll = fract(uTime * 0.11 + 0.08 * sin(p.x * 0.03 + p.z * 0.05));
-          vW = vec4(shore - 1.2 - 0.9 * sin(uTime * 0.7 + p.x * 0.08 + p.z * 0.06), shore - 13.0 * (1.0 - roll), roll * (1.0 - roll) * 3.2, 1.0 - far);
+          float s = min(shore, 60.0);      // no foam further out, and small numbers stay exact in mediump
+          vW = vec4(s - 1.2 - 0.9 * sin(uTime * 0.7 + p.x * 0.08 + p.z * 0.06), s - 13.0 * (1.0 - roll), roll * (1.0 - roll) * 3.2, 1.0 - far);
           gl_Position = projectionMatrix * q; }`,
-      fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying mediump vec3 vC; varying mediump vec4 vW;
-        void main(){ mediump vec3 t = texture2D(uMap, vUv).rgb; mediump float w = t.b * 2.2 - 1.1;
-          mediump float foam = clamp(1.7 - abs(vW.x + w), 0.0, 1.0) + clamp(1.3 - abs(vW.y + w) * 1.5, 0.0, 1.0) * vW.z;
+      fragmentShader: `precision mediump float; uniform sampler2D uMap; varying highp vec2 vUv; varying vec3 vC; varying vec4 vW;
+        void main(){ vec3 t = texture2D(uMap, vUv).rgb; float w = t.b * 2.2 - 1.1;
+          float foam = clamp(1.7 - abs(vW.x + w), 0.0, 1.0) + clamp(1.3 - abs(vW.y + w) * 1.5, 0.0, 1.0) * vW.z;
           gl_FragColor = vec4(vC + (vec3(0.16, 0.2, 0.15) * t.r + t.g + foam * vec3(0.6, 0.3, 0.25)) * vW.w, 1.0); }`,
     });
     mat.map = mat.uniforms.uMap.value;      // so that SH.stage3d.dispose frees it
@@ -475,7 +490,7 @@
     };
     const put = (d, c, r) => { pos.push(d[0] * (r || R), d[1] * (r || R), d[2] * (r || R)); tint.push(...c); };
     const quad = (a, b, d, e, f) => { for (const p of [a, b, d, a, d, e]) put(p, f(p)); };
-    const EL = [-0.35, -0.02, 0.03, 0.08, 0.14, 0.21, 0.3, 0.42, 0.6, 0.9, 1.57], AZ = 40;
+    const EL = [-0.35, -0.02, 0.05, 0.12, 0.21, 0.32, 0.5, 0.85, 1.57], AZ = 28;
     for (let j = 0; j < EL.length - 1; j++) for (let i = 0; i < AZ; i++) { const a = i / AZ * 6.2832, b = (i + 1) / AZ * 6.2832; quad(dir(a, EL[j]), dir(b, EL[j]), dir(b, EL[j + 1]), dir(a, EL[j + 1]), color); }
     // The sun: rings, each a little fainter
     const around = (r, a) => dir(SUN_AZ + Math.sin(a) * r / Math.cos(SUN_EL), SUN_EL + Math.cos(a) * r), rings = [[0, 1], [0.05, 1], [0.056, 0.55], [0.1, 0.26], [0.17, 0.09], [0.27, 0]];
@@ -487,8 +502,8 @@
     const rand = SH.stage3d.seeded(5);
     for (let c = 0; c < 13; c++) {      // clouds: heaps of round puffs with a flat, bluish foot
       const az = c / 13 * 6.2832 + rand() * 0.25, el = 0.13 + rand() * 0.2, size = 0.05 + rand() * 0.055, puffs = [[-1.5, 0.45], [1.6, 0.4], [-0.75, 0.75], [0.85, 0.72], [0.05, 1.05]];
-      for (const [x, r] of puffs) for (let i = 0; i < 12; i++) {
-        const p = a => { const v = Math.max(-0.12, Math.cos(a) * r); return { d: dir(az + (x * 0.8 + Math.sin(a) * r) * size, el + v * size), v }; }, a = p(i / 12 * 6.2832), b = p((i + 1) / 12 * 6.2832);
+      for (const [x, r] of puffs) for (let i = 0; i < 8; i++) {      // seven for the round top, one for the flat foot
+        const p = a => { const v = Math.max(-0.12, Math.cos(a) * r); return { d: dir(az + (x * 0.8 + Math.sin(a) * r) * size, el + v * size), v }; }, a = p(-1.76 + i / 7 * 3.52), b = p(i < 7 ? -1.76 + (i + 1) / 7 * 3.52 : -1.76);
         const shade = v => { const t = smooth(-0.2, 0.55, v); return [mix(0.84, 1, t), mix(0.93, 1, t), 1]; };
         put(dir(az + x * 0.8 * size, el), shade(0.25)); put(a.d, shade(a.v)); put(b.d, shade(b.v));
       }
@@ -496,7 +511,7 @@
     // Pale mountains of another shore, two rows
     [[0.085, 7, 3, [0.7, 0.87, 0.97]], [0.055, 13, 40, [0.56, 0.8, 0.94]]].forEach(([high, many, seed, c]) => {
       const e = i => { const u = (i % 90) / 90 * many, k = Math.floor(u), v = u - k; return high * Math.max(0, mix(hash(k % many, seed), hash((k + 1) % many, seed), v) * 1.35 - 0.35 + 0.16 * hash(i % 90, seed)); };
-      for (let i = 0; i < 90; i++) { const a = i / 90 * 6.2832, b = (i + 1) / 90 * 6.2832; quad(dir(a, -0.03), dir(b, -0.03), dir(b, e(i + 1)), dir(a, e(i)), p => (p[1] < 0 ? low : c)); }
+      for (let i = 0; i < 90; i++) { const a = i / 90 * 6.2832, b = (i + 1) / 90 * 6.2832; if (e(i) + e(i + 1) > 0) quad(dir(a, -0.03), dir(b, -0.03), dir(b, e(i + 1)), dir(a, e(i)), p => (p[1] < 0 ? low : c)); }
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -516,15 +531,20 @@
   };
   const FOG_COLOR = 0xd4f3ff;
 
+  /** Which layers of a stretch to draw, [from, to), when its first and its second half are near. */
+  const range = (first, second) => (second ? [2, 5] : first ? [1, 4] : [0, 3]);
+
   function build(ctx) {
     const { THREE, scene, track, race, people } = ctx, land = createLand(track), { S, n, ROW, wall, zone, edge, spot } = land;
     const light = people.length > 2, rand = SH.stage3d.seeded(11), time = { value: 0 };
     if (light && scene.fog) { scene.fog.near = 130; scene.fog.far = 350; }
-    // Every stretch has three layers in one mesh: what is seen only from afar, what is always seen, and what only
-    // shows close by. eachView picks a part of the mesh, so far stretches are cheap without more draw calls.
-    const PIECES = 20, FAR = 0, ALWAYS = 1, NEAR = 2, layers = () => [0, 1, 2].map(() => createPaint(THREE)), pieces = Array.from({ length: PIECES }, layers), inner = [layers(), layers()];
-    for (const p of pieces) p[FAR].far = true;
-    const pieceOf = (i, layer) => pieces[Math.min(PIECES - 1, Math.floor(i / n * PIECES))][layer ?? ALWAYS];
+    // Every stretch has five layers in one mesh: what is seen only from afar (first half, second half), what is always
+    // seen, and what only shows close by (first half, second half). eachView draws one unbroken part of the mesh, so
+    // far stretches are cheap without more draw calls, and the half that is still far ahead is too.
+    const PIECES = 20, FAR = 0, ALWAYS = 2, NEAR = 3, layers = () => [0, 1, 2, 3, 4].map(() => createPaint(THREE)), pieces = Array.from({ length: PIECES }, layers), inner = [layers(), layers()];
+    for (const p of pieces) p[FAR].far = p[FAR + 1].far = true;
+    const halfOf = i => Math.min(2 * PIECES - 1, Math.floor(i / n * 2 * PIECES));
+    const pieceOf = (i, layer = ALWAYS) => pieces[halfOf(i) >> 1][layer === ALWAYS ? layer : layer + (halfOf(i) & 1)];
     const along = (i, off, y) => [S[i].x + S[i].tz * off, y, S[i].z - S[i].tx * off];
 
     // Signs and boards belong to road.js: nothing of ours in front of them.
@@ -558,24 +578,31 @@
     const each = (from, to, step, f) => { for (let s = from * track.length, k = 0; s < to * track.length; s += step, k++) f((s + (rand() - 0.5) * step * 0.3) / track.length, k); };
 
     // --- The strips on both sides of the road, and the railway
-    const RAIL = 6;
-    for (let i = 0; i < n; i += ROW) {
-      const j = i + ROW >= n ? 0 : i + ROW, m = pieceOf(i), a = land.row(i), b = land.row(j);
+    const RAIL = 6, onBridge = (i, j) => zone[i].bridge || zone[j].bridge, after = i => (i + ROW >= n ? 0 : i + ROW);
+    // `ks`: which corners of the beach's cross-section to use. Its last corner lies under water.
+    const INSIDE = [[-0.5, 3.4, C.grass2, C.grass], [3.5, 8.5, 0xd8c3a0, 0xd8c3a0], [8.6, 12.5, C.grass, C.grass2]];
+    function strip(m, i, j, ks) {
+      const a = land.row(i), b = land.row(j), ya = edge(i, 1), yb = edge(j, 1);
       m.at(0, 0, 0);
-      const span = zone[i].bridge || zone[j].bridge, ya = edge(i, 1), yb = edge(j, 1);
+      for (let e = 0; e + 1 < ks.length; e++) {
+        const k = ks[e], l = ks[e + 1], c = k ? l : 1;      // the grass keeps its sharp edge to the sand
+        const p = along(i, -wall[i] - a[k].t, a[k].y), q = along(i, -wall[i] - a[l].t, a[l].y), r = along(j, -wall[j] - b[l].t, b[l].y), s = along(j, -wall[j] - b[k].t, b[k].y);
+        m.tri(p, q, r, a[k].color, a[c].color, b[c].color); m.tri(p, r, s, a[k].color, b[c].color, b[k].color);
+      }
+      for (const [t, u, c, d] of INSIDE) m.quad(along(i, wall[i] + t, ya - 0.06), along(i, wall[i] + u, ya - 0.06), along(j, wall[j] + u, yb - 0.06), along(j, wall[j] + t, yb - 0.06), (i / ROW) % 8 < 4 ? c : d);
+      m.quad(along(i, wall[i] + 12.5, ya - 0.06), along(i, wall[i] + 14, ya - 1.6), along(j, wall[j] + 14, yb - 1.6), along(j, wall[j] + 12.5, yb - 0.06), C.grass2);
+    }
+    for (let i = 0; i < n; i += ROW) {
+      const j = after(i), m = pieceOf(i), span = onBridge(i, j), ya = edge(i, 1), yb = edge(j, 1);
       if (!span) {
-        for (let k = 0; k < a.length - 1; k++) {
-          const p = along(i, -wall[i] - a[k].t, a[k].y), q = along(i, -wall[i] - a[k + 1].t, a[k + 1].y), r = along(j, -wall[j] - b[k + 1].t, b[k + 1].y), s = along(j, -wall[j] - b[k].t, b[k].y);
-          m.tri(p, q, r, a[k].color, a[k + 1].color, b[k + 1].color); m.tri(p, r, s, a[k].color, b[k + 1].color, b[k].color);
-        }
-        [[-0.5, C.grass2], [3.4, C.grass], [3.5, 0xd8c3a0], [8.5, 0xd8c3a0], [8.6, C.grass], [12.5, C.grass2]].forEach(([t, c], k, list) => {
-          const next = list[k + 1];
-          if (!next || k === 1 || k === 3) return;
-          m.quad(along(i, wall[i] + t, ya - 0.06), along(i, wall[i] + next[0], ya - 0.06), along(j, wall[j] + next[0], yb - 0.06), along(j, wall[j] + t, yb - 0.06), (i / ROW) % 6 < 3 || k === 2 ? c : next[1]);
-        });
-        m.quad(along(i, wall[i] + 12.5, ya - 0.06), along(i, wall[i] + 14, ya - 1.6), along(j, wall[j] + 14, yb - 1.6), along(j, wall[j] + 12.5, yb - 0.06), C.grass2);
+        strip(pieceOf(i, NEAR), i, j, [0, 1, 2, 3, 4, 5, 6]);
+        // From afar two rows are one, unless a half of a stretch or the bridge begins between them.
+        const joins = q => j && halfOf(q) === halfOf(q + ROW) && q + ROW < n && !onBridge(q + ROW, after(q + ROW)), odd = (i / ROW) % 2;
+        if (!odd) strip(pieceOf(i, FAR), i, joins(i) ? after(j) : j, [0, 2, 4, 5, 6]);
+        else if (halfOf(i - ROW) !== halfOf(i) || onBridge(i - ROW, i)) strip(pieceOf(i, FAR), i, j, [0, 2, 4, 5, 6]);
       } else {      // the bridge: its edges, and the railway's own beside it
         for (const [from, to, color] of [[-wall[i] - 0.9, wall[i] + 0.9, C.cream], [wall[i] + 3.2, wall[i] + 8.8, C.stone2]]) {
+          m.at(0, 0, 0);
           const p = along(i, from, S[i].y), q = along(i, to, S[i].y), r = along(j, to, S[j].y), s = along(j, from, S[j].y), y = (v, d) => [v[0], v[1] + d, v[2]], up = from > 0 ? -0.05 : -0.7;
           m.quad(y(q, up), y(r, up), y(r, up - 1.3), y(q, up - 1.3), color, [S[i].tz, 0, -S[i].tx]); m.quad(y(p, up), y(s, up), y(s, up - 1.3), y(p, up - 1.3), color, [-S[i].tz, 0, S[i].tx]);
           m.quad(y(p, up - 1.3), y(q, up - 1.3), y(r, up - 1.3), y(s, up - 1.3), 0x7f93b8, [0, -1, 0]);
@@ -590,7 +617,7 @@
     // --- The land inside, with the mountain
     for (let k = 0; k < land.nz; k++) for (let i = 0; i < land.nx; i++) {
       const p = land.knot(i, k), q = land.knot(i + 1, k), r = land.knot(i + 1, k + 1), s = land.knot(i, k + 1), all = [p, q, r, s];
-      if (Math.max(...all.map(v => v.t)) < 8 || Math.max(...all.map(v => v.y)) < -2) continue;
+      if (Math.max(...all.map(v => v.t)) < 8 || Math.max(...all.map(v => v.y)) < -0.6) continue;
       const m = p.far ? inner[p.z < 170 ? 0 : 1][ALWAYS] : pieceOf(p.o.i);
       m.at(0, 0, 0);
       const color = v => {
@@ -619,8 +646,8 @@
       each(from, to, 44, (at, k) => { const q = spot(at, -1, 15); put(q, m => { hull(m, 1.7, 0.8, 4.4, [C.red, C.sky, C.orange][k % 3], C.wood); m.box(0, 0.5, -0.5, 1.3, 0.12, 0.4, C.cream); }, 1.2 + rand(), 1.15, 2, NEAR); });
       each(from, to, 37, (at, k) => { const q = spot(at, -1, 12.5); put(q, m => { m.ball(0, 0.5, 0, 0.5, 0.5, 0.5, i => [C.white, C.red, C.yellow, C.sky][i % 4], 6, 4); for (let b = 0; b < 3; b++) { const x = 1.6 + b * 0.55; m.quad([x - 0.24, 0, 0], [x + 0.24, 0, 0], [x + 0.2, 1.7, -0.15], [x - 0.2, 1.7, -0.15], HAPPY[(b + k) % 6], [0, 0.3, 0.95]); m.tri([x - 0.2, 1.7, -0.15], [x + 0.2, 1.7, -0.15], [x, 2.15, -0.18], C.white, null, null, [0, 0.3, 0.95]); } }, rand() * 3, 1, 0, NEAR); });
     }
-    [[0.03, 'ice', C.rose], [0.1, 'orange', C.sky], [0.905, 'ice', C.violet], [0.685, 'orange', C.coral], [0.74, 'ice', C.yellow]].forEach(([at, sign, c]) => put(spot(at, -1, 5.2), m => kiosk(m, c, sign), 0, 1.15, 3));
-    [0.062, 0.955, 0.715].forEach(at => put(spot(at, -1, 10.5), beachHut, 0, 1.1, 4));
+    [[0.03, 'ice', C.rose], [0.1, 'orange', C.sky], [0.905, 'ice', C.violet], [0.685, 'orange', C.coral], [0.74, 'ice', C.yellow]].forEach(([at, sign, c]) => both(spot(at, -1, 5.2), m => kiosk(m, c, sign), 0, 1.15, 3));
+    [0.062, 0.955, 0.715].forEach(at => both(spot(at, -1, 10.5), beachHut, 0, 1.1, 4));
     [0.082, 0.89].forEach(at => put(spot(at, -1, 13), m => {      // a lifeguard's tower
       for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.box(x, -0.5, z, 0.16, 3, 0.16, C.white);
       m.box(0, 2.4, 0, 2.8, 0.2, 2.8, C.wood); m.box(0.3, 2.6, 0, 1.8, 1.7, 2, C.sky); m.box(0, 4.3, 0, 3, 0.2, 2.8, C.red); m.box(1, 4.5, 1, 0.08, 1.9, 0.08, C.white);
@@ -675,13 +702,15 @@
         const t = [a - 4, ...towers, b + 4]; let k = 0;
         while (k < 3 && i > t[k + 1]) k++;
         const f = (i - t[k]) / (t[k + 1] - t[k]);
-        return k === 0 ? mix(1.2, TALL, f * f) : k === 3 ? mix(TALL, 1.2, 1 - (1 - f) ** 2) : 3 + (TALL - 3) * (2 * f - 1) ** 2;
+        return k === 0 ? mix(1.2, TALL, f * f) : k === 3 ? mix(TALL, 1.2, 1 - (1 - clamp(f, 0, 1)) ** 2) : 3 + (TALL - 3) * (2 * f - 1) ** 2;
       };
       for (let i = a - 4; i < b + 4; i += 4) for (const side of [1, -1]) {
-        const j = i + 4, m = pieceOf(i), off = q => side * (wall[q] + T), p = along(i, off(i), S[i].y + cable(i)), q = along(j, off(j), S[j].y + cable(j));
+        const j = Math.min(i + 4, b + 4), m = pieceOf(i), off = q => side * (wall[q] + T), p = along(i, off(i), S[i].y + cable(i)), q = along(j, off(j), S[j].y + cable(j));
         m.at(0, 0, 0); bar(m, p, q, 0.22, C.coral);
         const d = 0.07; m.quad([p[0], S[i].y - 0.5, p[2] - d], [p[0], S[i].y - 0.5, p[2] + d], [p[0], p[1], p[2] + d], [p[0], p[1], p[2] - d], C.white, [S[i].tz * side, 0.4, 0]); m.quad([p[0] - d, S[i].y - 0.5, p[2]], [p[0] + d, S[i].y - 0.5, p[2]], [p[0] + d, p[1], p[2]], [p[0] - d, p[1], p[2]], C.white, [0, 0.4, 0.8]);
       }
+      // Both ends of a cable are held by a block of stone on the verge.
+      for (const i of [a - 4, b + 4]) for (const side of [1, -1]) { const p = along(i, side * (wall[i] + T), S[i].y), m = pieceOf(i); m.at(p[0], p[1], p[2], S[i].h); m.box(0, -3, 0, 1.9, 4.7, 3.4, C.stone, 0.86); m.box(0, 1.7, 0, 1.9, 0.3, 3.2, C.coral); }
       for (let i = a + 6; i < b; i += 16) { const m = pieceOf(i), p = S[i]; m.at(p.x, 0, p.z, p.h); m.box(0, -4, 0, 24, p.y + 2, 2.6, C.stone, 0.92); m.box(wall[i] + RAIL, -4, 0, 3.6, p.y + 2.5, 2, C.stone2, 0.8); }
       for (const [i, w] of [[a - 1, -1], [b + 1, 1]]) { const m = pieceOf(i), p = S[i]; m.at(p.x, 0, p.z, p.h); m.box(6, -4, w * 3, 2 * wall[i] + 16, p.y + 3.1, 7, C.stone); }
     }
@@ -691,7 +720,7 @@
       const q = spot(at, 1, near + (k % 2) * (far - near) + rand() * 3), w = 6 + rand() * 2;
       if (q.y < 1.5) return;
       const deep = 7 + rand() * 2;
-      both(q, m => house(m, w, 4 + (k % 3) * 1.4, deep, [C.cream, 0xffd1dc, 0xbfe9ff, 0xfff0a8, C.white, 0xd9ccff][k % 6], [0xf0623f, 0xe8503a, 0x3f86d8][k % 3], C.white), 1.57 * (k % 2) + (rand() - 0.5) * 0.3, 1);
+      both(q, m => house(m, w, 4 + (k % 3) * 1.4, deep, [C.cream, 0xffd1dc, 0xbfe9ff, 0xfff0a8, C.white, 0xd9ccff][k % 6], [0xf0623f, 0xe8503a, 0x3f86d8][k % 3], C.white, k % 2), 1.57 * (k % 2) + (rand() - 0.5) * 0.3, 1);
     });
     houses(0.615, 0.755, 11, 17, 30); houses(0.44, 0.505, 14, 17, 27); houses(0.85, 0.9, 13, 17, 29); houses(0.155, 0.2, 14, 17, 28);
     for (const [from, to] of [[0.02, 0.135], [0.915, 0.995]]) for (let r = 0; r < 6; r++) {      // rows of flowers
@@ -702,7 +731,7 @@
         m.at(0, 0, 0); m.quad(lift(a, 0.75), lift(b, 0.75), lift(d, 0.75), lift(e, 0.75), c); m.quad(lift(a, -0.4), lift(e, -0.4), lift(e, 0.75), lift(a, 0.75), C.leaf, [-S[i].tz, 0.5, S[i].tx]);
       }
     }
-    const woods = (from, to, step, near, far) => each(from, to, step, at => { const q = spot(at, 1, near + rand() * (far - near)); if (q.y < 2) return; const tree = rand() < 0.4 ? cypress(rand) : roundTree(rand, 1.5 + rand() * 1.1), turn = rand() * 6; if (q.t < 24) both(q, tree, turn, 1.1); else put(q, m => tree(m, true), turn, 1.1); });
+    const woods = (from, to, step, near, far) => each(from, to, step, at => { const q = spot(at, 1, near + rand() * (far - near)); if (q.y < 2) return; const tree = rand() < 0.4 ? cypress(rand) : roundTree(rand, 1.5 + rand() * 1.1), turn = rand() * 6; both(q, q.t < 24 ? tree : m => tree(m, true), turn, 1.1); });
     woods(0.02, 0.15, 16, 34, 60); woods(0.15, 0.51, 9, 15, 50); woods(0.61, 0.76, 13, 38, 60); woods(0.76, 0.86, 8, 14, 45); woods(0.86, 1, 15, 34, 60);
     each(0.17, 0.5, 21, at => both(spot(at, 1, 14 + rand() * 10), rock(rand, 1.8 + rand() * 2.4), rand() * 6));
     const sails = [];
@@ -710,16 +739,17 @@
 
     // --- Hot-air balloons, over land and sea
     [[0.075, 1, 70, 34], [0.12, -1, 60, 42], [0.17, 1, 60, 48], [0.26, -1, 70, 30], [0.4, -1, 60, 34], [0.5, 1, 60, 40], [0.55, -1, 80, 46], [0.63, 1, 55, 42], [0.72, -1, 70, 40], [0.83, -1, 60, 36], [0.92, 1, 60, 40], [0.985, -1, 75, 44]].forEach(([at, side, t, up], k) => {
-      const i = Math.round(at * n), p = along(i, side * (wall[i] + t), up);
-      put({ i, x: p[0], y: up, z: p[2], h: 0, t, side }, m => balloon(m, rand, [[C.red, C.yellow, C.white], [C.sky, C.white, C.yellow], [C.violet, C.rose, C.yellow], [C.orange, C.cream, C.red]][k % 4]), 0, 1.25);
+      const i = Math.round(at * n), p = along(i, side * (wall[i] + t), up), ph = rand();
+      both({ i, x: p[0], y: up, z: p[2], h: 0, t, side }, m => balloon(m, ph, [[C.red, C.yellow, C.white], [C.sky, C.white, C.yellow], [C.violet, C.rose, C.yellow], [C.orange, C.cream, C.red]][k % 4]), 0, 1.25);
     });
 
     const paint = paintMaterial(THREE, time);
     const still = [...pieces, ...inner].map((p, k) => {
-      const a = p[0].size(), b = a + p[1].size(), c = b + p[2].size(), mesh = new THREE.Mesh(p[0].geometry(false, [p[1], p[2]]), paint);
-      mesh.userData.parts = [a, b, c];
+      const mesh = new THREE.Mesh(p[0].geometry(false, p.slice(1)), paint), parts = [0];
+      for (const q of p) parts.push(parts[parts.length - 1] + q.size());
+      mesh.userData.parts = parts;
       // How near it is, is asked of the road in it: balloons and islands reach far out.
-      if (k < PIECES) mesh.userData.road = [0.1, 0.5, 0.9].map(f => { const q = S[Math.floor((k + f) / PIECES * n)]; return new THREE.Vector3(q.x, q.y, q.z); });
+      if (k < PIECES) mesh.userData.road = [0.1, 0.4, 0.6, 0.9].map(f => { const q = S[Math.floor((k + f) / PIECES * n)]; return new THREE.Vector3(q.x, q.y, q.z); });
       mesh.matrixAutoUpdate = false; mesh.userData.coast = 'land'; scene.add(mesh); return mesh; });
 
     // --- The sea, coarse far out and fine along the shore
@@ -731,11 +761,11 @@
         const out = parts[Math.floor(k / NZ * 3) * 3 + Math.floor(i / NX * 3)];
         const cell = (x, z, w, fine) => {
           const c = [[x, z], [x, z + w], [x + w, z + w], [x + w, z]], d = c.map(p => far(p[0], p[1]));
-          if (fine && Math.min(...d.map(Math.abs)) < 52) { const h = w / 4; for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) cell(x + a * h, z + b * h, h, 0); return; }
+          if (fine && Math.min(...d.map(Math.abs)) < fine) { const h = w / 2; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) cell(x + a * h, z + b * h, h, fine > 22 ? 22 : 0); return; }
           if (Math.max(...d) < 0) return;
           for (const q of [0, 1, 2, 0, 2, 3]) { out.pos.push(c[q][0], 0, c[q][1]); out.shore.push(clamp(d[q], -20, 200)); }
         };
-        cell(X0 + i * BIG, Z0 + k * BIG, BIG, 1);
+        cell(X0 + i * BIG, Z0 + k * BIG, BIG, 45);      // the waves are flat where big cells meet small ones
       }
       for (const p of parts) if (p.pos.length) {
         const g = new THREE.BufferGeometry();
@@ -750,7 +780,7 @@
     const sky = buildSky(THREE, scene, FOG_COLOR);
     const train = buildTrain(ctx, land, RAIL, light), gulls = buildGulls(ctx, land), ufos = buildUfos(ctx), mills = buildSails(ctx, sails);
 
-    const close = light ? 55 : 72;      // metres from a stretch where its small things appear
+    const close = light ? 52 : 62;      // metres from a stretch where its small things appear
     return {
       update(dt, now) {
         time.value += dt;
@@ -764,7 +794,10 @@
         for (const m of still) {
           const b = m.geometry.boundingSphere, d = b.center.distanceTo(at) - b.radius, part = m.userData.parts, road = m.userData.road;
           m.visible = d < far;
-          if (part) { if (road && Math.min(at.distanceTo(road[0]), at.distanceTo(road[1]), at.distanceTo(road[2])) < close) m.geometry.setDrawRange(part[0], part[2] - part[0]); else m.geometry.setDrawRange(0, part[1]); }
+          if (part) { 
+            const [from, to] = range(!!road && Math.min(at.distanceTo(road[0]), at.distanceTo(road[1])) < close, !!road && Math.min(at.distanceTo(road[2]), at.distanceTo(road[3])) < close);
+            m.geometry.setDrawRange(part[from], part[to] - part[from]);
+          }
         }
       },
       event(e) { ufos.event(e); },
@@ -840,7 +873,7 @@
   /** Gulls that circle beside the road; a wing beat is a change of height, which needs no shader. */
   function buildGulls({ THREE, scene }, land) {
     const m = createPaint(THREE);
-    m.ball(0, 0, 0, 0.16, 0.14, 0.5, C.white, 4, 3); m.tri([0, 0.02, 0.45], [0.07, 0, 0.42], [0, 0, 0.75], C.orange, null, null, [0, 1, 0]);
+    m.ball(0, 0, 0, 0.17, 0.15, 0.52, C.white, 4, 2); m.tri([0, 0.02, 0.45], [0.07, 0, 0.42], [0, 0, 0.75], C.orange, null, null, [0, 1, 0]);
     for (const q of [1, -1]) { m.quad([q * 0.1, 0.05, 0.22], [q * 0.95, 0.5, 0.12], [q * 0.95, 0.5, -0.16], [q * 0.1, 0.05, -0.2], C.white, [0, 1, 0]); m.tri([q * 0.95, 0.5, 0.12], [q * 1.75, 0.28, -0.3], [q * 0.95, 0.5, -0.16], C.white, 0x5b6b88, C.white, [0, 1, 0]); }
     const homes = [0.03, 0.1, 0.19, 0.25, 0.31, 0.37, 0.43, 0.5, 0.545, 0.585, 0.66, 0.73, 0.8, 0.88, 0.95], birds = [];
     homes.forEach((at, k) => { const q = land.spot(at, -1, 9); for (let b = 0; b < 2; b++) birds.push({ x: q.x, y: Math.max(3, land.S[q.i].y) + 6 + b * 2.4, z: q.z, r: 8 + (k * 3 + b * 5) % 8, p: k * 2.1 + b * 2.6, v: 0.5 + (k % 3) * 0.12 }); });
@@ -879,7 +912,7 @@
   /** UFOs over the road. They sink and light their beam while race.hazards says `on`. */
   function buildUfos({ THREE, scene, race, track }) {
     // Without race.hazards the map keeps time itself, so there is always something to see.
-    const own = (COAST.hazards || []).map(d => ({ ...track.place(d.at * track.length, d.off), type: d.type, radius: d.radius, on: false, t: 0, every: d.every, lasts: d.lasts }));
+    const own = (COAST.hazards || []).map(d => ({ ...track.place(d.at * track.length, d.off), type: d.type, radius: d.radius, on: false, t: 0, warn: 0, every: d.every, lasts: d.lasts }));
     let from = null, found = own;
     const beams = () => { if (race.hazards?.length && race.hazards !== from) { from = race.hazards; found = from.filter(h => h.type === 'beam'); } return found; };
     const lathe = (pts, color, glow) => new THREE.Mesh(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), 16), new THREE[glow ? 'MeshBasicMaterial' : 'MeshLambertMaterial']({ color }));
@@ -904,7 +937,7 @@
     coneGeo.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); coneGeo.setAttribute('color', new THREE.Float32BufferAttribute(bc, 4)); coneGeo.computeBoundingSphere();
     const RINGS = 3, ringGeo = new THREE.RingGeometry(0.86, 1, 32).rotateX(-Math.PI / 2), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), K = new THREE.Vector3(), E = new THREE.Euler();
     const list = own.map(() => {
-      const u = { ship: new THREE.Mesh(body, mat), cone: new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false })), rings: new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }), RINGS), down: 0, kick: 0 };
+      const u = { ship: new THREE.Mesh(body, mat), cone: new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false })), rings: new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }), RINGS), down: 0, low: 0, kick: 0 };
       for (const o of [u.ship, u.cone, u.rings]) o.userData.coast = 'ufo';
       u.cone.renderOrder = 6; u.rings.renderOrder = 5; u.rings.frustumCulled = false;
       scene.add(u.ship, u.cone, u.rings);
@@ -916,7 +949,7 @@
       event(e) { if (e.type === 'beam') for (const u of list) u.kick = 1; },
       update(dt) {
         clock += dt;
-        for (const h of own) { h.t += dt; if (h.t > (h.on ? h.lasts : h.every - h.lasts)) { h.on = !h.on; h.t = 0; } }
+        for (const h of own) { h.t += dt; if (h.t > (h.on ? h.lasts : h.every - h.lasts)) { h.on = !h.on; h.t = 0; } h.warn = h.on ? 0 : clamp(1 - (h.every - h.lasts - h.t) / 1.5, 0, 1); }
         const now = beams();
         list.forEach((u, i) => {
           const h = now[i];
@@ -924,17 +957,23 @@
           if (!h) return;
           u.down += ((h.on ? 1 : 0) - u.down) * (1 - Math.exp(-dt * 5));
           u.kick = Math.max(0, u.kick - dt * 1.6);
-          const y = h.y + HIGH + (1 - u.down) * 3.2 + Math.sin(clock * 1.7 + i) * 0.35, away = (1 - u.down) * Math.sin(clock * 0.7 + i * 2) * 2.6;
+          // Before the beam it says so: it sinks and stops over its place, shakes, and yellow rings close in on the road.
+          const warn = h.on ? 0 : h.warn || 0;
+          u.low += (Math.max(h.on ? 1 : 0, 0.75 * warn) - u.low) * (1 - Math.exp(-dt * 6));
+          const y = h.y + HIGH + (1 - u.low) * 3.2 + Math.sin(clock * 1.7 + i) * 0.35 * (1 - warn), away = (1 - u.low) * Math.sin(clock * 0.7 + i * 2) * 2.6;
           const sx = h.x + Math.cos(h.h) * away, sz = h.z - Math.sin(h.h) * away;
           u.ship.position.set(sx, y, sz);
-          u.ship.rotation.set(Math.sin(clock * 1.3 + i) * 0.07, clock * (0.8 + u.down * 1.4), Math.cos(clock * 1.1) * 0.07 + Math.sin(clock * 40) * 0.05 * u.kick);
-          u.on = u.down > 0.04;
+          u.ship.rotation.set(Math.sin(clock * 1.3 + i) * 0.07, u.turn = (u.turn || 0) + dt * (0.8 + u.low * 3), Math.cos(clock * 1.1) * 0.07 + Math.sin(clock * 40) * (0.05 * u.kick + 0.035 * warn));
+          u.on = u.down > 0.04 || warn > 0;
           if (!u.on) return;
           u.cone.position.set(h.x, h.y + 0.1, h.z);
-          u.cone.scale.set(h.radius * u.down, y - h.y - 1, h.radius * u.down);
+          const wide = h.radius * Math.max(u.down, 0.12 * warn);      // at first only a thin ray that finds its place
+          u.cone.scale.set(wide, y - h.y - 1, wide);
+          const alarm = warn > u.down, ring = alarm ? 1.25 - 0.25 * warn : u.down;
+          u.rings.material.color.set(alarm ? 0xffc21a : 0xffffff); u.rings.material.opacity = alarm ? 0.35 + 0.6 * warn : 0.7;
           const g = track.samples[h.i ?? track.find(h.x, h.z).i];
           Q.setFromEuler(E.set(-g.slope, g.h, g.bank, 'YXZ'));
-          for (let k = 0; k < RINGS; k++) { const f = (clock * 0.55 + k / RINGS) % 1; const r = h.radius * u.down * (1.15 - f * 0.85); u.rings.setMatrixAt(k, M.compose(P.set(h.x, h.y + 0.09 + k * 0.01, h.z), Q, K.set(r, 1, r))); }
+          for (let k = 0; k < RINGS; k++) { const f = (clock * 0.55 + k / RINGS) % 1; const r = h.radius * ring * (1.15 - f * 0.85); u.rings.setMatrixAt(k, M.compose(P.set(h.x, h.y + 0.09 + k * 0.01, h.z), Q, K.set(r, 1, r))); }
           u.rings.instanceMatrix.needsUpdate = true;
         });
       },
@@ -943,5 +982,5 @@
 
   window.SH_RACE_TRACK.MAPS.coast = COAST;
   window.SH_RACE_SCENES = window.SH_RACE_SCENES || {};
-  window.SH_RACE_SCENES.coast = { sky: FOG_COLOR, fog: FOG_COLOR, fogFrom: 160, fogTo: 410, light: [0xffffff, 0xb7c98a, 2.7], road: LOOK, build, shoreAt, createLand };
+  window.SH_RACE_SCENES.coast = { sky: FOG_COLOR, fog: FOG_COLOR, fogFrom: 160, fogTo: 410, light: [0xffffff, 0xb7c98a, 2.7], road: LOOK, fx: { spray: 'none', dust: 0xf3dda6, smoke: 0xfffaf0 }, build, shoreAt, createLand, range };
 })();

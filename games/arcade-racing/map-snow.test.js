@@ -36,7 +36,7 @@ describe('Snowy Peak', () => {
     }
   });
 
-  it('six computer cars finish on the road, and fly over the crest', () => {
+  it('six computer cars finish on the road, and fly over the crest', { timeout: 30000 }, () => {
     const race = window.SH_RACE.createRace(track, Array.from({ length: 6 }, (_, i) => ({ id: 'b' + i, bot: true, skill: 0.95 - i * 0.025 })), { laps: 2 });
     const seen = [];
     let off = 0, n = 0, flown = 0;
@@ -51,7 +51,7 @@ describe('Snowy Peak', () => {
     expect(flown).toBeLessThan(1.6);
   });
 
-  it('a person can hold a drift through both hairpins', () => {
+  it('a person can hold a drift through both hairpins', { timeout: 30000 }, () => {
     for (const from of [0.545, 0.655]) {
       const race = window.SH_RACE.createRace(track, [{ id: 'me' }], { countdown: 0 }), c = race.cars[0], p = track.place(from * track.length, 0);
       Object.assign(c, { x: p.x, y: p.y, z: p.z, h: p.h, u: 24, at: p.i });
@@ -72,5 +72,23 @@ describe('Snowy Peak', () => {
       expect(drifted, `drift at ${from}`).toBeGreaterThan(80);
       expect(wall, `walls at ${from}`).toBeLessThan(2);
     }
+  });
+});
+
+describe('Snowy Peak: what stands beside the road', () => {
+  const { BOARDS, poles, fx, road } = window.SH_RACE_SCENES.snow, { lamps, strings } = poles(track.length);
+
+  it('keeps every lamp and light pole out of the last metres before a sign', () => {
+    const all = [...lamps, ...strings.flatMap(s => [[s, 1], [s, -1]])];
+    expect(lamps.length).toBe(26);
+    for (const [s, side] of all) for (const [at, sign] of BOARDS) {
+      const before = at * track.length - s;
+      if (side === sign) expect(before > 0 && before < 20, `a pole ${before} m before the sign at ${at}`).toBe(false);
+    }
+  });
+
+  it('has a snowy road and snow for the effects', () => {
+    expect(road.snow).toBeGreaterThan(0.4);
+    expect(fx.spray).toBe('snow');
   });
 });

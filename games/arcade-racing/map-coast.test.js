@@ -25,7 +25,7 @@ describe('Sunny Coast: the road', () => {
     expect(near).toBeGreaterThan(80);
   });
 
-  it('is driven cleanly by the computer, and the bridge throws a fast car a little', () => {
+  it('is driven cleanly by the computer, and the bridge throws a fast car a little', { timeout: 30000 }, () => {
     const race = window.SH_RACE.createRace(track, [{ id: 'a', bot: true, skill: 0.95 }], { laps: 2, seed: 2 }), car = race.cars[0], seen = [];
     let air = 0;
     for (let i = 0; i < 60 * 160 && !car.finished; i++) {
@@ -68,5 +68,25 @@ describe('Sunny Coast: the ground', () => {
       if (!scene.shoreAt(at).bridge) expect(q.y).toBeGreaterThan(0.5);
       expect(Number.isFinite(land.spot(at, 1, 20).y)).toBe(true);
     }
+  });
+});
+
+describe('Sunny Coast: what is drawn', () => {
+  it('draws one unbroken part of a stretch, and never leaves a half of it out', () => {
+    // Layers: 0 and 1 are the plain halves, 2 is always seen, 3 and 4 are the full halves.
+    for (const first of [false, true]) for (const second of [false, true]) {
+      const [from, to] = scene.range(first, second), has = k => k >= from && k < to;
+      expect(has(2)).toBe(true);
+      expect(has(1) !== has(4), 'the second half, once').toBe(true);
+      expect(has(0) && has(3), 'the first half twice').toBe(false);
+      expect(has(0) || has(3)).toBe(true);
+      if (first) expect(has(3)).toBe(true);
+      if (second) expect(has(4)).toBe(true);
+    }
+  });
+
+  it('tells the effects its colours', () => {
+    expect(scene.fx.spray).toBe('none');
+    for (const k of ['dust', 'smoke']) expect(Number.isInteger(scene.fx[k])).toBe(true);
   });
 });

@@ -32,11 +32,14 @@
 //     where two parts of the lap meet, so it never lies on another road; deck: this is a bridge over a lower one.
 //   SH_RACE_ROAD.plan(track, style) -> { bends: [{ from, peak, to, side, tier }], boards: [{ i, side, off, art, w }] }
 //     from/peak/to/i are sample indexes; side is the OUTSIDE of the bend, tier 1-3 how sharp.
+//   for (const _ of SH_RACE_ROAD.prepare(ctx)) ...  does the work of build(ctx) in small steps, so that a slow TV can
+//     draw a loading picture in between. ctx: { THREE, renderer, track, race, style }. build(ctx) then only puts it
+//     in the scene; without prepare, or after half of it, build does the rest itself.
 // Behind the barrier, keep about 5 m free there. Everything stands on track.samples, so it follows hills.
 //
 // Cost: at most about 9,000 triangles and 12-14 draw calls in the worst places, half of that on average.
 // How it is drawn: one mesh per stretch of road, one shader, one texture with a layer each for tarmac, ground,
-// barrier, signs and ice. Tarmac, kerbs, ice and ground are cells of one surface: nothing lies on top of
+// barrier, signs and (only where a map has ice) ice. Tarmac, kerbs, ice and ground are cells of one surface: nothing lies on top of
 // anything, so nothing flickers. A stretch further away than FAR is drawn with a shorter list of the same corners.
 (function () {
   'use strict';
@@ -214,7 +217,7 @@
       gloss[x] = x < 64 || x >= W - 64 ? 0.5 : 0.45 + 0.4 * wear[x];
     }
     const wet = look.wet, snow = look.snow, SNOW = rgb(0xeef6ff), TRACK = rgb(0xa9c0dc);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    return (y0, y1) => { for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
       const k = (y * W + x) * 4, isRoad = x >= 64 && x < W - 64, big = noise[((y >> 1) & 255) * 256 + ((x >> 2) & 255)], fine = rand();
       const streak = noise[(Math.abs(y - 256) >> 2) * 256 + ((x + 90) & 255)];          // long along the road
       let f = isRoad ? (0.86 + big * 0.3 + (fine - 0.5) * 0.13) * (1 - wear[x] * (0.17 + streak * 0.1)) : 0.9 + big * 0.14 + (fine - 0.5) * 0.05;
@@ -223,11 +226,11 @@
       for (let q = 0; q < 3; q++) {
         let v = d[k + q] * f;
         if (snow && isRoad) v = mixN(mixN(v, TRACK[q] * (0.86 + big * 0.2), snow * 0.72), SNOW[q] * (0.94 + (fine - 0.5) * 0.06), cover);
-        out[k + q] = clamp(v, 0, 255);
+        out[k + q] = v;
       }
       const puddle = wet ? clamp((streak * 0.7 + big * 0.3 - 0.42) * 5, 0, 1) : 0;
-      out[k + 3] = 255 * clamp(wet ? mixN(gloss[x] * 0.4, 0.16 + puddle * 0.84, wet) : gloss[x] * (0.7 + big * 0.6), 0, 1);
-    }
+      out[k + 3] = 255 * (wet ? mixN(gloss[x] * 0.4, 0.16 + puddle * 0.84, wet) : gloss[x] * (0.7 + big * 0.6));
+    } };
   }
 
   function paintGround(c, look, noise, rand, out) {
@@ -241,12 +244,12 @@
       c.strokeStyle = css(blend(i & 1 ? a : b, i % 3 ? 0x0b3d2a : 0xfef9c3, i % 3 ? 0.08 : 0.1));
       c.lineWidth = 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (rand() - 0.5) * 7, y - l); c.stroke();
     }
-    const d = c.getImageData(0, 0, W, H).data;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const d = c.getImageData(0, 0, W, H).data, shine = look.snow ? 60 : look.wet ? 90 * look.wet : 0;
+    return (y0, y1) => { for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
       const k = (y * W + x) * 4, big = noise[((y >> 1) & 255) * 256 + ((x >> 2) & 255)], f = 0.84 + big * 0.32 + (rand() - 0.5) * 0.06;
-      for (let q = 0; q < 3; q++) out[k + q] = clamp(d[k + q] * f, 0, 255);
-      out[k + 3] = look.snow ? 60 : look.wet ? 90 * look.wet : 0;
-    }
+      out[k] = d[k] * f; out[k + 1] = d[k + 1] * f; out[k + 2] = d[k + 2] * f;
+      out[k + 3] = shine;
+    } };
   }
 
   function paintTrim(c, look, noise, rand, out) {
@@ -272,11 +275,11 @@
     for (let k = -1; k < 4; k++) { c.beginPath(); c.moveTo(780, k * 128 + 0); c.lineTo(1012, k * 128 + 128); c.lineTo(780, k * 128 + 256); c.stroke(); }
     c.box(768, 0, 34, H, 0xf1f5f9); c.box(990, 0, 34, H, 0xb6c4da);
     const d = c.getImageData(0, 0, W, H).data;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    return (y0, y1) => { for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
       const k = (y * W + x) * 4, f = 0.92 + noise[((y >> 1) & 255) * 256 + ((x >> 1) & 255)] * 0.16;
-      for (let q = 0; q < 3; q++) out[k + q] = clamp(d[k + q] * f, 0, 255);
+      out[k] = d[k] * f; out[k + 1] = d[k + 1] * f; out[k + 2] = d[k + 2] * f;
       out[k + 3] = 0;
-    }
+    } };
   }
 
   function paintSigns(c, art, out) {
@@ -341,38 +344,53 @@
     }
     const d = c.getImageData(0, 0, W, H).data, under = [0, 0, 0];
     for (let k = 0; k < road.length; k += 4 * 97) if ((k / 4) % W > 80 && (k / 4) % W < W - 80) { under[0] += road[k]; under[1] += road[k + 1]; under[2] += road[k + 2]; under.n = (under.n || 0) + 1; }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    return (y0, y1) => { for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
       const k = (y * W + x) * 4, big = noise[((y >> 1) & 255) * 256 + ((x >> 2) & 255)], ragged = noise[(y & 255) * 256 + ((x >> 1) & 255)];
       const rim = Math.min(x / W, 1 - x / W, y / H * 2, (1 - y / H) * 2) * 13 - ragged * 0.8;     // under 0: tarmac, 0..0.5: frost
       const grain = 0.88 + big * 0.24 + (rand() - 0.5) * 0.12, ice = clamp((rim + 0.02) * 14, 0, 1), frost = clamp(1 - Math.abs(rim - 0.2) * 3.2, 0, 1);
-      for (let q = 0; q < 3; q++) out[k + q] = clamp(mixN(under[q] / under.n * grain, mixN(d[k + q] * (0.8 + big * 0.42), 250, Math.max(frost * 0.9, clamp((big - 0.6) * 4, 0, 0.7))), ice), 0, 255);
+      for (let q = 0; q < 3; q++) out[k + q] = mixN(under[q] / under.n * grain, mixN(d[k + q] * (0.8 + big * 0.42), 250, Math.max(frost * 0.9, clamp((big - 0.6) * 4, 0, 0.7))), ice);
       out[k + 3] = 255 * mixN(0.45, 1, ice);
-    }
+    } };
   }
 
-  function pictures(THREE, look, width) {
-    const c = painter(), rand = SH.stage3d.seeded(77), noise = cloud(rand), size = W * H * 4, data = new Uint8Array(size * 5), layer = k => data.subarray(size * k, size * (k + 1));
+  /**
+   * All layers in one texture, in steps. Each paint function draws with the canvas and returns what works out
+   * the rows y0..y1 pixel by pixel; `out` rounds and clamps by itself.
+   */
+  function* pictures(THREE, renderer, look, width, icy) {
+    // The logo is asked for first and painted last: mostly it is there by then, and everything is uploaded once.
     const art = { logo: null };
-    paintRoad(c, look, width, noise, rand, layer(ROAD));
-    paintGround(c, look, noise, rand, layer(GROUND));
-    paintTrim(c, look, noise, rand, layer(TRIM));
-    paintIce(c, layer(ROAD), noise, rand, layer(ICE));
+    let done = false, up = false, gone = false, tex = null;
+    Promise.all([SH.stage3d.image(SH.stage3d.LOGO), document.fonts?.load?.('700 40px Fredoka').catch(() => null)]).then(([logo]) => {
+      art.logo = logo;
+      if (!done || gone) return;
+      paintSigns(c, art, layer(SIGN));
+      if (up && renderer) {      // too late: only the signs go up again
+        const one = new THREE.DataTexture(data.subarray(size * SIGN, size * (SIGN + 1)), W, H);
+        renderer.copyTextureToTexture3D(new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(W - 1, H - 1, 0)), new THREE.Vector3(0, 0, SIGN), one, tex);
+      } else if (up) tex.needsUpdate = true;
+    });
+    const c = painter(), rand = SH.stage3d.seeded(77), noise = cloud(rand), size = W * H * 4, deep = icy ? 5 : 4, data = new Uint8Array(size * deep);
+    const layer = k => new Uint8ClampedArray(data.buffer, size * k, size);
+    yield;
+    const jobs = [() => paintRoad(c, look, width, noise, rand, layer(ROAD)), () => paintGround(c, look, noise, rand, layer(GROUND)), () => paintTrim(c, look, noise, rand, layer(TRIM))];
+    if (icy) jobs.push(() => paintIce(c, layer(ROAD), noise, rand, layer(ICE)));
+    for (const job of jobs) {
+      const some = job();
+      yield;
+      for (let y = 0; y < H; y += 128) { some(y, y + 128); yield; }
+    }
     paintSigns(c, art, layer(SIGN));
-    const tex = new THREE.DataArrayTexture(data, W, H, 5);
+    done = true;
+    tex = new THREE.DataArrayTexture(data, W, H, deep);
     tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true; tex.anisotropy = SH.stage3d.lowPower ? 4 : 8;
+    tex.onUpdate = () => { up = true; };
     tex.needsUpdate = true;
-    // Again once the logo and the font are here, before the race starts
-    let gone = false;
     tex.addEventListener('dispose', () => { gone = true; });
-    Promise.all([SH.stage3d.image(SH.stage3d.LOGO), document.fonts?.load?.('700 40px Fredoka').catch(() => null)]).then(([logo]) => {
-      if (gone) return;
-      art.logo = logo;
-      paintSigns(c, art, layer(SIGN));
-      tex.needsUpdate = true;
-    });
+    yield;
     return tex;
   }
 
@@ -405,8 +423,9 @@
       gl_Position = projectionMatrix * mv;
     }`;
   // Fog is mixed in (almost) linear light, like the rest of the scene: squared here, and the root at the end.
+  // Half precision is enough for colours and is quicker on a TV; only the place in the picture needs more.
   const FRAG = `
-    precision mediump sampler2DArray;
+    precision mediump float; precision mediump sampler2DArray;
     uniform sampler2DArray tiles; uniform vec3 uFog;
     varying highp vec2 vUv; varying float vLayer; varying vec3 vTint; varying vec3 vSheen; varying float vFog;
     void main() {
@@ -482,8 +501,11 @@
     return out;
   }
 
-  /** The track in pieces, so that what lies behind a camera is not drawn. */
-  function build({ THREE, scene, track, race, style }) {
+  /** The track in pieces, so that what lies behind a camera is not drawn. In steps; nothing is in the scene yet. */
+  function* work({ THREE, renderer, track, race, style }) {
+    edges(track, style);
+    yield;
+
     const look = Object.assign({}, PLAIN, style), S = track.samples, n = track.count, E = edges(track, style), P = plan(track, style);
     const metres = m => Math.round(m / track.gap), kerb = track.kerb, lit = look.lit, sign = [look.signs, look.signs, look.signs];
     const width = S.reduce((a, p) => a + p.half * 2, 0) / n;
@@ -613,7 +635,9 @@
       }
       b.from('near');
       before = next;
+      if (r % 60 === 59) yield;
     }
+    yield;
 
     for (let i = 0; i < n; i++) for (const k of [1, -1]) {
       const g = edge(i, k), p = S[i], b = pieceOf(i);
@@ -647,6 +671,7 @@
     }
 
     for (const b of pieces) b.from('both');
+    yield;
 
     // Arrow boards round the outside of a bend, and a warning before it
     if (look.arrows !== false) for (const bend of P.bends) {
@@ -704,7 +729,7 @@
       for (let y = 0; y < 4; y++) for (let x = 0; x < 2; x++) b.join(grid[y * 3 + x], grid[y * 3 + x + 1], grid[y * 3 + x + 4], grid[y * 3 + x + 3]);
     }
     const TOP = [0, 0, 1];
-    (race?.cars || []).forEach((_, i) => {
+    Array.from({ length: race?.cars.length ?? 6 }).forEach((_, i) => {
       const back = 8 + i * 7.5 - 2.5, p = S[track.wrap(-metres(back))], b = pieceOf(-metres(back)), o = i % 2 ? -3.1 : 3.1, ink = flat(look.line, 0.95);
       const bar = (l, r, z0, z1) => b.quad(at(p, l, 0.012, z0), at(p, r, 0.012, z0), at(p, r, 0.012, z1), at(p, l, 0.012, z1), 'plain', ink, TOP);
       bar(o + 1.35, o - 1.35, 0, 0.22); bar(o + 1.35, o + 1.2, -1.6, 0); bar(o - 1.2, o - 1.35, -1.6, 0);
@@ -743,14 +768,39 @@
     }
 
     const square = c => { const k = new THREE.Color(c).convertLinearToSRGB(); return new THREE.Vector3(k.r * k.r, k.g * k.g, k.b * k.b); }, light = c => new THREE.Vector3(...flat(c, 1));
-    const tiles = pictures(THREE, look, width), RED = new THREE.Vector3(1.25, 0.16, 0.2), GREEN = new THREE.Vector3(0.2, 1.2, 0.5);
+    yield;
+    const tiles = yield* pictures(THREE, renderer, look, width, patches.some(q => q.surface === 'ice')), RED = new THREE.Vector3(1.25, 0.16, 0.2), GREEN = new THREE.Vector3(0.2, 1.2, 0.5);
     const uniforms = {
       tiles: { value: tiles }, uTime: { value: 0 }, uLit: { value: 0 }, uLamp: { value: RED }, uShine: { value: look.shine }, uWet: { value: look.wet },
       uSheen: { value: light(look.sheen) }, uGlow: { value: [0, 1, 2, 3].map(k => light(look.glow[k % look.glow.length])) }, uFog: { value: new THREE.Vector3() }, uFogAt: { value: new THREE.Vector2(1e6, 2e6) },
     };
     const material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, side: THREE.DoubleSide });
     material.map = tiles;       // so that SH.stage3d.dispose frees it
-    for (const b of pieces) scene.add(b.build(THREE, material));
+    const meshes = [];
+    for (const b of pieces) { meshes.push(b.build(THREE, material)); if (meshes.length % 6 === 0) yield; }
+    if (renderer) { renderer.initTexture(tiles); yield; }       // onto the graphics chip now, not in the first picture
+    return { meshes, uniforms, square, RED, GREEN };
+  }
+
+  const begun = new WeakMap();      // track -> work that was begun and that build() has not used yet
+
+  function* prepare(ctx) {
+    let job = begun.get(ctx.track);
+    if (!job || job.style !== ctx.style) begun.set(ctx.track, job = { style: ctx.style, steps: work(ctx), made: null });
+    while (!job.made) {
+      const s = job.steps.next();
+      if (s.done) job.made = s.value; else yield;
+    }
+    return job;
+  }
+
+  function build(ctx) {
+    const { THREE, scene, track } = ctx, steps = prepare(ctx);
+    let s = steps.next();
+    while (!s.done) s = steps.next();
+    begun.delete(track);
+    const { meshes, uniforms, square, RED, GREEN } = s.value.made;
+    for (const m of meshes) scene.add(m);
 
     const fogColor = new THREE.Color(-1, -1, -1);
     let green = 0;
@@ -768,5 +818,5 @@
     };
   }
 
-  window.SH_RACE_ROAD = { build, edges, plan };
+  window.SH_RACE_ROAD = { build, prepare, edges, plan };
 })();

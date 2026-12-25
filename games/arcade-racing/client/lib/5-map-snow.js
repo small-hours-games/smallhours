@@ -2,7 +2,8 @@
 // tunnel, down two hairpins and over a jump. A pink winter evening with northern lights.
 //
 // Everything that stands still is one mesh per square of 160 m, with the light baked into its colours and one
-// small snow texture; what lies behind a camera or in the fog is skipped. Snowflakes and northern lights
+// small snow texture; what lies behind a camera or in the fog is skipped, and squares far away draw plain houses,
+// lamps and fences instead of the detailed ones. Snowflakes and northern lights
 // move in their vertex shaders.
 (function () {
   'use strict';
@@ -26,7 +27,8 @@
     ],
   };
 
-  const TILE = 160, CELL = 12, FAR = 315, NEAR = 45;
+  const TILE = 160, CELL = 12, FAR = 315, NEAR = 45, HAZE = [90, 320];
+  const FULL = 50, SMALL = 150;      // metres to where houses, lamps and fences turn plain; to where skaters and chimney smoke are left out
   const TUNNEL = [0.513, 0.537], LAKE = { x: 232, z: 48, r: 56, y: -0.6 };
   const SNOW = 0xf7f8ff, WOOD = [0x9a5a34, 0xb5533c, 0x7a4a32, 0xc98443, 0x4f6f8f], WARM = 0xffc86b, FOG = 0xdcc4e4;
   const FAN = [0x38bdf8, 0xa78bfa, 0xfb7185, 0xfacc15];
@@ -44,12 +46,17 @@
 
   /** Collects lit triangles. frame() sets where the next things stand; their corners run anticlockwise seen from outside. */
   function createBuilder(THREE) {
-    const pos = [], col = [], uvs = [], idx = [], c = new THREE.Color();
+    const pos = [], col = [], uvs = [], layers = [[], [], []], c = new THREE.Color();      // layers: far only, always, near only
+    let idx = layers[1];
     let ox = 0, oy = 0, oz = 0, s = 0, k = 1, size = 1;
     const move = p => { const x = p[0] * size, z = p[2] * size; return [ox + k * x + s * z, oy + p[1] * size, oz - s * x + k * z]; };
     const turned = n => [k * n[0] + s * n[2], n[1], -s * n[0] + k * n[2]];
     function put(p, l, u, v) { pos.push(p[0], p[1], p[2]); col.push(l[0], l[1], l[2]); uvs.push(u, v); return pos.length / 3 - 1; }
     const b = {
+      far: false,
+      /** Draw the same thing twice: b.far is true for the plain look from afar, false for the full one close by. */
+      both(draw) { idx = layers[2]; b.far = false; const out = draw(b); idx = layers[0]; b.far = true; draw(b); idx = layers[1]; b.far = false; return out; },
+      near(draw) { idx = layers[2]; draw(b); idx = layers[1]; },
       frame(x, y, z, h, scale) { ox = x; oy = y; oz = z; s = Math.sin(h || 0); k = Math.cos(h || 0); size = scale || 1; return b; },
       /** A corner in world metres with its own normal, for smooth ground. */
       vert(p, n, color, shade) { c.set(color); if (shade) c.multiplyScalar(shade); return put(p, light(n, c), p[0] / 17, p[2] / 17); },
@@ -93,13 +100,17 @@
           if (j) idx.push(p, q, u); if (j < rows - 1) idx.push(p, u, v);
         }
       },
-      get empty() { return !idx.length; },
-      geometry() {
+      get empty() { return !pos.length; },
+      /** screen: colours as the screen shows them, for the land's own shader; else linear ones, for three's materials. */
+      geometry(screen) {
         const g = new THREE.BufferGeometry(), n = pos.length / 3;
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.setAttribute('color', new THREE.Uint16BufferAttribute(col.map(v => Math.round(v * 65535)), 3, true));
+        const all = layers.flat(), curve = v => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+        if (screen) g.setAttribute('tint', new THREE.Uint8BufferAttribute(col.map(v => Math.round(curve(v) * 255)), 3, true));
+        else g.setAttribute('color', new THREE.Uint16BufferAttribute(col.map(v => Math.round(v * 65535)), 3, true));
+        g.userData.far = layers[0].length + layers[1].length; g.userData.near = layers[0].length; g.userData.all = all.length;
         g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-        g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+        g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(all, 1) : new THREE.Uint16BufferAttribute(all, 1));
         g.computeBoundingSphere();
         return g;
       },
@@ -181,8 +192,8 @@
   // --- Things to put in the land. Each is built round its own feet, looking towards +z.
   function house(b, rand, o = {}) {
     const w = o.w || 8 + rand() * 3, d = o.d || 8 + rand() * 2, h = o.h || 5.2 + rand() * 1.8, wood = o.color ?? WOOD[Math.floor(rand() * WOOD.length)], peak = h + w * 0.52;
-    b.box(0, -2.5, 0, w + 0.3, 3.4, d + 0.3, 0x8f93a8, SNOW);
-    b.box(0, 0.9, 0, w, h - 0.9, d, wood);
+    if (b.far) b.box(0, -2.5, 0, w, h + 2.5, d, wood);
+    else { b.box(0, -2.5, 0, w + 0.3, 3.4, d + 0.3, 0x8f93a8, SNOW); b.box(0, 0.9, 0, w, h - 0.9, d, wood); }
     for (const z of [1, -1]) { const e = z * d / 2, l = [-w / 2, h, e], r = [w / 2, h, e], t = [0, peak, e]; if (z > 0) b.tri(l, r, t, wood); else b.tri(r, l, t, wood); }
     // A thick quilt of snow on the roof
     const over = 1.1, ex = w / 2 + over, ey = h - over * 1.04, z = d / 2 + 1.3, T = 0.75;
@@ -192,6 +203,7 @@
       q(at(ex, ey + T, z), at(ex, ey + T, -z), at(0, up[1] + T, -z), at(0, up[1] + T, z), SNOW);
       q(at(ex, ey, z), at(ex, ey, -z), at(ex, ey + T, -z), at(ex, ey + T, z), 0xdfe8ff);
       q(at(0, up[1], z), at(ex, ey, z), at(ex, ey + T, z), at(0, up[1] + T, z), 0xe8eeff);
+      if (b.far) continue;
       q(at(ex, ey, -z), at(0, up[1], -z), at(0, up[1] + T, -z), at(ex, ey + T, -z), 0xe8eeff);
       q(at(0, up[1], z), at(0, up[1], -z), at(ex, ey, -z), at(ex, ey, z), 0x5b3a2c);
       for (let i = 0; i < 3; i++) { const c = -z + (i + 0.4 + rand() * 0.4) * 2 * z / 3, l = 0.5 + rand() * 0.7; q(at(ex, ey, c + 0.16), at(ex, ey, c - 0.16), at(ex, ey - l, c), at(ex, ey - l, c), 0xbfe6ff); }
@@ -203,13 +215,20 @@
       };
       put(f + 0.18, g + 0.18, 1, 0xfff4e0); put(f, g, 2, rand() < 0.86 ? WARM : 0x49598c, true); if (!side) put(0.05, g, 3, 0xfff4e0);
     };
+    const chimney = [w * 0.24, peak + 2.3, -d * 0.18];
+    if (b.far) {      // windows without frames, and no doors
+      for (const x of [-w * 0.28, w * 0.28]) for (const y of [2.2, h - 0.5]) b.quad([x - 0.7, y - 0.8, d / 2 + 0.06], [x + 0.7, y - 0.8, d / 2 + 0.06], [x + 0.7, y + 0.8, d / 2 + 0.06], [x - 0.7, y + 0.8, d / 2 + 0.06], WARM, true);
+      for (const e of [1, -1]) { const x = e * (w / 2 + 0.06), k = e * 0.7; b.quad([x, h * 0.5 - 0.8, k], [x, h * 0.5 - 0.8, -k], [x, h * 0.5 + 0.8, -k], [x, h * 0.5 + 0.8, k], WARM, true); }
+      b.box(chimney[0], peak - w * 0.22, chimney[2], 1.2, w * 0.22 + 2, 1.2, 0x9c5a4a, SNOW);
+      return { chimney };
+    }
     for (const x of [-w * 0.28, w * 0.28]) { pane(x, 2.2, d / 2); pane(x, h - 0.5, d / 2); }
     pane(0, h + w * 0.17, d / 2);
     for (const s of [1, -1]) for (const e of [-d * 0.24, d * 0.24]) pane(s * w / 2, h * 0.5, e, true);
     b.box(0, 0.9, d / 2 + 0.05, 1.5, 2.3, 0.16, 0x4a2c22); b.box(0, 3.2, d / 2 + 0.5, 2.4, 0.25, 1.1, 0x6b4330, SNOW);
     b.box(0, h - 1.75, d / 2 + 0.55, w * 0.86, 0.75, 0.14, 0x5b3a2c, SNOW);
     b.box(w * 0.24, peak - w * 0.22, -d * 0.18, 1.2, w * 0.22 + 2, 1.2, 0x9c5a4a, SNOW);
-    return { chimney: [w * 0.24, peak + 2.3, -d * 0.18] };
+    return { chimney };
   }
 
   function church(b) {
@@ -231,10 +250,16 @@
   }
   /** The same tree from far away. */
   function farPine(b, dark) {
-    b.cone(0, 0, 0, 2.5, 1, 4.8, 4, dark ? 0x2a7074 : 0x347f7b); b.cone(0, 4.3, 0, 1.55, 0, 5, 4, 0xe6ecff);
+    b.cone(0, -1.6, 0, 0.5, 0, 6, 3, 0x6b4330);
+    b.cone(0, 0.9, 0, 2.5, 1, 3.9, 4, dark ? 0x2a7074 : 0x347f7b); b.cone(0, 4.3, 0, 1.55, 0, 5, 4, 0xe6ecff);
   }
 
   function snowman(b, scarf, cap) {
+    if (b.far) {
+      b.ball(0, 1, 0, 1.25, SNOW, 6); b.ball(0, 2.7, 0, 0.92, SNOW, 6); b.ball(0, 4.05, 0, 0.66, SNOW, 6);
+      b.cone(0, 3.3, 0, 0.72, 0.66, 0.34, 6, scarf); b.box(0, 4.45, 0, cap ? 1.3 : 1.05, cap ? 0.55 : 0.85, cap ? 1.3 : 1.05, cap ? 0x13234a : 0x1c2a52);
+      return;
+    }
     b.ball(0, 1, 0, 1.25, SNOW, 9); b.ball(0, 2.7, 0, 0.92, SNOW, 9); b.ball(0, 4.05, 0, 0.66, SNOW, 9);
     b.cone(0, 3.3, 0, 0.72, 0.66, 0.34, 9, scarf, scarf); b.box(0.42, 2.35, 0.86, 0.32, 1.1, 0.12, scarf);
     for (const x of [-0.24, 0.24]) b.ball(x, 4.2, 0.6, 0.1, 0x0b1530, 5);
@@ -243,6 +268,15 @@
     for (const s of [1, -1]) { b.box(s * 1.25, 3 + (s > 0 ? 0.25 : 0), 0, 1.2, 0.12, 0.12, 0x6b4330); b.box(s * 1.75, 3 + (s > 0 ? 0.25 : 0), 0, 0.12, 0.55, 0.12, 0x6b4330); }
     if (cap) { b.cone(0, 4.42, 0, 0.7, 0.6, 0.5, 9, 0x13234a); b.cone(0, 4.92, 0, 0.6, 0.2, 0.22, 9, 0x13234a, 0xfacc15); b.box(0, 4.4, 0.9, 1.05, 0.1, 0.8, 0x38bdf8); }
     else { b.cone(0, 4.5, 0, 0.85, 0.85, 0.1, 9, 0x1c2a52, SNOW); b.cone(0, 4.6, 0, 0.52, 0.56, 0.75, 9, 0x1c2a52, SNOW); }
+  }
+
+  /** A glowing bulb. From afar it is a flat spot, seen from both sides along z. */
+  function bulb(b, x, y, z, r, color, tall) {
+    const h = r * (tall || 1);
+    b.both(() => {
+      if (!b.far) return b.ball(x, y, z, r, color, 5, tall, true);
+      b.quad([x - r, y, z], [x, y - h, z], [x + r, y, z], [x, y + h, z], color, true); b.quad([x + r, y, z], [x, y - h, z], [x - r, y, z], [x, y + h, z], color, true);
+    });
   }
 
   /** Sides of an arch over the road: [metres left, metres up] for a = 0 (left foot) .. 1 (right foot). */
@@ -278,7 +312,7 @@
         }
       }
       // A string of lamps in the brand's colours leads through
-      if (q) for (const a of [3, 5, 9, 11]) { const x = r.in[a]; b.ball(x[0], x[1] - 0.35, x[2], 0.42, FAN[(j + a) % 4], 5, 1, true); }
+      if (q) for (const a of [3, 5, 9, 11]) { const x = r.in[a]; bulb(b, x[0], x[1] - 0.35, x[2], 0.42, FAN[(j + a) % 4]); }
     });
   }
 
@@ -341,52 +375,74 @@
 
   /** The village along the start, cabins further up, fences, lamps and lights across the road. */
   function village(tiles, track, land, rand, smoke) {
-    const taken = [];
+    // What build() draws takes its chances from roll(): the plain look gets the same ones as the full look.
+    const taken = [], tape = [];
+    let next = -1;
+    const roll = () => { if (next >= 0) return tape[next++]; const v = rand(); tape.push(v); return v; };
     const stand = (s, off, turn) => { const p = track.place((s + track.length) % track.length, off), y = Math.max(land.height(p.x, p.z), p.y - 0.2); return { x: p.x, y, z: p.z, h: p.h + (off > 0 ? -Math.PI / 2 : Math.PI / 2) + (turn || 0) }; };
-    const build = (s, off, turn, make, room, scale) => { const q = stand(s, off, turn), b = tiles.at(q.x, q.z).frame(q.x, q.y, q.z, q.h, scale), r = make(b); taken.push([q.x, q.z, room]); if (r?.chimney && smoke.length < 8) { const [x, y, z] = r.chimney, c = Math.cos(q.h), n = Math.sin(q.h); smoke.push([q.x + c * x + n * z, q.y + y, q.z - n * x + c * z]); } };
+    const build = (s, off, turn, make, room, scale) => { const q = stand(s, off, turn), b = tiles.at(q.x, q.z).frame(q.x, q.y, q.z, q.h, scale), r = b.both(() => { next = b.far ? 0 : -1; if (!b.far) tape.length = 0; return make(b); }); taken.push([q.x, q.z, room]); if (r?.chimney && smoke.length < 8) { const [x, y, z] = r.chimney, c = Math.cos(q.h), n = Math.sin(q.h); smoke.push([q.x + c * x + n * z, q.y + y, q.z - n * x + c * z]); } };
     const W = land.wall;
     for (const [from, to, side, back] of [[-120, 205, 1, 11], [-40, 215, -1, 11], [-30, 190, -1, 27]]) {
       for (let s = from; s < to; s += 15.5 + rand() * 4) {
         if (side > 0 && s > 100 && s < 156 || side < 0 && back < 20 && s > 62 && s < 100) continue;      // the cable car station; the square
-        build(s, side * (W + back + rand() * 2.5), (rand() - 0.5) * 0.3, b => house(b, rand), 9);
+        build(s, side * (W + back + rand() * 2.5), (rand() - 0.5) * 0.3, b => house(b, roll), 9);
       }
     }
     build(82, -(W + 38), 0, church, 16);
     // The tree on the square
     build(80, -(W + 12), 0, b => {
-      for (let i = 0; i < 6; i++) { const r = 5 - i * 0.78, y = 1.2 + i * 2.3; b.cone(0, y, 0, r, r * 0.42, 2.6, 10, i % 2 ? 0x1f7a68 : 0x1a6b60); for (let k = 0; k < 8 - i; k++) { const a = k / (8 - i) * 6.283 + i; b.ball(Math.sin(a) * r * 0.97, y + 0.15, Math.cos(a) * r * 0.97, 0.3, FAN[(k + i) % 4], 5, 1, true); } }
+      for (let i = 0; i < 6; i++) { const r = 5 - i * 0.78, y = 1.2 + i * 2.3; b.cone(0, y, 0, r, r * 0.42, 2.6, 10, i % 2 ? 0x1f7a68 : 0x1a6b60); for (let k = 0; k < 8 - i; k++) { const a = k / (8 - i) * 6.283 + i; b.ball(Math.sin(a) * r * 0.97, y + 0.15, Math.cos(a) * r * 0.97, 0.3, FAN[(k + i) % 4], b.far ? 3 : 5, 1, true); } }
       b.cone(0, -1, 0, 0.7, 0.7, 2.4, 6, 0x6b4330); b.cone(0, 14.6, 0, 0.9, 0, 1.5, 4, 0xfacc15, null, true); b.cone(0, 14.6, 0, 0.01, 0.9, 0.01, 4, 0xfacc15, 0xfacc15, true);
     }, 9);
-    for (const [s, off, h] of [[0.243, -13, 0], [0.262, 15, 0.2], [0.418, 14, 0], [0.43, 20, 0.2], [0.655, 13, 0], [0.76, -14, 0], [0.9, 12, 0], [0.913, 14, 0.1], [0.945, -13, 0], [0.96, -14, 0]]) build(s * track.length, Math.sign(off) * (W + Math.abs(off)), h, b => house(b, rand), 10);
+    for (const [s, off, h] of [[0.243, -13, 0], [0.262, 15, 0.2], [0.418, 14, 0], [0.43, 20, 0.2], [0.655, 13, 0], [0.76, -14, 0], [0.9, 12, 0], [0.913, 14, 0.1], [0.945, -13, 0], [0.96, -14, 0]]) build(s * track.length, Math.sign(off) * (W + Math.abs(off)), h, b => house(b, roll), 10);
     // Snowmen watch the race. The big one is ours.
     build(0.108 * track.length, -(W + 5), 0.5, b => snowman(b, 0xfb7185, true), 5, 1.75);
-    for (const [s, off, k] of [[0.018, 5, 1], [0.185, 4, 1.1], [0.352, -5, 1.2], [0.578, 6, 1.4], [0.586, 7, 1], [0.69, 5, 1.3], [0.872, -5, 1.1]]) build(s * track.length, Math.sign(off) * (W + Math.abs(off)), 0.3, b => snowman(b, FAN[Math.floor(rand() * 4)], false), 3, k);
+    for (const [s, off, k] of [[0.018, 5, 1], [0.185, 4, 1.1], [0.352, -5, 1.2], [0.578, 6, 1.4], [0.586, 7, 1], [0.69, 5, 1.3], [0.872, -5, 1.1]]) build(s * track.length, Math.sign(off) * (W + Math.abs(off)), 0.3, b => snowman(b, FAN[Math.floor(roll() * 4)], false), 3, k);
     // Log fences
     for (const [from, to, side] of [[0.115, 0.15, -1], [0.17, 0.2, 1], [0.285, 0.315, -1], [0.37, 0.4, 1], [0.6, 0.64, -1], [0.7, 0.73, 1], [0.865, 0.9, -1]]) {
       for (let s = from * track.length; s < to * track.length; s += 4) {
         const p = track.place(s, side * (W + 2.6)), q = track.place(s + 4, side * (W + 2.6)), b = tiles.at(p.x, p.z), l = Math.hypot(q.x - p.x, q.z - p.z), h = Math.atan2(q.x - p.x, q.z - p.z);
-        b.frame(p.x, p.y + 0.4, p.z, h).box(0, 0, 0, 0.34, 2, 0.34, 0x7a4a32, SNOW);
+        b.frame(p.x, p.y + 0.4, p.z, h).near(() => b.box(0, 0, 0, 0.34, 2, 0.34, 0x7a4a32, SNOW));
         const d = (q.y - p.y) / l;
+        b.both(() => {
+          if (!b.far) return;
+          for (const e of [1, -1]) { const z = e > 0 ? [l, 0] : [0, l], B = (u, zz) => [e * 0.12, u + d * zz, zz]; b.quad(B(0.95, z[0]), B(0.95, z[1]), B(1.17, z[1]), B(1.17, z[0]), 0x9a6a44); b.quad(B(1.55, z[0]), B(1.55, z[1]), B(1.77, z[1]), B(1.77, z[0]), 0x9a6a44); }
+        });
+        b.near(() => {
         for (const y of [0.95, 1.55]) { const a = 0.12, B = (x, u, z) => [x, y + u + d * z, z]; b.quad(B(a, 0, l), B(a, 0, 0), B(a, 0.22, 0), B(a, 0.22, l), 0x9a6a44); b.quad(B(-a, 0, 0), B(-a, 0, l), B(-a, 0.22, l), B(-a, 0.22, 0), 0x9a6a44); b.quad(B(-a, 0.22, l), B(a, 0.22, l), B(a, 0.22, 0), B(-a, 0.22, 0), SNOW); }
+        });
       }
     }
     // Street lamps, and strings of coloured bulbs over the road
-    for (let s = -90; s < 215; s += 24) for (const side of [1, -1]) { const q = stand(s + (side > 0 ? 0 : 12), side * (W + 2.2)), b = tiles.at(q.x, q.z).frame(q.x, q.y, q.z, q.h); b.box(0, 0, 0, 0.22, 5.6, 0.22, 0x2b355f); b.box(0, 5.5, 0, 0.75, 0.9, 0.75, 0xffdf9a, 0xffdf9a, true); b.cone(0, 6.4, 0, 0.75, 0, 0.6, 4, SNOW); }
-    for (const s of [34, 74, 114, 154, -50]) {
+    for (const [s, side] of poles(track.length).lamps) {
+      const q = stand(s, side * (W + 2.2)), b = tiles.at(q.x, q.z).frame(q.x, q.y, q.z, q.h);
+      b.near(() => b.box(0, 0, 0, 0.22, 5.6, 0.22, 0x2b355f)); b.box(0, 5.5, 0, 0.75, 0.9, 0.75, 0xffdf9a, 0xffdf9a, true); b.cone(0, 6.4, 0, 0.75, 0, 0.6, 4, SNOW);
+      b.both(() => { if (b.far) for (const e of [1, -1]) b.quad([0, 0, -e * 0.13], [0, 0, e * 0.13], [0, 5.5, e * 0.13], [0, 5.5, -e * 0.13], 0x2b355f); });
+    }
+    for (const s of poles(track.length).strings) {
       const p = track.place((s + track.length) % track.length, 0), b = tiles.at(p.x, p.z).frame(p.x, p.y, p.z, p.h), R = W + 1.6, y = x => 9.5 - 2.6 * (1 - (x / R) ** 2);
       for (const e of [1, -1]) b.box(e * R, 0, 0, 0.3, 9.8, 0.3, 0x2b355f, SNOW);
       for (let i = 0; i < 16; i++) {
         const x = -R + i * R / 8, n = x + R / 8;
         for (const f of [1, -1]) { const u = f > 0 ? x : n, v = f > 0 ? n : x; b.quad([u, y(u) - 0.05, 0], [v, y(v) - 0.05, 0], [v, y(v) + 0.05, 0], [u, y(u) + 0.05, 0], 0x2b355f, true); }
-        if (i) b.ball(x, y(x) - 0.36, 0, 0.32, FAN[i % 4], 5, 1.25, true);
+        if (i) bulb(b, x, y(x) - 0.36, 0, 0.32, FAN[i % 4], 1.25);
       }
     }
     return taken;
   }
 
+  /** Boards beside the road: [place on the lap, side, picture, metres wide, metres high]. */
+  const BOARDS = [[0.012, 1, 'waffle', 9, 2.3], [0.045, -1, 'inn', 9, 2.3], [0.078, 1, 'logo', 11, 5.5], [0.225, 1, 'logo', 11, 5.5], [0.335, -1, 'peak', 11, 5.5], [0.49, 1, 'logo', 11, 5.5], [0.612, 1, 'waffle', 9, 2.3], [0.735, 1, 'logo', 11, 5.5], [0.925, 1, 'logo', 11, 5.5]];
+  /** The village's street lamps [metres along the lap, side] and strings of lights. None stands in front of a board: it goes behind it. */
+  function poles(length) {
+    const behind = (s, sides, room) => { for (const [f, side] of BOARDS) { const d = f * length - s; if (sides.includes(side) && d > -2 && d < room) return f * length + 3; } return s; }, lamps = [];
+    for (let s = -90; s < 215; s += 24) for (const side of [1, -1]) lamps.push([behind(s + (side > 0 ? 0 : 12), [side], 22), side]);
+    return { lamps, strings: [34, 66, 98, 154, -50].map(s => behind(s, [1, -1], 22)) };
+  }
+
   /** Signs share one picture: [part of the picture, metres wide, metres high]. */
   const SIGN = { logo: [0, 0, 0.5, 0.5], peak: [0.5, 0, 0.5, 0.5], waffle: [0, 0.5, 0.5, 0.25], inn: [0, 0.75, 0.5, 0.25], ski: [0.5, 0.5, 0.5, 0.25], mark: [0.5, 0.75, 0.125, 0.25] };
-  function signs(THREE, tiles, track, land, cap) {
+  function signs(THREE, tiles, track, land, cap, line) {
     const S = SH.stage3d, map = S.canvasTexture(THREE, 1024, 512, (g, art) => {
       const board = (x, y, w, h, color, edge) => { g.fillStyle = edge; g.fillRect(x, y, w, h); S.roundRect(g, x + 8, y + 8, w - 16, h - 16, 18); g.fillStyle = color; g.fill(); };
       const text = (t, x, y, px, color) => { g.fillStyle = color; g.font = `700 ${px}px Fredoka, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y); };
@@ -412,7 +468,7 @@
       idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
     }
     const W = land.wall;
-    for (const [f, side, kind, w, tall] of [[0.012, 1, 'waffle', 9, 2.3], [0.045, -1, 'inn', 9, 2.3], [0.078, 1, 'logo', 11, 5.5], [0.225, 1, 'logo', 11, 5.5], [0.335, -1, 'peak', 11, 5.5], [0.49, 1, 'logo', 11, 5.5], [0.612, 1, 'waffle', 9, 2.3], [0.735, 1, 'logo', 11, 5.5], [0.925, 1, 'logo', 11, 5.5]]) {
+    for (const [f, side, kind, w, tall] of BOARDS) {
       const p = track.place(f * track.length, side * (W + 4.5)), h = p.h + side * 0.35, y = p.y + 2.2, b = tiles.at(p.x, p.z).frame(p.x, p.y, p.z, h);
       board(kind, p.x - Math.sin(h) * 0.25, y + tall / 2, p.z - Math.cos(h) * 0.25, h, w, tall);
       b.box(0, 2.1, 0, w + 0.2, tall + 0.2, 0.3, 0x5b3a2c, SNOW); b.box(0, 2.3 + tall, 0, w + 0.5, 0.45, 0.9, SNOW);
@@ -426,6 +482,8 @@
     const mouth = track.place(TUNNEL[0] * track.length - 1.4, 0);
     board('logo', mouth.x, mouth.y + 16.2, mouth.z, mouth.h, 11, 5.5);
     tiles.at(mouth.x, mouth.z).frame(mouth.x, mouth.y, mouth.z, mouth.h).box(0, 13.3, 0.35, 11.4, 5.8, 0.4, 0x5b3a2c, SNOW);
+    // Both cable car stations carry their name on the wall that the road sees
+    for (const t of [0, 1]) { const q = line.at(t, 0), h = line.h + t * Math.PI; board('ski', q[0] - Math.sin(h) * 9.95, q[1] - 0.7, q[2] - Math.cos(h) * 9.95, h, 11.6, 2.9); }
     // The badge on the big snowman's cap
     board('mark', cap[0], cap[1], cap[2], cap[3], 1.1, 0.95);
     const g = new THREE.BufferGeometry();
@@ -476,7 +534,7 @@
 
   /** Northern lights: ribbons that wave in the vertex shader. */
   function aurora(THREE) {
-    const pos = [], up = [], idx = [], N = 72;
+    const pos = [], up = [], idx = [], N = 50;
     [[-0.9, 2.3, 0.27, 0.22], [1.2, 2.2, 0.3, 0.24], [3.3, 2.2, 0.27, 0.22]].forEach(([from, wide, el, tall], k) => {
       const first = pos.length / 3;
       for (let i = 0; i <= N; i++) for (const j of [0, 0.18, 0.55, 1]) { pos.push(from + wide * i / N, el, tall); up.push(j, i / N, k); }
@@ -502,12 +560,11 @@
     return m;
   }
 
-  /** Snow round the camera: a box of flakes that wraps, each a small quad drawn out along the way it moves in the picture. */
+  /** Snow round the camera: a box of flakes that wraps, each a small triangle drawn out along the way it moves in the picture. */
   function snowfall(THREE, n, rand) {
     const g = new THREE.InstancedBufferGeometry(), seed = new Float32Array(n * 4);
     for (let i = 0; i < seed.length; i++) seed[i] = rand();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1.74, -1, 0, 1.74, -1, 0, 0, 2.01, 0], 3));      // one triangle round the flake
     g.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4));
     g.instanceCount = n;
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -530,7 +587,7 @@
           vec2 at = d * position.y * (r + l * 0.5) + vec2(-d.y, d.x) * position.x * r;
           gl_Position = vec4(a.xy + at / vec2(uWide, 1.0) * a.w, a.zw);
         }`,
-      fragmentShader: 'varying mediump vec3 vP; void main() { gl_FragColor = vec4(1.0, 1.0, 1.0, vP.z * (1.0 - dot(vP.xy, vP.xy))); }',
+      fragmentShader: 'varying mediump vec3 vP; void main() { gl_FragColor = vec4(1.0, 1.0, 1.0, vP.z * max(0.0, 1.0 - dot(vP.xy, vP.xy))); }',
     }));
     m.frustumCulled = false; m.renderOrder = 9;
     return m;
@@ -550,7 +607,20 @@
       g.fillStyle = '#fff'; g.fillRect(0, 250, 6, 6);
     });
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.colorSpace = THREE.NoColorSpace;
     return map;
+  }
+
+  /** The land: colour and haze from the corners, one look into the snow texture, all in screen colours. */
+  function landMaterial(THREE, map) {
+    const c = new THREE.Color(FOG).getHex(), m = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: map }, uFog: { value: new THREE.Vector3((c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255) }, uFar: { value: new THREE.Vector2(HAZE[0], HAZE[1]) } },
+      vertexShader: `attribute vec3 tint; uniform vec2 uFar; varying mediump vec4 vC; varying vec2 vUv;
+        void main() { vec4 q = modelViewMatrix * vec4(position, 1.0); vC = vec4(tint, smoothstep(uFar.x, uFar.y, -q.z)); vUv = uv; gl_Position = projectionMatrix * q; }`,
+      fragmentShader: 'precision mediump float; uniform sampler2D uMap; uniform vec3 uFog; varying vec4 vC; varying highp vec2 vUv; void main() { gl_FragColor = vec4(mix(vC.rgb * texture2D(uMap, vUv).rgb, uFog, vC.a), 1.0); }',
+    });
+    m.map = map;      // so that SH.stage3d.dispose frees it
+    return m;
   }
 
   function build({ THREE, scene, track, people }) {
@@ -564,6 +634,8 @@
     const taken = village(tiles, track, land, rand, smoke);
     taken.push([line.A[0], line.A[2], 17], [line.B[0], line.B[2], 17]);
     line.stops.forEach(t => { const p = line.at(t, 0); taken.push([p[0], p[2], 5]); });
+
+    for (const [f, side] of BOARDS) for (const back of [0, 9, 18]) { const p = track.place(f * track.length - back, side * (W + 4.5)); taken.push([p.x, p.z, back ? 1.5 : 4]); }
 
     const add = (geometry, material) => { const m = new THREE.Mesh(geometry, material); m.matrixAutoUpdate = false; scene.add(m); return m; };
     // --- Trees. Near the road good ones, in groups along the lap; far away plain ones inside the land's meshes.
@@ -600,10 +672,10 @@
     // --- The cap badge sits on the front of the big snowman's cap.
     const me = track.place(0.108 * track.length, -(W + 5)), mh = me.h + Math.PI / 2 + 0.5, my = Math.max(land.height(me.x, me.z), me.y - 0.2), front = 0.72 * 1.75;
     const badge = [me.x + Math.sin(mh) * front, my + 4.72 * 1.75, me.z + Math.cos(mh) * front, mh + Math.PI];
-    scene.add(signs(THREE, tiles, track, land, badge));
+    scene.add(signs(THREE, tiles, track, land, badge, line));
 
-    const map = snowTexture(THREE), snow = new THREE.MeshBasicMaterial({ vertexColors: true, map });
-    for (const b of all.values()) if (!b.empty) { const m = add(b.geometry(), snow); m.name = 'snow land'; hidden.push([m, m.geometry.boundingSphere]); }
+    const map = snowTexture(THREE), snow = landMaterial(THREE, map);
+    for (const b of all.values()) if (!b.empty) { const m = add(b.geometry(true), snow); m.name = 'snow land'; m.geometry.computeBoundingBox(); hidden.push([m, m.geometry.boundingSphere, m.geometry.boundingBox]); }
 
     // --- What moves
     const dome = sky(THREE, rand), lights = aurora(THREE), flakes = snowfall(THREE, few ? 340 : 560, rand);
@@ -615,7 +687,8 @@
     skaters.boundingSphere = new THREE.Sphere(new THREE.Vector3(LAKE.x, LAKE.y, LAKE.z), LAKE.r);
     const glide = Array.from({ length: SKATERS }, (_, i) => [(rand() - 0.5) * 50, (rand() - 0.5) * 50, 6 + rand() * 15, (i % 2 ? 1 : -1) * (4 + rand() * 3), rand() * 6]);
     const PUFFS = 5, puffs = many(shape(b => b.ball(0, 0, 0, 1, 0xefe8fb, 6)), smoke.length * PUFFS, () => tint.setRGB(1, 1, 1));
-    puffs.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 15, 40), 230);
+    const cloud = new THREE.Box3().setFromPoints(smoke.map(c => new THREE.Vector3(c[0] + 2, c[1] + 3, c[2]))).getBoundingSphere(new THREE.Sphere());
+    cloud.radius += 6; puffs.boundingSphere = cloud;
     for (const m of [cabins, skaters, puffs]) { m.name = 'snow moving'; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
     let time = 0;
     const last = new Map(), move = flakes.material.uniforms.uMove.value;
@@ -650,7 +723,14 @@
       flakes.visible = f < TUNNEL[0] + 0.004 || f > TUNNEL[1];          // it does not snow in the tunnel
       if (old) { move.subVectors(old, at).multiplyScalar(0.9); if (move.lengthSq() > 9) move.set(0, 0, 0); old.copy(at); } else { move.set(0, 0, 0); last.set(v, at.clone()); }
       for (let i = 0; i < woods.length; i++) { const [near, far, s] = woods[i], d = at.distanceTo(s.center) - s.radius; near.visible = d < NEAR; far.visible = d >= NEAR && d < FAR; }
-      for (let i = 0; i < hidden.length; i++) { const [m, s] = hidden[i]; m.visible = at.distanceTo(s.center) - s.radius < FAR; }
+      for (let i = 0; i < hidden.length; i++) {
+        const [m, s, box] = hidden[i], g = m.geometry, k = g.userData;
+        m.visible = at.distanceTo(s.center) - s.radius < FAR;
+        if (!m.visible) continue;
+        if (box.distanceToPoint(at) < FULL) g.setDrawRange(k.near, k.all - k.near); else g.setDrawRange(0, k.far);
+      }
+      skaters.visible = at.distanceTo(skaters.boundingSphere.center) - LAKE.r < SMALL;
+      puffs.visible = at.distanceTo(cloud.center) - cloud.radius < SMALL;
     }
     update(0);
     return { update, eachView };
@@ -658,8 +738,9 @@
 
   window.SH_RACE_SCENES = window.SH_RACE_SCENES || {};
   window.SH_RACE_SCENES.snow = {
-    sky: 0xf0a6bf, fog: FOG, fogFrom: 90, fogTo: 320, light: [0xfff1ea, 0x8a9fe0, 2.7],
-    road: { road: [0x5d6884, 0x58627e], kerb: [0xf8fafc, 0xfb7185], ground: [0xf1f3fd, 0xe6ecfb], wall: [0x2f4fa8, 0x38bdf8], verge: 0xd5def5, boards: false, groundWidth: 2, groundEnd: 0xf4f6ff },
-    build,
+    sky: 0xf0a6bf, fog: FOG, fogFrom: HAZE[0], fogTo: HAZE[1], light: [0xfff1ea, 0x8a9fe0, 2.7],
+    road: { road: [0x5d6884, 0x58627e], kerb: [0xf8fafc, 0xfb7185], ground: [0xf1f3fd, 0xe6ecfb], wall: [0x2f4fa8, 0x38bdf8], verge: 0xd5def5, boards: false, groundWidth: 2, groundEnd: 0xf4f6ff, snow: 0.6 },
+    fx: { spray: 'snow', dust: 0xf3f6ff, smoke: 0xeef0ff },
+    build, BOARDS, poles,
   };
 })();

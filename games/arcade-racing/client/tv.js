@@ -5,13 +5,14 @@
 
   const { createTrack, MAPS } = window.SH_RACE_TRACK;
   const { createRace } = window.SH_RACE;
-  const { createView } = window.SH_RACE_VIEW;
+  const { loadView } = window.SH_RACE_VIEW;
   const audio = window.SH_RACE_AUDIO;
-  const CARS = 6, WAIT_S = 25, RESEND_S = 1.2, AFTER_FIRST_S = 40, INFO_S = 0.5;
+  const CARS = 6, WAIT_S = 25, RESEND_S = 1.2, CHOOSE_S = 6, RESULTS_S = 7, INFO_S = 0.5;
   const NAMES = ['Nova', 'Glitch', 'Byte', 'Turbo', 'Echo', 'Dash'];
 
   let app = null, last = null, raf = null, muted = false, report = null, clock = 0, counted = 9, infoAt = 0, hudAt = 0;
   let aiming = {}, aimed = {}, started = false;
+  const tiers = new Map();              // the drift each player's phone was last told about
 
   const nameOf = id => (state.playerNames || {})[id] || last?.playerNames?.[id] || 'Player';
   const num = (v, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0);
@@ -43,7 +44,7 @@
     const old = app.looks[me.index];
     app.looks[me.index] = wish; app.view.setCar(me.index, wish);
     if (at >= 0) { app.looks[at] = old; app.view.setCar(at, old); }
-    audio.start(app.people.map(c => c.index), app.race.cars.filter(c => c.bot).map(c => c.index), app.looks.map(engineOf));
+    audio.start(app.people.map(c => c.index), app.race.cars.filter(c => c.bot).map(c => c.index), app.looks.map(engineOf), app.looks);
     app.hud.recolor?.();
   }
   const engineOf = id => window.SH_RACE_CARS.find(id).engine;
@@ -59,27 +60,34 @@
   const time = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
   const nth = n => n + (['', 'st', 'nd', 'rd'][n] || 'th');
 
-  function init(THREE, box) {
+  async function init(THREE, box, loading) {
+    loading.step('Drawing the map', 0);
+    await new Promise(done => requestAnimationFrame(() => setTimeout(done, 0)));      // let the loading picture show first
+    if (!last) return false;
     const track = createTrack(MAPS[last.map] || MAPS.test), ids = last.players;
     const bots = Array.from({ length: Math.max(0, CARS - ids.length) }, (_, i) => ({ id: 'cpu' + i, bot: true, skill: 0.95 - i * 0.025 }));
     // The computer's cars start in front: there is somebody to catch from the first corner.
     const race = createRace(track, [...bots.reverse(), ...ids.map(id => ({ id }))], { laps: last.laps, seed: last.seed });
     const people = ids.map(id => race.cars.find(c => c.id === id));
-    const looks = dealCars(race.cars), view = createView(THREE, box, race, people, last.map, looks);
+    const looks = dealCars(race.cars), view = await loadView([THREE, box, race, people, last.map, looks], loading.step, () => box.isConnected && !!last);
+    if (!view) return false;
     app = { race, view, people, looks };
     app.hud = window.SH_RACE_HUD.create({ box, race, people, areas: view.areas, nameOf, colorOf: c => window.SH_RACE_CARS.find(app.looks[c.index]).color });
     app.fps = /[?&]fps=1\b/.test(location.search) ? html('rc-fps', box) : null;
     window.addEventListener('resize', view.resize);
     audio.setMuted(muted);
-    audio.start(people.map(c => c.index), race.cars.filter(c => c.bot).map(c => c.index), looks.map(engineOf));
+    audio.start(people.map(c => c.index), race.cars.filter(c => c.bot).map(c => c.index), looks.map(engineOf), looks);
+    audio.ambience?.(MAPS[last.map] ? last.map : 'test');
+    return true;
   }
 
   function call(car, text, seconds, color) { app.hud.call(car, text, seconds, color); }
 
   function waiting() {
     const missing = app.people.filter(c => !aimed[c.id]);
-    if (!missing.length || clock > WAIT_S) { started = true; return; }
-    for (const c of app.people) call(c, aimed[c.id] ? `Waiting for ${nameOf(missing[0].id)}` : aiming[c.id] === 'left' ? 'Turn left as far as you like' : aiming[c.id] === 'right' ? 'Now turn right' : 'Hold your phone sideways', 0.3);
+    // Somebody whose phone is ready at once still gets a moment to choose a car.
+    if ((!missing.length && clock > CHOOSE_S) || clock > WAIT_S) { started = true; return; }
+    for (const c of app.people) call(c, aimed[c.id] ? (missing.length ? `Waiting for ${nameOf(missing[0].id)}` : 'Pick your car on the phone') : aiming[c.id] === 'left' ? 'Turn left as far as you like' : aiming[c.id] === 'right' ? 'Now turn right' : 'Hold your phone sideways', 0.3);
   }
 
   function happened(e) {
@@ -87,30 +95,34 @@
     app.view.event(e, car);
     app.hud.event?.(e, car);
     audio.event?.(e, car, mine);
-    if (e.type === 'go') { audio.beep(880, 0.6); for (const c of app.people) { call(c, 'GO!', 0.9, '#facc15'); tell(c.id, { type: 'go' }); } }
-    if (e.type === 'bump') { const other = app.race.cars.find(c => c.id === e.other); for (const c of [car, other]) if (app.people.includes(c)) { app.view.shake(c, e.power); tell(c.id, { type: 'hit', power: e.power }); } if (mine || app.people.includes(other)) audio.thud(e.power); }
+    if (e.type === 'go') { for (const c of app.people) { call(c, 'GO!', 0.9, '#facc15'); tell(c.id, { type: 'go' }); } }
+    if (e.type === 'bump') { const other = app.race.cars.find(c => c.id === e.other); for (const c of [car, other]) if (app.people.includes(c)) { app.view.shake(c, e.power); tell(c.id, { type: 'hit', power: e.power }); } }
     if (!mine) return;
-    if (e.type === 'wall' || e.type === 'land') { app.view.shake(car, e.power); audio.thud(e.power * 0.8); tell(car.id, { type: 'hit', power: e.power }); }
-    if (e.type === 'boost') { audio.boost(e.tier); tell(car.id, { type: 'boost' }); call(car, ['', 'Nice drift!', 'Great drift!', 'Super drift!'][e.tier], 0.9, '#67e8f9'); }
+    if (e.type === 'wall' || e.type === 'land') { app.view.shake(car, e.power); tell(car.id, { type: 'hit', power: e.power }); }
+    if (e.type === 'boost') { tell(car.id, { type: 'boost', tier: e.tier }); call(car, ['', 'Nice drift!', 'Great drift!', 'Super drift!'][e.tier], 0.9, '#67e8f9'); }
     if (e.type === 'lap') call(car, e.lap === app.race.laps ? 'Last lap!' : `Lap ${time(e.time)}`, 1.6, '#facc15');
-    if (e.type === 'finish') { call(car, `${nth(car.place)} place`, 999, '#facc15'); audio.beep(1174, 0.5); }
+    if (e.type === 'finish') { call(car, `${nth(car.place)} place`, 999, '#facc15');}
+    if (e.type === 'start' && e.quality) { const say = { perfect: 'Rocket start!', good: 'Good start!', early: 'Too early!' }[e.quality]; if (say) call(car, say, 1.1, e.quality === 'early' ? '#fb7185' : '#facc15'); }
+    if (e.type === 'beam') { app.view.shake(car, 0.5); tell(car.id, { type: 'hit', power: 0.5 }); call(car, 'Beamed!', 0.9, '#a78bfa'); }
   }
 
   function finished() {
     if (report || !app || last.phase !== 'playing') return;
-    const { race, people } = app, first = people.filter(c => c.finished).sort((a, b) => a.finished - b.finished)[0];
-    if (!first || (!people.every(c => c.finished) && race.clock - first.finished < AFTER_FIRST_S)) return;
+    const { race, people } = app;
+    if (!race.over) return;
+    app.hud.results?.();
     report = {
       places: Object.fromEntries(people.map(c => [c.id, c.place])),
       times: Object.fromEntries(people.filter(c => c.finished).map(c => [c.id, c.finished])),
-      tries: 0, next: clock + 2.5,
+      best: Object.fromEntries(people.filter(c => c.bestLap).map(c => [c.id, c.bestLap])),
+      tries: 0, next: clock + RESULTS_S,
     };
   }
   function sendReport() {
     if (!report || clock < report.next || last.phase !== 'playing') return;
     const to = app.people[report.tries++ % app.people.length];
     report.next = clock + RESEND_S;
-    send({ type: 'RTC_SIGNAL', toPlayerId: to.id, signal: { rcResult: { places: report.places, times: report.times } } });
+    send({ type: 'RTC_SIGNAL', toPlayerId: to.id, signal: { rcResult: { places: report.places, times: report.times, best: report.best } } });
   }
 
   function hud() {
@@ -118,7 +130,7 @@
     app.hud.update();
     if (clock > infoAt) {
       infoAt = clock + INFO_S;
-      for (const c of people) link.send(c.id, { type: 'state', car: app.looks[c.index], t: performance.now(), place: c.place, of: race.cars.length, lap: Math.min(race.laps, c.lap + 1), laps: race.laps });
+      for (const c of people) link.send(c.id, { type: 'state', pick: started ? 0 : 1, speed: Math.round(c.u * 3.6), car: app.looks[c.index], t: performance.now(), place: c.place, of: race.cars.length, lap: Math.min(race.laps, c.lap + 1), laps: race.laps });
     }
   }
 
@@ -130,13 +142,15 @@
       for (const e of race.advance(dt)) happened(e);
       if (race.phase === 'grid') {
         const n = Math.ceil(race.countdown);
-        if (n < counted && n > 0) { counted = n; audio.beep(440, 0.18); for (const c of people) call(c, String(n), 1.1); }
+        if (n < counted && n > 0) { counted = n; for (const c of people) call(c, String(n), 1.1); }
       }
       finished();
       sendReport();
     }
     people.forEach((c, i) => audio.engine(i, c, dt));
+    for (const c of people) if (c.drift.tier !== (tiers.get(c) || 0)) { tiers.set(c, c.drift.tier); tell(c.id, { type: 'drift', tier: c.drift.tier }); }
     audio.near(race.cars, people);
+    audio.update?.(dt, race, people);
     view.draw(dt);
     if (clock > hudAt) { hudAt = clock + 0.1; hud(); }
   }
@@ -168,10 +182,11 @@
     content.innerHTML = '<div class="rc-tv" id="rcStage"></div>';
     const box = document.getElementById('rcStage');
     audio.load();
-    SH.loadThree().then(THREE => {
-      if (!box.isConnected || app) return;
-      init(THREE, box);
-      for (const id of last.players) link.connect(id);
+    const loading = window.SH_RACE_HUD.loading?.(box, MAPS[last.map]?.name || '') || { step() {}, done() {} };
+    for (const id of last.players) link.connect(id);          // the phones can be set up while the TV builds the map
+    SH.loadThree().then(async THREE => {
+      if (!box.isConnected || app || !await init(THREE, box, loading)) return;
+      loading.done();
       startLoop();
       window.__race = app;                 // for the frame-rate measurements on the TV
     }).catch(err => { console.error('[racing]', err); box.textContent = 'The race could not be loaded. Go back to the lobby and start again.'; });
@@ -182,10 +197,12 @@
     link.close();
     audio.stop();
     app?.hud.close?.();
+    window.SH_RACE_CARS.close?.();
     if (app) { window.removeEventListener('resize', app.view.resize); app.view.renderer.setScissorTest(false); SH.stage3d.dispose(app.view); }
     app = last = raf = report = null;
     window.__race = null;
     aimed = {};
+    tiers.clear();
     aiming = {};
     started = false;
     clock = infoAt = hudAt = 0;

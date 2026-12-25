@@ -42,7 +42,7 @@
   }
 
   const CITY = {
-    name: 'Midnight City', id: 'city', label: 'Midnight City', width: 15, kerb: 1.1, grass: 3,
+    name: 'Midnight City', id: 'city', label: 'Midnight City', width: 15, kerb: 1.1, grass: 5,
     points: streets([
       [0, -95, 0], [0, 30, 300], [26, 170, 300], [26, 345, 30], [-104, 345, 24], [-104, 455, 27], [-316, 455, 46],
       [-316, 262, 24], [-440, 262, 26], [-440, -20, 52], [-206, -20, 25], [-206, -200, 28], [0, -200, 30],
@@ -59,7 +59,7 @@
 
   // The picture with all signs, 1024 x 512: [left, top, width, height].
   const ART = {
-    logo: [0, 0, 512, 192], moon: [512, 0, 128, 128], glow: [640, 0, 128, 128], white: [770, 2, 12, 12], shops: [0, 192, 512, 64],
+    logo: [0, 0, 512, 192], name: [0, 13, 512, 118], moon: [512, 0, 128, 128], glow: [640, 0, 128, 128], white: [770, 2, 12, 12], shops: [0, 192, 512, 64],
     train: [512, 192, 256, 64], beam: [784, 0, 64, 128], tall: [960, 0, 64, 256], tall2: [896, 0, 64, 256], awake: [512, 128, 256, 64],
     noodles: [0, 256, 256, 64], open: [256, 256, 256, 64], arcade: [512, 256, 256, 64], round: [768, 256, 256, 64],
     diner: [0, 320, 256, 64], cocoa: [256, 320, 256, 64], owl: [512, 320, 256, 64], sleep: [768, 320, 256, 64],
@@ -162,6 +162,7 @@
 
   // --- Shaders: colours are as on the screen, fog is worked out per corner --------------------------
   const FADE = 'uniform float uFar; varying mediump float vFog; void fade(vec4 mv) { gl_Position = projectionMatrix * mv; vFog = smoothstep(90.0, uFar, -mv.z); }';
+  const LIGHT = { fade: 90, far: 260, gone: 0.45 };
   function materials(THREE) {
     const S = SH.stage3d, flat = t => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t; };
     const signs = flat(S.canvasTexture(THREE, 1024, 512, paintSigns)), walls = flat(S.canvasTexture(THREE, 512, 512, paintFront));
@@ -179,10 +180,16 @@
       void main() { vC = tint.rgb; vL = lamp.rgb; vUv = uv; vOn = step(0.45, fract(sin(floor(uTime * 0.22 + lamp.a * 9.0) * 12.99 + lamp.a * 78.2) * 437.5)); fade(modelViewMatrix * vec4(position, 1.0)); }`;
     const FF = `precision mediump float; uniform sampler2D map; uniform vec3 uFog; varying vec3 vC; varying vec3 vL; varying float vOn; varying highp vec2 vUv; varying float vFog;
       void main() { vec3 t = texture2D(map, vUv).rgb; gl_FragColor = vec4(mix(vC * (1.0 - 0.45 * t.g) + vL * (t.r + t.b * vOn), uFog, vFog), 1.0); }`;
+    // Light lies over the picture and costs a pixel each time, so a spot goes out when the camera comes close
+    // (spot.w metres; 0: never) or is far away, and is then moved off the screen: all its corners agree on that.
+    const LV = `attribute vec4 tint; attribute vec4 spot; uniform float uFar; varying mediump vec3 vC; varying vec2 vUv;
+      void main() { float d = distance(spot.xyz, cameraPosition), k = 1.0 - smoothstep(${LIGHT.fade}.0, uFar, d); if (spot.w > 0.0) k *= smoothstep(spot.w * ${LIGHT.gone}, spot.w, d);
+        vC = tint.rgb * k; vUv = uv; gl_Position = k < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+    const LF = 'precision mediump float; uniform sampler2D map; varying vec3 vC; varying highp vec2 vUv; void main() { gl_FragColor = vec4(vC * texture2D(map, vUv).rgb, 1.0); }';
     const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide };
     return {
       time,
-      paint: make(signs, PV, PF, FOG, FAR), front: make(walls, FV, FF, FOG, FAR), light: make(signs, PV, PF, 0, 260, add),
+      paint: make(signs, PV, PF, FOG, FAR), front: make(walls, FV, FF, FOG, FAR), light: make(signs, LV, LF, 0, LIGHT.far, add),
       sky: make(signs, PV, PF, FOG, 1e9, { depthWrite: false, side: THREE.DoubleSide }), skyLight: make(signs, PV, PF, 0, 1e9, add), skyFront: make(walls, FV, FF, FOG, 1e9, { depthWrite: false, side: THREE.DoubleSide }),
     };
   }
@@ -190,12 +197,13 @@
   // --- Collecting triangles -------------------------------------------------------------------------
   /** One mesh in the making. Colours are 0xrrggbb; `shade` darkens, and may be [bottom, top]. */
   function sheet() {
-    const pos = [], tint = [], tex = [], lamp = [], put = (list, c, k) => list.push(Math.min(255, (c >> 16) * k), Math.min(255, (c >> 8 & 255) * k), Math.min(255, (c & 255) * k));
+    const pos = [], tint = [], tex = [], lamp = [], spot = [], put = (list, c, k) => list.push(Math.min(255, (c >> 16) * k), Math.min(255, (c >> 8 & 255) * k), Math.min(255, (c & 255) * k));
     const m = {
       /** Corners: bottom left, bottom right, top right, top left, as seen from the front. */
       quad(a, b, c, d, color, shade, r, glow, phase) {
         const lo = shade?.[0] ?? shade ?? 1, hi = shade?.[1] ?? shade ?? 1;
-        for (const [p, u, v, k] of [[a, 0, 1, lo], [b, 2, 1, lo], [c, 2, 3, hi], [a, 0, 1, lo], [c, 2, 3, hi], [d, 0, 3, hi]]) {
+        const one = [[a, 0, 1, lo], [b, 2, 1, lo], [c, 2, 3, hi]], two = [[a, 0, 1, lo], [c, 2, 3, hi], [d, 0, 3, hi]];
+        for (const [p, u, v, k] of [...(a === b ? [] : one), ...(c === d ? [] : two)]) {      // two equal corners: a triangle
           pos.push(p[0], p[1], p[2]); put(tint, color, k); tint.push(255);
           if (r) tex.push(r[u], r[v]); else tex.push(DOT[0], DOT[1]);
           if (glow !== undefined) { put(lamp, glow, 1); lamp.push((phase || 0) * 255); }
@@ -204,6 +212,20 @@
       /** One colour below, another above. */
       fade(a, b, c, d, low, high) {
         for (const [p, k] of [[a, low], [b, low], [c, high], [a, low], [c, high], [d, high]]) { pos.push(p[0], p[1], p[2]); put(tint, k, 1); tint.push(255); tex.push(DOT[0], DOT[1]); }
+      },
+      /** A round light, for adding on top: eight corners in the four given ones. It goes out nearer than `near` metres. */
+      glow(a, b, c, d, color, shade, near) {
+        const U = UV.glow, K = 0.2929, mid = [0, 1, 2].map(j => (a[j] + b[j] + c[j] + d[j]) / 4);
+        const ring = [[K, 0], [1 - K, 0], [1, K], [1, 1 - K], [1 - K, 1], [K, 1], [0, 1 - K], [0, K]].map(([u, v]) => [[0, 1, 2].map(j => (a[j] * (1 - u) + b[j] * u) * (1 - v) + (d[j] * (1 - u) + c[j] * u) * v), u, v]);
+        for (let i = 1; i < 7; i++) for (const [p, u, v] of [ring[0], ring[i], ring[i + 1]]) {
+          pos.push(p[0], p[1], p[2]); put(tint, color, shade); tint.push(255);
+          tex.push(U[0] + (U[2] - U[0]) * u, U[1] + (U[3] - U[1]) * v); spot.push(mid[0], mid[1], mid[2], near || 0);
+        }
+      },
+      /** The same, standing up like a board. */
+      halo(x, y, z, w, h, yaw, color, shade, near) {
+        const rx = Math.cos(yaw) * w / 2, rz = -Math.sin(yaw) * w / 2;
+        m.glow([x - rx, y - h / 2, z - rz], [x + rx, y - h / 2, z + rz], [x + rx, y + h / 2, z + rz], [x - rx, y + h / 2, z - rz], color, shade, near);
       },
       /** A picture standing up, facing (sin yaw, cos yaw), its middle at x, y, z. */
       board(x, y, z, w, h, yaw, r, color, shade) {
@@ -245,6 +267,7 @@
         g.setAttribute('uv', new THREE.Float32BufferAttribute(tex, 2));
         g.setAttribute('tint', new THREE.Uint8BufferAttribute(tint, 4, true));
         if (lamp.length) g.setAttribute('lamp', new THREE.Uint8BufferAttribute(lamp, 4, true));
+        if (spot.length) g.setAttribute('spot', new THREE.Float32BufferAttribute(spot, 4));
         g.computeBoundingSphere();
         const mesh = new THREE.Mesh(g, material);
         mesh.matrixAutoUpdate = false;
@@ -262,6 +285,9 @@
 
   /** Big boards on the way: [metres, side, height of the middle, width, picture]. */
   const BOARDS = [[745, 1, 15, 26, 'city'], [860, 1, 15.5, 20, 'cards'], [1095, 1, 11, 24, 'logo'], [1530, -1, 12, 22, 'city'], [1690, -1, 13, 13, 'moon'], [1900, 1, 13, 26, 'logo'], [2000, 1, 11, 18, 'cards']];
+
+  /** How far behind the wall a board's middle is: both its posts stand behind the wall. */
+  const behind = w => Math.max(5, w * 0.35 * Math.cos(0.42) + 1.2);
 
   /** Houses in two rows along the lap, never on a road, on the metro, in the canal or in each other. */
   function plan(track, metro) {
@@ -282,7 +308,7 @@
       return true;
     }
     // Room for each board, and for seeing it from the road
-    for (const [m, side, , w] of BOARDS) for (const back of [0, 13, 26]) { const p = S[track.wrap(Math.round((m - back) / track.gap))], off = side * (wall + 6); near.push({ x: p.x + p.tz * off, z: p.z - p.tx * off, R: back ? 3 : w * 0.4 }); }
+    for (const [m, side, , w] of BOARDS) for (const back of [0, 13, 26]) { const p = S[track.wrap(Math.round((m - back) / track.gap))], off = side * (wall + behind(w) + 1); near.push({ x: p.x + p.tz * off, z: p.z - p.tx * off, R: back ? 3 : w * 0.4 }); }
     const houses = [];
     for (const row of [0, 1]) for (const side of [1, -1]) for (let s = 6; s < track.length - 8;) {
       const p = S[track.wrap(Math.round(s / track.gap))], w = row ? 20 + rand() * 12 : 15 + rand() * 11, d = 13 + rand() * 6 + row * 5;
@@ -308,7 +334,7 @@
     const piece = i => pieces[Math.floor(track.wrap(i) / N * PIECES)];
     const roofed = p => p.y < ROOFED, shown = [];
     /** Light on the road: a picture lying down. */
-    const pool = (m, p, off, wide, long, color, shade) => { const f = long / 2, l = wide / 2, q = (o, d) => { const b = at(p, off + o); return [b[0] + p.tx * d, b[1] + 0.07 + p.slope * d + p.bank * Math.max(-8, Math.min(8, off + o)), b[2] + p.tz * d]; }; m.quad(q(l, -f), q(-l, -f), q(-l, f), q(l, f), color, shade, UV.glow); };
+    const pool = (m, p, off, wide, long, color, shade) => { const f = long / 2, l = wide / 2, q = (o, d) => { const b = at(p, off + o); return [b[0] + p.tx * d, b[1] + 0.07 + p.slope * d + p.bank * Math.max(-8, Math.min(8, off + o)), b[2] + p.tz * d]; }; m.glow(q(l, -f), q(-l, -f), q(-l, f), q(l, f), color, shade); };
 
     houses();
     street();
@@ -348,26 +374,26 @@
         // The ground floor: shops
         const w = o.w / 2, tiles = Math.max(1, Math.round(o.w / 7)), from = Math.floor(rand() * 4), z = o.d / 2 + 0.14, U = UV.shops, du = (U[2] - U[0]) / 8, r = [U[0] + from * du, U[1], U[0] + (from + Math.min(4, tiles * 1)) * du, U[3]];
         paint.quad(p(-w, 0, z), p(w, 0, z), p(w, 4.7, z), p(-w, 4.7, z), 0xffffff, 1, r);
-        light.quad(p(-w, 0.05, z + 4.4), p(w, 0.05, z + 4.4), p(w, 0.05, z - 2), p(-w, 0.05, z - 2), lit, 0.42, UV.glow);
+        light.glow(p(-w, 0.05, z + 3.6), p(w, 0.05, z + 3.6), p(w, 0.05, z - 1), p(-w, 0.05, z - 1), lit, 0.42, 24);
         // Signs: over the shops, or standing out from the wall
         if (o.n % 3 !== 2) { const name = names[sign++ % names.length], q = p(0, 0, z + 0.25), long = Math.min(o.w * 0.8, 13); paint.board(q[0], 7.1, q[2], long, long / 4, o.yaw, UV[name]); }
         if (o.n % 3 === 1 && o.h > 15) for (const turn of [Math.PI / 2, -Math.PI / 2]) { const q = p(-w + 0.4, 0, z + 1.7); paint.board(q[0] + Math.sin(o.yaw + turn) * 0.12, 13, q[2] + Math.cos(o.yaw + turn) * 0.12, 2.6, 10.4, o.yaw + turn, o.n % 2 ? UV.tall : UV.tall2); }
-        if (o.n % 5 === 2 && o.h < 26 && !(o.z > 260 && o.x > -100)) { const q = p(0, 0, z - 1); paint.moon(q[0], y + 4.2, q[2], 3.4, o.yaw, 0xfacc15); light.board(q[0], y + 4.2, q[2], 15, 15, o.yaw, UV.glow, 0xfacc15, 0.4); paint.box(q[0], y, q[2], 0.4, 1.6, 0.4, 0x8d86d6, o.yaw); }
+        if (o.n % 5 === 2 && o.h < 26 && !(o.z > 260 && o.x > -100)) { const q = p(0, 0, z - 1); paint.moon(q[0], y + 4.2, q[2], 3.4, o.yaw, 0xfacc15); light.halo(q[0], y + 4.2, q[2], 11, 11, o.yaw, 0xfacc15, 0.4, 40); paint.box(q[0], y, q[2], 0.4, 1.6, 0.4, 0x8d86d6, o.yaw); }
       }
     }
 
     function street() {
       const LAMP = Math.round(27 / track.gap), clear = (x, z, d) => metro.samples.every((q, i) => i % 3 || Math.hypot(q.x - x, q.z - z) > d);
       for (let n = 0, i = 6; i < N - 8; n++, i += LAMP) {
-        const p = S[i], side = n % 2 ? 1 : -1, { paint, light } = piece(i);
+        const p = S[i], first = n % 2 ? 1 : -1, hides = BOARDS.some(([m, s]) => s === first && p.s > m - 45 && p.s < m + 2), side = hides ? -first : first, { paint, light } = piece(i);      // no pole in front of a board
         if (p.y < -1.4) continue;
         // A lamp leans over the road; its light lies on it
-        const a = at(p, side * (wall + 0.7)), b = at(p, side * (wall - 3.6)), warm = n % 4 < 2 ? 0xffd9a0 : 0xffb9d8, low = Math.min(0, p.y);
+        const a = at(p, side * (wall + 0.7)), b = at(p, side * (wall - 5.2)), warm = n % 4 < 2 ? 0xffd9a0 : 0xffb9d8, low = Math.min(0, p.y);
         paint.box(a[0], low, a[2], 0.28, 8.4 + p.y - low, 0.28, 0x9a90dd, p.h);
-        paint.box((a[0] + b[0]) / 2, p.y + 8.2, (a[2] + b[2]) / 2, 4.6, 0.24, 0.24, 0x9a90dd, p.h);
+        paint.box((a[0] + b[0]) / 2, p.y + 8.2, (a[2] + b[2]) / 2, 6.2, 0.24, 0.24, 0x9a90dd, p.h);
         paint.box(b[0], p.y + 7.9, b[2], 1.5, 0.3, 0.7, warm, p.h, 1.4);
-        light.board(b[0], p.y + 8, b[2], 6, 6, p.h + Math.PI, UV.glow, warm, 0.7);
-        pool(light, p, side * 3.4, 13, 17, warm, 0.36);
+        light.halo(b[0], p.y + 8, b[2], 5, 5, p.h + Math.PI, warm, 0.7, 20);
+        pool(light, p, side * 5, 8, 10, warm, 0.42);
       }
       // Trees with fairy lights and parked cars, between the barrier and the houses
       const paints = [0xf97393, 0x6ec7ff, 0xffd45c, 0xb79cff, 0x7ee2b8, 0xf1f5ff];
@@ -397,32 +423,62 @@
       }
     }
 
-    // Down under the crossing streets: walls, a roof, lamps in the brand's colours
+    // Down under the crossing streets. Inside: a ring of light every nine metres that colours the walls around
+    // it, a stripe along each side and arrows the way the race goes. All of it is colour per corner.
     function underpass() {
-      const W = wall + 0.35, HIGH = 5.2;
-      for (let i = 0; i < N; i += 2) {
+      const W = wall + 0.35, HIGH = 5.2, RINGS = [0x38bdf8, 0xa78bfa, 0xfb7185], BASE = 0x54479f, ROOF = 0x382e74, EVERY = 3;
+      const first = S.findIndex(roofed), last = N - 1 - [...S].reverse().findIndex(roofed);
+      const mix = (c, d, k) => [16, 8, 0].reduce((sum, b) => sum + (Math.round((c >> b & 255) * (1 - k) + (d >> b & 255) * k) << b), 0);
+      const inside = i => i >= first && i + 2 <= last;
+      for (let i = first % 2; i < N; i += 2) {
         const p = S[i], q = S[track.wrap(i + 2)], { paint, light } = piece(i);
         if (p.y > -0.03 && q.y > -0.03) { if (p.y > 0.5) skirt(p, q, paint); continue; }
-        const inside = roofed(p) && roofed(q), top = inside ? null : 0.95, n = i / 2;
+        if (inside(i)) { hall(p, q, (i - first) / 2, paint, light); continue; }
         for (const side of [1, -1]) {
-          const a = side > 0 ? p : q, b = side > 0 ? q : p, hi = r => top ?? r.y + HIGH, up = (r, h) => at(r, side * W, r.y + h);
-          paint.quad(at(a, side * W), at(b, side * W), at(b, side * W, hi(b)), at(a, side * W, hi(a)), n % 4 < 2 ? 0x6a5cb8 : 0x6256ae, [1, 0.72]);
-          const s2 = r => side * (W - 0.06), line = (y0, y1, c) => paint.quad(at(a, s2(a), a.y + y0), at(b, s2(b), b.y + y0), at(b, s2(b), b.y + y1), at(a, s2(a), a.y + y1), c);
-          if (inside) { line(1.5, 1.72, FAN[Math.floor(n / 8) % 4]); if (n % 8 === 4) line(1.72, HIGH, FAN[Math.floor(n / 8) % 4]); else if (n % 4 === 0) line(3.6, 4.05, 0xfff0c9); }
-          else paint.quad(at(a, side * W, top), at(b, side * W, top), at(b, side * (W + 0.5), top), at(a, side * (W + 0.5), top), 0x9d8fe6);
+          const a = side > 0 ? p : q, b = side > 0 ? q : p, top = 0.95;
+          paint.quad(at(a, side * W), at(b, side * W), at(b, side * W, top), at(a, side * W, top), 0x665ab4, [1, 0.72]);
+          paint.quad(at(a, side * W, top), at(b, side * W, top), at(b, side * (W + 0.5), top), at(a, side * (W + 0.5), top), 0x9d8fe6);
+          const deep = r => Math.min(top - 0.3, r.y + 3.2), s2 = side * (W - 0.06);     // the stripe goes on from inside
+          paint.quad(at(a, s2, deep(a) - 0.22), at(b, s2, deep(b) - 0.22), at(b, s2, deep(b)), at(a, s2, deep(a)), RINGS[0]);
         }
-        if (!inside) continue;
-        paint.quad(at(p, -W, p.y + HIGH), at(p, W, p.y + HIGH), at(q, W, q.y + HIGH), at(q, -W, q.y + HIGH), n % 8 === 4 ? FAN[Math.floor(n / 8) % 4] : 0x453a86, n % 8 === 4 ? 0.85 : 1);
-        if (n % 4 === 2) { const c = FAN[Math.floor(n / 8) % 4]; for (const o of [3.6, -3.6]) { paint.quad(at(p, o - 0.35, p.y + HIGH - 0.08), at(p, o + 0.35, p.y + HIGH - 0.08), at(q, o + 0.35, q.y + HIGH - 0.08), at(q, o - 0.35, q.y + HIGH - 0.08), 0xfff3d6); } if (n % 8 === 2) pool(light, p, 0, 17, 13, c, 0.4); }
       }
-      // The two gates
-      const first = S.findIndex(roofed), last = N - 1 - [...S].reverse().findIndex(roofed);
+      function hall(p, q, n, paint, light) {
+        const step = n % EVERY, k = Math.floor(n / EVERY), ring = c => RINGS[c % 3], here = ring(k), next = ring(k + 1);
+        // How much of the ring's colour lies on the wall at this end and at the far end of the piece
+        const tone = (c, r) => (r === p ? (step === 0 ? mix(c, here, 0.6) : step === 1 ? mix(c, here, 0.14) : mix(c, next, 0.14)) : step === 0 ? mix(c, here, 0.14) : step === 1 ? mix(c, next, 0.14) : mix(c, next, 0.6));
+        for (const side of [1, -1]) {
+          const a = side > 0 ? p : q, b = side > 0 ? q : p, w = (r, y, o) => at(r, side * (W - (o || 0)), r.y + y);
+          paint.fade(w(b, 0), w(b, HIGH), w(a, HIGH), w(a, 0), tone(BASE, b), tone(BASE, a));
+          for (const [y, h] of [[1.45, 0.24], [3.95, 0.1]]) paint.quad(w(a, y, 0.06), w(b, y, 0.06), w(b, y + h, 0.06), w(a, y + h, 0.06), mix(here, 0xffffff, 0.15));
+          if (step !== 1) continue;
+          const on = (f, y) => { const x = p.x + (q.x - p.x) * f, z = p.z + (q.z - p.z) * f, o = side * (W - 0.07); return [x + (p.tz + (q.tz - p.tz) * f) * o, p.y + (q.y - p.y) * f + y, z - (p.tx + (q.tx - p.tx) * f) * o]; };
+          for (const f of [0, 0.5]) for (const [y0, y1, x0, x1] of [[2.05, 2.8, 0, 0.35], [2.8, 3.55, 0.35, 0]]) {
+            const c = [on(f + x0, y0), on(f + x0 + 0.24, y0), on(f + x1 + 0.24, y1), on(f + x1, y1)];
+            if (side > 0) paint.quad(c[0], c[1], c[2], c[3], 0xfff0c9); else paint.quad(c[1], c[0], c[3], c[2], 0xfff0c9);
+          }
+        }
+        paint.fade(at(p, -W, p.y + HIGH), at(p, W, p.y + HIGH), at(q, W, q.y + HIGH), at(q, -W, q.y + HIGH), tone(ROOF, p), tone(ROOF, q));
+        if (step === 1) for (const o of [3.6, -3.6]) paint.quad(at(p, o - 0.35, p.y + HIGH - 0.08), at(p, o + 0.35, p.y + HIGH - 0.08), at(q, o + 0.35, q.y + HIGH - 0.08), at(q, o - 0.35, q.y + HIGH - 0.08), 0xfff3d6);
+        if (step) return;
+        // The ring: a bright edge towards the driver and a paler inner side
+        const D = 0.42, L = 0.5, far = (o, y) => { const b = at(p, o, p.y + y); return [b[0] + p.tx * L, b[1] + p.slope * L, b[2] + p.tz * L]; }, near = (o, y) => at(p, o, p.y + y), pale = mix(here, 0xffffff, 0.55), Y = HIGH - D;
+        for (const s of [1, -1]) {
+          const o = s * W, i = s * (W - D);
+          if (s > 0) paint.quad(near(o, 0), near(i, 0), near(i, Y), near(o, Y), here, 1.1); else paint.quad(near(i, 0), near(o, 0), near(o, Y), near(i, Y), here, 1.1);
+          if (s > 0) paint.quad(near(i, 0), far(i, 0), far(i, Y), near(i, Y), pale); else paint.quad(far(i, 0), near(i, 0), near(i, Y), far(i, Y), pale);
+        }
+        paint.quad(near(W, Y), near(-W, Y), near(-W, HIGH), near(W, HIGH), here, 1.1);
+        paint.quad(near(-W, Y), near(W, Y), far(W, Y), far(-W, Y), pale);
+        if (k % 2 === 0) pool(light, p, 0, 11, 6, here, 0.4);
+      }
+      // The two gates; the logo hangs over the one people drive in through
       for (const [p, turn] of [[S[first], Math.PI], [S[last], 0]]) {
-        const { paint, light } = piece(p === S[first] ? first : last), y = p.y + HIGH, yaw = p.h + turn, mid = (y + 3.4) / 2, d = turn ? -0.3 : 0.3;
-        paint.box(p.x, y - 0.1, p.z, W * 2 + 3, 3.4 - y, 0.9, 0x7a6bc9, yaw);
-        paint.board(p.x + p.tx * d * 2, 1.5, p.z + p.tz * d * 2, 13, 3.25, yaw, UV.under);
-        for (let k = 0; k < 8; k++) { const o = (k - 3.5) * W / 4, b = at(p, o, y + 0.15); paint.board(b[0] + p.tx * d * 2, b[1], b[2] + p.tz * d * 2, W / 4, 0.3, yaw, null, FAN[k % 4]); }
-        light.board(p.x + p.tx * d * 3, 1.5, p.z + p.tz * d * 3, 24, 9, yaw, UV.glow, 0xfacc15, 0.28);
+        const { paint, light } = piece(turn ? first : last), y = p.y + HIGH, yaw = p.h + turn, d = turn ? -0.6 : 0.6;
+        const hang = (o, w, h, art, out) => { const b = at(p, o, 1.62); paint.board(b[0] + p.tx * d * out, b[1], b[2] + p.tz * d * out, w, h, yaw, art); };
+        paint.box(p.x, y - 0.1, p.z, W * 2 + 3, 3.5 - y, 0.9, 0x5a4eac, yaw);
+        if (turn) { hang(0, 13.4, 3.09, UV.name, 1); for (const o of [10.4, -10.4]) hang(o, 6.6, 1.65, UV.under, 1); } else hang(0, 13, 3.25, UV.under, 1);
+        for (const [h, o] of [[y + 0.02, 0.15], [3.3, 0.15]]) for (let k = 0; k < 8; k++) { const b = at(p, (k - 3.5) * W / 4, h + o); paint.board(b[0] + p.tx * d, b[1], b[2] + p.tz * d, W / 4, 0.28, yaw, null, FAN[k % 4], 1.1); }
+        light.halo(p.x + p.tx * d * 2, 1.6, p.z + p.tz * d * 2, 18, 5.5, yaw, 0xa78bfa, 0.3, 40);
       }
       // What carries the raised road: a wall with lit arches, seen from the streets around it
       function skirt(p, q, paint) {
@@ -447,12 +503,14 @@
           paint.quad(at(a, o(a), near(a)), at(b, o(b), near(b)), at(b, side * (wall + w), y), at(a, side * (wall + w), y), i % 8 ? 0x6156a6 : 0x695eb0, [1, 0.72]);
         }
       }
-      const base = sheet(), open = S.filter((p, i) => i % 3 === 0 && p.y < -0.03 && !roofed(p)), cell = 30;
-      const tile = (x, z, w) => base.quad([x, LOW, z + w], [x + w, LOW, z + w], [x + w, LOW, z], [x, LOW, z], (x / w + z / w) & 1 ? 0x3a3277 : 0x3e367d);
-      for (let x = -600; x < 180; x += cell) for (let z = -360; z < 600; z += cell) {
-        if (!open.some(p => Math.hypot(p.x - x - 15, p.z - z - 15) < wall + 24)) { tile(x, z, cell); continue; }
-        for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) { const px = x + a * 6, pz = z + b * 6; if (!open.some(p => Math.hypot(p.x - px - 3, p.z - pz - 3) < wall + 1.4)) tile(px, pz, 6); }
-      }
+      const base = sheet(), open = S.filter((p, i) => i % 3 === 0 && p.y < -0.03 && !roofed(p));
+      // Big tiles, and smaller ones around the open part of the underpass
+      const tile = (x, z, w) => {
+        const h = w / 2, near = open.some(p => Math.hypot(p.x - x - h, p.z - z - h) < wall + (w > 6 ? w * 0.8 : 1.4)), n = w > 30 ? 2 : 5;
+        if (!near) base.quad([x, LOW, z + w], [x + w, LOW, z + w], [x + w, LOW, z], [x, LOW, z], (x / w + z / w) & 1 ? 0x3a3277 : 0x3e367d);
+        else if (w > 6) for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) tile(x + a * w / n, z + b * w / n, w / n);
+      };
+      for (let x = -600; x < 180; x += 60) for (let z = -360; z < 600; z += 60) tile(x, z, 60);
       // The canal, with the lights of the city in it
       const c = piece(Math.round(1706 / track.gap)).paint;
       c.quad([-560, -0.7, -98], [-70, -0.7, -98], [-70, -0.7, -116], [-560, -0.7, -116], 0x2a4f9e, [1.15, 0.8]);
@@ -470,14 +528,14 @@
       end.paint.box(x, 12.6, z + 1.2, 61.5, 23.8, 1.6, 0x8577cf);
       end.paint.board(x, 24.5, z, 59.5, 22.3, Math.PI, UV.logo);
       for (let k = 0; k < 24; k++) for (const y of [12.9, 36.1]) end.paint.board(x - 29.9 + k * 2.6, y, z - 0.05, 0.9, 0.5, Math.PI, null, FAN[k % 4], 1.3);
-      end.light.board(x, 24, z - 1, 104, 62, Math.PI, UV.glow, 0x7c6cf0, 0.5);
+      end.light.halo(x, 24, z - 1, 74, 36, Math.PI, 0x7c6cf0, 0.5, 90);
       const U = UV.shops; end.paint.quad([x + 31, 0, z + 0.4], [x - 31, 0, z + 0.4], [x - 31, 5, z + 0.4], [x + 31, 5, z + 0.4], 0xffffff, 1, U);
       for (const [m, side, y, w, name] of BOARDS) {
-        const p = mark(m), { paint, light } = piece(Math.round(m / track.gap)), q = at(p, side * (wall + 5), 0), h = w * ART[name][3] / ART[name][2], yaw = p.h + Math.PI + side * 0.42;
+        const p = mark(m), { paint, light } = piece(Math.round(m / track.gap)), q = at(p, side * (wall + behind(w)), 0), h = w * ART[name][3] / ART[name][2], yaw = p.h + Math.PI + side * 0.42;
         for (const o of [-0.35, 0.35]) paint.box(q[0] + Math.cos(yaw) * w * o, 0, q[2] - Math.sin(yaw) * w * o, 0.7, y - h / 2, 0.7, 0x8d86d6, yaw);
         paint.box(q[0] - Math.sin(yaw) * 0.6, y - h / 2 - 0.4, q[2] - Math.cos(yaw) * 0.6, w + 0.8, h + 0.8, 0.9, 0x8577cf, yaw);
         paint.board(q[0], y, q[2], w, h, yaw, UV[name]);
-        light.board(q[0] + Math.sin(yaw), y, q[2] + Math.cos(yaw), w * 1.7, h * 2.4, yaw, UV.glow, 0xa78bfa, 0.35);
+        light.halo(q[0] + Math.sin(yaw), y, q[2] + Math.cos(yaw), w * 1.2, h * 1.5, yaw, 0xa78bfa, 0.35, 55);
       }
       // The metro's bridge
       const R = metro.samples, up = [0, METRO_Y, 0];
@@ -578,10 +636,11 @@
 
   window.SH_RACE_SCENES.city = {
     sky: FOG, fog: FOG, fogFrom: 90, fogTo: FAR, light: [0xe4e2ff, 0xa98fdc, 2.9], build,
+    fx: { spray: 'water', smoke: 0xc9c2f2, dust: 0x8f86c9 },
     road: {
       road: [0x3f4275, 0x383b6b], line: 0xe9e6ff, centre: 'dash', centreLine: 0xfacc15, kerb: [0xf8fafc, 0xfb5f7c], ground: [0x6156a6, 0x695eb0], verge: 0x564c98, groundWidth: 0,
       wall: [0xb9b0f5, 0xfb7185], barrier: 'concrete', wet: 0.8, sheen: 0xa78bfa, shine: 0.5, signs: 1.3,
     },
   };
-  window.SH_RACE_CITY = { plan, METRO, METRO_Y, ROOFED };
+  window.SH_RACE_CITY = { plan, METRO, METRO_Y, ROOFED, LIGHT, BOARDS, behind, sheet };
 })();

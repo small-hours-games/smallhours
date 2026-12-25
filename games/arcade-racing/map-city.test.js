@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 
 const window = {};
 for (const file of ['1-car', '2-track', '3-race', '5-map-city']) new Function('window', readFileSync(new URL(`./client/lib/${file}.js`, import.meta.url), 'utf8'))(window);
-const { createTrack, MAPS } = window.SH_RACE_TRACK, { plan, METRO, METRO_Y, ROOFED } = window.SH_RACE_CITY;
+const { createTrack, MAPS } = window.SH_RACE_TRACK, { plan, METRO, METRO_Y, ROOFED, LIGHT, BOARDS, behind, sheet } = window.SH_RACE_CITY;
 const track = createTrack(MAPS.city), S = track.samples, WALL = S[0].half + track.kerb + track.grass;
 const metro = createTrack({ points: METRO, width: 5 });
 
@@ -41,6 +41,34 @@ describe('Midnight City', () => {
       for (const p of S) if (p.y >= ROOFED && Math.hypot(p.x - x, p.z - z) < WALL + 0.5) throw new Error(`house ${o.n} on the road`);
       for (const p of metro.samples) if (Math.hypot(p.x - x, p.z - z) < 2.6) throw new Error(`house ${o.n} on the metro`);
     }
+  });
+  it('has a verge of five metres, and the big boards stand behind the wall', () => {
+    expect(track.grass).toBe(5);
+    for (const [m, side, , w] of BOARDS) for (const o of [-0.5, 0, 0.5]) {
+      const p = S[track.wrap(Math.round(m / track.gap))], yaw = p.h + Math.PI + side * 0.42, off = side * (WALL + behind(w));
+      const x = p.x + p.tz * off + Math.cos(yaw) * w * o * 0.7, z = p.z - p.tx * off - Math.sin(yaw) * w * o * 0.7;      // its posts
+      for (const q of S) if (Math.hypot(q.x - x, q.z - z) < WALL + 0.4) throw new Error(`board at ${m} m stands on the road`);
+    }
+  });
+  it('draws a light as an octagon whose corners all fade together', () => {
+    const got = {}, THREE = {
+      BufferGeometry: class { setAttribute(k, v) { got[k] = v; } computeBoundingSphere() {} },
+      Mesh: class {}, Float32BufferAttribute: class { constructor(a) { this.a = a; } }, Uint8BufferAttribute: class { constructor(a) { this.a = a; } },
+    };
+    const m = sheet();
+    m.halo(10, 5, 20, 4, 2, 0.7, 0xffffff, 0.5, 30);
+    expect(m.count()).toBe(6);
+    m.build(THREE, null, { add() {} });
+    const P = got.position.a, spot = got.spot.a;
+    let area = 0;
+    for (let t = 0; t < 18; t += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => P.slice((t + k) * 3, (t + k) * 3 + 3)), u = b.map((v, j) => v - a[j]), w = c.map((v, j) => v - a[j]);
+      area += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2;
+    }
+    expect(area).toBeCloseTo(4 * 2 * 0.828, 1);
+    for (let k = 0; k < 18; k++) spot.slice(k * 4, k * 4 + 4).forEach((v, j) => expect(v).toBeCloseTo([10, 5, 20, 30][j], 5));
+    expect(LIGHT.gone).toBeLessThan(1);
+    expect(LIGHT.fade).toBeLessThan(LIGHT.far);
   });
   it('lets the metro pass well over the cars', () => {
     let crossings = 0;

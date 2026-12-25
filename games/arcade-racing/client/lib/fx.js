@@ -2,7 +2,9 @@
 // feeling of speed. Four draw calls at most, whatever happens: every kind is one mesh with a fixed number of
 // places, and the shaders move what was born, so the CPU only writes new ones. Nothing is allocated while driving.
 //
-// A map may say in SH_RACE_SCENES.<id>.fx: { spray: 'water' | 'snow' | 'none', dust: 0xcolour, smoke: 0xcolour }.
+// A map may say in SH_RACE_SCENES.<id>.fx: { spray: 'water' | 'snow' | 'none', and as 0xcolours
+// dust (beside the road, and off snow), smoke (tyres), clod (bits of ground), water (drops), skid }. What it leaves
+// out is made from its fog and its ground.
 (function () {
   'use strict';
 
@@ -32,9 +34,9 @@
       spray,
       smoke: fx.smoke ?? shade(0xf4f6fb),
       dust: fx.dust ?? (spray === 'snow' ? mixColor(shade(0xffffff), 0xf4f8ff, 0.7) : shade(mixColor(typeof ground === 'number' ? ground : 0x6fbf5a, 0xd9c08a, 0.6))),
-      clod: spray === 'snow' ? 0xffffff : typeof ground === 'number' ? mixColor(ground, 0x3b2f1c, 0.25) : 0x5a8f3f,
-      water: typeof air === 'number' ? mixColor(air, 0xd6ecff, 0.75 + day * 0.25) : 0xd6ecff,
-      skid: spray === 'snow' ? [0x9db2cf, 0.36] : [0x121726, spray === 'water' ? 0.34 : 0.5],
+      clod: fx.clod ?? (spray === 'snow' ? 0xffffff : typeof ground === 'number' ? mixColor(ground, 0x3b2f1c, 0.25) : 0x5a8f3f),
+      water: fx.water ?? (typeof air === 'number' ? mixColor(air, 0xd6ecff, 0.75 + day * 0.25) : 0xd6ecff),
+      skid: spray === 'snow' ? [fx.skid ?? 0x9db2cf, 0.36] : [fx.skid ?? 0x121726, spray === 'water' ? 0.34 : 0.5],
     };
   }
 
@@ -106,7 +108,7 @@
       float v = position.y, w = aPos.w, seed = aDir.w;
       vec3 p = aPos.xyz;
       vCol = aCol; vUv = position;
-      vBeat = uTime * 55. + seed;
+      vBeat = mod(uTime * 55. + seed, 6.2832);      // kept small: the pixels count in half precision
       vec4 mv;
       if (position.z < .5) {
         p += aDir.xyz * v * (1. + .13 * sin(uTime * 47. + seed) + .08 * sin(uTime * 83. + seed * 2.));
