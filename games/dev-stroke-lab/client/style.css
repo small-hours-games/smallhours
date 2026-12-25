@@ -1,0 +1,28 @@
+/* Stroke Lab */
+.st-pad {
+  position: fixed; inset: 64px 0 0; z-index: 20;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 24px;
+  padding: 32px 20px max(28px, env(safe-area-inset-bottom));
+  background: #0b1530; color: #fff; font-family: 'Fredoka', sans-serif; text-align: center;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.st-pad[data-side="glass"] { background: #b81f2d; }
+.st-pad[data-side="back"] { background: #20242e; }
+.st-copy { margin-block: auto; }
+.st-step { font-size: 1.05rem; }
+.st-title { margin-top: 8px; font-size: 2.5rem; font-weight: 700; line-height: 1.1; text-wrap: balance; }
+.st-how { margin-top: 14px; font-size: 1.25rem; text-wrap: balance; }
+.st-count { margin-top: 20px; font-size: 5.5rem; font-weight: 700; line-height: 1; }
+.st-buttons { display: grid; gap: 12px; }
+.st-pad button { min-height: 60px; border: 0; border-radius: 16px; font: inherit; font-size: 1.3rem; font-weight: 600; }
+.st-pad button[hidden] { display: none; }
+.st-go { background: #fff; color: #0b1530; }
+.st-again { background: #0b1530; color: #fff; }
+
+.st-tv { height: 100%; display: grid; place-content: center; gap: 48px; padding: 40px; color: #fff; font-family: 'Fredoka', sans-serif; text-align: center; }
+.st-tv-who { font-size: 1.9rem; }
+.st-tv-title { font-size: 5.4rem; font-weight: 700; line-height: 1.05; }
+.st-tv-how { margin-top: 12px; font-size: 2.1rem; }
+.st-tv-dots { margin-top: 26px; display: flex; justify-content: center; gap: 14px; }
+.st-tv-dots i { width: 26px; height: 26px; border-radius: 50%; border: 3px solid #fff; }
+.st-tv-dots i.is-on { background: #facc15; border-color: #facc15; }

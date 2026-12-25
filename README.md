@@ -83,7 +83,7 @@ All eleven lobby games below are built in and discovered automatically at startu
 
 Solo players automatically get AI seats from the robot cast (**Nova-7**, **Glitch**, **Prof. Byte**, **Turbo**, and **Echo**), complete with animated TV vector rigs and in-game quips. Bots fill empty seats cleanly and never earn session points.
 
-Experimental / hidden games included in `games/` (`Small Hours Racing`, `Secret Agent`, `Bluff Quiz`, `Freeze!`, `Högt/Lågt`, `Uno`, and the `Sensor Lab` telemetry tool) stay out of the public lobby unless toggled in `/admin`.
+Experimental / hidden games included in `games/` (`Small Hours Racing`, `Secret Agent`, `Bluff Quiz`, `Freeze!`, `Högt/Lågt`, `Uno`, the `Sensor Lab` telemetry tool, and the `Stroke Lab` recorder for table tennis strokes) stay out of the public lobby unless toggled in `/admin`.
 
 ---
 
