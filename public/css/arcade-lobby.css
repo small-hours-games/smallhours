@@ -173,14 +173,14 @@
 .cabinet .has-picture .tile-votes { align-self: start; margin-top: calc(4 * var(--u)); }
 :is(.host-screen #hostVotes, .phone-lobby).has-4 .cabinet .has-picture .lobby-game-name { font-size: calc(19 * var(--u)); -webkit-line-clamp: 1; }
 :is(.host-screen #hostVotes, .phone-lobby).has-4 .cabinet .has-picture .lobby-game-description { font-size: calc(13 * var(--u)); }
-/* Posters: the picture on top, the words under it. */
-.host-screen:not(.in-game) #hostVotes .cabinet:is(.is-big, .is-roomy) .lobby-game-option.has-picture { align-items: end; padding: calc(12 * var(--u)) calc(14 * var(--u)) calc(15 * var(--u)) calc(16 * var(--u)); }
-.cabinet:is(.is-big, .is-roomy) .has-picture .tile-art img { width: 100%; height: 68%; max-height: calc(210 * var(--u)); object-position: 62% center; }
-.cabinet:is(.is-big, .is-roomy) .has-picture .tile-art::after {
+/* Posters, one or two games in a section: the picture on top, the words under it. Three stay rows: a poster that low would cut its picture in half. */
+.host-screen:not(.in-game) #hostVotes .cabinet.is-big .lobby-game-option.has-picture { align-items: end; padding: calc(12 * var(--u)) calc(14 * var(--u)) calc(15 * var(--u)) calc(16 * var(--u)); }
+.cabinet.is-big .has-picture .tile-art img { width: 100%; height: 68%; max-height: calc(210 * var(--u)); object-position: 62% center; }
+.cabinet.is-big .has-picture .tile-art::after {
   background: linear-gradient(0deg, var(--game-color, var(--game-quiz)) calc(5 * var(--u)), transparent 0),
     linear-gradient(0deg, var(--night) 32%, rgba(11, 21, 48, 0.6) 48%, rgba(11, 21, 48, 0) 68%);
 }
-.cabinet:is(.is-big, .is-roomy) .has-picture .tile-text { max-width: none; }
+.cabinet.is-big .has-picture .tile-text { max-width: none; }
 :is(.host-screen #hostVotes, .phone-lobby) .cabinet.is-big .has-picture .lobby-game-name { font-size: calc(32 * var(--u)); }
 :is(.host-screen #hostVotes, .phone-lobby):not(.has-4) .cabinet.is-roomy .has-picture .lobby-game-name { font-size: calc(26 * var(--u)); }
 :is(.host-screen #hostVotes, .phone-lobby) .cabinet.is-dense .has-picture .lobby-game-name { font-size: calc(20 * var(--u)); }
@@ -322,10 +322,10 @@
   padding: 8px 10px 12px 13px; background: var(--night); color: #fff; box-shadow: none;
 }
 .phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet .lobby-game-option.has-picture.is-selected { box-shadow: 0 0 0 3px #fff; }
-.phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet:is(.is-big, .is-roomy) .lobby-game-option.has-picture { min-height: 178px; align-items: end; padding: 12px 10px 15px 12px; }
-.phone-lobby .cabinet:is(.is-big, .is-roomy) .has-picture .tile-art img { height: 58%; }
-.phone-lobby .cabinet:is(.is-big, .is-roomy) .has-picture :is(.tile-text, .tile-votes) { grid-area: auto; }
-.phone-lobby .cabinet:is(.is-big, .is-roomy) .has-picture .tile-votes { align-self: start; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet.is-big .lobby-game-option.has-picture { min-height: 178px; align-items: end; padding: 12px 10px 15px 12px; }
+.phone-lobby .cabinet.is-big .has-picture .tile-art img { height: 58%; }
+.phone-lobby .cabinet.is-big .has-picture :is(.tile-text, .tile-votes) { grid-area: auto; }
+.phone-lobby .cabinet.is-big .has-picture .tile-votes { align-self: start; }
 .phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet .has-picture .lobby-game-name { font-size: 21px; }
 .phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet.is-big .has-picture .lobby-game-name { font-size: 23px; }
 .phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet .lobby-game-option.has-picture:disabled { background: var(--night-raised); color: var(--night-muted); }
