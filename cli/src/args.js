@@ -6,7 +6,7 @@ export function parseArgs(argv, { booleans = [] } = {}) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { positional.push(...argv.slice(i + 1)); break; }
-    if (!a.startsWith('--') || a === '--') { positional.push(a); continue; }
+    if (!a.startsWith('--')) { positional.push(a); continue; }
     const body = a.slice(2);
     const eq = body.indexOf('=');
     if (eq >= 0) { flags[norm(body.slice(0, eq))] = body.slice(eq + 1); continue; }
