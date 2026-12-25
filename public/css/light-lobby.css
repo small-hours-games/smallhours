@@ -108,6 +108,8 @@
 [data-game="dev-sensor-lab"] .lobby-game-icon { background: linear-gradient(145deg,#22d3ee,#0891b2); }
 [data-game="radar-lab"] .lobby-game-icon,
 [data-game="dev-radar-lab"] .lobby-game-icon { background: linear-gradient(145deg,#a78bfa,#7c3aed); }
+[data-game="pingpong"] .lobby-game-icon,
+[data-game="arcade-ping-pong"] .lobby-game-icon { background: linear-gradient(145deg,#fb7185,#be123c); }
 [data-game="freeze"] .lobby-game-icon,
 [data-game="arcade-freeze"] .lobby-game-icon { background: linear-gradient(145deg,#38bdf8,#0284c7); }
 [data-game="card-uno"] .lobby-game-icon,
@@ -1321,6 +1323,7 @@ body.in-game .mascot-duel-stage {
   --game-sensor-lab: #22d3ee;
   --game-radar-lab: #a78bfa;
   --game-freeze: #38bdf8;
+  --game-pingpong: #be123c;
   --game-uno: #f87171;
   --game-hilow: #60a5fa;
 }
@@ -1517,6 +1520,10 @@ body.in-game .mascot-duel-stage {
 .phone-screen #lobbySection .lobby-game-option[data-game="radar-lab"],
 .host-screen:not(.in-game) .lobby-game-option[data-game="dev-radar-lab"],
 .phone-screen #lobbySection .lobby-game-option[data-game="dev-radar-lab"] { --game-color: var(--game-radar-lab); background: var(--game-radar-lab); }
+.host-screen:not(.in-game) .lobby-game-option[data-game="pingpong"],
+.phone-screen #lobbySection .lobby-game-option[data-game="pingpong"],
+.host-screen:not(.in-game) .lobby-game-option[data-game="arcade-ping-pong"],
+.phone-screen #lobbySection .lobby-game-option[data-game="arcade-ping-pong"] { --game-color: var(--game-pingpong); background: var(--game-pingpong); }
 .host-screen:not(.in-game) .lobby-game-option[data-game="freeze"],
 .phone-screen #lobbySection .lobby-game-option[data-game="freeze"],
 .host-screen:not(.in-game) .lobby-game-option[data-game="arcade-freeze"],

@@ -1,0 +1,74 @@
+/* Small Hours Ping Pong. The phone is one side of a racket: rubber from edge to edge, a grip below. */
+.pp-pad {
+  position: fixed;
+  inset: 64px 0 0;
+  z-index: 20;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 1fr 24%;
+  background: var(--pp-rubber, #d92b3a);
+  color: #fff;
+  font-family: 'Fredoka', sans-serif;
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The pimples of the rubber: one still picture, nothing moves here. */
+.pp-rubber {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, rgba(0, 0, 0, 0.2) 0 2px, transparent 2.6px);
+  background-size: 13px 13px;
+}
+
+.pp-copy {
+  position: relative;
+  align-self: center;
+  padding: 0 24px;
+}
+
+.pp-title { font-size: 2rem; font-weight: 700; line-height: 1.15; text-wrap: balance; }
+.pp-hint { margin-top: 10px; font-size: 1.1rem; }
+.pp-score { margin-top: 14px; font-size: 5rem; font-weight: 700; line-height: 1; }
+
+.pp-grip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #c98d4e;
+  border-top: 10px solid #0b1530;
+  color: #0b1530;
+  font-weight: 600;
+}
+
+/* Where the ball met the rubber */
+.pp-flash {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 160px;
+  height: 160px;
+  margin: -80px 0 0 -80px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* TV */
+.pp-tv, .pp-stage { position: relative; width: 100%; height: 100%; }
+.pp-tv { background: #0b1530; }
+.pp-note {
+  position: absolute;
+  bottom: 5%;
+  padding: 10px 22px;
+  border-radius: 14px;
+  background: #0b1530;
+  color: #fff;
+  font: 600 1.5rem 'Fredoka', sans-serif;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
