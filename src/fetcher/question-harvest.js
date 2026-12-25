@@ -16,6 +16,8 @@ const BATCH_SIZES = [50, 25, 10, 5];
 // It allows about one request per 5 seconds per IP.
 const API_SPACING_MS = 5500;
 const MAX_REQUESTS_PER_BUCKET = 30;
+// Several servers can share one address (live and test do) and take each other's turn.
+const MAX_BUSY_ANSWERS = 12;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
 const USED_UP = new Set(['NO_RESULTS', 'TOKEN_EXHAUSTED']);
@@ -53,11 +55,18 @@ async function mergeInto(path, questions) {
 async function fetchBucket(categoryId, difficulty, token, pause) {
   const questions = [];
   let size = 0;
+  let busy = 0;
   for (let i = 0; i < MAX_REQUESTS_PER_BUCKET && size < BATCH_SIZES.length; i++) {
     await pause();
     const result = await fetchFromApi(categoryId, BATCH_SIZES[size], { difficulty, token });
     if (result.ok) questions.push(...result.questions.map(q => ({ ...q, id: stableId(q) })));
     else if (USED_UP.has(result.error.code)) size++;
+    else if (result.error.code === 'RATE_LIMITED' && busy < MAX_BUSY_ANSWERS) {
+      // An uneven wait, so two servers that started together drift apart.
+      busy++;
+      i--;
+      await pause(1 + Math.random() * 3);
+    }
     else return { ok: false, questions, error: result.error };
   }
   return { ok: true, questions };
@@ -77,7 +86,7 @@ export async function harvestQuestions({ dataDir = DATA_DIR, spacingMs = API_SPA
     .filter(({ key }) => !(now() - fetchedAt[key] < WEEK_MS));
   if (due.length === 0) return { added: 0, done: true };
 
-  const pause = () => wait(spacingMs);
+  const pause = (times = 1) => wait(spacingMs * times);
   await pause();
   const session = await requestToken();
   if (!session.ok) {

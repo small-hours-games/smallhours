@@ -53,6 +53,16 @@ describe('Fetching the whole question pool', () => {
     expect((await bucket('9.json'))[0].id).toMatch(/^otdb_[a-f0-9]{12}$/);
   });
 
+  it('waits and carries on when another server on the same address took its turn', async () => {
+    source({ easy: 20, medium: 5, hard: 0 });
+    const answer = fetchQuestions.getMockImplementation();
+    let n = 0;
+    fetchQuestions.mockImplementation(async (...args) => (n++ % 2 === 0
+      ? { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests' } }
+      : answer(...args)));
+    expect(await harvestQuestions({ dataDir, spacingMs: 0, categories: [9] })).toEqual({ added: 25, done: true });
+  });
+
   it('keeps the questions already on disk', async () => {
     source({ easy: 5, medium: 0, hard: 0 });
     await mkdir(join(dataDir, 'questions'), { recursive: true });
