@@ -22,6 +22,8 @@ services:
       start_period: 10s
     volumes:
       - small-hours-dev-data:/app/data
+      # Voice clips are shared with production, so each ElevenLabs line is paid for once
+      - /opt/small-hours/data/audio:/app/data/audio
       - /etc/localtime:/etc/localtime:ro
     logging:
       driver: json-file
