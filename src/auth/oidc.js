@@ -83,8 +83,9 @@ export function setSessionCookie(req, res, user) {
 }
 
 export function clearAdminCookies(req, res) {
-  res.append('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
-  res.append('Set-Cookie', `${TX_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  const flags = cookieFlags(req, 0);
+  res.append('Set-Cookie', `${SESSION_COOKIE}=; ${flags}`);
+  res.append('Set-Cookie', `${TX_COOKIE}=; ${flags}`);
 }
 
 export function getAdminSession(req) {
