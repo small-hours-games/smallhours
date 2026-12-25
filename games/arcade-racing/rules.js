@@ -1,0 +1,57 @@
+// Small Hours Racing: the result. The TV drives the race; the server starts it, keeps the laps the
+// players chose and takes the finishing order once.
+
+export const LAPS = 3;
+export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
+
+export default {
+  setup({ players, config = {} }) {
+    const ids = players.map(p => (typeof p === 'string' ? p : (p.id ?? p.playerId)));
+    const laps = Number.isInteger(config.laps) && config.laps >= 1 && config.laps <= 9 ? config.laps : LAPS;
+    return {
+      phase: 'playing', // playing | finished
+      players: ids,
+      laps,
+      map: typeof config.map === 'string' ? config.map.slice(0, 20) : 'test',
+      seed: Number.isInteger(config.seed) ? config.seed : Math.floor(Math.random() * 1e9),
+      scores: Object.fromEntries(ids.map(id => [id, 0])),
+      results: null,
+      winner: null,
+    };
+  },
+
+  actions: {
+    /**
+     * Sent by the TV through a phone, and again until it is in. places: { playerId: place }, counted
+     * among all cars, the computer's too, so a player's best is not always first.
+     */
+    reportRace(state, { places, times }) {
+      const same = { state, events: [] };
+      if (state.phase !== 'playing' || !places || typeof places !== 'object') return same;
+      const place = id => (Number.isInteger(places[id]) && places[id] >= 1 && places[id] <= 8 ? places[id] : null);
+      if (!state.players.every(place)) return same;
+      if (new Set(state.players.map(place)).size !== state.players.length) return same;
+      const order = [...state.players].sort((a, b) => place(a) - place(b));
+      const time = id => (Number.isFinite(times?.[id]) && times[id] > 0 ? Math.round(times[id] * 100) / 100 : null);
+      return {
+        state: {
+          ...state,
+          phase: 'finished',
+          scores: Object.fromEntries(state.players.map(id => [id, POINTS[place(id) - 1]])),
+          results: order.map(id => ({ id, place: place(id), time: time(id) })),
+          winner: order[0],
+        },
+        events: [{ type: 'gameEnded', winnerId: order[0] }],
+      };
+    },
+  },
+
+  view(state) {
+    const { phase, players, laps, map, seed, scores, results, winner } = state;
+    return { phase, players, laps, map, seed, scores, results, winner };
+  },
+
+  endIf(state) {
+    return state.phase === 'finished' ? { winner: state.winner, scores: state.scores } : null;
+  },
+};
