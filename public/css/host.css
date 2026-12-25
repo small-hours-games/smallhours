@@ -444,3 +444,7 @@ body.game-immersive .connection-status { backdrop-filter: none; -webkit-backdrop
 .quiz-display .answer-points { font-weight: 800; font-variant-numeric: tabular-nums; }
 .quiz-display .answer-time { font-size: 0.85em; font-variant-numeric: tabular-nums; }
 .score-value { font-variant-numeric: tabular-nums; }
+
+/* Says what the reveal picture shows when it is not simply the answer. */
+.quiz-image-wrap { flex-direction: column; align-items: center; gap: 4px; }
+.quiz-image-caption { font-size: 1.1rem; font-weight: 600; color: #a9b6d3; }

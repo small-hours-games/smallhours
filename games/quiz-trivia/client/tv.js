@@ -186,7 +186,8 @@
         const q = msg.question || {};
         // The answer's picture, as a reward once everyone has answered.
         const imageHtml = q.image && !q.media
-          ? '<div class="quiz-image-wrap quiz-reveal-image"><img src="' + escapeHtml(q.image) + '" alt="" class="quiz-question-image" loading="eager" onerror="this.parentElement.style.display=\'none\'"></div>'
+          ? '<div class="quiz-image-wrap quiz-reveal-image"><img src="' + escapeHtml(q.image) + '" alt="" class="quiz-question-image" loading="eager" onerror="this.parentElement.style.display=\'none\'">' +
+              (q.imageCaption ? '<span class="quiz-image-caption">' + escapeHtml(q.imageCaption) + '</span>' : '') + '</div>'
           : '';
         let html = '<div class="quiz-display reveal-phase">' +
           '<div class="quiz-question-text">' + escapeHtml(q.text || '') + '</div>' +

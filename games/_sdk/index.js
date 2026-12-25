@@ -279,7 +279,10 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
             difficulty: question.difficulty,
           };
           // The picture shows the answer: only at the reveal.
-          if (question.image && !question.media && state.phase === 'reveal') base.question.image = question.image;
+          if (question.image && !question.media && state.phase === 'reveal') {
+            base.question.image = question.image;
+            if (question.imageCaption) base.question.imageCaption = question.imageCaption;
+          }
           if (question.media) {
             base.question.media = state.phase === 'reveal' ? { ...question.media } : { preview: question.media.preview };
           }

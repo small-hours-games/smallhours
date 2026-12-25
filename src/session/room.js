@@ -429,9 +429,10 @@ export class Room {
 
     // Let the game definition prepare its own config (fetch questions, load files, etc.)
     if (entry.prepare) {
-      // Oldest first: what other rooms played this month, then what this room has seen.
-      const seen = new Set((await questionHistory.recent()).filter(id => !this.usedQuestionIds.has(id)));
-      for (const id of this.usedQuestionIds) seen.add(id);
+      // Oldest first. Trivia has one queue for all rooms; anything else is this room's own memory.
+      const queue = await questionHistory.queue();
+      const queued = new Set(queue);
+      const seen = new Set([...[...this.usedQuestionIds].filter(id => !queued.has(id)), ...queue]);
       const result = await entry.prepare(gameConfig, { usedQuestionIds: seen });
       gameConfig = result.config;
       for (const id of result.trackIds ?? []) {
@@ -440,7 +441,7 @@ export class Room {
       }
       // Only trivia: Music Quiz picks from live playlists, custom quizzes own a fixed list.
       const trivia = (result.trackIds ?? []).filter(id => id.startsWith('otdb_'));
-      if (trivia.length) await questionHistory.record(trivia);
+      this.queuedQuestions = trivia.length ? { ids: trivia, undo: await questionHistory.record(trivia) } : null;
     }
 
     this.lastActivity = Date.now();
@@ -473,7 +474,21 @@ export class Room {
     this.lastActivity = Date.now();
   }
 
+  /** Questions the game never got to keep their place in the queue. */
+  releaseUnshownQuestions() {
+    const { queuedQuestions, game } = this;
+    this.queuedQuestions = null;
+    if (!queuedQuestions || !game?.state?.questions) return;
+    const { questions, currentQuestion, phase } = game.state;
+    const shown = phase === 'countdown' || phase === 'between' ? currentQuestion : currentQuestion + 1;
+    const unshown = questions.slice(shown).map(q => q.id);
+    if (unshown.length === 0) return;
+    for (const id of unshown) this.usedQuestionIds.delete(id);
+    questionHistory.release(unshown, queuedQuestions.undo).catch(() => {});
+  }
+
   endGame() {
+    this.releaseUnshownQuestions();
     abortPotGame(this);   // a pot game stopped before its end opens the pot again
     this.stateVersion += 1;
     this.lastActivity = Date.now();

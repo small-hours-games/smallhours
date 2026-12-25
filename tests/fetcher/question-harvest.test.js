@@ -91,23 +91,30 @@ describe('Fetching the whole question pool', () => {
   });
 });
 
-describe('Questions played lately, in any room', () => {
-  it('survives a restart, oldest first, and forgets after a month', async () => {
+describe('The question queue, shared by all rooms', () => {
+  it('survives a restart, and a shown question goes to the back', async () => {
     const path = join(dataDir, 'history.json');
     let now = 1000 * DAY;
     const first = createQuestionHistory({ path, now: () => now });
     await first.record(['a', 'b']);
-    now += 10 * DAY;
+    now += 400 * DAY;
     await first.record(['c', 'a']);
-    const second = createQuestionHistory({ path, now: () => now });
-    expect(await second.recent()).toEqual(['b', 'c', 'a']);
-    now += 25 * DAY;
-    expect(await second.recent()).toEqual(['c', 'a']);
+    expect(await createQuestionHistory({ path, now: () => now }).queue()).toEqual(['b', 'c', 'a']);
+  });
+
+  it('gives questions that were never shown their old place back', async () => {
+    let now = 1;
+    const history = createQuestionHistory({ path: null, now: () => now++ });
+    await history.record(['a']);
+    await history.record(['b']);
+    const undo = await history.record(['a', 'new']);
+    await history.release(['a', 'new'], undo);
+    expect(await history.queue()).toEqual(['a', 'b']);
   });
 
   it('starts empty when the file is broken', async () => {
     const path = join(dataDir, 'history.json');
     await writeFile(path, '{oops');
-    expect(await createQuestionHistory({ path }).recent()).toEqual([]);
+    expect(await createQuestionHistory({ path }).queue()).toEqual([]);
   });
 });

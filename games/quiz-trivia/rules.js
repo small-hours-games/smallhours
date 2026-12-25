@@ -3,7 +3,6 @@ import {
   defaultSdk,
   quizEngine,
   PHASE_DURATIONS,
-  easierFirst,
 } from '../_sdk/index.js';
 
 let fetchQuestions = defaultSdk.content.fetchQuestions;
@@ -34,8 +33,7 @@ const quiz = {
       throw new Error(`Failed to fetch questions: ${result.error.message}`);
     }
 
-    // Shuffle the full pool, then prefer unseen questions. Set insertion order
-    // records recency so exhausted pools rotate oldest questions first.
+    // usedQuestionIds is ordered by when each question was last shown, oldest first.
     let candidates = result.questions;
     if (candidates.filter(q => !usedQuestionIds.has(q.id)).length < amount) {
       const supplement = await fetchQuestions(config.categoryId, amount);
@@ -50,8 +48,10 @@ const quiz = {
     const unused = pool.filter(q => !recency.has(q.id));
     const repeats = pool.filter(q => recency.has(q.id))
       .sort((a, b) => recency.get(a.id) - recency.get(b.id));
-    const ordered = [...easierFirst(unused), ...easierFirst(repeats)]
-      .sort((a, b) => (a.difficulty === 'hard') - (b.difficulty === 'hard'));
+    // Every question gets its turn before any comes again: unseen ones first (easy, medium,
+    // then hard), after them the one that was shown longest ago.
+    const level = q => ({ easy: 0, medium: 1 }[q.difficulty] ?? 2);
+    const ordered = [...unused.sort((a, b) => level(a) - level(b)), ...repeats];
     // A few spares: a question the AI review turned down is swapped for the next one.
     const shortlist = await enrichQuestionsWithImages(ordered.slice(0, amount + SPARE_QUESTIONS));
     const approved = shortlist.filter(q => q?.review?.ok !== false);

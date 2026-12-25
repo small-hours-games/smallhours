@@ -85,11 +85,28 @@ describe('Quiz start flow', () => {
     expect(room.game.state.questions.map(q => q.id)).toEqual(['e1', 'm1']);
   });
 
-  it('replays an easy question before serving a new hard one', async () => {
-    room.usedQuestionIds.add('e1');
-    fetchQuestions.mockResolvedValue({ ok: true, questions: [levelled('h1', 'hard'), levelled('e1', 'easy')] });
-    await room.startGame('quiz', { questionCount: 1 });
-    expect(room.game.state.questions[0].id).toBe('e1');
+  it('gives every question its turn, hard ones too, before any comes again', async () => {
+    const all = [levelled('otdb_h', 'hard'), levelled('otdb_m', 'medium'), levelled('otdb_e', 'easy')];
+    fetchQuestions.mockResolvedValue({ ok: true, questions: all });
+    const order = [];
+    for (let i = 0; i < 7; i++) {
+      const next = new Room('R' + i); // a new room each time: the queue is shared
+      next.addPlayer('Alice');
+      await next.startGame('quiz', { questionCount: 1 });
+      order.push(next.game.state.questions[0].id.slice(-1));
+    }
+    expect(order.join('')).toBe('emhemhe');
+  });
+
+  it('keeps the place of questions nobody got to see when a game stops early', async () => {
+    const all = ['otdb_1', 'otdb_2', 'otdb_3'].map(id => levelled(id, 'easy'));
+    fetchQuestions.mockResolvedValue({ ok: true, questions: all });
+    await room.startGame('quiz', { questionCount: 3 });
+    const [first] = room.game.state.questions;
+    room.game = { ...room.game, state: { ...room.game.state, phase: 'question', currentQuestion: 0 } };
+    room.endGame();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(await questionHistory.queue()).toEqual([first.id]);
   });
 
   it('throws when API fails', async () => {
@@ -121,6 +138,8 @@ describe('Quiz start flow', () => {
 
     fetchQuestions.mockResolvedValueOnce({ ok: true, questions: questions1 });
     await room.startGame('quiz', { questionCount: 2 });
+    // Both questions were shown; one that was not would keep its place in the queue.
+    room.game = { ...room.game, state: { ...room.game.state, phase: 'reveal', currentQuestion: 1 } };
     room.endGame();
 
     // Second game — same category returns overlapping questions
@@ -141,9 +160,10 @@ describe('Quiz start flow', () => {
       { id: 'otdb_bbb', question: 'Q2?', correct_answer: 'A', incorrect_answers: ['B','C','D'], category: 'Test', difficulty: 'easy' },
     ];
 
-    // First game uses otdb_aaa
+    // First game shows otdb_aaa
     fetchQuestions.mockResolvedValueOnce({ ok: true, questions: cached });
     await room.startGame('quiz', { questionCount: 1 });
+    room.game = { ...room.game, state: { ...room.game.state, phase: 'question' } };
     room.endGame();
 
     // Second game — cache returns only otdb_aaa (used), supplement fetch returns otdb_aaa + otdb_bbb

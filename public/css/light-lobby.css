@@ -1641,7 +1641,7 @@ body.light-lobby {
 .host-screen .timer-seconds { background: var(--game-quiz); color: var(--night); box-shadow: none; }
 .host-screen .timer-seconds.warning { background: var(--night-sun); }
 .host-screen .timer-seconds.critical { background: var(--game-rummy); }
-.host-screen .quiz-question-image { border-color: var(--night-line-strong); background: var(--night-panel); }
+.host-screen .quiz-question-image { border-color: var(--night-line-strong); background: #f1f5f9; } /* light: many symbols are black on nothing */
 
 /* --- Phone: quiz --- */
 .phone-screen .quiz-top-meta { background: var(--night-panel); border-color: var(--night-line); box-shadow: none; }
