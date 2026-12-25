@@ -1323,7 +1323,7 @@ body.in-game .mascot-duel-stage {
   --game-sensor-lab: #22d3ee;
   --game-radar-lab: #a78bfa;
   --game-freeze: #38bdf8;
-  --game-pingpong: #be123c;
+  --game-pingpong: #ff5c4d;
   --game-uno: #f87171;
   --game-hilow: #60a5fa;
 }
@@ -1713,3 +1713,15 @@ body.light-lobby {
 .host-screen #playerGrid.is-packed .studio-contestant-card { padding: 2px 6px; min-height: 0; }
 .host-screen #playerGrid.is-packed .lobby-player-avatar { width: 24px; height: 24px; font-size: 0.95rem; }
 .host-screen #playerGrid.is-packed .studio-contestant-card .truncate { font-size: 0.85rem; }
+
+/* Every game stays on the TV: the cards share the panel's height and get lower as games are
+   added, instead of the last ones ending up below the edge, where nobody can scroll. */
+@media (min-width: 900px) {
+  .host-screen #hostVotes { flex: 1 1 0; display: grid; grid-auto-rows: minmax(0, 88px); align-content: start; gap: 6px; }
+  .host-screen #hostVotes > * { margin: 0; }
+  .host-screen #hostVotes .lobby-game-option { min-height: 0; padding-block: 2px; overflow: hidden; }
+  .host-screen #hostVotes .lobby-game-icon { height: min(46px, 100%); }
+  .host-screen #hostVotes .lobby-game-name, .host-screen #hostVotes .lobby-game-description { line-height: 1.2; }
+  .host-screen #hostVotes .lobby-game-description { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .host-screen #hostVotes .lobby-vote-bar { margin-top: 3px; }
+}

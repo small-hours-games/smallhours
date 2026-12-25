@@ -65,7 +65,7 @@ Open `http://<your-computer-ip>:3000/tv` (for example `http://192.168.1.50:3000/
 
 ## Games
 
-All ten lobby games below are built in and discovered automatically at startup:
+All eleven lobby games below are built in and discovered automatically at startup:
 
 | Game | Players | AI Bots | What you're getting into |
 | --- | --- | --- | --- |
@@ -79,6 +79,7 @@ All ten lobby games below are built in and discovered automatically at startup:
 | 🔮 **Tilt-Ball Arena** | 1–8 | Up to 5 | Tilt your phone (gyro or touch stick) to knock opponents off a shrinking 60 FPS TV arena. |
 | 🎾 **Small Hours Tennis** | 1–2 | 1 | Swing your phone like a racket to rally and smash in a 1v1 match on the TV. |
 | ⚡ **After Hours Runner** | 1–4 | Up to 3 | Race the night road: dodge walls and barrels, run on truck roofs, bump your rivals, and collect H-O-U-R-S letters. Tap or raise the phone to jump. |
+| 🏓 **Small Hours Ping Pong** | 1–2 | 1 | Your phone is the racket: turn it, brush the ball for spin, and feel every hit. First to 11, split screen for two or the whole TV against the AI. |
 
 Solo players automatically get AI seats from the robot cast (**Nova-7**, **Glitch**, **Prof. Byte**, **Turbo**, and **Echo**), complete with animated TV vector rigs and in-game quips. Bots fill empty seats cleanly and never earn session points.
 

@@ -24,7 +24,7 @@ Every game lives in a category-prefixed folder:
 | --- | --- | --- |
 | `card-<name>` | Card games | `card-palace`, `card-gin-rummy`, `card-sjuan`, `card-blackjack`, `card-texas-holdem`, `card-hilow`, `card-uno` |
 | `quiz-<name>` | Quiz & trivia | `quiz-trivia` (`id: 'quiz'`), `quiz-music` (`id: 'music-quiz'`) |
-| `arcade-<name>` | 3D / motion arcade | `arcade-tennis` (`id: 'tennis'`), `arcade-runner` (`id: 'runner'`), `arcade-tilt-ball` (`id: 'tilt-ball'`) |
+| `arcade-<name>` | 3D / motion arcade | `arcade-tennis` (`id: 'tennis'`), `arcade-runner` (`id: 'runner'`), `arcade-tilt-ball` (`id: 'tilt-ball'`), `arcade-ping-pong` (`id: 'pingpong'`) |
 | `dev-<name>` | Experimental / dev tools | `dev-sensor-lab` (`id: 'sensor-lab'`, `status: 'dev'`) |
 | `_template`, `_sdk` | Internal template & SDK | Ignored by the game loader (`_*`) |
 

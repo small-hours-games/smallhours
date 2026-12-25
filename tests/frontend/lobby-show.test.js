@@ -111,20 +111,22 @@ describe('the words of the song', () => {
   });
 
   it('sing the three choruses with the same timing', () => {
-    // Seconds from "And nobody … knows" to "Friday": the choruses are the same tune.
+    // Seconds from "Let's ship it" to "on their feet": the choruses are the same tune. The last one
+    // comes later than its first lines suggest, because "on earth" makes them longer.
     const start = (word, after) => lines.flatMap(l => l.words).find(w => w[0] > after && w[1] === word)[0];
-    const gap = from => start('Friday', from) - start('nobody', from);
+    const gap = from => start('feet', from) - start('ship', from);
     expect(gap(166)).toBeCloseTo(gap(91), 0);
-    expect(gap(250)).toBeCloseTo(gap(91), 0);
+    expect(gap(250)).toBeCloseTo(gap(166), 0);
+    expect(start('Friday', 250) - start('Friday', 166)).toBeCloseTo(85.9, 0);   // the same sound, 85.9 s later
   });
 
   it('light up word by word, and move her mouth only while something is sung', () => {
     const line = words.lineAt(lines, 23);
-    expect([22.3, 22.5, 23.3, 24].map(t => words.wordsSung(line, t))).toEqual([0, 1, 3, 5]);
+    expect([22.3, 22.8, 23.3, 24].map(t => words.wordsSung(line, t))).toEqual([0, 1, 3, 5]);
     expect(words.mouthAt(null, 25.5)).toBe(0);
     expect(words.mouthAt(line, 22.2)).toBe(0);
     let most = 0;
-    for (let t = 22.4; t < 24.7; t += 0.02) {
+    for (let t = line.words[0][0]; t < line.end; t += 0.02) {
       const m = words.mouthAt(line, t);
       expect(m).toBeGreaterThan(0);
       expect(m).toBeLessThanOrEqual(1);

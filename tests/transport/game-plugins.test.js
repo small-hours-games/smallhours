@@ -63,6 +63,7 @@ describe('the games in this repo', () => {
       'tilt-ball',
       'tennis',
       'runner',
+      'pingpong',
     ]);
     expect(listGames().map(g => g.id)).toEqual(expect.arrayContaining(['card-hilow', 'card-uno', 'sensor-lab']));
     expect(getGame('shithead')?.id).toBe('card-palace');
@@ -101,6 +102,7 @@ describe('game routes', () => {
       'tilt-ball',
       'tennis',
       'runner',
+      'pingpong',
     ]);
   });
 

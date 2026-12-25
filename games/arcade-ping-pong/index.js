@@ -9,10 +9,9 @@ export default function defineGame() {
     order: 11,
     label: 'Small Hours Ping Pong',
     icon: '🏓',
-    theme: { color: '#fb7185' },
+    theme: { color: '#ff5c4d' },
     min: 2,
     max: 2,
-    hidden: true, // in development: turn it on in /admin
     blurb: '1v1 • Your phone is the racket. Split screen, first to 11!',
     soloBlurb: 'Solo vs AI • Your phone is the racket!',
     music: true,
