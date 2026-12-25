@@ -1,0 +1,157 @@
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync } from 'fs';
+import { POINTS_TO_WIN, serverIndexFor } from './rules.js';
+
+const window = {};
+const lib = new URL('./client/lib/', import.meta.url);
+for (const f of readdirSync(lib).sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
+const { createMatch, UPRIGHT } = window.SH_PONG_MATCH;
+
+function seeded(seed) {
+  let s = seed;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+const pose = live => ({ q: UPRIGHT, p: [0, 0, 0], v: [0, 0, 0], live });
+const STROKE = { v: [0, 2, -5], q: UPRIGHT, speed: 5.4 };
+
+/** Plays until `until(match, events)` or `seconds` have passed. act(match) may swing. */
+function run(match, seconds, { act = () => {}, live = true, until = () => false } = {}) {
+  const seen = [];
+  for (let i = 0; i < seconds * 60; i++) {
+    act(match);
+    const events = match.step(1 / 60, [pose(live), pose(live)]);
+    seen.push(...events);
+    if (until(match, events)) break;
+  }
+  return seen;
+}
+const of = (seen, type) => seen.filter(e => e.type === type);
+
+describe('a point', () => {
+  it('starts with a serve that lands on both halves, whoever serves', () => {
+    for (const server of [0, 1]) {
+      const m = createMatch({ random: seeded(5) });
+      m.serve(server);
+      run(m, 1);
+      m.lift(server);
+      expect(m.phase).toBe('toss');
+      run(m, 0.6);
+      m.stroke(server, STROKE);
+      const seen = run(m, 2);
+      expect(of(seen, 'hit')[0]).toMatchObject({ by: server, kind: 'serve' });   // seen, though it came between two steps
+      expect(of(seen, 'table').slice(0, 2).map(e => e.side)).toEqual([server, 1 - server]);
+      expect(of(seen, 'net')).toHaveLength(0);
+    }
+  });
+
+  it('can be served with just a clear swing, but not with a twitch', () => {
+    const m = createMatch({ random: seeded(5) });
+    m.serve(0);
+    run(m, 1);
+    m.stroke(0, { ...STROKE, speed: 2 });
+    expect(m.phase).toBe('serve');
+    m.stroke(0, STROKE);
+    expect(m.phase).toBe('rally');
+  });
+
+  it('gives a missed toss back', () => {
+    const m = createMatch({ random: seeded(5) });
+    m.serve(0);
+    run(m, 1);
+    m.lift(0);
+    expect(of(run(m, 2), 'dropped')).toHaveLength(1);
+    expect(m.phase).toBe('serve');
+  });
+
+  it('is an ace when nobody is there to answer', () => {
+    const m = createMatch({ random: seeded(5) });
+    m.serve(0);
+    run(m, 1);
+    m.stroke(0, STROKE);
+    const point = of(run(m, 5, { live: false }), 'point');
+    expect(point).toHaveLength(1);
+    expect(point[0]).toMatchObject({ winner: 0, why: 'ace' });
+  });
+
+  it('goes on when both swing in time, and the one who stops loses it', () => {
+    const m = createMatch({ random: seeded(9) });
+    let done = null;
+    m.serve(0);
+    run(m, 1);
+    m.stroke(0, STROKE);
+    const act = () => {
+      const g = m.meeting();
+      if (g && g.at !== done && m.clock >= g.at - 0.02 && m.rally < 6) { done = g.at; m.stroke(m.ball.vz > 0 ? 0 : 1, STROKE); }
+    };
+    const seen = run(m, 20, { act, live: false, until: (_, ev) => ev.some(e => e.type === 'point') });
+    const hits = of(seen, 'hit');
+    expect(hits.length).toBeGreaterThanOrEqual(4);
+    expect(of(seen, 'point')[0].winner).toBe(hits.at(-1).by);
+  });
+
+  it('learns how late a player always is, because TV and Wi-Fi are never quite in time', () => {
+    const clean = late => {
+      const m = createMatch({ bots: [false, true], random: seeded(21) }), seen = [];
+      let done = null;
+      const act = () => {
+        const g = m.meeting();
+        if (m.phase === 'rally' && g && m.ball.vz > 0 && g.at !== done && m.clock >= g.at + late) { done = g.at; m.stroke(0, STROKE); }
+      };
+      for (let k = 0; k < 12; k++) { m.serve(1); seen.push(...run(m, 25, { act, until: (_, ev) => ev.some(e => e.type === 'ready') })); }
+      const mine = of(seen, 'hit').filter(e => e.by === 0 && e.kind !== 'block').slice(8);
+      return mine.reduce((a, e) => a + e.clean, 0) / mine.length;
+    };
+    expect(clean(0.1)).toBeGreaterThan(0.6);
+    expect(clean(0.1)).toBeGreaterThan(clean(0) - 0.25);
+  });
+
+  it('is not won by swinging far too early', () => {
+    const m = createMatch({ random: seeded(9) });
+    m.serve(0);
+    run(m, 1);
+    m.stroke(0, STROKE);
+    run(m, 0.1);
+    m.stroke(1, STROKE);
+    expect(of(run(m, 4, { live: false }), 'hit')).toHaveLength(0);
+  });
+});
+
+describe('a match', () => {
+  /** A person whose swings are off by up to `late` seconds; null only holds the racket out. */
+  function whole(seed, late) {
+    const random = seeded(seed), m = createMatch({ bots: [false, true], random }), score = [0, 0];
+    let planned = null, forMeet = null;
+    m.serve(0);
+    for (let i = 0; i < 60 * 60 * 20; i++) {
+      if (m.phase === 'serve' && m.server === 0) m.stroke(0, STROKE);
+      const g = m.phase === 'rally' && m.ball.vz > 0 && m.meeting();
+      if (g && g.at !== forMeet && late !== null) { forMeet = g.at; planned = g.at + (random() - 0.5) * 2 * late; }
+      if (planned !== null && m.clock >= planned) { planned = null; m.stroke(0, { v: [(random() - 0.5) * 4, random() * 4 - 1, -5], q: UPRIGHT, speed: 3 + random() * 5 }); }
+      for (const e of m.step(1 / 60, [pose(true), pose(true)])) {
+        if (e.type === 'point') score[e.winner] += 1;
+        if (e.type === 'ready') {
+          const [a, b] = score;
+          if (Math.max(a, b) >= POINTS_TO_WIN && Math.abs(a - b) >= 2) return { score, minutes: i / 3600 };
+          m.serve(serverIndexFor(0, a, b), [a - b, b - a]);
+        }
+      }
+    }
+    return null;
+  }
+
+  it('against the AI always comes to an end, a good player wins and holding still does not', () => {
+    const good = [], still = [];
+    for (let s = 1; s <= 12; s++) { good.push(whole(s * 7919, 0.06)); still.push(whole(s * 7919, null)); }
+    for (const g of [...good, ...still]) { expect(g).not.toBeNull(); expect(g.minutes).toBeLessThan(12); }
+    expect(good.filter(g => g.score[0] > g.score[1]).length).toBeGreaterThan(8);
+    expect(still.filter(g => g.score[0] > g.score[1]).length).toBeLessThan(3);
+  });
+
+  it('between two AI rackets never stalls', () => {
+    const random = seeded(3), m = createMatch({ bots: [true, true], random });
+    let points = 0;
+    m.serve(0);
+    run(m, 600, { until: (_, ev) => { for (const e of ev) if (e.type === 'ready') { points += 1; m.serve(points % 2); } return points >= 40; } });
+    expect(points).toBe(40);
+  });
+});

@@ -8,7 +8,7 @@
   const WS_POSE_MS = 90;         // without a direct line the racket still follows, less smoothly
   const TAP_MS = 350, TAP_PX = 14;
 
-  const pp = { active: false, bound: false, aimed: false, motion: 'on', listening: false, racket: createRacket(), wsPoseAt: 0, down: null, serial: 0 };
+  const pp = { active: false, bound: false, aimed: false, motion: 'on', listening: false, racket: createRacket(), wsPoseAt: 0, step: 'warmup', game: {}, down: null, serial: 0 };
   const el = id => document.getElementById(id);
   const text = (id, value) => { const e = el(id); if (e && e.textContent !== value) e.textContent = value; };
   const clock = () => performance.now() / 1000;
@@ -19,7 +19,7 @@
   const link = SH.phoneLink({ onState() {}, onMessage: fromTv });
 
   function sendPose(now) {
-    const r = pp.racket, pose = { type: 'racket', q: short(r.q), p: short(r.p), v: short(r.v), t: Math.round(now * 1000) / 1000 };
+    const r = pp.racket, pose = { type: 'racket', q: short(r.q), p: short(r.p), v: short(r.v), t: Math.round(now * 1000) / 1000, a: pp.aimed ? 1 : 0 };
     if (link.isOpen()) link.stream(pose);
     else if (now * 1000 - pp.wsPoseAt > WS_POSE_MS) { pp.wsPoseAt = now * 1000; send({ type: 'RTC_SIGNAL', signal: { ppIn: pose } }); }
   }
@@ -57,6 +57,13 @@
       vibrate(d.kind === 'edge' ? [12, 18, 12, 18, 30] : d.kind === 'tap' ? 10 : Math.round(16 + (d.power || 0) * 26));
       flash(d.x || 0, d.y || 0);
     } else if (d.type === 'rest') pp.racket.straighten();
+    else if (d.type === 'who') { if (pp.aimed) tell({ type: 'aimed' }); }
+    else if (d.type === 'step') { pp.step = d.step; show(); }
+    else if (d.type === 'point') {
+      pp.racket.straighten();
+      audio.point(d.won);
+      vibrate(d.won ? [30, 50, 30, 50, 60] : 90);
+    }
   }
 
   /** x, y: where on the blade, -1..1 from its middle. */
@@ -73,7 +80,15 @@
     if (pp.motion === 'denied') { text('ppTitle', 'Swipe to swing'); text('ppHint', 'This phone gives no motion. Swipe up for topspin, down for backspin'); }
     else if (pp.motion === 'touch') { text('ppTitle', 'Tap to turn on your racket'); text('ppHint', 'Your phone asks for permission once'); }
     else if (!pp.aimed) { text('ppTitle', 'Point the phone at the TV and tap'); text('ppHint', 'Hold it like a racket, by the bottom end'); }
-    else { text('ppTitle', ''); text('ppHint', 'Racket turned the wrong way? Hold still, point at the TV and tap'); }
+    else {
+      const { phase, scores, serverId, players, winner } = pp.game, me = state.playerId, rival = (players || []).find(id => id !== me);
+      const serving = phase === 'playing' && pp.step === 'play' && serverId === me;
+      text('ppTitle', phase === 'finished' ? (winner === me ? 'You won!' : 'Good match!') : pp.step !== 'play' ? 'Warm up!' : serving ? 'Your serve' : '');
+      text('ppHint', phase === 'finished' ? '' : pp.step !== 'play' ? 'Hold it flat to bounce the ball, or up to hit it back' : serving ? 'Lift the phone to toss, then swing' : 'Racket turned the wrong way? Hold still, point at the TV and tap');
+      text('ppScore', scores ? `${scores[me] ?? 0} \u2013 ${scores[rival] ?? 0}` : '');
+    }
+    const score = el('ppScore');
+    if (score) score.hidden = pp.motion === 'touch' || !pp.aimed || (pp.step !== 'play' && pp.game.phase !== 'finished');
   }
 
   /** No motion to read: the racket stands ready on the TV and a swipe swings it. */
@@ -128,6 +143,7 @@
   function render(msg) {
     bind();
     pp.active = msg.phase === 'playing';
+    pp.game = msg;
     if (pp.active) { link.start(); motion.start(); } else motion.stop();
     const i = (msg.players || []).indexOf(state.playerId);
     el('ppPad')?.style.setProperty('--pp-rubber', i === 1 ? '#20242e' : '#d92b3a');
@@ -146,6 +162,8 @@
     },
     reset() {
       pp.active = pp.aimed = false;
+      pp.step = 'warmup';
+      pp.game = {};
       pp.racket = createRacket();
       motion.stop();
       window.removeEventListener('deviceorientation', onOrient);

@@ -48,10 +48,11 @@
 
   /**
    * What a stroke does to a ball. The face decides where it goes, the speed how fast, and brushing
-   * up or down over the ball the spin. `help` 0..1 forgives a badly turned face.
+   * up or down over the ball the spin. `help` 0..1 forgives a badly turned face, `haste` (1 and up)
+   * makes everything faster.
    * For the near player; the far one gives and gets everything turned half around.
    */
-  function shotFrom(stroke, from, help) {
+  function shotFrom(stroke, from, help, haste) {
     const v = stroke.v, speed = Math.max(0.01, stroke.speed || len(v));
     let n = turn(stroke.q, [0, 0, 1]), side = 1;
     // The side that meets the ball looks at the table, or, edge on, the way the racket moves.
@@ -68,9 +69,40 @@
     const miss = wrong * (1 - help) * 2.2;
     if (miss > 0) z -= miss;
     x = clamp(x, -(1.35 - help * 0.55) * TABLE.halfW, (1.35 - help * 0.55) * TABLE.halfW);
-    const out = aimAt(from, x, z, pace, spin, kind === 'smash' ? 0.02 : 0.05);
+    const out = aimAt(from, x, z, pace * (haste || 1), spin, kind === 'smash' ? 0.02 : 0.05);
     if (miss < 0) out.vy += miss * 1.6;
     return { vx: out.vx, vy: out.vy, vz: out.vz, spin, kind, power, side, x, z };
+  }
+
+  /**
+   * A serve: first onto the server's own half, then over the net. Tries first bounces and speeds and
+   * takes the one that lands closest to where the stroke wants it.
+   */
+  function serveFrom(stroke, from, help) {
+    const want = shotFrom(stroke, from, help), spin = clamp(want.spin, -0.7, 0.7), deep = -(0.72 + want.power * 0.42), x = clamp(want.x, -0.6, 0.6);
+    let best = null;
+    for (let pace = 1.6; pace <= 4.6; pace += 0.2) {
+      for (let own = 1.15; own > 0.3; own -= 0.1) {
+        const t = (from.z - own) / pace, g = GRAVITY + spin * SPIN_PULL;
+        const b = { x: 0, y: from.y, z: from.z, vx: 0, vy: (TABLE.top + R - from.y) / t + g / 2 * t, vz: -pace, spin }, vy = b.vy;
+        let first = 0, clock = 0, over = -1;
+        for (; clock < 2.2; clock += 1 / 240) {
+          const z = b.z;
+          fly(b, 1 / 240);
+          if (z > 0 && b.z <= 0) over = b.y - TABLE.top - TABLE.net - R;
+          if (b.vy < 0 && b.y <= TABLE.top + R) {
+            if (first) break;
+            first = clock;
+            bounce(b);
+          }
+        }
+        if (over < 0.03 || b.z > -0.35 || b.z < -1.28) continue;
+        const off = Math.abs(b.z - deep) + Math.abs(pace - 2.7 - want.power * 1.8) * 0.25;
+        if (!best || off < best.off) best = { off, vy, vz: -pace, vx: (x - from.x) / (first + (clock - first) * 0.93) };
+      }
+    }
+    if (!best) best = { vx: 0, vy: 0.2, vz: -2.6 };
+    return { vx: best.vx, vy: best.vy, vz: best.vz, spin, kind: 'serve', power: want.power, side: want.side, x, z: deep };
   }
 
   /** A racket held under a ball. Returns false when the ball slides past the edge of a racket held on end. */
@@ -87,5 +119,5 @@
     return true;
   }
 
-  window.SH_PONG_BALL = { TABLE, R, GRAVITY, fly, bounce, overTable, aimAt, shotFrom, tapUp };
+  window.SH_PONG_BALL = { TABLE, R, GRAVITY, fly, bounce, overTable, aimAt, shotFrom, serveFrom, tapUp };
 })();
