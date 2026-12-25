@@ -24,7 +24,7 @@
   function blank() {
     return { x: 0, y: 0, z: 0, turn: 0, flip: 0, hip: 0, lean: 0, tip: 0, twist: 0, headX: 0, headY: 0, headZ: 0,
       aL: 0.25, sL: 0, eL: 0.2, fL: 0.35, aR: 0.25, sR: 0, eR: 0.2, fR: 0.35,
-      hL: 0, wL: 0.1, kL: 0, hR: 0, wR: 0.1, kR: 0, trem: 0, show: 1, shades: 0 };
+      hL: 0, wL: 0.1, kL: 0, hR: 0, wR: 0.1, kR: 0, sway: 0, show: 1, shades: 0 };
   }
   function crouch(o, c) { o.hL += c * 0.95; o.kL += c * 1.95; o.hR += c * 0.95; o.kR += c * 1.95; o.tip += c * 0.35; }
   function arms(o, a, e, f, s) { o.aL = o.aR = a; o.eL = o.eR = e; o.fL = o.fR = f || 0; o.sL = o.sR = s || 0; }
@@ -75,6 +75,11 @@
     low: [0.57, -0.13, -0.23, 0.2],
     hip: [0.89, 0.13, -1.04, 1.98],
     chest: [0, -0.85, -1.08, 1.72],
+    knees: [0.63, -0.36, -0.80, 0.29],         // on her knees in a squat
+    hair: [2.51, 0.10, 1.17, -0.10],           // in her hair, elbow up
+    mouth: [0.01, -1.42, -0.64, 1.48],        // over the mouth
+    pulled: [0.55, 0.71, -0.09, 1.81],        // fist at the hip, elbow back
+    cross: [0.00, -1.42, -1.33, 1.38],        // over the chest to the other shoulder
   };
 
   function arm(o, L, name) { var v = ARM[name]; o['a' + L] = v[0]; o['s' + L] = v[1]; o['e' + L] = v[2]; o['f' + L] = v[3]; }
@@ -87,9 +92,19 @@
     o.lean = 0.12 * s;
   }
 
+  /** A wide stance with the weight on side s. The feet stay where they are, the body goes over. */
+  function rock(o, s, w) {
+    lunge(o, s, w);
+    o.sway = s * 0.42 * (Math.sin(w) - Math.cos(o.hL || o.hR) * Math.sin(0.3));
+  }
+  function squat(o, d) { o.wL = o.wR = 0.5; o.hL = o.hR = 0.95 * d; o.kL = o.kR = 1.9 * d; }
+
   // A move writes the pose of one beat, n = 0..3. s is the side it starts on (−1 is left).
-  // go: how much of the way to her next spot she takes after each beat. slow: she glides, never snaps.
+  // go: how much of the way to her next spot she takes after each beat (STAY: none, her feet are planted).
+  // slow: she glides, never snaps. A move with half: [beats] also has a pose on the off-beat of those, n = 1.5.
   function move(go, write, slow) { write.go = go; write.slow = !!slow; return write; }
+  function halves(write, beats) { write.half = beats; return write; }
+  var STAY = [0, 0, 0, 0];
   var EVEN = [0.25, 0.25, 0.25, 0.25];
 
   var pushOut = move(EVEN, function pushOut(o, n, s) {
@@ -141,29 +156,98 @@
     if (n === 3) { hold(o, s, 'high', 'hip'); o.hip = 0.2 * s; o.tip = -0.12; o.headX = -0.22; o.wL = o.wR = 0.24; }
   });
 
+  // The second dance, after "No Lie": low and heavy, where the first is bright and high.
+  var powerStance = move(STAY, function powerStance(o, n, s) {
+    var to = n % 2 ? -s : s;
+    rock(o, to, n > 1 ? 0.66 : 0.56); hold(o, to, 'pulled', n > 1 ? 'low' : 'pulled');
+    o.twist = 0.26 * to; o.headZ = 0.14 * to; o.headX = n === 3 ? -0.18 : 0.08;
+  });
+  var crossPull = halves(move([0, 0.5, 0, 0.5], function crossPull(o, n, s) {
+    if (n === 0) { hold(o, s, 'cross', 'cross'); o.wL = o.wR = 0.34; o.headX = 0.26; o.tip = 0.1; }
+    if (n === 0.5) { hold(o, s, 'pulled', 'pulled'); squat(o, 0.55); o.headX = -0.16; o.tip = -0.08; }
+    if (n === 1) { hold(o, s, 'pulled', 'pulled'); squat(o, 0.4); o.hip = 0.16 * s; o.headX = -0.1; }
+    if (n === 2) { hold(o, -s, 'cross', 'cross'); o.wL = o.wR = 0.34; o.twist = -0.3 * s; o.headX = 0.2; }
+    if (n === 2.5) { hold(o, s, 'pulled', 'open'); squat(o, 0.5); o.twist = 0.3 * s; o.headX = -0.16; }
+    if (n === 3) { hold(o, s, 'pulled', 'open'); crouch(o, 0.2); o.hip = -0.18 * s; o.twist = 0.2 * s; }
+  }), [0, 2]);
+  var handsInHair = move(STAY, function handsInHair(o, n, s) {
+    var to = n % 2 ? -s : s;
+    rock(o, to, 0.6); hold(o, s, 'hair', 'hair'); o.lean = 0.2 * to; o.headZ = 0.2 * to; o.headX = n === 2 ? -0.24 : 0.06;
+    if (n === 3) hold(o, to, 'hair', 'fling');
+  });
+  var kneeStep = move([0.5, 0, 0.5, 0], function kneeStep(o, n, s) {
+    var to = n < 2 ? s : -s;
+    if (n % 2) { rock(o, to, 0.62); hold(o, to, 'pulled', 'wide'); o.twist = 0.2 * to; return; }
+    side(o, to, 'near', { h: 1.35, k: 1.7, w: 0.2 }); side(o, to, 'far', { h: 0.12, k: 0.24 });
+    hold(o, to, 'chest', 'sweep'); o.lean = -0.12 * to; o.twist = -0.24 * to; o.headX = -0.1;
+  });
+  var lowSquat = move(STAY, function lowSquat(o, n, s) {
+    var to = n % 2 ? -s : s;
+    if (n < 2) { squat(o, n ? 1.02 : 0.9); hold(o, s, 'knees', 'knees'); o.tip = 0.34; o.headX = -0.2; o.headZ = 0.16 * to; o.twist = 0.12 * to; }
+    if (n === 2) { squat(o, 0.62); hold(o, s, 'low', 'low'); o.tip = 0.06; o.hip = 0.14 * s; o.headX = 0.1; }
+    if (n === 3) { squat(o, 0.1); hold(o, s, 'hair', 'pulled'); o.tip = -0.14; o.hip = 0.12 * -s; o.headX = -0.24; }
+  });
+  var pointAndCover = move(STAY, function pointAndCover(o, n, s) {
+    var to = n < 2 ? s : -s;
+    rock(o, -to, n % 2 ? 0.7 : 0.56); hold(o, to, 'wide', 'mouth'); o.headY = 0.3 * to; o.headZ = 0.1 * to; o.twist = 0.12 * to;
+    if (n === 3) { hold(o, to, 'wide', 'pulled'); o.headX = -0.18; }
+  });
+  var hairWhip = halves(move(STAY, function hairWhip(o, n, s) {
+    if (n === 0) { rock(o, s, 0.62); hold(o, s, 'hair', 'low'); o.headZ = 0.3 * s; o.headX = -0.2; }
+    if (n === 1) { squat(o, 0.7); hold(o, s, 'knees', 'knees'); o.tip = 0.55; o.headX = 0.6; o.headZ = 0.4 * s; o.twist = 0.4 * s; }
+    if (n === 1.5) { squat(o, 0.78); hold(o, s, 'knees', 'knees'); o.tip = 0.6; o.headX = 0.6; o.headZ = -0.4 * s; o.twist = -0.4 * s; }
+    if (n === 2) { rock(o, -s, 0.62); hold(o, s, 'fling', 'fling'); o.tip = -0.2; o.headX = -0.45; o.headZ = -0.2 * s; }
+    if (n === 3) { rock(o, s, 0.5); hold(o, s, 'pulled', 'cheek'); o.headX = 0.06; }
+  }), [1]);
+  // Her back to the room for one beat, a look over the shoulder, all the way round, and a point that holds.
+  var turnAway = move(STAY, function turnAway(o, n, s) {
+    if (n === 0) { o.turn = 3 * s; hold(o, s, 'fling', 'fling'); o.wL = o.wR = 0.26; o.hip = 0.16 * s; }
+    if (n === 1) { o.turn = 4.1 * s; hold(o, s, 'hip', 'low'); o.hip = -0.2 * s; o.wL = o.wR = 0.2; o.headY = 1.15 * s; crouch(o, 0.12); }
+    if (n > 1) { o.turn = TAU * s; rock(o, -s, n > 2 ? 0.66 : 0.6); hold(o, s, 'open', 'pulled'); o.twist = -0.2 * s; o.headX = 0.06; }
+  });
+
+  var SECOND = [powerStance, crossPull, pointAndCover, kneeStep, lowSquat, handsInHair, hairWhip, turnAway];
   var ROUTINE = [pushOut, longLunge, halo, handsHigh, sideReach, longLunge, floorDrop, flip];
-  var GROOVE = [elbowsWide, sideReach, handsHigh], CALM = [handToCheek, slowHalo];
+  var GROOVE = [powerStance, elbowsWide, handsInHair, sideReach, handsHigh], CALM = [handToCheek, slowHalo];
+
+  // A drop this long has both dances: a full round of the first, then the second.
+  var LONG = 12;
 
   /**
    * Her move in a bar of the song. bars: the kind of every bar ('d' drop, 'g' groove, 'b' break).
-   * A drop runs through the routine from the top and always ends with the floor drop and the flip.
-   * Short drops take a piece of it, not always the same one.
+   * The drops take turns between the two dances. One of six bars or more starts at the top and always
+   * gets the ending of its dance; short ones take a piece, not always the same one.
    */
   function moveOf(bars, bar) {
     var kind = bars.charAt(bar);
     if (kind === 'g') return GROOVE[Math.floor(bar / 2) % GROOVE.length];
     if (kind !== 'd') return CALM[Math.floor(Math.max(0, bar) / 2) % CALM.length];
-    var from = bar, to = bar + 1;
+    var from = bar, to = bar + 1, turn = 0, len = 0, i;
     while (from > 0 && bars.charAt(from - 1) === 'd') from--;
     while (bars.charAt(to) === 'd') to++;
-    if (to - from < 6) return ROUTINE[(bar - from + 2 * (from % 3)) % 6];
+    // Which of the drops this is, the long ones not counted.
+    for (i = 0; i < from; i++) {
+      if (bars.charAt(i) === 'd') len++;
+      else { if (len && len < LONG) turn++; len = 0; }
+    }
+    if (len && len < LONG) turn++;
+    var set = turn % 2 ? SECOND : ROUTINE;
+    if (to - from >= LONG) {
+      if (bar - from < 8) return ROUTINE[bar - from];
+      set = SECOND; from += 8;
+    }
+    if (to - from < 6) return set[(bar - from + 2 * (from % 3)) % 6];
     // Where a full round ends just before the finale, the finale comes once.
-    if (bar >= to - 2) return ROUTINE[6 + bar - (to - 2)];
-    var n = (bar - from) % ROUTINE.length;
-    return n >= 6 && to - 2 - bar < 3 ? ROUTINE[n - 4] : ROUTINE[n];
+    if (bar >= to - 2) return set[6 + bar - (to - 2)];
+    var n = (bar - from) % set.length;
+    return n >= 6 && to - 2 - bar < 3 ? set[n - 4] : set[n];
   }
-  // Where she is at the start of a bar: she covers the middle of the stage, never two bars on one spot.
-  function spotOf(bar) { return (bar % 2 ? 1 : -1) * (0.32 + 0.5 * hash(bar, 21)); }
+  // Where she is at the start of a bar: she covers the middle of the stage, a new spot after every bar
+  // in which her feet are free.
+  function spotOf(bars, bar) {
+    while (bar > 0 && !isRiser(bars, bar - 1) && moveOf(bars, bar - 1).go === STAY) bar--;
+    return (bar % 2 ? 1 : -1) * (0.32 + 0.5 * hash(bar, 21));
+  }
 
   /** A bar as a riser: the last one before a drop, as in songLocate. */
   function isRiser(bars, bar) { return bars.charAt(bar) !== 'd' && bars.charAt(bar + 1) === 'd'; }
@@ -180,11 +264,11 @@
   function riser(o, b, t) {
     // Crouching lower and trembling: the drop throws her up.
     var r = b / 4;
-    crouch(o, 0.75 * r); arms(o, 0.9, -1.2 + 0.4 * r, 0.5); o.headX = 0.3 * r; o.trem = 0.025 * r * Math.sin(t * 70);
+    crouch(o, 0.75 * r); arms(o, 0.9, -1.2 + 0.4 * r, 0.5); o.headX = 0.3 * r; o.sway = 0.025 * r * Math.sin(t * 70);
   }
   /** The pose of beat n in a bar, as it is struck. */
   function strike(o, loc, bar, n, p) {
-    if (n > 3) { bar += 1; n = 0; }
+    if (n >= 4) { bar += 1; n = 0; }
     var kind = loc.bars.charAt(bar), jump = openerOf(loc, bar), len = jump === OPENERS[0] ? 1 : 2;
     if (kind !== 'd' && isRiser(loc.bars, bar)) { riser(o, n + p, loc.t); return null; }
     if (jump && n < len) { jump(o, meter(n, p)); return jump; }
@@ -215,22 +299,29 @@
     if (loc.stage === 'outro') { o.aL = 2.6 + 0.35 * Math.sin(loc.t * 9); o.eL = 0.3; o.fL = 0; o.hip = 0.08 * Math.sin(loc.t * 3); o.headZ = 0.12; return o; }
     var n = loc.beatInBar, going = strike(o, loc, loc.bar, n, p), dance = going && going.go, slow = dance && going.slow;
     // She holds the pose, then flows into the next one and strikes it on the beat.
-    var k = slow ? ease((p - 0.08) / 0.88) : dance ? ease((p - 0.42) / 0.52) : ease((p - 0.72) / 0.25);
+    var k = slow ? ease((p - 0.08) / 0.88) : dance ? ease((p - 0.42) / 0.52) : ease((p - 0.72) / 0.25), next = n + 1, done = k;
+    if (dance && going.half && going.half.indexOf(n) >= 0) {
+      // Twice as fast: one more pose on the off-beat.
+      if (p < 0.5) { next = n + 0.5; k = ease((p - 0.2) / 0.27); done = k / 2; }
+      else { strike(Object.assign(o, blank(), { shades: o.shades }), loc, loc.bar, n + 0.5, 0); k = ease((p - 0.7) / 0.26); done = 0.5 + k / 2; }
+    }
     var last = dance || going === flip && n === 3 || going === OPENERS[0] || going === OPENERS[1] && n === 1;
     if (last && k > 0) {
-      strike(Object.assign(after, blank()), loc, loc.bar, n + 1, 0);
+      strike(Object.assign(after, blank()), loc, loc.bar, next, 0);
       after.shades = o.shades;
       if (going === flip) o.flip = 0;   // all the way round: upright again, not back the way she came
+      // The short way round, also from a full turn.
+      after.turn = o.turn + Math.atan2(Math.sin(after.turn - o.turn), Math.cos(after.turn - o.turn));
       for (var part in o) o[part] = mix(o[part], after[part], k);
     }
     // To the next spot: in the steps between the poses of a dance, otherwise while she is in the air.
-    var from = spotOf(loc.bar), way = spotOf(loc.bar + 1) - from, gone = 0, i;
-    if (dance) { for (i = 0; i < n; i++) gone += going.go[i]; gone += going.go[n] * k; }
+    var from = spotOf(loc.bars, loc.bar), way = spotOf(loc.bars, loc.bar + 1) - from, gone = 0, i;
+    if (dance) { for (i = 0; i < n; i++) gone += going.go[i]; gone += going.go[n] * done; }
     else gone = (n + ease((p - 0.1) / 0.8)) / 4;
-    o.x = from + way * gone + (o.trem || 0);
+    o.x = from + way * gone + o.sway;
     if (dance) {
       // The step itself: one foot leaves the floor, and the knees give on the beat.
-      var step = Math.sin(Math.PI * k) * (going.go[n] ? 1 : 0), foot = n % 2 ? 'L' : 'R', hit = Math.pow(1 - p, 3) * (loc.kick == null ? 1 : loc.kick);
+      var step = Math.sin(Math.PI * done) * (going.go[n] ? 1 : 0), foot = n % 2 ? 'L' : 'R', hit = Math.pow(1 - p, 3) * (loc.kick == null ? 1 : loc.kick);
       o['h' + foot] += 0.35 * step; o['k' + foot] += 0.8 * step;
       if (!slow) o.y += 0.05 * step;
       o.tip += 0.05 * hit;
@@ -239,7 +330,7 @@
     if (loc.sectionStart && !o.flip) o.turn += TAU * ease(p);
     // She always looks at the room, however she turns.
     var away = Math.atan2(Math.sin(o.turn), Math.cos(o.turn));
-    if (Math.abs(away) < 1.2) o.headY -= away * 0.75 + o.twist * 0.6;
+    o.headY -= (away * 0.75 + o.twist * 0.6) * (1 - ease((Math.abs(away) - 1.1) / 0.8));
     if (c.sings) o.headX -= 0.08;
     return o;
   }
@@ -465,7 +556,7 @@
     };
   }
 
-  var api = { pose: pose, moveOf: moveOf, spotOf: spotOf, legReach: legReach, create: create, ROUTINE: ROUTINE, GROOVE: GROOVE, CALM: CALM, OPENERS: OPENERS, flip: flip, opens: function (loc) { return !!openerOf(loc, loc.bar); } };
+  var api = { SECOND: SECOND, pose: pose, moveOf: moveOf, spotOf: spotOf, legReach: legReach, create: create, ROUTINE: ROUTINE, GROOVE: GROOVE, CALM: CALM, OPENERS: OPENERS, flip: flip, opens: function (loc) { return !!openerOf(loc, loc.bar); } };
   if (typeof SH !== 'undefined') SH.lobbySinger = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
