@@ -212,18 +212,48 @@ describe('the singer', () => {
   const BARS = map.bars, LAND = (map.dropBeat - map.firstBar) / 4;
   const names = (from, to) => Array.from({ length: to - from }, (_, i) => singer.moveOf(BARS, from + i).name);
 
-  it('dances the routine from the top in a long drop, and always ends it with the floor drop and a flip', () => {
-    expect(names(40, 55)).toEqual(['pushOut', 'longLunge', 'halo', 'handsHigh', 'sideReach', 'longLunge', 'floorDrop', 'flip',
-      'pushOut', 'longLunge', 'halo', 'handsHigh', 'sideReach', 'floorDrop', 'flip']);
-    for (const run of BARS.matchAll(/d{6,}/g)) expect(names(run.index, run.index + run[0].length).slice(-2)).toEqual(['floorDrop', 'flip']);
+  const nameOf = set => set.map(m => m.name), FIRST = nameOf(singer.ROUTINE), SECOND = nameOf(singer.SECOND);
+  const drops = [...BARS.matchAll(/d+/g)].map(run => names(run.index, run.index + run[0].length));
+
+  it('dances both dances in a long drop: the first from the top, then the second', () => {
+    const long = drops.filter(d => d.length >= 12);
+    expect(long.length).toBe(2);
+    for (const d of long) {
+      expect(d.slice(0, 8)).toEqual(FIRST);
+      expect(d.slice(8, 12)).toEqual(SECOND.slice(0, 4));
+      expect(d.slice(-2)).toEqual(['hairWhip', 'turnAway']);
+    }
+  });
+
+  it('takes turns between the dances in the other drops, and ends each with its own finale', () => {
+    const others = drops.filter(d => d.length < 12);
+    others.forEach((d, i) => {
+      const set = i % 2 ? SECOND : FIRST;
+      expect(d.every(name => set.includes(name))).toBe(true);
+      if (d.length >= 6) expect(d.slice(-2)).toEqual(set.slice(-2));
+    });
     // Short drops do not all begin alike.
-    expect(new Set([...BARS.matchAll(/(?<!d)d{1,5}(?!d)/g)].map(run => names(run.index, run.index + 1)[0])).size).toBeGreaterThan(1);
+    expect(new Set(others.filter(d => d.length < 6).map(d => d[0])).size).toBeGreaterThan(2);
   });
 
   it('uses every move in the song, and never the same one in two bars of a drop', () => {
-    const all = names(LAND, BARS.length);
-    expect(new Set(all)).toEqual(new Set([...singer.ROUTINE, ...singer.GROOVE, ...singer.CALM].map(m => m.name)));
-    for (let bar = LAND + 1; bar < BARS.length; bar++) if (BARS[bar] === 'd' && BARS[bar - 1] === 'd') expect(all[bar - LAND]).not.toBe(all[bar - LAND - 1]);
+    expect(new Set(names(LAND, BARS.length))).toEqual(new Set([...FIRST, ...SECOND, ...nameOf(singer.GROOVE), ...nameOf(singer.CALM)]));
+    for (const d of drops) d.forEach((name, i) => { if (i) expect(name).not.toBe(d[i - 1]); });
+  });
+
+  it('moves on the half-beat too in the pull and the hair whip', () => {
+    const pose = (bar, beat) => { const i = map.firstBar + bar * 4 + Math.floor(beat); return singer.pose(at(map.beats[i] + (beat % 1 + 0.01) * (map.beats[i + 1] - map.beats[i]))); };
+    const pull = LAND + names(LAND, BARS.length).indexOf('crossPull'), whip = LAND + names(LAND, BARS.length).indexOf('hairWhip');
+    expect(pose(pull, 0.5).kL).toBeGreaterThan(pose(pull, 0).kL + 0.5);
+    expect(Math.sign(pose(whip, 1).headZ)).toBe(-Math.sign(pose(whip, 1.5).headZ));
+  });
+
+  it('keeps her feet planted while she rocks from side to side', () => {
+    const bar = LAND + names(LAND, BARS.length).indexOf('handsInHair'), i = map.firstBar + bar * 4;
+    // Where the foot of side s is: the spot, and out along the leg.
+    const foot = (o, s) => o.x + s * (0.095 + Math.sin(s < 0 ? o.wL : o.wR) * (0.4 * Math.cos(s < 0 ? o.hL : o.hR) + 0.4 * Math.cos((s < 0 ? o.hL - o.kL : o.hR - o.kR))));
+    const a = singer.pose(at(map.beats[i] + 0.02)), b = singer.pose(at(map.beats[i + 1] + 0.02));
+    for (const s of [-1, 1]) expect(Math.abs(foot(a, s) - foot(b, s))).toBeLessThan(0.12);
   });
 
   it('strikes each pose on the beat and holds it, and is on her way to the next one before it comes', () => {
