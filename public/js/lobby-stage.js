@@ -383,15 +383,33 @@
     }
     var starRing = ring('#facc15', 0.5);
     starRing.visible = false;
-    crew.forEach(function (who, n) {
-      var d = CAST[who], rig = (SH.aiRobotRig && SH.aiRobotRig(THREE, d.persona)) || SH.avatarRig(THREE, '🤖', { smooth: true });
+    // The small show is built in steps, while nothing of it is seen (lobby-show.js runs them one by one).
+    var steps = [];
+    function cast(who, n, rig) {
+      var d = CAST[who];
+      rig = rig || (SH.aiRobotRig && SH.aiRobotRig(THREE, d.persona)) || SH.avatarRig(THREE, '🤖', { smooth: true });
       var body = T.bake(THREE, rig, { joints: !!dance }), holder = new THREE.Group();
       holder.add(body.group);
       holder.scale.setScalar(d.size);
       scene.add(holder);
       actors[who] = { body: body, holder: holder, mark: ring((rig.meta && rig.meta.rim) || '#38bdf8', d.size * 0.36), def: d, talk: 0, blink: 1 + n * 0.7, at: new THREE.Vector3() };
       spare[who] = {};
+    }
+    crew.forEach(function (who, n) {
+      if (!dance) { cast(who, n); return; }
+      var rig = null;
+      steps.push(function () { rig = SH.aiRobotRig(THREE, CAST[who].persona); }, function () { cast(who, n, rig); rig = null; });
     });
+    if (dance) steps.push(
+      function () { return renderer.compileAsync ? renderer.compileAsync(scene, camera) : null; },
+      function () {
+        // One picture with everything in it, for the textures and the shapes. Nobody sees it.
+        var t = dance.drops[0].jump + 0.2;
+        api.render({ loc: songLocate(dance, t), dt: 0.016, ms: 16, no: 0, talk: {} });
+        lastDrop = -1; burst.value = 99; live = 0;
+        renderer.clear();
+      }
+    );
 
     function apply(who, o, dt, frame) {
       var a = actors[who], b = a.body, d = a.def, onStage = o.stage;
@@ -447,7 +465,7 @@
         // Far out to the side: turned to the camera, and not pushed outwards by coming closer.
         o.turn += Math.atan2(-x, far);
         o.x = x * (far - o.z) / far;
-        bend(actors[crew[n]], o, dt);
+        if (actors[crew[n]]) bend(actors[crew[n]], o, dt);
       }
     }
     /** A robot with knees, feet and elbows (robot-dance.js has the angles). Its height follows from its legs. */
@@ -470,6 +488,8 @@
       var hang = -b.kneeL.position.y - b.footL.position.y;
       a.holder.position.set(o.x, o.y + (low - hang) * size, o.z);
       a.holder.rotation.set(0, o.turn, 0);
+      a.holder.visible = a.mark.visible = o.show > 0;
+      a.holder.scale.setScalar(size * Math.max(0.01, o.show));
       b.torso.rotation.set(o.tip, o.twist, -o.lean);
       b.head.rotation.set(o.headX, o.headY - o.twist * 0.5, o.headZ);
       a.mark.position.set(o.x, 0.02, o.z);
@@ -496,8 +516,8 @@
     if (sizes) sizes.observe(el);
     var probe = new THREE.Vector3(), tables = {}, live = 0, lastDrop = -1;
 
-    return {
-      renderer: renderer, scene: scene, camera: camera, actors: actors, star: star,
+    var api = {
+      steps: steps, renderer: renderer, scene: scene, camera: camera, actors: actors, star: star,
       /**
        * frame: { loc, dt, ms, no, reduced, talk: { who: true }, mouth 0..1, wordHit 0..1, crashAt: u or null }
        */
@@ -613,6 +633,7 @@
         el.textContent = '';
       },
     };
+    return api;
   }
 
   var api = { pose: pose, crash: crash, cardBack: cardBack, cardHit: cardHit, stepOf: stepOf, create: create, CAST: CAST, CREW: CREW, CRASH: CRASH, STEPS: STEPS.length };
