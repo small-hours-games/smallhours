@@ -51,7 +51,11 @@ describe('the phone as a racket', () => {
     expect(hardest('fh-slice').v[1]).toBeLessThan(-5);
     expect(hardest('bh-slice').v[1]).toBeLessThan(-5);
     expect(hardest('lob').v[1]).toBeGreaterThan(5);
-    expect(hardest('fh-topspin').v[1]).toBeGreaterThan(5);
+    // A stroke is read where it meets the ball, before the follow-through that rises most: so the share
+    // of the swing that goes up counts here, and what the ball gets from it.
+    const top = hardest('fh-topspin');
+    expect(top.v[1] / top.speed).toBeGreaterThan(0.45);
+    expect(B.shotFrom(top, { x: 0.1, y: 1, z: 1.5 }, 0.7).kind).toBe('topspin');
     expect(hardest('fh-drive').v[0]).toBeLessThan(-5);        // right-handed: across to the left
     expect(hardest('bh-drive').v[0]).toBeGreaterThan(5);
   });
@@ -81,6 +85,122 @@ describe('the phone as a racket', () => {
     expect(off()).toBeCloseTo(6, 0);
     rest(70, 2); const before = off(); r.straighten();
     expect(off()).toBeCloseTo(before, 1);
+  });
+});
+
+/**
+ * The owner's own strokes, 59 takes: right hand, an Android phone, started from the reading position.
+ * Glass side meets the ball = forehand, back of the phone = backhand.
+ */
+describe("the owner's strokes", () => {
+  const { aim, takes } = JSON.parse(readFileSync(new URL('../../tests/frontend/fixtures/ping-pong-strokes/right-android.json', import.meta.url)));
+  const sideOf = kind => (kind.startsWith('bh') ? 'bh' : 'fh');
+
+  /** Plays every take. slow: takes that many times longer; off: "straight ahead" is that many degrees wrong. */
+  function replay({ left = false, slow = 1, off = 0 } = {}) {
+    const m = left ? -1 : 1, out = [];
+    let r = null, set = null;
+    const pose = (a, b, c, t) => r.orient({ alpha: (360 + m * a) % 360, beta: b, gamma: m * c }, t);
+    for (const { set: name, kind, rows } of takes) {
+      if (name !== set) {                                      // the takes of a set follow each other
+        set = name;
+        r = R.createRacket({ left });
+        const t0 = rows[0][1] / 1000 * slow - 1;
+        for (let i = 0; i < 20; i++) pose(aim.alpha + m * off, aim.beta, aim.gamma, t0 + i / 60);
+        r.aim();
+      }
+      const read = [];
+      let peak = 0, at = 0;                                    // the hardest turning is the hit
+      for (const [type, ms, a, b, c, gx, gy, gz, ra, rb, rc] of rows) {
+        const t = ms / 1000 * slow;
+        if (type === 'o') { const s = pose(a, b, c, t); if (s) read.push({ ...s, t }); continue; }
+        const turning = Math.hypot(ra, rb, rc), k = 1 / slow / slow;
+        if (turning > peak) { peak = turning; at = t; }
+        r.move({
+          acceleration: { x: m * a * k, y: b * k, z: c * k }, accelerationIncludingGravity: { x: m * gx, y: gy, z: gz },
+          rotationRate: { alpha: ra / slow, beta: m * rb / slow, gamma: m * rc / slow },
+        }, t);
+      }
+      const hit = kind === 'none' ? null : read.filter(s => s.t > at - 0.12 * slow && s.t < at + 0.2 * slow).sort((a, b) => b.speed - a.speed)[0];
+      const shot = hit && B.shotFrom(hit, { x: 0.1, y: kind === 'smash' ? 1.25 : 1, z: 1.5 }, 0.7).kind;
+      out.push({ kind, hit, shot, extra: read.length - (hit ? 1 : 0), late: hit ? hit.t - at : 0 });
+    }
+    return out;
+  }
+
+  // One false stroke is there every time: in take fh 1 the owner swings twice. At half speed there are two
+  // more: a wind-up that the real stroke takes over, and a way back that comes only 1.5 s after the hit.
+  it.each([
+    ['as recorded', {}, 2],
+    ['in the left hand', { left: true }, 2],
+    ['at half speed', { slow: 2 }, 3],
+    ['at half speed in the left hand', { left: true, slow: 2 }, 3],
+    ['aimed 25 degrees to one side', { off: 25 }, 2],
+    ['aimed 25 degrees to the other side', { off: -25 }, 2],
+  ])('are read once, on the right side and in time: %s', (_, how, mostFalse) => {
+    const all = replay(how), strokes = all.filter(t => t.kind !== 'none');
+    for (const side of ['fh', 'bh']) {
+      const mine = all.filter(t => [side, `${side}-top`].includes(t.kind));
+      const right = mine.filter(t => t.hit?.side === side && ['drive', 'topspin'].includes(t.shot));
+      expect(right.length / mine.length).toBeGreaterThanOrEqual(0.95);
+      expect(mine.filter(t => t.shot === 'chop')).toHaveLength(0);
+    }
+    expect(all.filter(t => t.kind === 'smash').map(t => t.shot)).toEqual(Array(6).fill('smash'));
+    expect(all.filter(t => t.kind === 'none').map(t => t.extra)).toEqual([0, 0, 0, 0, 0]);
+    expect(all.reduce((n, t) => n + t.extra, 0)).toBeLessThanOrEqual(mostFalse);
+    expect(strokes.reduce((sum, t) => sum + t.late, 0) / strokes.length).toBeLessThanOrEqual(0.05);
+  });
+
+  /** One stroke of a take as poses, the hit at time 0. */
+  function clip({ rows }) {
+    const hit = rows.filter(e => e[0] === 'm').reduce((a, e) => (Math.hypot(e[8], e[9], e[10]) > Math.hypot(a[8], a[9], a[10]) ? e : a))[1];
+    const poses = rows.filter(e => e[0] === 'o').map(e => ({ t: (e[1] - hit) / 1000, q: R.fromAngles(e[2], e[3], e[4]) }));
+    return t => {
+      const i = poses.findIndex(p => p.t > t);
+      if (i <= 0) return poses[i ? poses.length - 1 : 0].q;
+      const a = poses[i - 1], b = poses[i];
+      return R.mix(a.q, b.q, (t - a.t) / (b.t - a.t));
+    };
+  }
+  /** The angles a browser would give for a pose. */
+  function anglesOf(q) {
+    const p = R.mul(R.about([1, 0, 0], Math.PI / 2), q), x = R.turn(p, [1, 0, 0]), y = R.turn(p, [0, 1, 0]), z = R.turn(p, [0, 0, 1]), D = 180 / Math.PI;
+    return { alpha: Math.atan2(-y[0], y[1]) * D, beta: Math.asin(Math.max(-1, Math.min(1, y[2]))) * D, gamma: Math.atan2(-x[2], z[2]) * D };
+  }
+  /** Feeds pose(t) to a racket, with a gyro that feels the same turning. */
+  function swing(pose, from, to) {
+    const r = R.createRacket(), read = [];
+    for (let i = 0; i < 20; i++) r.orient(aim, from - 1 + i / 60);
+    r.aim();
+    for (let t = from; t < to; t += 1 / 60) {
+      const s = r.orient(anglesOf(pose(t)), t);
+      if (s) read.push({ ...s, t });
+      const rate = 2 * Math.acos(Math.min(1, Math.abs(R.mul(pose(t + 0.012), R.inv(pose(t - 0.004)))[3]))) / 0.016 * 180 / Math.PI;
+      r.move({ rotationRate: { alpha: rate, beta: 0, gamma: 0 } }, t);
+    }
+    return read;
+  }
+  const clips = kind => takes.filter(t => t.kind === kind).map(clip);
+  const ease = k => k * k * (3 - 2 * k);
+
+  it.each([['fh', 'bh'], ['bh', 'fh']])('a soft stroke counts right after a hard one on the other side: %s, then %s', (first, then) => {
+    const GAP = 1.35, SLOW = 4;                                // the usual time between two strokes in a rally
+    const missed = [];
+    clips(first).slice(0, 6).forEach((a, i) => clips(then).slice(0, 8).forEach((b, j) => {
+      const start = GAP - 0.212 * SLOW;
+      const read = swing(t => (t < 0.35 ? a(t) : t > start ? b((t - GAP) / SLOW) : R.mix(a(0.35), b(-0.212), ease((t - 0.35) / (start - 0.35)))), -0.7, GAP + 0.6);
+      if (!read.some(s => s.side === sideOf(then) && Math.abs(s.t - GAP) < 0.5)) missed.push([i, j]);
+    }));
+    expect(missed).toEqual([]);
+  });
+
+  it('swinging straight back for another forehand is seldom taken for a backhand', () => {
+    const HOW_LONG = 0.6, fakes = clips('fh').filter(a => {
+      // From the end of the stroke the same way back to its start.
+      const read = swing(t => (t < 0.2 ? a(t) : a(0.2 - 0.4 * ease(Math.min(1, (t - 0.2) / HOW_LONG)))), -0.7, 0.2 + HOW_LONG + 0.1);
+      return read.some(s => s.t > 0.2 && s.side === 'bh');
+    });
+    expect(fakes.length).toBeLessThanOrEqual(4);               // of 13; all 13 before the racket looked at the face
   });
 });
 

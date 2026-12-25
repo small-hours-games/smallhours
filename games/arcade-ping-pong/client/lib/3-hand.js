@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const { turn } = window.SH_PONG_RACKET;
+  const { turn, mul, about, mix } = window.SH_PONG_RACKET;
   const BLADE_UP = 0.29;            // from the hand to the middle of the blade, as drawn
   const BLADE_R = 0.14;
   const HOME = { x: 0.12, y: 1.0, z: 1.72 };
@@ -28,5 +28,81 @@
     return h;
   }
 
-  window.SH_PONG_HAND = { createHand, BLADE_UP, BLADE_R, HOME };
+  const LEAN = 0.2;                 // the tip leans out to the side that is played, radians
+  const WIDE = 0.2;                 // and a racket that waits for the ball is held this much further out
+  const NEAR = 0.55, FAR = 1.5;     // how far the ball is from the blade: closer than NEAR nothing is moved
+  const SWINGS = 2.5;               // m/s at the blade
+  const HOLD_S = 0.55;              // a stroke is seen to its end before the next side shows
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /**
+   * How a racket and its player look while playing forehand or backhand. Only for the picture: the
+   * match never sees it, and with the ball close by the blade is drawn exactly where the match has it.
+   */
+  function createStance({ bot = false } = {}) {
+    let hand = 1, out = 0, face = 0, side = 1, chosen = false, hold = 0, swung = 0, coil = 0, ready = 0;
+    // wing: 1 forehand, -1 backhand, between them when neither. twist: the turn of the upper body.
+    // stand: where the body is, sideways from the blade.
+    const s = { wing: 0, q: null, at: [0, 0, 0], twist: 0, stand: 0, side: 'fh' };
+    s.setLeft = left => { hand = left ? -1 : 1; };
+    /** The ball was struck, or the phone was swung: now the side is known. */
+    s.struck = wing => {
+      if (!bot && wing) side = wing === 'bh' ? -1 : 1;
+      hold = HOLD_S;
+      swung = 1;
+    };
+    /** What the player seems to be getting ready for, -1..1. */
+    function guess(pose, x) {
+      const ball = clamp(x * hand / 0.35, -1, 1);
+      if (bot) {                                   // decides once for each ball
+        if (!chosen) side = ball > -0.2 ? 1 : -1;
+        return side;
+      }
+      // Drawn back for a forehand, the tip points out to the racket's side and the glass looks at the
+      // table; for a backhand the tip points across the body and the glass looks away.
+      // Once it swings the pose tells nothing more: the last guess stands until the stroke is known.
+      if (Math.hypot(pose.v[0], pose.v[1], pose.v[2]) > SWINGS) return ready;
+      const tip = turn(pose.q, [0, 1, 0]), glass = turn(pose.q, [0, 0, 1]);
+      return ready = clamp((tip[0] * hand - glass[2] - 0.4) * 1.2 + ball * 0.5, -1, 1);
+    }
+    /**
+     * body: the createHand() that carries the racket. x: where a ball that is on its way will be met,
+     * or null. far: from the ball to the blade.
+     */
+    s.step = function (dt, pose, body, x, far) {
+      hold = Math.max(0, hold - dt);
+      let goal = 0;
+      if (hold > 0) goal = side;
+      else if (x != null) { goal = guess(pose, x); if (!bot && Math.abs(goal) > 0.2) side = Math.sign(goal); }
+      chosen = x != null;
+      if (!chosen) ready = 0;
+      s.side = side > 0 ? 'fh' : 'bh';
+      s.wing += (goal - s.wing) * (1 - Math.exp(-dt * 8));
+      // Coming in close the way out shrinks with the distance; afterwards it grows back slowly.
+      const room = clamp((far - NEAR) / (FAR - NEAR), 0, 1);
+      out = Math.min(room, out + (room - out) * (1 - Math.exp(-dt * 4)));
+
+      let q = pose.q;
+      if (bot) {
+        // The AI only knows a forehand: its backhand is the mirror image, with the other rubber.
+        face += ((side < 0 ? 1 : 0) - face) * (1 - Math.exp(-dt * 12));
+        q = mul(mix(q, [q[0], -q[1], -q[2], q[3]], face), about([0, 1, 0], Math.PI * face));
+      }
+      // Turned in the room, not in the hand: every turn of the player is still seen in full.
+      s.q = mul(about([0, 0, 1], -hand * s.wing * LEAN), q);
+      const up = turn(s.q, [0, BLADE_UP, 0]);
+      s.at[0] = body.blade[0] + hand * s.wing * WIDE * out - up[0];
+      s.at[1] = body.blade[1] - up[1];
+      s.at[2] = body.blade[2] - up[2];
+
+      // The body turns away with the racket, comes round with the stroke and is square again after it.
+      swung = Math.max(0, swung - dt / HOLD_S);
+      coil += ((swung > 0 ? -0.9 * swung : 1) - coil) * (1 - Math.exp(-dt * 16));
+      s.twist = -hand * s.wing * 0.55 * coil;
+      s.stand = -hand * (0.1 + 0.24 * s.wing);
+    };
+    return s;
+  }
+
+  window.SH_PONG_HAND = { createHand, createStance, BLADE_UP, BLADE_R, HOME };
 })();

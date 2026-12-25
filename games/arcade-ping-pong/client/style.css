@@ -1,12 +1,13 @@
-/* Small Hours Ping Pong. The phone is one side of a racket: rubber from edge to edge, a grip below. */
+/* Small Hours Ping Pong. The phone is a racket: the glass is its red rubber, for everybody, a grip below. */
 .pp-pad {
+  --pp-rubber: #d92b3a;
   position: fixed;
   inset: 64px 0 0;
   z-index: 20;
   overflow: hidden;
   display: grid;
   grid-template-rows: 1fr 24%;
-  background: var(--pp-rubber, #d92b3a);
+  background: var(--pp-rubber);
   color: #fff;
   font-family: 'Fredoka', sans-serif;
   text-align: center;
@@ -129,7 +130,7 @@
   padding: 10px 22px;
   border-radius: 14px;
   background: #0b1530;
-  font-size: 1.5rem;
+  font-size: min(1.5rem, 2.2vw);       /* the longest line fits half a small TV */
   font-weight: 600;
   transform: translateX(-50%);
   white-space: nowrap;

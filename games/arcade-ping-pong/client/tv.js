@@ -5,12 +5,13 @@
 
   const { createFollower, mul, inv, turn } = window.SH_PONG_RACKET;
   const { TABLE, R } = window.SH_PONG_BALL;
-  const { BLADE_UP, BLADE_R } = window.SH_PONG_HAND;
+  const { BLADE_UP, BLADE_R, createStance } = window.SH_PONG_HAND;
   const { createPractice } = window.SH_PONG_PRACTICE;
   const { createMatch, UPRIGHT } = window.SH_PONG_MATCH;
   const audio = window.SH_PONG_AUDIO;
-  const RED = 0xe0263a, BLACK = 0x20242e, SIDES = ['#fb7185', '#38bdf8'];
-  const SHOTS = { topspin: 'Topspin', chop: 'Backspin', drive: 'Flat', lob: 'Lob', smash: 'Smash!' };
+  const RED = 0xe0263a, BLACK = 0x20242e, TRAIL = { fh: 0xff4256, bh: 0xf1f5ff }, SIDES = ['#fb7185', '#38bdf8'];
+  const SHOTS = { topspin: 'topspin', chop: 'backspin', drive: 'drive', lob: 'lob', smash: 'smash' }, WINGS = { fh: 'Forehand', bh: 'Backhand' };
+  const RULE = 'Glass side is forehand, back is backhand';
   const WARMUP_S = 7, WAIT_S = 15, RESEND_S = 1.2;
   const STILL = { q: UPRIGHT, p: [0, 0, 0], v: [0, 0, 0], live: false };
 
@@ -50,6 +51,8 @@
       const q = turnOf(d.q), v = numbers(d.v, 3, 40);
       if (!q || !v || !Number.isFinite(d.speed)) return;
       const st = { q, v, speed: Math.max(0, Math.min(40, d.speed)), relayed: !!relayed };
+      if (d.side === 'fh' || d.side === 'bh') st.side = d.side;
+      end.stance.struck(st.side);
       if (stage === 'play') match.stroke(end.i, st); else end.play.stroke(st);
     }
   }
@@ -59,6 +62,14 @@
     end.left = left;
     end.play.hand.setLeft(left);
     match.ends[end.i].hand.setLeft(left);
+    end.stance.setLeft(left);
+    freeArm(end);
+  }
+
+  /** The arm with the racket is not drawn. The figure looks at us, so its armL is on the player's right. */
+  function freeArm(end) {
+    end.body.armL.visible = !!end.left;
+    end.body.armR.visible = !end.left;
   }
 
   function aimed(end) {
@@ -98,13 +109,14 @@
   }
 
   // --- Building
-  function buildRacket(THREE, front, back) {
+  /** The glass is red and the back is black, for everybody: the colour tells which side was used. */
+  function buildRacket(THREE) {
     const g = new THREE.Group(), solid = new THREE.Group();
     const add = (geo, color, y, z) => { const o = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color })); o.position.set(0, y, z || 0); solid.add(o); return o; };
     const disc = (r, depth) => new THREE.CylinderGeometry(r, r, depth, 44).rotateX(Math.PI / 2).scale(1, 1.06, 1);
     add(disc(BLADE_R, 0.012), 0xe0ae70, BLADE_UP);
-    add(disc(BLADE_R * 0.975, 0.007), front, BLADE_UP, 0.0095);
-    add(disc(BLADE_R * 0.975, 0.007), back, BLADE_UP, -0.0095);
+    add(disc(BLADE_R * 0.975, 0.007), RED, BLADE_UP, 0.0095);
+    add(disc(BLADE_R * 0.975, 0.007), BLACK, BLADE_UP, -0.0095);
     add(new THREE.CapsuleGeometry(0.021, 0.13, 6, 14).scale(1.15, 1, 0.9), 0xd59a58, 0.075);
     [0x38bdf8, 0xa78bfa, 0xfb7185, 0xfacc15].forEach((c, k) => add(new THREE.CylinderGeometry(0.0225, 0.0225, 0.014, 14).scale(1.12, 1, 0.95), c, 0.03 + k * 0.017));
     add(new THREE.CylinderGeometry(0.05, 0.022, 0.06, 20).scale(1, 1, 0.42), 0xe0ae70, 0.158);
@@ -136,6 +148,69 @@
     shade.visible = true;
   }
 
+  /**
+   * A thin ribbon behind the outer half of a blade that turns fast. Its points are used round and
+   * round; between two frames it follows the arc, for a TV draws few frames in a stroke.
+   */
+  function createSwingTrail(THREE, parent) {
+    const N = 30, STEPS = 3, LIFE_S = 0.15, INNER = BLADE_UP + 0.05, OUTER = BLADE_UP + BLADE_R * 1.04;
+    const pos = new Float32Array(N * 6), glow = new Float32Array(N * 2), age = new Float32Array(N).fill(9), strength = new Float32Array(N), idx = [];
+    for (let i = 1; i < N; i++) idx.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
+    const geo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage), glowAttr = new THREE.BufferAttribute(glow, 1).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', posAttr);
+    geo.setAttribute('glow', glowAttr);
+    geo.setAttribute('rim', new THREE.BufferAttribute(Float32Array.from({ length: N * 2 }, (_, i) => 1 - i % 2), 1));
+    geo.setIndex(idx);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uColor: { value: new THREE.Color() }, uRim: { value: new THREE.Color() } },
+      vertexShader: 'attribute float glow, rim; varying float vGlow, vRim; void main(){ vGlow = glow; vRim = rim; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform vec3 uColor, uRim; varying float vGlow, vRim;
+        void main(){ gl_FragColor = vec4(mix(uColor, uRim, smoothstep(0.8, 0.88, vRim)), vGlow);
+        #include <colorspace_fragment>
+        }`,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    mesh.renderOrder = 3;
+    parent.add(mesh);
+    const wasQ = new THREE.Quaternion(), wasAt = new THREE.Vector3(), q = new THREE.Quaternion(), at = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    let begun = false;
+    return function follow(dt, racket, side) {
+      if (!begun) { begun = true; wasQ.copy(racket.quaternion); wasAt.copy(racket.position); }
+      // Only the turning counts: a racket that glides to the ball leaves no trail.
+      const fast = dt > 0 ? a.set(0, OUTER, 0).applyQuaternion(racket.quaternion).distanceTo(b.set(0, OUTER, 0).applyQuaternion(wasQ)) / dt : 0;
+      const now = Math.max(0, Math.min(1, (fast - 2.5) / 3.5));
+      pos.copyWithin(STEPS * 6, 0);
+      age.copyWithin(STEPS, 0);
+      strength.copyWithin(STEPS, 0);
+      let seen = false;
+      for (let i = 0; i < N; i++) {
+        if (i < STEPS) {
+          const k = 1 - i / STEPS;
+          q.slerpQuaternions(wasQ, racket.quaternion, k);
+          at.lerpVectors(wasAt, racket.position, k);
+          a.set(0, OUTER, 0).applyQuaternion(q).add(at).toArray(pos, i * 6);
+          b.set(0, INNER, 0).applyQuaternion(q).add(at).toArray(pos, i * 6 + 3);
+          age[i] = dt * (1 - k);
+          strength[i] = now;
+        } else age[i] += dt;
+        const left = Math.max(0, 1 - age[i] / LIFE_S) * strength[i];
+        glow[i * 2] = left * 0.95;
+        glow[i * 2 + 1] = 0;
+        if (left > 0) seen = true;
+      }
+      wasQ.copy(racket.quaternion);
+      wasAt.copy(racket.position);
+      mesh.visible = seen;
+      if (!seen) return;
+      mat.uniforms.uColor.value.set(TRAIL[side]);
+      mat.uniforms.uRim.value.set(side === 'fh' ? 0xffffff : BLACK);     // it has to show on a red floor and a dark hall
+      posAttr.needsUpdate = glowAttr.needsUpdate = true;
+    };
+  }
+
   function html(tag, cls, parent, text) {
     const e = document.createElement(tag);
     e.className = cls;
@@ -163,17 +238,18 @@
       const root = new THREE.Group();                          // everything of a player, seen from their own end
       root.rotation.y = i === 0 ? 0 : Math.PI;
       scene.add(root);
-      const end = byId[id] = { id, i, root, bot: isBot(id), aimed: isBot(id), follow: createFollower(), play: createPractice(), mood: '', sayUntil: 0, callUntil: 0, lookX: 0, punch: 0 };
-      end.racket = buildRacket(THREE, i === 0 ? RED : BLACK, i === 0 ? BLACK : RED);
+      const end = byId[id] = { id, i, root, bot: isBot(id), aimed: isBot(id), follow: createFollower(), play: createPractice(), stance: createStance({ bot: isBot(id) }), mood: '', sayUntil: 0, callUntil: 0, lookX: 0, punch: 0 };
+      end.racket = buildRacket(THREE);
       root.add(end.racket);
+      end.trail = createSwingTrail(THREE, root);
       end.ball = newBall();
       end.ballShade = app.arena.spot(0.12, 0.55);
       // The player: their lobby avatar behind the table. You see your rival, not yourself.
       const rig = (end.bot && SH.aiRobotRig && SH.aiRobotRig(THREE, nameOf(id))) || SH.avatarRig(THREE, avatarOf(id), { smooth: true });
       if (rig.robotKind === 'boot') window.SH_PONG_SWEATER.wearSweater(THREE, rig);
-      if (rig.armR) rig.armR.visible = false;
       end.body = SH.toon.bake(THREE, rig, { material: SH.toon.material(THREE, { rim: SIDES[i] }) });
       end.body.group.scale.setScalar(1.02);
+      freeArm(end);
       end.figure = new THREE.Group();
       end.figure.add(end.body.group);
       end.figure.position.z = 2.3;
@@ -242,7 +318,7 @@
     for (const e of app.views) {
       if (e.sayUntil > clock) continue;
       const rival = ends[1 - e.i];
-      say(e, !e.aimed ? 'Hold your phone as if you\u2019re reading it' : startAt === null ? `Warm up! Waiting for ${nameOf(rival.id)}` : startAt - clock > 3 ? 'Warm up! Flat to bounce, up to hit back' : '');
+      say(e, !e.aimed ? 'Hold your phone as if you\u2019re reading it' : startAt === null ? clock % 8 < 4 ? RULE : `Warm up! Waiting for ${nameOf(rival.id)}` : startAt - clock > 3 ? RULE : '');
     }
     if (startAt === null) return;
     const left = Math.ceil(startAt - clock);
@@ -283,7 +359,7 @@
     const a = (last.scores[won.id] || 0) + 1, b = last.scores[lost.id] || 0, final = a >= 11 && a - b >= 2;
     const long = e.rally >= 12 ? `What a rally! ${e.rally} shots` : '';
     shout(won, e.why === 'ace' ? 'Ace!' : 'Point!', long, '#7dffb0');
-    shout(lost, { net: 'Net', out: 'Out', fault: 'Fault', ace: 'Ace' }[e.why] || 'Too late', long, '#ffb4bf');
+    shout(lost, { net: 'Net', out: 'Out', fault: 'Fault', ace: 'Ace' }[e.why] || (lost.tooEarly ? 'Too early' : 'Too late'), long, '#ffb4bf');
     won.mood = 'win';
     lost.mood = 'lose';
     for (const end of ends) { tell(end, { type: 'point', won: end === won }); say(end, ''); }
@@ -306,7 +382,9 @@
   function describe(end, e) {
     const name = e.kind === 'edge' ? 'Off the edge' : SHOTS[e.kind];
     if (!name) { say(end, ''); return; }
-    say(end, `${e.clean > 0.9 && e.rally !== 0 ? 'Perfect! ' : ''}${name} ${Math.round(e.pace * 3.6)} km/h`);
+    // Two players share the screen: praise takes the place of the speed.
+    const shot = e.kind === 'edge' || !WINGS[e.wing] ? name[0].toUpperCase() + name.slice(1) : `${WINGS[e.wing]} ${name}`;
+    say(end, e.clean > 0.9 && e.rally !== 0 ? `Perfect! ${shot}` : `${shot} ${Math.round(e.pace * 3.6)} km/h`);
     end.sayUntil = clock + 1.1;
   }
 
@@ -314,21 +392,33 @@
     const b = match.ball;
     if (e.type === 'hit') {
       const end = ends[e.by];
+      for (const x of ends) x.tooEarly = false;
       if (e.again) { describe(end, e); return; }
+      if (end.bot) end.stance.struck();
       hitSeen(end, e, [b.x, b.y, b.z]);
       describe(end, e);
     } else if (e.type === 'table') { audio.table(); app.arena.ring(e.x, e.z, e.live ? SIDES[1 - e.side] : '#94a3b8'); } else if (e.type === 'net' || e.type === 'cord') audio.net();
     else if (e.type === 'floor') audio.floor();
     else if (e.type === 'toss') { audio.toss(); say(ends[e.by], 'Swing!'); } else if (e.type === 'dropped') say(ends[e.by], 'Your serve: lift to toss, then swing');
-    else if (e.type === 'early') { say(ends[e.by], 'Too early'); ends[e.by].sayUntil = clock + 0.9; }
+    else if (e.type === 'early') ends[e.by].tooEarly = true;   // told only if the ball is lost: the real stroke may still come
     else if (e.type === 'point') pointWon(e);
     else if (e.type === 'ready') { nextServe = clock + 0.25; for (const end of ends) tell(end, { type: 'rest' }); }
   }
 
-  function placeRacket(end, hand, q, ball, shown) {
-    end.racket.position.set(hand.at[0], hand.at[1], hand.at[2]);
-    end.racket.quaternion.set(q[0], q[1], q[2], q[3]);
-    shadeRacket(end, q, hand.at, ball, shown);
+  /** ball: where it is, and x: where it will be met if it is on its way, both seen from this end. */
+  function placeRacket(end, dt, hand, pose, ball, shown, x) {
+    const s = end.stance, far = shown ? Math.hypot(ball[0] - hand.blade[0], ball[1] - hand.blade[1], ball[2] - hand.blade[2]) : 9;
+    s.step(dt, pose, hand, x, far);
+    end.racket.position.set(s.at[0], s.at[1], s.at[2]);
+    end.racket.quaternion.set(s.q[0], s.q[1], s.q[2], s.q[3]);
+    end.trail(dt, end.racket, s.side);
+    shadeRacket(end, s.q, s.at, ball, shown);
+  }
+
+  /** Where the ball of the match will be met by this end, or null when it is not on its way there. */
+  function comingTo(end) {
+    const meet = match.phase === 'rally' && match.ball.vz * (end.i === 0 ? 1 : -1) > 0 ? match.meeting() : null;
+    return meet ? meet.x : null;
   }
 
   function placeBall(mesh, shade, x, y, z, shown) {
@@ -357,10 +447,10 @@
         }
         const b = end.play.ball, on = end.play.phase !== 'wait', at = toWorld(end, [b.x, b.y, b.z]);
         placeBall(end.ball, end.ballShade, at[0], at[1], at[2], on);
-        placeRacket(end, end.play.hand, pose.q, [b.x, b.y, b.z], on);
+        placeRacket(end, dt, end.play.hand, pose, [b.x, b.y, b.z], on, end.play.phase === 'feed' && b.vz > 0 ? b.x + b.vx * Math.max(0, 1.5 - b.z) / b.vz : null);
       }
       const bot = ends.find(e => e.bot);
-      if (bot) { match.step(dt, poses); placeRacket(bot, match.ends[bot.i].hand, match.ends[bot.i].q, [0, 0, 0], false); }
+      if (bot) { match.step(dt, poses); placeRacket(bot, dt, match.ends[bot.i].hand, match.ends[bot.i], [0, 0, 0], false, null); }
     } else {
       serveNext();
       sendReport();
@@ -368,14 +458,15 @@
       const b = match.ball, on = match.phase !== 'idle';
       placeBall(app.ball, app.ballShade, b.x, b.y, b.z, on);
       app.arena.trailTo(on && (match.phase === 'rally' || match.phase === 'point'), app.ball.position, b.spin);
-      for (const end of ends) placeRacket(end, match.ends[end.i].hand, end.bot ? match.ends[end.i].q : poses[end.i].q, toWorld(end, [b.x, b.y, b.z]), on);
+      for (const end of ends) placeRacket(end, dt, match.ends[end.i].hand, end.bot ? match.ends[end.i] : poses[end.i], toWorld(end, [b.x, b.y, b.z]), on, comingTo(end));
     }
 
     for (const end of ends) {
-      const hand = stage === 'play' ? match.ends[end.i].hand : end.play.hand, before = end.figure.position.x;
-      const x = before + (hand.blade[0] * 0.8 + (end.left ? 0.28 : -0.28) - before) * (1 - Math.exp(-dt * 7));
+      const hand = stage === 'play' ? match.ends[end.i].hand : end.play.hand, before = end.figure.position.x, { stand, twist } = end.stance;
+      const x = before + (hand.blade[0] * 0.8 + stand - before) * (1 - Math.exp(-dt * 7));
       end.figure.position.x = x;
-      SH.toon.animate(end.body, { dt, side: Math.max(-1, Math.min(1, -(x - before) / Math.max(dt, 0.001) * 0.5)), mood: end.mood || 'ready', twist: Math.max(-0.5, Math.min(0.5, hand.blade[0] * 0.3)) });
+      end.figure.rotation.y = Math.PI + twist * 0.45;
+      SH.toon.animate(end.body, { dt, side: Math.max(-1, Math.min(1, -(x - before) / Math.max(dt, 0.001) * 0.5)), mood: end.mood || 'ready', twist: Math.max(-0.7, Math.min(0.7, hand.blade[0] * 0.15 + twist)) });
       end.floorShade.position.set(x * (end.i === 0 ? 1 : -1), 0.011, end.i === 0 ? 2.3 : -2.3);
       if (end.sayUntil && clock > end.sayUntil) { end.sayUntil = 0; say(end, ''); }
       if (end.callUntil && clock > end.callUntil) { end.callUntil = 0; end.call.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' }); }

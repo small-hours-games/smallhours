@@ -7,14 +7,16 @@
   const { TABLE, R, fly, bounce, overTable, aimAt, shotFrom, tapUp } = window.SH_PONG_BALL;
   const { createHand, BLADE_R, HOME } = window.SH_PONG_HAND;
   const HIT_FROM = 1.22, HIT_TO = 2.0;  // the ball can be struck between these
-  const EARLY_S = 0.08;             // a swing this much too early is still going through when the ball comes
+  const EARLY_S = 0.1;              // a swing this much too early is still going through when the ball comes
   const HELP = 0.7;
+  const FLAT = 0.88;                // held flatter than this (28 degrees) the ball jumps on it; in reading it is steeper
+  const WIDE = 0.32;                // how far to the side the balls come
   const TAKEOVER_S = 0.15;          // the real swing may come this soon after a wind-up that touched the ball
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   function createPractice() {
     const ball = { x: 0, y: -1, z: 0, vx: 0, vy: 0, vz: 0, spin: 0 };
-    let wait = 0.8, early = null, last = null, clock = 0, side = 1;
+    let wait = 0.8, early = null, last = null, clock = 0, forehand = false;
     const hand = createHand();
     const s = { ball, phase: 'wait', hand };
 
@@ -22,15 +24,17 @@
 
     function next(q) {
       early = null;
-      if (Math.abs(turn(q, [0, 0, 1])[1]) > 0.6) {
+      if (Math.abs(turn(q, [0, 0, 1])[1]) > FLAT) {
         s.phase = 'jump';
         Object.assign(ball, { x: hand.blade[0], y: hand.blade[1] + 0.45, z: hand.blade[2], vx: 0, vy: 0, vz: 0, spin: 0 });
         return;
       }
       s.phase = 'feed';
-      side = -side;
+      // One to the forehand, one to the backhand. The forehand is on the side of the hand that plays.
+      forehand = !forehand;
+      const side = (forehand ? 1 : -1) * (hand.home.x < 0 ? -1 : 1);
       Object.assign(ball, { x: 0.1 * side, y: 1.0, z: -1.5, spin: 0.1 });
-      Object.assign(ball, pick(aimAt(ball, 0.22 * side, 0.78, 2.7, 0.1, 0.08)));
+      Object.assign(ball, pick(aimAt(ball, WIDE * side, 0.78, 2.7, 0.1, 0.08)));
     }
     const pick = v => ({ vx: v.vx, vy: v.vy, vz: v.vz });
 
@@ -51,7 +55,7 @@
       s.phase = 'away';
       early = null;
       last = { speed: stroke.speed, at: clock };
-      return { type: 'hit', again, kind: shot.kind, power: shot.power, spin: shot.spin, pace: Math.hypot(shot.vx, shot.vy, shot.vz), side: shot.side, x: off[0], y: off[1] };
+      return { type: 'hit', wing: stroke.side, again, kind: shot.kind, power: shot.power, spin: shot.spin, pace: Math.hypot(shot.vx, shot.vy, shot.vz), side: shot.side, x: off[0], y: off[1] };
     }
 
     return Object.assign(s, {

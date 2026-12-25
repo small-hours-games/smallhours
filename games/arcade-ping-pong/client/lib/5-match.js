@@ -13,20 +13,24 @@
   const HELP = 0.7;
   const MEET_Z = 1.52;               // where a ball is best met
   // Before it, only a swing that is still going through when the ball arrives. The phone is quick
-  // enough: nobody needs to swing at a ball that is not there yet.
-  const EARLY_S = 0.13, EARLY_LEAST_S = 0.07;
+  // enough: nobody needs to swing at a ball that is not there yet. The strokes of one player come up to
+  // 0.05 s before and after the hardest turning, so even in a hot rally there is room for that.
+  const EARLY_S = 0.15, EARLY_LEAST_S = 0.1;
+  const GOOD_S = 0.02;               // this far off is still in time: no hand and no phone is more exact
   const NEAR_M = 0.3;                // and the ball is struck at the racket, never further out
   const TAKEOVER_S = 0.15;           // the real swing may come this soon after a wind-up that touched the ball
-  const BLOCK_AT_S = 0.1;            // no swing by then: the ball meets the racket as it is held
   // How long after the best moment a swing still hits, and how much of a player's usual delay, learned
   // stroke by stroke, is forgiven on top. Straight from the phone only the TV's picture is behind; a
-  // swing that came round by the server (WebSocket) gets more.
-  const DIRECT = { late: 0.12, lag: 0.05 }, RELAYED = { late: 0.16, lag: 0.13 };
-  const LAG_LEARN = 0.25;
+  // swing that came round by the server (WebSocket) gets more. block: no swing by then, and the ball
+  // meets the racket as it is held.
+  const DIRECT = { late: 0.13, lag: 0.06, block: 0.11 }, RELAYED = { late: 0.18, lag: 0.13, block: 0.15 };
+  const LATE_LEAST_S = 0.05;         // however hot the rally
+  const LAG_FIRST = 0.02, LAG_LEAST = -0.05, LAG_LEARN = 0.25;
   const GLIDE = 2.7;                 // m/s sideways: a wide, fast ball can be out of reach
   const REACH_X = 0.4;
   const TOSS_V = 2.15, SERVE_WAIT_S = 14;
   const TOSS_HIT_S = 0.62;           // when the AI strikes its toss
+  const TOSS_SPEED = 2.2, CLEAR_SPEED = 3.5;   // m/s: what serves a tossed ball, and what serves without a toss
   const POINT_S = 1.7;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const other = i => 1 - i;
@@ -36,9 +40,9 @@
 
   function createMatch({ bots = [false, false], random = Math.random } = {}) {
     const ball = { x: 0, y: -1, z: 0, vx: 0, vy: 0, vz: 0, spin: 0 };
-    const ends = bots.map(bot => ({ bot, hand: createHand(), stroke: null, swungAt: -9, swing: 0, q: UPRIGHT, plan: null, lead: 0, lag: 0.03, line: DIRECT }));
+    const ends = bots.map(bot => ({ bot, hand: createHand(), stroke: null, swungAt: -9, swing: 0, q: UPRIGHT, plan: null, lead: 0, lag: LAG_FIRST, line: DIRECT }));
     const m = { ball, ends, phase: 'idle', server: 0, rally: 0, longest: 0, clock: 0, pointWinner: null, inPlay: false };
-    let hitter = 0, last = null, since = 0, onOwn = false, landed = 0, meet = null, serving = false, out = [];
+    let hitter = 0, last = null, since = 0, onOwn = false, landed = 0, meet = null, serving = false, dropped = false, out = [];
 
     const sign = i => (i === 0 ? 1 : -1);
     const local = (b, i) => ({ x: b.x * sign(i), y: b.y, z: b.z * sign(i), vx: b.vx * sign(i), vy: b.vy, vz: b.vz * sign(i), spin: b.spin });
@@ -52,6 +56,7 @@
     const haste = () => 1 + Math.min(0.5, 0.028 * m.rally);
     const calm = () => clamp(4 / Math.max(1, Math.hypot(ball.vx, ball.vz)), 0.6, 1) * (1 - Math.min(0.6, 0.035 * Math.max(0, m.rally - 3)));
     const early = () => Math.max(EARLY_LEAST_S, EARLY_S * calm());
+    const lateBy = e => Math.max(LATE_LEAST_S, e.line.late * calm());
     const face = i => (ends[i].bot ? ends[i].q : ends[i].pose.q);
 
     /** Where and when end i can best meet the ball that is on its way: { x, y, z, at }, or null. */
@@ -129,10 +134,10 @@
     function swingAt(i) {
       const e = ends[i], st = e.stroke, off = st.at - meet.at, late = off - e.lag;
       e.stroke = null;
-      e.lag = clamp(e.lag + (off - e.lag) * LAG_LEARN, -0.03, e.line.lag);
+      e.lag = clamp(e.lag + (off - e.lag) * LAG_LEARN, LAG_LEAST, e.line.lag);
       const b = local(ball, i), dx = b.x - e.hand.reach();
       if (Math.abs(dx) > REACH_X) return;                     // out of reach: the swing goes past it
-      const clean = clamp(1 - Math.abs(late) / (late < 0 ? early() : e.line.late * calm()) * 0.75 - Math.max(0, Math.abs(dx) - 0.12) * 1.2, 0, 1);
+      const clean = clamp(1 - Math.max(0, Math.abs(late) - GOOD_S) / (late < 0 ? early() : lateBy(e)) * 0.75 - Math.max(0, Math.abs(dx) - 0.12) * 1.2, 0, 1);
       const shot = shotFrom(st, b, HELP, haste());
       if (shot.kind === 'drive') {
         // A flat stroke takes on what the ball brings: backspin pulls it down, topspin carries it on.
@@ -145,9 +150,9 @@
         shot.vx += (random() - 0.5) * wild * 1.3;
         shot.vy += (random() - 0.35) * wild * (0.35 + shot.power * 1.1);
         shot.vz *= 1 - wild * 0.18;
-      } else if (shot.power > 0.8 && clean < 0.6) shot.vy += 0.35;
+      } else if (shot.power > 0.8 && clean < 0.5) shot.vy += (0.5 - clean) * 2.4;   // hard and badly timed: long
       const again = hitter === i;
-      sent(i, shot, { speed: st.speed, clean, again, kind: clean < 0.35 ? 'edge' : shot.kind, shot: shot.kind, x: clamp(dx / 0.3, -1, 1), y: clamp((b.y - e.hand.blade[1]) / 0.3, -1, 1) });
+      sent(i, shot, { wing: st.side, speed: st.speed, clean, again, kind: clean < 0.35 ? 'edge' : shot.kind, shot: shot.kind, x: clamp(dx / 0.3, -1, 1), y: clamp((b.y - e.hand.blade[1]) / 0.3, -1, 1) });
     }
 
     /** The ball meets a racket that is only held out. A soft ball comes back; spin has to be answered. */
@@ -182,7 +187,7 @@
       m.inPlay = true;
       serving = true;
       const shot = serveFrom(st, b, HELP);
-      sent(i, shot, { speed: st.speed, clean: clamp(1 - up, 0.4, 1) });
+      sent(i, shot, { wing: st.side, speed: st.speed, clean: clamp(1 - up, 0.4, 1) });
     }
 
     function point(winner, why) {
@@ -266,7 +271,7 @@
         const auto = !e.bot && !poses[m.server].live;       // its phone is gone: the match goes on
         if (e.bot || auto) {
           if (m.clock - since > TOSS_HIT_S) serveNow({ v: [(random() - 0.5) * 2, (random() - 0.5) * 4, -4], q: mul(about([0, 1, 0], (random() - 0.5) * 0.9), UPRIGHT), speed: 2.5 + random() * 3 });
-        } else if (b.y < HOME.y - 0.12) { m.phase = 'serve'; since = m.clock; hold(); out.push({ type: 'dropped', by: m.server }); }
+        } else if (b.y < HOME.y - 0.12) { m.phase = 'serve'; since = m.clock; dropped = true; hold(); out.push({ type: 'dropped', by: m.server }); }
         return;
       }
       if (m.phase === 'idle') return;
@@ -281,7 +286,7 @@
           if (h.stroke.at - last.at < TAKEOVER_S && h.stroke.speed > last.speed * 1.35 && !landed) {
             const st = h.stroke, b = local(ball, hitter);
             h.stroke = null;
-            if (b.z > 0.2) { const shot = shotFrom(st, b, HELP); sent(hitter, shot, { speed: st.speed, again: true, shot: shot.kind }); }
+            if (b.z > 0.2) { const shot = shotFrom(st, b, HELP, haste()); sent(hitter, shot, { wing: st.side, speed: st.speed, again: true, shot: shot.kind }); }
           } else h.stroke = null;
         }
         if (e.stroke && !e.bot && meet && e.stroke.at < meet.at + Math.min(0, e.lag) - early()) {
@@ -298,7 +303,7 @@
           continue;
         }
         if (local(ball, i).z < meet.z - NEAR_M || t > e.line.late) continue;
-        if (e.stroke && t <= e.line.late * calm()) { serving = false; swingAt(i); } else if (t > BLOCK_AT_S && e.pose.live && m.clock - e.swungAt > 0.35) {
+        if (e.stroke && t <= lateBy(e)) { serving = false; swingAt(i); } else if (t > e.line.block && e.pose.live && m.clock - e.swungAt > 0.35) {
           serving = block(i) ? false : serving;
         }
       }
@@ -312,6 +317,7 @@
         m.server = i;
         m.rally = 0;
         m.inPlay = false;
+        dropped = false;
         since = m.clock;
         meet = null;
         serving = false;
@@ -325,13 +331,16 @@
         e.swing = st.speed;
         e.line = st.relayed ? RELAYED : DIRECT;
         e.lag = Math.min(e.lag, e.line.lag);
-        if (m.server === i && m.phase === 'toss' && m.clock - since > 0.12) { serveNow(st); return; }
-        // No toss: a clear swing serves too. Nobody has to learn it first.
-        if (m.server === i && m.phase === 'serve' && st.speed > 3 && m.clock - since > 0.7) { serveNow(st); return; }
-        if (m.phase === 'rally') e.stroke = { v: st.v, q: st.q, speed: st.speed, at: m.clock };
+        const clear = st.speed > CLEAR_SPEED;
+        // The start of a swing can pass for a toss, so a clear one needs no wait after it.
+        if (m.server === i && m.phase === 'toss' && (clear || (st.speed > TOSS_SPEED && m.clock - since > 0.12))) { serveNow(st); return; }
+        // No toss: a clear swing serves too. Nobody has to learn it first. The wait keeps out the end of
+        // the last point; after a toss that came down there is none.
+        if (m.server === i && m.phase === 'serve' && clear && (dropped || m.clock - since > 0.7)) { serveNow(st); return; }
+        if (m.phase === 'rally') e.stroke = { v: st.v, q: st.q, side: st.side, speed: st.speed, at: m.clock };
       },
       lift(i) {
-        if (m.phase === 'serve' && m.server === i && !ends[i].bot && m.clock - since > 0.5) toss();
+        if (m.phase === 'serve' && m.server === i && !ends[i].bot && m.clock - since > (dropped ? 0.2 : 0.5)) toss();
       },
       meeting: () => meet,
 

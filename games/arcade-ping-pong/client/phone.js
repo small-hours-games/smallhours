@@ -32,7 +32,7 @@
     if (!pp.racket.hasPose) return;                // a computer or a phone without the sensor
     if (pp.motion === 'denied') { pp.motion = 'on'; show(); }
     sendPose(now);
-    if (stroke && pp.aimed && !ready.isOpen()) tell({ type: 'stroke', v: short(stroke.v), q: short(stroke.q), speed: Math.round(stroke.speed * 100) / 100 });
+    if (stroke && pp.aimed && !ready.isOpen()) tell({ type: 'stroke', v: short(stroke.v), q: short(stroke.q), side: stroke.side, speed: Math.round(stroke.speed * 100) / 100 });
   }
 
   function onMove(e) {
@@ -56,6 +56,7 @@
       else pp.racket.aim();
       pp.aimed = true;
       pp.left = r.left;
+      pp.racket.setLeft(r.left);
       audio.tock(0.2, 'tap');
       show();
     },
@@ -95,7 +96,7 @@
       const { phase, scores, serverId, players, winner } = pp.game, me = state.playerId, rival = (players || []).find(id => id !== me);
       const serving = phase === 'playing' && pp.step === 'play' && serverId === me;
       text('ppTitle', phase === 'finished' ? (winner === me ? 'You won!' : 'Good match!') : pp.step !== 'play' ? 'Warm up!' : serving ? 'Your serve' : '');
-      text('ppHint', phase === 'finished' ? '' : pp.step !== 'play' ? 'Hold it by the bottom end: flat to bounce the ball, up to hit it back' : serving ? 'Lift the phone to toss, then swing' : '');
+      text('ppHint', phase === 'finished' ? '' : pp.step !== 'play' ? 'Glass side is forehand, back is backhand. Hold it flat to bounce the ball, up to hit it back' : serving ? 'Lift the phone to toss, then swing' : '');
       text('ppScore', scores ? `${scores[me] ?? 0} \u2013 ${scores[rival] ?? 0}` : '');
     }
     const score = el('ppScore');
@@ -136,8 +137,6 @@
     pp.active = msg.phase === 'playing';
     pp.game = msg;
     if (pp.active) { link.start(); ready.start(); motion.start(); } else { motion.stop(); ready.stop(); }
-    const i = (msg.players || []).indexOf(state.playerId);
-    el('ppPad')?.style.setProperty('--pp-rubber', i === 1 ? '#20242e' : '#d92b3a');
     show();
   }
 
@@ -155,7 +154,7 @@
       pp.active = pp.aimed = false;
       pp.step = 'warmup';
       pp.game = {};
-      pp.racket = createRacket();
+      pp.racket = createRacket({ left: pp.left });
       motion.stop();
       ready.stop();
       window.removeEventListener('deviceorientation', onOrient);

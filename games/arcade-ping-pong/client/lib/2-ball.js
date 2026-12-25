@@ -54,19 +54,24 @@
    */
   function shotFrom(stroke, from, help, haste) {
     const v = stroke.v, speed = Math.max(0.01, stroke.speed || len(v));
-    let n = turn(stroke.q, [0, 0, 1]), side = 1;
-    // The side that meets the ball looks at the table, or, edge on, the way the racket moves.
-    if (Math.abs(n[2]) > 0.3 ? n[2] > 0 : dot(n, v) < 0) { n = n.map(a => -a); side = -1; }
-    const power = clamp((speed - 1.7) / 10, 0, 1), rise = v[1] / speed, into = dot(v, n);
-    const brush = v[1] - n[1] * into;            // how fast the rubber slides up over the ball
-    let spin = clamp(brush / 6, -1, 1), kind = spin > 0.3 ? 'topspin' : spin < -0.3 ? 'chop' : 'drive';
-    let pace = 3.1 + power * 3.4, x = (n[0] * 0.75 + v[0] / speed * 0.3) * TABLE.halfW, z = -(0.62 + power * 0.5);
-    if (rise < -0.45 && power > 0.45 && from.y > TABLE.top + 0.32) { kind = 'smash'; pace = 6.6 + power * 2; spin = 0.1; z = -0.95; }
-    else if (rise > 0.6 && n[1] > 0.35) { kind = 'lob'; pace = 2.3; spin = clamp(spin, -0.2, 0.3); z = -1.0; }
+    let n = turn(stroke.q, [0, 0, 1]);
+    // The stroke knows its side. Without one, it is the side that looks at the table and leads the way.
+    const side = stroke.side ? (stroke.side === 'fh' ? 1 : -1) : dot(n, v) / speed - n[2] * 1.5 >= 0 ? 1 : -1;
+    n = n.map(a => a * side);
+    const power = clamp((speed - 1.7) / 11, 0, 1), rise = v[1] / speed;
+    // Spin comes from going up or down past the ball. A closed face only gets a ball over the net by
+    // brushing it; an open one cuts under it, but only on the way down: many hold it open and hit flat.
+    const closed = Math.max(0, -n[1]), open = Math.max(0, n[1]);
+    let spin = clamp(rise * clamp(speed / 4, 0, 1) + closed * 0.6 - open * 0.6 * clamp(-rise * 3, 0, 1), -1, 1);
+    let kind = spin > 0.3 ? 'topspin' : spin < -0.3 ? 'chop' : 'drive', pace = 3.1 + power * 3.4;
+    let x = 0.42 * Math.tanh(1.5 * (n[0] * 0.6 + v[0] / speed * 0.4)), z = -(0.62 + power * 0.5);
+    // Hitting down on a high ball is a smash, not a chop: from up there the table lies below.
+    if (power > 0.5 && rise < 0.45 && spin < 0.45 && from.y > TABLE.top + 0.32) { kind = 'smash'; pace = 6.6 + power * 2; spin = 0.1; z = -0.95; }
+    else if (rise > 0.7 && n[1] > 0.35 && power < 0.6) { kind = 'lob'; pace = 2.3; spin = clamp(spin, -0.2, 0.3); z = -1.0; }
     else if (kind === 'chop') pace *= 0.78;
     // A face turned far too open sends it long, far too closed sends it down into the net.
     const wrong = n[1] > 0.6 ? n[1] - 0.6 : n[1] < -0.55 && spin < 0.4 ? n[1] + 0.55 : 0;
-    const miss = wrong * (1 - help) * 2.2;
+    const miss = wrong * (1 - help) * (1 - help) * 2.2;
     if (miss > 0) z -= miss;
     x = clamp(x, -(1.35 - help * 0.55) * TABLE.halfW, (1.35 - help * 0.55) * TABLE.halfW);
     const out = aimAt(from, x, z, pace * (haste || 1), spin, kind === 'smash' ? 0.02 : 0.05);
