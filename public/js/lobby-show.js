@@ -63,7 +63,8 @@ function songLocate(map, t, hint) {
   var lastBeat = beats[n - 1];
   var stage = t < fallStart ? 'intro' : t < map.dropTime ? 'fall' : t < lastBeat ? 'dance' : 'outro';
   return {
-    t: t, i: i, phase: phase, beatLen: len, bar: bar, beatInBar: beatInBar,
+    t: t, i: i, phase: phase, beatLen: len, bar: bar, beatInBar: beatInBar, bars: map.bars,
+    landBar: Math.floor((map.dropBeat - (map.firstBar || 0)) / 4),
     kind: kind, nextKind: nextKind, energy: energy, stage: stage,
     // The last bar before a drop (and before her landing) builds up to it.
     riser: kind !== 'd' && (nextKind === 'd' || bar + 1 === Math.floor((map.dropBeat - (map.firstBar || 0)) / 4)),
