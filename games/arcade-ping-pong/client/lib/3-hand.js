@@ -36,6 +36,25 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   /**
+   * Where the tip is drawn when the phone's points along `tip`. A racket drawn back points at the
+   * player, and so at the camera, which looks down on it: seen like that its blade hangs below the
+   * handle, as if held upside down. So on the picture the tip never sinks, and rises instead of
+   * coming at the camera. Forwards, sideways and up it is drawn as it is held.
+   */
+  function shownTip(tip) {
+    const back = clamp(tip[2] / 0.5, 0, 1), least = 0.04 + 0.5 * back * back * (3 - 2 * back), over = tip[1] - least;
+    const y = least + (over + Math.sqrt(over * over + 0.004)) / 2, z = tip[2] > 0 ? tip[2] * 0.3 : tip[2], n = Math.hypot(tip[0], y, z);
+    return [tip[0] / n, y / n, z / n];
+  }
+  /** The shortest turn from one direction to another. */
+  function between(a, b) {
+    const w = 1 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if (w < 1e-4) return [1, 0, 0, 0];                         // straight down to straight up
+    const q = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0], w], n = Math.hypot(q[0], q[1], q[2], q[3]);
+    return q.map(v => v / n);
+  }
+
+  /**
    * How a racket and its player look while playing forehand or backhand. Only for the picture: the
    * match never sees it, and with the ball close by the blade is drawn exactly where the match has it.
    */
@@ -88,12 +107,12 @@
         face += ((side < 0 ? 1 : 0) - face) * (1 - Math.exp(-dt * 12));
         q = mul(mix(q, [q[0], -q[1], -q[2], q[3]], face), about([0, 1, 0], Math.PI * face));
       }
-      // Turned in the room, not in the hand: every turn of the player is still seen in full.
-      s.q = mul(about([0, 0, 1], -hand * s.wing * LEAN), q);
-      const up = turn(s.q, [0, BLADE_UP, 0]);
-      s.at[0] = body.blade[0] + hand * s.wing * WIDE * out - up[0];
-      s.at[1] = body.blade[1] - up[1];
-      s.at[2] = body.blade[2] - up[2];
+      // Turned in the room, not in the hand, so that the player's own turning is still seen.
+      const held = mul(about([0, 0, 1], -hand * s.wing * LEAN), q), tip = turn(held, [0, 1, 0]), shown = shownTip(tip);
+      s.q = mul(between(tip, shown), held);
+      // While the ball is far away the blade also goes where the drawn tip carries it.
+      for (let i = 0; i < 3; i++) s.at[i] = body.blade[i] + ((shown[i] - tip[i]) * out - shown[i]) * BLADE_UP;
+      s.at[0] += hand * s.wing * WIDE * out;
 
       // The body turns away with the racket, comes round with the stroke and is square again after it.
       swung = Math.max(0, swung - dt / HOLD_S);
