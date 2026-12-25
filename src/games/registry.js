@@ -12,6 +12,7 @@ import { loadCustomGames, buildCustomGameDefinition } from './custom-store.js';
 import { isGameVisibleInLobby, isGameDefaultHidden, getVisibilityOverride } from './visibility.js';
 import { DEFAULT_GAMES_DIR, resolveGamesDirs } from './paths.js';
 import { platformSdk } from './sdk.js';
+import { BUILD_INFO } from '../version.js';
 
 export const CATEGORY_PREFIXES = new Set([
   'card',
@@ -241,7 +242,8 @@ export function publicGames(games = listGames()) {
     hasUi: g.hasUi !== undefined ? Boolean(g.hasUi) : (!isGameDefaultHidden(g) || Boolean(g.hasClientFiles) || getVisibilityOverride(g) === true),
     blurb: g.blurb,
     ...(g.tagline ? { tagline: g.tagline } : {}),
-    ...(g.hasLobbyTile ? { tile: `/games/${g.id}/tile.svg` } : {}),
+    // The version in the address: a TV or phone that kept an older picture asks for the new one.
+    ...(g.hasLobbyTile ? { tile: `/games/${g.id}/tile.svg?v=${BUILD_INFO.version}` } : {}),
     ...(g.soloBlurb ? { soloBlurb: g.soloBlurb } : {}),
     ...(g.ai ? { aiMax: g.ai.max } : {}),
   }));
