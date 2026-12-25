@@ -885,17 +885,19 @@
       // Track game type and player names if provided
       if (msg.gameType) state.gameType = msg.gameType;
       if (msg.playerNames) state.playerNames = msg.playerNames;
+      const wasOver = state.gamePhase === 'finished';
       state.gamePhase = msg.phase || null;
 
       if (msg.phase === 'finished') {
         closeSurrenderModal();
         syncSurrenderBtn();
-        if (msg.winner) {
+        // Render final state, then hold standings cleanly until player chooses Back to Lobby.
+        // The game goes first: it may know the winner by a better name (a rival played by the TV).
+        SH.game(state.gameType)?.render(msg);
+        if (msg.winner && !wasOver) {
           const wName = (state.playerNames && state.playerNames[msg.winner]) || 'Winner';
           showToast(wName + ' wins!', 'success');
         }
-        // Render final state, then hold standings cleanly until player chooses Back to Lobby.
-        SH.game(state.gameType)?.render(msg);
         showGameOverBanner(msg);
         return;
       }

@@ -20,7 +20,8 @@ Set `hidden: true` while a game has no screens.
 | `bot.js` | Optional AI: `(state, botId) -> action or null` |
 | `client/phone.js`, `client/phone.html` | The phone screen |
 | `client/tv.js` | The TV screen |
-| `client/style.css`, `client/lib/*.js` | Optional styles and helpers |
+| `client/style.css`, `client/lib/*.js` | Optional styles and helpers, loaded by both screens |
+| `client/tv-lib/*.js` | Optional helpers only the TV needs. Every phone loads the scripts of every game, so put 3D scenes and other big TV parts here |
 | `client/tile.svg` | Optional art for the game's tile in the TV lobby (the `icon` emoji without it). Draw it in dark ink, for a tile in the game's `theme.color`; no fonts or outside files |
 
 Manifest options: `order`, `title`, `icon`, `blurb`, `tagline` (a few words for the TV lobby, after the player count), `soloBlurb`, `hidden`, `music`, `phases` (timed phases), `story` (intro on the TV), `privateKeys`, and `ai: { default, max, cardsPerSeat, choose, delay }`.

@@ -123,6 +123,24 @@ describe('a point', () => {
     expect(m.phase).toBe('serve');
   });
 
+  it('does not wait for ever for somebody who does not serve', () => {
+    const m = createMatch({ random: seeded(5) });
+    m.serve(0);
+    const seen = run(m, 32, { until: (_, ev) => ev.some(e => e.type === 'hit') });
+    expect([of(seen, 'toss').length, of(seen, 'dropped').length, of(seen, 'hit').length]).toEqual([2, 1, 1]);
+    // A toss of their own that came down is no sign of that.
+    const n = createMatch({ random: seeded(5) });
+    n.serve(0);
+    for (let k = 0; k < 4; k++) { run(n, 1); n.lift(0); expect(of(run(n, 2), 'hit')).toHaveLength(0); }
+  });
+
+  it('serves soon for a phone that is gone', () => {
+    const m = createMatch({ random: seeded(5) }), away = { ...pose(false), away: true }, seen = [];
+    m.serve(0);
+    for (let i = 0; i < 4 * 60; i++) seen.push(...m.step(1 / 60, [away, pose(true)]));
+    expect(of(seen, 'hit')[0]).toMatchObject({ by: 0 });
+  });
+
   it('is an ace when nobody is there to answer', () => {
     const m = createMatch({ random: seeded(5) });
     m.serve(0);
@@ -303,12 +321,134 @@ describe('a match', () => {
     expect(points).toBe(40);
   });
 
+  /** A person with real strokes, `sd` seconds off (normal scatter), against one rival. */
+  function meets(name, level, seed, sd) {
+    const random = seeded(seed), swing = mixed(seed + 7), m = createMatch({ bots: [false, true], random, level, rivals: [null, name] });
+    const score = [0, 0], seen = { score, mine: 0, balls: 0, fastest: 0, gap: 0, stretched: 0, hits: 0, kinds: {}, slips: 0, minutes: 0 };
+    const any = side => { const pool = strokesOf(side); return pool[Math.floor(swing() * pool.length)]; };
+    let next = null, forMeet = null, was = null;
+    m.serve(0);
+    for (let i = 0; i < 60 * 60 * 15; i++) {
+      if (m.phase === 'serve' && m.server === 0) m.stroke(0, any('fh'));
+      const g = m.phase === 'rally' && m.ball.vz > 0 && m.meeting();
+      if (g && g.at !== forMeet) {
+        forMeet = g.at;
+        const open = g.x > window.SH_PONG_HAND.BODY_X, st = any(open ? 'fh' : 'bh');
+        seen.balls += 1; seen.mine += open;
+        next = { st, at: g.at + st.delay + Math.sqrt(-2 * Math.log(1 - swing())) * Math.cos(2 * Math.PI * swing()) * sd };
+      }
+      if (next && m.clock >= next.at) { m.stroke(0, next.st); next = null; }
+      const events = m.step(1 / 60, [pose(true), pose(true)]), h = m.ends[1].hand;
+      if (was) seen.fastest = Math.max(seen.fastest, Math.hypot(...h.at.map((v, k) => v - was[k])) * 60);
+      was = h.at.slice();
+      for (const e of events) {
+        if (e.type === 'hit' && e.by === 1 && e.kind !== 'serve') {
+          seen.hits += 1; seen.stretched += e.stretch ? 1 : 0; seen.kinds[e.kind] = (seen.kinds[e.kind] || 0) + 1;
+          seen.gap = Math.max(seen.gap, Math.hypot(h.blade[0] + m.ball.x, h.blade[1] - m.ball.y));
+        }
+        if (e.type === 'point') { score[e.winner] += 1; seen.slips += e.slip ? 1 : 0; }
+        if (e.type === 'ready') {
+          const [a, b] = score;
+          if (Math.max(a, b) >= POINTS_TO_WIN && Math.abs(a - b) >= 2) return Object.assign(seen, { minutes: i / 3600 });
+          m.serve(serverIndexFor(0, a, b), [a - b, b - a]);
+        }
+      }
+    }
+    return null;
+  }
+  /** Better scattered than seeded(), whose numbers follow each other. */
+  function mixed(seed) {
+    let s = seed;
+    return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const NAMES = window.SH_PONG_RIVALS.LIST.map(r => r.name);
+
+  it('is easier on easy and harder on hard, against all rivals alike, and takes some minutes', () => {
+    const share = { easy: 0, normal: 0, hard: 0 };
+    for (const level of Object.keys(share)) {
+      let mine = 0, all = 0, open = 0, balls = 0;
+      for (const name of NAMES) for (let s = 1; s <= 4; s++) {
+        const g = meets(name, level, s * 7919, [0.04, 0.055, 0.075, 0.09][s - 1]);
+        expect(g).not.toBeNull();
+        expect(g.minutes).toBeGreaterThan(1);
+        expect(g.minutes).toBeLessThan(7);
+        mine += g.score[0]; all += g.score[0] + g.score[1]; open += g.mine; balls += g.balls;
+      }
+      share[level] = mine / all;
+      expect(open / balls).toBeGreaterThan(0.64);          // about 70 % to the forehand
+      expect(open / balls).toBeLessThan(0.76);
+    }
+    expect(share.easy).toBeGreaterThan(0.6);
+    expect(share.easy).toBeLessThan(0.74);
+    expect(share.normal).toBeGreaterThan(0.46);
+    expect(share.normal).toBeLessThan(0.6);
+    expect(share.hard).toBeGreaterThan(0.3);
+    expect(share.hard).toBeLessThan(0.45);
+  }, 20000);
+
+  it('has rivals that run to the ball, strike it with the racket and play each in their own way', () => {
+    const of = {};
+    for (const name of NAMES) {
+      const all = [1, 2, 3, 4].map(s => meets(name, 'normal', s * 104729, 0.065)), sum = k => all.reduce((a, g) => a + (typeof k === 'string' ? g[k] : k(g)), 0);
+      for (const g of all) { expect(g.fastest).toBeLessThan(8); expect(g.gap).toBeLessThan(0.3); }
+      expect(sum('slips')).toBeGreaterThan(8);               // it gives points away, and one can see why
+      of[name] = { spun: sum(g => (g.kinds.topspin || 0) + (g.kinds.chop || 0)) / sum('hits'), chop: sum(g => g.kinds.chop || 0) / sum('hits') };
+    }
+    expect(of.Glitch.spun).toBeGreaterThan(of['Nova-7'].spun + 0.2);
+    expect(of['Prof. Byte'].chop).toBeGreaterThan(of.Turbo.chop + 0.2);
+  }, 20000);
+
+  it('is played safely on easy when a hit is a little off, with the same timing', () => {
+    // Every real stroke 0.12 s before its best moment, the seventh ball of a rally.
+    const early = level => {
+      let over = 0, hits = 0;
+      for (const seed of [31, 77, 123]) for (const [k, st] of REAL.entries()) {
+        const m = createMatch({ random: seeded(k * seed), level });
+        m.serve(0);
+        run(m, 1);
+        m.stroke(0, STROKE);
+        m.rally = 6;
+        let swung = false;
+        const act = () => { const g = m.meeting(); if (!swung && g && m.clock >= g.at - 0.12 + st.delay) { swung = true; m.stroke(1, st); } };
+        const seen = run(m, 3, { act, live: false, until: (_, ev) => ev.some(e => e.type === 'point') });
+        hits += of(seen, 'hit').some(e => e.by === 1) ? 1 : 0;
+        over += of(seen, 'table').some((e, n) => n > 1 && e.side === 0) ? 1 : 0;
+      }
+      return { over, hits };
+    };
+    const easy = early('easy'), normal = early('normal');
+    expect(easy.hits).toBe(normal.hits);
+    expect(easy.over).toBe(easy.hits);
+    expect(normal.over).toBeLessThan(normal.hits);
+  });
+
+  it('takes a rival by name, by seat or as a character, and never fails for one it does not know', () => {
+    const { pick, line, LIST } = window.SH_PONG_RIVALS;
+    expect(pick('Turbo')).toBe(pick('bot_4'));
+    expect(pick(LIST[2])).toBe(LIST[2]);
+    expect([pick(), pick('Somebody'), pick('bot_6')].map(r => r.name)).toEqual(['Nova-7', 'Nova-7', 'Nova-7']);
+    for (const r of LIST) for (const when of ['hello', 'point', 'lost', 'rally', 'win', 'loss']) expect(line(r, when)).toMatch(/^.{3,26}$/);
+    expect(createMatch({ bots: [false, true], level: 'nonsense', rivals: [null, 'Echo'] }).ends[1].rival.name).toBe('Echo');
+  });
+
   it('keeps a left-hander\'s racket on the left while it waits', () => {
     const m = createMatch({ bots: [false, false], random: seeded(3) });
     m.ends[0].hand.setLeft(true);
     for (let i = 0; i < 120; i++) m.step(1 / 60, [pose(true), pose(true)]);
     expect(m.ends[0].hand.blade[0]).toBeLessThan(-0.08);
     expect(m.ends[1].hand.blade[0]).toBeGreaterThan(0.08);
+  });
+
+  it('has the rival wait nearer the middle for a left-hander, on easy only', () => {
+    const waits = (level, left) => {
+      const m = createMatch({ bots: [false, true], level, random: seeded(3) });
+      m.ends[0].hand.setLeft(left);
+      let sum = 0;
+      for (let i = 0; i < 600; i++) { m.step(1 / 60, [pose(true), pose(true)]); if (i >= 300) sum += m.ends[1].hand.reach() / 300; }
+      return sum;
+    };
+    expect(waits('easy', true)).toBeLessThan(0.08);
+    for (const [level, left] of [['easy', false], ['normal', true], ['hard', true]]) expect(waits(level, left)).toBeGreaterThan(0.15);
   });
 });
 

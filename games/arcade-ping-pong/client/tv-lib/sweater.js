@@ -1,4 +1,4 @@
-// Small Hours Ping Pong: Nova-7's sweater. The robot is white and so is the ball, so on court it
+// Small Hours Ping Pong: what the white robots wear. Nova-7 has a sweater. The robot is white and so is the ball, so on court it
 // wears a dark knit that the ball can be seen against. Put on before the figure is baked, so it
 // costs no extra draw call.
 (function () {
@@ -46,5 +46,18 @@
     }
   }
 
-  window.SH_PONG_SWEATER = { wearSweater };
+  /** Turbo is a white rocket: against this ball it flies in blue. Its red and its face stay. */
+  function flyBlue(THREE, rig) {
+    const blue = {}, c = new THREE.Color(), hsl = {};
+    rig.group.traverse(o => {
+      if (!o.isMesh || !o.material || !o.material.color || o.material.map) return;
+      c.copy(o.material.color).getHSL(hsl, THREE.SRGBColorSpace);
+      if (hsl.l < 0.8) return;
+      const id = o.material.uuid;
+      blue[id] = blue[id] || Object.assign(o.material.clone(), { color: new THREE.Color('#2f45a8') });
+      o.material = blue[id];
+    });
+  }
+
+  window.SH_PONG_SWEATER = { wearSweater, flyBlue };
 })();

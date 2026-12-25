@@ -5,6 +5,7 @@ import express from 'express';
 import http from 'http';
 import { loadGames, publicGames, listGames, getGame } from '../../src/games/registry.js';
 import { setupRoutes } from '../../src/transport/http.js';
+import { renderGamePage } from '../../src/games/client.js';
 import { getHostView } from '../../src/transport/host-view.js';
 import { BUILD_INFO } from '../../src/version.js';
 
@@ -145,5 +146,17 @@ describe('game routes', () => {
   it('does not serve the rules of a game', async () => {
     const res = await fetch(base + '/games/card-palace/rules.js');
     expect(await res.text()).not.toContain('swapCard');
+  });
+});
+
+describe('client/tv-lib', () => {
+  it('is loaded by the TV before tv.js, and never by a phone', () => {
+    const tv = renderGamePage('<!-- game-scripts -->', 'tv'), phone = renderGamePage('<!-- game-scripts -->', 'phone');
+    const at = file => tv.indexOf(`/games/pingpong/${file}`);
+    expect(at('lib/5-match.js')).toBeGreaterThan(-1);
+    expect(at('tv-lib/stage.js')).toBeGreaterThan(at('lib/5-match.js'));
+    expect(at('tv.js')).toBeGreaterThan(at('tv-lib/stage.js'));
+    expect(phone).toContain('/games/pingpong/lib/1-racket.js');
+    expect(phone).not.toContain('tv-lib');
   });
 });

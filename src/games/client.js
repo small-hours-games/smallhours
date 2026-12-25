@@ -1,5 +1,5 @@
 // Small Hours - The phone and TV parts of each game plugin, written into the pages.
-// A game may ship client/lib/*.js, client/phone.js, client/tv.js, client/phone.html
+// A game may ship client/lib/*.js (both screens), client/tv-lib/*.js (the TV only), client/phone.js, client/tv.js, client/phone.html
 // (its phone section) and client/style.css inside its own sourceDir. All of them are optional.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -28,9 +28,10 @@ function scriptsFor(gameOrId, screen) {
   const id = typeof gameOrId === 'string' ? gameOrId : gameOrId.id;
   const dir = clientDirForGame(gameOrId);
   if (!dir || !existsSync(dir)) return [];
-  const lib = existsSync(join(dir, 'lib'))
-    ? readdirSync(join(dir, 'lib')).filter(f => f.endsWith('.js')).sort().map(f => 'lib/' + f)
-    : [];
+  // Every phone loads the parts of every game, so what only the TV draws stays off the phone page.
+  const lib = (screen === 'tv' ? ['lib', 'tv-lib'] : ['lib']).flatMap(folder => (existsSync(join(dir, folder))
+    ? readdirSync(join(dir, folder)).filter(f => f.endsWith('.js')).sort().map(f => `${folder}/${f}`)
+    : []));
   return [...lib, `${screen}.js`].filter(f => existsSync(join(dir, f))).map(f => `/games/${id}/${f}`);
 }
 

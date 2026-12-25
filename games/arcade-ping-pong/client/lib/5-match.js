@@ -1,5 +1,8 @@
-// Small Hours Ping Pong: the match. One ball, two ends, the rules of a point and the AI racket.
+// Small Hours Ping Pong: the match. One ball, two ends, the rules of a point and the computer's racket.
 // No page and no picture: tv.js feeds it poses and strokes and draws what it says.
+// createMatch({ bots, random, level: 'easy' | 'normal' | 'hard', rivals: [null, 'Turbo'] }); who they are
+// and what they want is in rivals.js. A hit by one that had to stretch has `stretch`, and a point it gave
+// away has `slip`: 'pace', 'reach', 'spin', 'tired' or 'own'.
 //
 // End 0 plays from +z, end 1 from -z. Each end sees the table from its own side: `local()` turns
 // the ball half around for end 1, so every stroke is worked out as if it came from +z.
@@ -26,22 +29,27 @@
   const DIRECT = { late: 0.13, lag: 0.06, block: 0.11 }, RELAYED = { late: 0.18, lag: 0.13, block: 0.15 };
   const LATE_LEAST_S = 0.05;         // however hot the rally
   const LAG_FIRST = 0.02, LAG_LEAST = -0.05, LAG_LEARN = 0.25;
+  const SAFE_CLEAN = 0.6;            // on easy, a hit less clean than this is played safely
   const GLIDE = 2.7;                 // m/s sideways: a wide, fast ball can be out of reach
   const REACH_X = 0.4;
   const TOSS_V = 2.15, SERVE_WAIT_S = 14;
+  const AWAY_WAIT_S = 3;             // for a phone that is gone
+  const LEFT_HOME = 0.03;            // easy: the rival waits here for a left-hander, whose balls go to its other side
   const TOSS_HIT_S = 0.62;           // when the AI strikes its toss
   const TOSS_SPEED = 2.2, CLEAR_SPEED = 3.5;   // m/s: what serves a tossed ball, and what serves without a toss
   const POINT_S = 1.7;
-  const OPEN_SIDE = 0.1;             // the AI plays a little more to the forehand side, as people do
+  // The computer's arm: beyond EASY_M from its racket it has to stretch, beyond ARM_M the ball is gone.
+  const EASY_M = 0.15, ARM_M = 0.38, LUNGE_S = 0.2;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const other = i => 1 - i;
 
   // A racket held up, its red or black side to the table.
   const UPRIGHT = mul(about([0, 0, 1], -0.3), mul(about([0, 1, 0], Math.PI), about([1, 0, 0], 0.12)));
 
-  function createMatch({ bots = [false, false], random = Math.random } = {}) {
+  function createMatch({ bots = [false, false], random = Math.random, level = 'normal', rivals = [] } = {}) {
+    const RIVALS = window.SH_PONG_RIVALS, grade = RIVALS.levelOf(level);      // loaded after this file
     const ball = { x: 0, y: -1, z: 0, vx: 0, vy: 0, vz: 0, spin: 0 };
-    const ends = bots.map(bot => ({ bot, hand: createHand(), stroke: null, swungAt: -9, swing: 0, q: UPRIGHT, plan: null, lead: 0, lag: LAG_FIRST, line: DIRECT }));
+    const ends = bots.map((bot, i) => ({ bot, rival: bot ? RIVALS.pick(rivals[i]) : null, hand: createHand(), stroke: null, swungAt: -9, swing: 0, q: UPRIGHT, plan: null, lead: 0, arm: [0, 0, 0], idle: 0, lag: LAG_FIRST, line: DIRECT }));
     const m = { ball, ends, phase: 'idle', server: 0, rally: 0, longest: 0, clock: 0, pointWinner: null, inPlay: false };
     let hitter = 0, last = null, since = 0, onOwn = false, landed = 0, meet = null, serving = false, dropped = false, out = [];
 
@@ -97,39 +105,55 @@
       out.push(e);
     }
 
-    // --- The AI racket
+    // --- The computer's racket
     function plan(i) {
-      const p = ends[i].plan = { at: 0, how: 'rest' };
+      const e = ends[i];
+      e.plan = null;
       if (!meet) return;
-      const pace = Math.hypot(ball.vx, ball.vz);
-      // Long rallies, fast balls, wide balls and spin wear it down; far ahead it takes it easier.
-      const risk = 0.05 + 0.007 * m.rally + Math.max(0, pace - 4.2) * 0.04 + Math.max(0, Math.abs(meet.x) - 0.42) * 0.22 + Math.abs(ball.spin) * 0.04 + clamp(ends[i].lead, -5, 7) * 0.018;
-      p.at = meet.at + (random() - 0.5) * 0.05;
-      p.how = random() < clamp(risk, 0.015, 0.6) ? ['late', 'net', 'long'][Math.floor(random() * 3)] : 'good';
+      const { read, feet } = e.rival, time = meet.at - m.clock - read - grade.read;
+      // The last 0.1 s go to slowing down, and what is left after that has to be stretched for.
+      const wide = Math.max(0, Math.abs(meet.x - e.hand.reach()) - Math.max(0, time - 0.1) * feet * grade.feet - EASY_M);
+      e.plan = RIVALS.decide(e.rival, grade, meet, { pace: Math.hypot(ball.vx, ball.vz), spin: ball.spin, wide, rally: m.rally, lead: e.lead, now: m.clock }, random);
+      e.plan.to = meet;
+      if (e.plan.how === 'late') e.plan.at += 0.13;            // it does swing, but the ball has gone by
     }
 
-    function botShot(i) {
-      const b = local(ball, i), how = ends[i].plan.how, they = ends[other(i)];
-      const away = -clamp(-they.hand.reach(), -0.5, 0.5);
-      const x = clamp((random() - 0.5) * 1.2 + away * 0.35 - Math.sign(they.hand.home.x) * OPEN_SIDE, -0.66, 0.66), high = b.y > TABLE.top + 0.4;
-      const spin = high ? 0.1 : clamp((random() - 0.35) * 1.1, -0.45, 0.6), pace = high ? 5 : (3.2 + random() * 1.3) * haste();
-      const shot = aimAt(b, x, -(0.65 + random() * 0.45), pace, spin, 0.05);
-      if (how === 'net') { shot.vy -= 0.75; shot.vz *= 0.9; } else if (how === 'long') { shot.vy += 0.9; shot.vz *= 1.25; }
-      return { vx: shot.vx, vy: shot.vy, vz: shot.vz, spin, kind: high ? 'smash' : spin > 0.3 ? 'topspin' : spin < -0.3 ? 'chop' : 'drive', power: clamp((pace - 3) / 3, 0, 1) };
+    /** The one across the table, seen from end i. */
+    const facing = i => { const h = ends[other(i)].hand; return { open: -Math.sign(h.home.x), body: -h.body, reach: -h.reach() }; };
+    function botHits(i) {
+      const e = ends[i], p = e.plan, b = local(ball, i), dx = Math.abs(b.x - e.hand.reach());
+      if (dx > ARM_M) { p.how = 'late'; p.cause = 'reach'; return; }
+      const stretch = dx > EASY_M, to = RIVALS.aim(e.rival, grade, p.shot, stretch, b.x, facing(i), random);
+      const shot = aimAt(b, to.x, to.z, to.pace * (p.shot.kind === 'smash' || stretch ? 1 : haste()), to.spin, to.clear);
+      if (p.how === 'net') { shot.vy -= 0.75; shot.vz *= 0.9; } else if (p.how === 'long') { shot.vy += 0.9; shot.vz *= 1.25; } else if (p.how === 'wide') shot.vx += (to.x < 0 ? -1 : 1) * 1.6;
+      serving = false;
+      sent(i, { vx: shot.vx, vy: shot.vy, vz: shot.vz, spin: to.spin, kind: stretch ? 'block' : p.shot.kind, power: clamp((to.pace - 3) / 3, 0, 1) }, { stretch });
     }
 
-    /** How the AI holds its racket: ready, back, through the ball. */
+    /** How the computer holds its racket: ready, back, through the ball, and the arm out to reach it. */
     function botPose(i) {
-      const e = ends[i], p = e.plan;
+      const e = ends[i], pl = e.plan, arm = [0, 0, 0];
       let a = 0;
-      if (p && p.at) {
-        const t = m.clock - p.at;
+      if (pl) {
+        const t = m.clock - pl.at;
         if (t > -0.32 && t < 0) a = -Math.sin((t + 0.32) / 0.32 * Math.PI) * 0.9 + Math.max(0, (t + 0.08) / 0.08) * 0.6;
         else if (t >= 0 && t < 0.35) a = 0.6 + Math.sin(t / 0.35 * Math.PI) * 0.7 - t / 0.35 * 0.6;
+        if (pl.to && t > -LUNGE_S && t < 0.35) {
+          const out = t < 0 ? 1 + t / LUNGE_S : 1 - t / 0.35, k = out * out * (3 - 2 * out), at = [pl.to.x, pl.to.y, pl.to.z];
+          if (t < 0 || !pl.gap) pl.gap = at.map((v, n) => v - (e.hand.blade[n] - e.arm[n] * 0.8));
+          const far = Math.hypot(...pl.gap), most = Math.min(1, (ARM_M + 0.04) / Math.max(far, 0.01));
+          // It brushes up for topspin, cuts down for a chop and comes down on a smash.
+          const brush = { topspin: 0.7, chop: -0.6, smash: -0.9 }[pl.shot.kind] || 0;
+          for (let n = 0; n < 3; n++) arm[n] = pl.gap[n] * most * k / 0.8;
+          arm[1] += clamp(t, -0.15, 0.2) * brush * k;
+        }
       }
+      e.arm = arm;
       e.q = mul(about([0, 1, 0], a), mul(about([1, 0, 0], -a * 0.35), UPRIGHT));
-      return { q: e.q, p: [0, 0, 0], v: [0, 0, 0] };
+      return { q: e.q, p: arm, v: [0, 0, 0] };
     }
+    /** Nobody stands quite still while waiting. */
+    const sway = (e, i) => ({ x: (grade.safe && ends[other(i)].hand.home.x < 0 ? LEFT_HOME : e.hand.home.x) + Math.sin(m.clock * 2.6) * 0.045, y: e.hand.home.y + Math.sin(m.clock * 5.2) * 0.012, z: e.hand.home.z });
 
     // --- People
     function swingAt(i) {
@@ -145,7 +169,12 @@
         if (b.spin < -0.35) shot.vy += (b.spin + 0.35) * 0.9;
         else if (b.spin > 0.5) shot.vy += (b.spin - 0.5) * 0.7;
       }
-      if (clean < 0.35) {
+      if (grade.safe && clean < SAFE_CLEAN) {
+        // Easy: a little too soon or too late still counts as a hit, but only a careful one.
+        const k = clean / SAFE_CLEAN;
+        shot.spin *= 0.3 + 0.5 * k;
+        Object.assign(shot, aimAt(b, shot.x * (0.4 + 0.5 * k), -0.78, 2.9 + 0.8 * k, shot.spin, 0.12));
+      } else if (clean < 0.35) {
         // Off the edge: slower and not quite where it was meant to go. Hit hard, it flies off.
         const wild = (0.35 - clean) / 0.35;
         shot.vx += (random() - 0.5) * wild * 1.3;
@@ -160,10 +189,10 @@
     function block(i) {
       const e = ends[i], b = local(ball, i), { n } = faceOf(face(i)), dx = b.x - e.hand.blade[0], dy = b.y - e.hand.blade[1];
       if (n[2] > -0.35 || Math.abs(dx) > BLADE_R * 1.7 || Math.abs(dy) > BLADE_R * 2.4) return false;
-      const pace = Math.hypot(b.vx, b.vz), spin = b.spin - (n[1] < -0.2 ? 0.45 : 0) + (n[1] > 0.25 ? 0.35 : 0);
+      const soft = grade.safe ? 0.8 : 1, pace = Math.hypot(b.vx, b.vz), spin = b.spin * soft - (n[1] < -0.2 ? 0.45 : 0) + (n[1] > 0.25 ? 0.35 : 0);
       const shot = aimAt(b, clamp(n[0] * 0.8, -0.7, 0.7), -clamp(0.45 + pace * 0.1, 0.5, 1.05), 2.5 + pace * 0.12, 0, 0.09);
       if (spin > 0.22) { shot.vy += spin * 1.1; shot.vz *= 1 + spin * 0.5; } else if (spin < -0.22) shot.vy += spin * 1.5;
-      if (pace > 3.6) { shot.vy += (pace - 3.6) * 0.55; shot.vz *= 1 + (pace - 3.6) * 0.25; }
+      if (pace > 3.6) { shot.vy += (pace - 3.6) * 0.55 * soft; shot.vz *= 1 + (pace - 3.6) * 0.25 * soft; }
       sent(i, { vx: shot.vx, vy: shot.vy, vz: shot.vz, spin: 0, kind: 'block', power: 0 }, { x: clamp(dx / BLADE_R, -1, 1), y: clamp(dy / BLADE_R, -1, 1) });
       return true;
     }
@@ -180,7 +209,13 @@
       ball.vy = TOSS_V;
       ball.vx = 0.216 * sign(m.server) * Math.sign(ends[m.server].hand.home.x);     // towards the racket
       out.push({ type: 'toss', by: m.server });
-      if (ends[m.server].bot) ends[m.server].plan = { at: m.clock + TOSS_HIT_S, how: 'serve' };
+      if (ends[m.server].bot) ends[m.server].plan = { at: m.clock + TOSS_HIT_S, how: 'serve', shot: {} };
+    }
+    function botServe(e) {
+      const s = RIVALS.serve(e.rival, grade, facing(m.server), random);
+      // The other way round from what shotFrom does with a face and a direction, so that it goes to s.x.
+      const x = Math.atanh(clamp((s.x + 0.03) / 1.365 / 0.42, -0.97, 0.97)) / 0.68;
+      return { v: [x * s.speed * 0.5, s.spin * s.speed, -s.speed * 0.8], q: mul(about([0, 1, 0], -x * 0.5), UPRIGHT), speed: s.speed };
     }
     function serveNow(st) {
       const i = m.server, b = local(ball, i), up = Math.abs(b.y - (HOME.y + 0.25));
@@ -199,7 +234,9 @@
       since = m.clock;
       m.longest = Math.max(m.longest, m.rally);
       const ace = m.rally === 1 && winner === m.server;
-      out.push({ type: 'point', winner, why: ace ? 'ace' : why, rally: m.rally });
+      const lost = ends[other(winner)], e = { type: 'point', winner, why: ace ? 'ace' : why, rally: m.rally };
+      if (lost.bot && lost.plan && lost.plan.cause) e.slip = lost.plan.cause;
+      out.push(e);
     }
 
     /** One small step of the ball, with net, table and floor. */
@@ -252,16 +289,17 @@
       m.clock += dt;
       ends.forEach((e, i) => {
         e.pose = e.bot ? botPose(i) : poses[i];
-        const mine = m.phase === 'rally' && hitter !== i, near = mine && meet && m.clock - since > 0.1;
-        let to = e.hand.home;
+        const mine = m.phase === 'rally' && hitter !== i, near = mine && meet && (e.bot ? e.plan && m.clock > e.plan.go : m.clock - since > 0.1);
+        let to = e.bot ? sway(e, i) : e.hand.home;
         if (near) to = { x: clamp(meet.x, -1.1, 1.1), y: clamp(meet.y, 0.84, 1.4), z: clamp(meet.z + 0.1, 0.9, HOME.z) };
-        e.hand.move(dt, e.pose, to, e.bot && e.plan && e.plan.how !== 'late' ? 5 : GLIDE);
+        e.hand.move(dt, e.pose, to, e.bot ? e.rival.feet * grade.feet : GLIDE);
       });
 
       if (m.phase === 'serve') {
         hold();
         const wait = m.clock - since;
-        if (ends[m.server].bot ? wait > 1.2 : wait > SERVE_WAIT_S) toss();
+        const e = ends[m.server];
+        if (e.bot ? wait > e.rival.calm : wait > (poses[m.server].away ? AWAY_WAIT_S : SERVE_WAIT_S)) { e.idle += 1; toss(); }
         return;
       }
       if (m.phase === 'toss') {
@@ -269,9 +307,10 @@
         b.y += b.vy * dt - 2.6 * dt * dt;
         b.vy -= 5.2 * dt;
         b.x += b.vx * dt;
-        const auto = !e.bot && !poses[m.server].live;       // its phone is gone: the match goes on
+        // Its phone is gone, or nobody touches it: a toss made for them once is theirs to hit, after that the match goes on.
+        const auto = !e.bot && (!poses[m.server].live || e.idle > 1);
         if (e.bot || auto) {
-          if (m.clock - since > TOSS_HIT_S) serveNow({ v: [(random() - 0.5) * 2, (random() - 0.5) * 4, -4], q: mul(about([0, 1, 0], (random() - 0.5) * 0.9), UPRIGHT), speed: 2.5 + random() * 3 });
+          if (m.clock - since > TOSS_HIT_S) serveNow(e.bot ? botServe(e) : { v: [(random() - 0.5) * 2, (random() - 0.5) * 4, -4], q: mul(about([0, 1, 0], (random() - 0.5) * 0.9), UPRIGHT), speed: 2.5 + random() * 3 });
         } else if (b.y < HOME.y - 0.12) { m.phase = 'serve'; since = m.clock; dropped = true; hold(); out.push({ type: 'dropped', by: m.server }); }
         return;
       }
@@ -300,7 +339,7 @@
         }
         const t = m.clock - meet.at - e.lag;
         if (e.bot) {
-          if (e.plan && e.plan.how !== 'late' && m.clock >= e.plan.at) { serving = false; sent(i, botShot(i), {}); }
+          if (e.plan && e.plan.how !== 'late' && m.clock >= e.plan.at) botHits(i);
           continue;
         }
         if (local(ball, i).z < meet.z - NEAR_M || t > e.line.late) continue;
@@ -328,6 +367,7 @@
       stroke(i, st) {
         const e = ends[i];
         if (e.bot) return;
+        e.idle = 0;
         e.swungAt = m.clock;
         e.swing = st.speed;
         e.line = st.relayed ? RELAYED : DIRECT;
@@ -341,11 +381,12 @@
         if (m.phase === 'rally') e.stroke = { v: st.v, q: st.q, side: st.side, speed: st.speed, at: m.clock };
       },
       lift(i) {
+        ends[i].idle = 0;
         if (m.phase === 'serve' && m.server === i && !ends[i].bot && m.clock - since > (dropped ? 0.2 : 0.5)) toss();
       },
       meeting: () => meet,
 
-      /** poses: for each end { q, p, v, live }, live false while a phone is silent. */
+      /** poses: for each end { q, p, v, live, away }, live false while a phone is silent, away true when it is gone. */
       step(dt, poses) {
         advance(dt, poses);
         const seen = out;         // with what a stroke or a lift did since the last step

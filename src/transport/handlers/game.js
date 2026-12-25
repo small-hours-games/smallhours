@@ -250,7 +250,9 @@ export function finishGame(room, endResult, ctx) {
   // Send final views with end result + session points awarded
   for (const [id] of room.players) {
     const view = getView(room.game, id);
-    sendToPlayer(id, { type: 'GAME_STATE', ...view, ...endResult, sessionPoints });
+    // A surrender ends the match from outside: the game's own state still says it is being played.
+    const over = endResult.surrenderedBy ? { phase: 'finished' } : {};
+    sendToPlayer(id, { type: 'GAME_STATE', ...view, ...over, ...endResult, sessionPoints });
   }
   broadcastToRoom(room.code, {
     type: 'GAME_STATE',

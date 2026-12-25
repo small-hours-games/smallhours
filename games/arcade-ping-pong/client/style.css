@@ -1,13 +1,16 @@
-/* Small Hours Ping Pong. The phone is a racket: the glass is its red rubber, for everybody, a grip below. */
+/* Small Hours Ping Pong. The phone is a racket: the glass is its red rubber, for everybody, a grip below.
+   Nothing on it moves by itself: the sensors come first. */
 .pp-pad {
-  --pp-rubber: #d92b3a;
+  --pp-ink: #0b1530;
+  --pp-sun: #facc15;
   position: fixed;
   inset: 64px 0 0;
   z-index: 20;
   overflow: hidden;
+  contain: strict;
   display: grid;
-  grid-template-rows: 1fr 24%;
-  background: var(--pp-rubber);
+  grid-template-rows: 1fr 22%;
+  background: repeating-linear-gradient(91deg, rgba(120, 66, 22, 0.16) 0 2px, transparent 2px 11px, rgba(120, 66, 22, 0.09) 11px 14px, transparent 14px 23px), #dfae6c;
   color: #fff;
   font-family: 'Fredoka', sans-serif;
   text-align: center;
@@ -17,60 +20,66 @@
   -webkit-touch-callout: none;
 }
 
-/* The pimples of the rubber: one still picture, nothing moves here. */
+/* The blade: red rubber with its pimples, round where it meets the handle. One still picture. */
 .pp-rubber {
   position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, rgba(0, 0, 0, 0.2) 0 2px, transparent 2.6px);
-  background-size: 13px 13px;
+  inset: 0 0 20%;
+  border-bottom: 9px solid var(--pp-ink);
+  border-radius: 0 0 50% 50% / 0 0 24% 24%;
+  background-color: #d3202f;
+  background-image: radial-gradient(circle, rgba(70, 0, 12, 0.3) 0 1.8px, transparent 2.5px), radial-gradient(ellipse at 50% 30%, #ea3344, #c81a2a 85%);
+  background-size: 13px 13px, 100% 100%;
 }
 
-.pp-copy {
-  position: relative;
-  align-self: center;
-  padding: 0 24px;
-}
+.pp-copy { position: relative; align-self: center; padding: 48px 20px 0; }
 
-.pp-title { font-size: 2rem; font-weight: 700; line-height: 1.15; text-wrap: balance; }
-.pp-hint { margin-top: 10px; font-size: 1.1rem; }
-.pp-score { margin-top: 14px; font-size: 5rem; font-weight: 700; line-height: 1; }
+.pp-score { display: flex; justify-content: center; align-items: flex-end; gap: 7vw; }
+.pp-score[hidden] { display: none; }
+.pp-tally { min-width: 0; max-width: 46%; }
+.pp-tally b { display: block; font-size: min(22vw, 13vh); font-weight: 700; line-height: 0.95; font-variant-numeric: tabular-nums; }
+.pp-mine b { font-size: min(42vw, 25vh); }
+.pp-tally span { display: inline-block; max-width: 100%; margin-top: 8px; padding: 3px 12px; overflow: hidden; border-radius: 99px; font-size: 1.1rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* Who serves */
+.pp-tally[data-serving="true"] span { background: var(--pp-sun); color: var(--pp-ink); }
 
-.pp-grip {
-  position: relative;
+/* Always the same height, so the score never jumps */
+.pp-words { min-height: 8.2rem; margin-top: 18px; }
+.pp-title { font-size: 2.4rem; font-weight: 700; line-height: 1.12; text-wrap: balance; }
+.pp-pad[data-tone="sun"] .pp-title { color: #ffe45c; }
+.pp-hint { margin: 8px auto 0; max-width: 20rem; font-size: 1.25rem; font-weight: 500; line-height: 1.3; text-wrap: balance; }
+
+/* The handle, with the four cards of the logo as tape around it */
+.pp-grip { position: relative; grid-row: 2; }
+.pp-grip span {
+  position: absolute;
+  inset: 40% 17% 0;
   display: grid;
   place-items: center;
-  background: #c98d4e;
-  border-top: 10px solid #0b1530;
-  color: #0b1530;
+  padding-top: 14px;
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(90deg, #38bdf8 25%, #a78bfa 0 50%, #fb7185 0 75%, #facc15 0) 0 0 / 100% 14px no-repeat, linear-gradient(90deg, #7c4526, #a5663a 28% 72%, #7c4526);
+  color: #fff;
   font-weight: 600;
 }
 
 /* Out of the thumb's way, at the top */
-.pp-centre {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 12px;
-  background: #0b1530;
-  color: #fff;
-  font: inherit;
-  font-weight: 600;
-}
-.pp-centre[hidden] { display: none; }
+.pp-tools { position: absolute; z-index: 1; inset: 14px 14px auto; display: flex; justify-content: flex-end; gap: 10px; }
+.pp-tool { min-height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: var(--pp-ink); color: #fff; font: inherit; font-size: 1.05rem; font-weight: 600; touch-action: manipulation; }
+.pp-tool[hidden] { display: none; }
+.pp-skip { margin-right: auto; background: #fff; color: var(--pp-ink); }
+.pp-skip:disabled { opacity: 0.6; }
+.pp-tool:focus-visible { outline: 3px solid var(--pp-sun); outline-offset: 2px; }
 
 /* Where the ball met the rubber */
 .pp-flash {
   position: absolute;
   left: 0;
   top: 0;
-  width: 160px;
-  height: 160px;
-  margin: -80px 0 0 -80px;
+  width: 170px;
+  height: 170px;
+  margin: -85px 0 0 -85px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.85);
+  background: radial-gradient(circle, #fff 0 34%, rgba(255, 255, 255, 0.5) 60%, transparent 70%);
   opacity: 0;
   will-change: transform, opacity;
 }
@@ -79,59 +88,6 @@
 .pp-tv, .pp-stage { position: relative; width: 100%; height: 100%; }
 .pp-tv { background: #080b1c; overflow: hidden; font-family: 'Fredoka', sans-serif; color: #fff; }
 
-.pp-split { position: absolute; left: calc(50% - 3px); top: 0; bottom: 0; width: 6px; background: #0b1530; }
-
-.pp-board {
-  position: absolute;
-  z-index: 2;
-  top: 3%;
-  left: 50%;
-  display: flex;
-  gap: 4px;
-  transform: translateX(-50%);
-}
-.pp-side {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 300px;
-  padding: 6px 8px;
-  background: #0b1530;
-  border-bottom: 6px solid var(--side);
-}
-.pp-side:first-child { border-radius: 40px 0 0 14px; }
-.pp-side:last-child { flex-direction: row-reverse; border-radius: 0 40px 14px 0; }
-.pp-face { width: 54px; height: 54px; }
-.pp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.5rem; font-weight: 600; }
-.pp-side:last-child .pp-name { text-align: right; }
-.pp-points {
-  display: grid;
-  place-items: center;
-  width: 62px;
-  height: 62px;
-  border: 4px solid transparent;
-  border-radius: 50%;
-  background: #fff;
-  color: #0b1530;
-  font-size: 2.3rem;
-  font-weight: 700;
-  line-height: 1;
-}
-/* Who serves */
-.pp-side[data-serving="true"] .pp-points { border-color: #facc15; background: #facc15; }
-
-.pp-call { position: absolute; top: 47%; text-align: center; white-space: nowrap; opacity: 0; transform: translate(-50%, 0); }
-.pp-shout { font-size: clamp(3rem, 7vw, 7rem); font-weight: 700; line-height: 1; -webkit-text-stroke: 14px #0b1530; paint-order: stroke fill; }
-.pp-detail { margin-top: 10px; font-size: clamp(1.2rem, 2.2vw, 2.2rem); font-weight: 600; -webkit-text-stroke: 8px #0b1530; paint-order: stroke fill; }
-
-.pp-note {
-  position: absolute;
-  bottom: 4%;
-  padding: 10px 22px;
-  border-radius: 14px;
-  background: #0b1530;
-  font-size: min(1.5rem, 2.2vw);       /* the longest line fits half a small TV */
-  font-weight: 600;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
+/* Only until the 3D picture is there: words over it would cost it frames. */
+.pp-loading { position: absolute; inset: 0; display: grid; place-content: center; gap: 1rem; text-align: center; font-size: clamp(1.4rem, 2.4vw, 2.6rem); font-weight: 500; color: #c9d2f5; }
+.pp-loading b { font-size: clamp(2rem, 4vw, 4.4rem); font-weight: 700; color: #fff; }

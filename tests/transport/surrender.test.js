@@ -68,6 +68,9 @@ describe('handleSurrender', () => {
     const hostEnd = ctx.broadcasts.find(m => m.type === 'GAME_STATE' && m.phase === 'finished');
     expect(hostEnd.winner).toBe('p2');
     expect(hostEnd.surrenderedBy).toBe('p1');
+    // The phones must hear that it is over, though the game's own state still says 'play'
+    const phones = ctx.sent.filter(m => m.type === 'GAME_STATE');
+    expect(phones.map(m => [m.to, m.phase, m.winner])).toEqual([['p1', 'finished', 'p2'], ['p2', 'finished', 'p2']]);
   });
 
   it('broadcasts PLAYER_SURRENDERED in 3+ player games until 1 human remains', () => {

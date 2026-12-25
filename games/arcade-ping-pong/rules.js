@@ -2,6 +2,14 @@
 // says who serves and when the match is won.
 
 export const POINTS_TO_WIN = 11;
+export const LEVELS = ['easy', 'normal', 'hard'];
+export const PLACES = ['hall', 'rooftop', 'beach'];
+/** The computer's players: names of the platform's AI characters. How they play: client/lib/rivals.js. */
+export const RIVALS = ['Nova-7', 'Glitch', 'Prof. Byte', 'Turbo', 'Echo'];
+
+// One further for every match, so the next one is somewhere else against somebody else. 3 places and
+// 5 rivals: 15 matches before a pair comes back.
+let turn = Math.floor(Math.random() * PLACES.length * RIVALS.length);
 
 /** Two serves each, then one each from 10-10. */
 export function serverIndexFor(first, a, b) {
@@ -11,16 +19,26 @@ export function serverIndexFor(first, a, b) {
 }
 
 export default {
-  setup({ players }) {
+  /**
+   * config: { level: 'easy' | 'normal' | 'hard', place: 'surprise' | 'hall' | 'rooftop' | 'beach' }, the
+   * lobby options. A surprise is drawn here, so that the TV and all phones agree. seed: for tests.
+   */
+  setup({ players, config }) {
+    const { level, place, seed } = config || {}, draw = Number.isInteger(seed) ? Math.abs(seed) : turn++;
     const ids = players.map(p => (typeof p === 'string' ? p : (p.id ?? p.playerId)));
+    const solo = ids.some(id => String(id).startsWith('bot_'));
     return {
       phase: 'playing', // playing | finished
       players: ids,
       firstServer: 0,
+      level: solo && LEVELS.includes(level) ? level : 'normal',        // the computer's: two people play as ever
+      place: PLACES.includes(place) ? place : PLACES[draw % PLACES.length],
+      rival: solo ? RIVALS[draw % RIVALS.length] : null,
       scores: Object.fromEntries(ids.map(id => [id, 0])),
       pointSerial: 0,
       lastPointWinner: null,
       winner: null,
+      leftBy: null,
     };
   },
 
@@ -37,6 +55,13 @@ export default {
         events: [{ type: 'pointScored', winnerId }, ...(won ? [{ type: 'gameEnded', winnerId }] : [])],
       };
     },
+
+    /** From the server, when a player's phone has been gone for too long: the other one wins. */
+    forfeit(state, { playerId }) {
+      if (state.phase !== 'playing' || !state.players.includes(playerId)) return { state, events: [] };
+      const winner = state.players.find(id => id !== playerId) ?? null;
+      return { state: { ...state, phase: 'finished', winner, leftBy: playerId }, events: [{ type: 'forfeited', playerId }] };
+    },
   },
 
   view(state) {
@@ -49,6 +74,10 @@ export default {
       pointSerial: state.pointSerial,
       lastPointWinner: state.lastPointWinner,
       winner: state.winner,
+      leftBy: state.leftBy,
+      level: state.level,
+      place: state.place,
+      rival: state.rival,
     };
   },
 

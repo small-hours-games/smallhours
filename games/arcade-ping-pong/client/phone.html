@@ -2,12 +2,20 @@
   <div id="ppPad" class="pp-pad" data-step="aim">
     <div class="pp-rubber" aria-hidden="true"></div>
     <div id="ppFlash" class="pp-flash" aria-hidden="true"></div>
-    <div class="pp-copy">
-      <div id="ppTitle" class="pp-title">Get ready</div>
-      <div id="ppHint" class="pp-hint"></div>
-      <div id="ppScore" class="pp-score" hidden></div>
+    <div class="pp-tools">
+      <button type="button" id="ppSkip" class="pp-tool pp-skip" hidden>Skip</button>
+      <button type="button" id="ppCentre" class="pp-tool" hidden>Centre again</button>
     </div>
-    <button type="button" id="ppCentre" class="pp-centre">Centre again</button>
+    <div class="pp-copy">
+      <div id="ppScore" class="pp-score" hidden>
+        <div id="ppMine" class="pp-tally pp-mine"><b id="ppMyPoints">0</b><span>You</span></div>
+        <div id="ppTheirs" class="pp-tally"><b id="ppRivalPoints">0</b><span id="ppRivalName"></span></div>
+      </div>
+      <div class="pp-words" role="status">
+        <div id="ppTitle" class="pp-title">Get ready</div>
+        <div id="ppHint" class="pp-hint"></div>
+      </div>
+    </div>
     <div class="pp-grip" aria-hidden="true"><span>Hold on tight</span></div>
   </div>
 </div>

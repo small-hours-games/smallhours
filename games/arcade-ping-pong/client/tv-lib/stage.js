@@ -1,0 +1,225 @@
+// Small Hours Ping Pong: the picture. Builds the place, the table, both players and their paddles, and
+// puts them where the match (or a replay) says. What happens and when is up to tv.js.
+//
+//   const stage = SH_PONG_STAGE.createStage(box, { place, seats, players });
+//     seats     the ends that people look from, left to right
+//     players   per end: { id, bot, name, avatar, robot (name for SH.aiRobotRig), color }
+//   if (await stage.build(THREE)) ...        in steps, so the page stays alive; false when closed meanwhile
+//   stage.arena, fx, board, show, cameras    the parts, once it is built
+//   stage.ball(i, ball, on)                  two balls: the match has the first, a warm-up may use both
+//   stage.racket(i, dt, r, ball)             r: { at, q, side }, seen from end i; ball: in the world, or null
+//   stage.figure(i, dt, r, mood)             r: { body, twist, blade }: the same end's own space
+//   stage.eye(i, look, punch)                puts the camera of end i where the match is seen from
+//   stage.cut()                              the picture jumps: no ribbon from the last place to this one
+//   stage.render()   stage.close()
+(function () {
+  'use strict';
+
+  const { inv, turn } = window.SH_PONG_RACKET;
+  const { TABLE, R } = window.SH_PONG_BALL;
+  const { BLADE_UP, BLADE_R } = window.SH_PONG_HAND;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function createStage(box, { place, seats, players }) {
+    const S = SH.stage3d, split = seats.length > 1;
+    const stage = { cameras: [], place, governor: null }, app = { renderer: null, scene: null, camera: null };
+    let ends = [], balls = [], closed = false, building = false, toon = null;
+
+    /** Lets the page breathe between two parts of the work. false: the game was left meanwhile. */
+    const pause = () => new Promise(done => requestAnimationFrame(() => setTimeout(() => done(!closed), 0)));
+
+    async function build(THREE) {
+      building = true;
+      try {
+        return await steps(THREE);
+      } finally {
+        building = false;
+        if (closed) free();
+      }
+    }
+
+    async function steps(THREE) {
+      if (!await pause()) return false;                      // the words on the page are seen first
+      const scene = app.scene = new THREE.Scene(), renderer = app.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      stage.renderer = renderer;
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x3b3480, 2.4));
+      toon = SH.toon.material(THREE, { rim: '#9ccfff' });
+      const arena = stage.arena = window.SH_PONG_ARENA.createArena(THREE, { scene, renderer, place });
+      if (!await pause()) return false;
+
+      const looks = [];
+      for (const [i, p] of players.entries()) {
+        ends.push(buildEnd(THREE, scene, arena, i, p, looks));
+        if (!await pause()) return false;
+      }
+      balls = players.map(() => {
+        const mesh = window.SH_PONG_FX.createBall(THREE, R * 1.25);
+        mesh.visible = false;
+        scene.add(mesh);
+        const shade = arena.spot(0.12, 0.6);
+        shade.visible = false;
+        return { mesh, shade };
+      });
+      stage.cameras = seats.map(i => {
+        const c = new THREE.PerspectiveCamera(split ? 54 : 45, 1, 0.1, 40);
+        c.layers.enable(1 + (1 - i));                        // you see your rival, not yourself
+        ends[i].root.add(c);
+        return c;
+      });
+      app.camera = stage.cameras[0];
+      stage.fx = window.SH_PONG_FX.createEffects(THREE, scene);
+      stage.show = window.SH_PONG_SHOW.createShow(THREE, { views: seats, scene });
+      stage.board = window.SH_PONG_BOARD.createBoard(THREE, { views: seats, names: players.map(p => p.name), colors: players.map(p => p.color), box, faces: players.map(p => (SH.avatarDataUrl ? SH.avatarDataUrl(p.avatar) : '')) });
+      stage.governor = S.createFrameGovernor(resize);
+      resize();
+      window.addEventListener('resize', resize);
+      if (!await pause()) return false;
+
+      // Everything goes to the chip now: a shader or a picture that comes during a rally costs it a ball.
+      seats.forEach(i => stage.eye(i, 0, 0));
+      if (renderer.compileAsync) await renderer.compileAsync(scene, app.camera); else renderer.compile(scene, app.camera);
+      if (closed) return false;
+      const maps = new Set();
+      scene.traverse(o => { if (o.material && o.material.map) maps.add(o.material.map); });
+      let n = 0;
+      for (const map of maps) { renderer.initTexture(map); if (++n % 4 === 0 && !await pause()) return false; }
+      stage.board.warm(renderer);
+      if (!await pause()) return false;
+      stage.render();
+      box.insertBefore(renderer.domElement, box.firstChild);
+      return true;
+    }
+
+    function buildEnd(THREE, scene, arena, i, p, looks) {
+      const root = new THREE.Group();                        // everything of a player, seen from their own end
+      root.rotation.y = i === 0 ? 0 : Math.PI;
+      scene.add(root);
+      const look = window.SH_PONG_PADDLES.lookFor(p.id, looks), racket = window.SH_PONG_PADDLES.createPaddle(THREE, { toon, look });
+      looks.push(look);
+      root.add(racket);
+      const swing = window.SH_PONG_PADDLES.createSwing(THREE, root);
+      const rig = (p.robot && SH.aiRobotRig && SH.aiRobotRig(THREE, p.robot)) || SH.avatarRig(THREE, p.avatar, { smooth: true });
+      if (rig.robotKind === 'boot') window.SH_PONG_SWEATER.wearSweater(THREE, rig); else if (p.robot === 'Turbo') window.SH_PONG_SWEATER.flyBlue(THREE, rig);
+      const body = SH.toon.bake(THREE, rig, { material: SH.toon.material(THREE, { rim: p.color }) }), figure = new THREE.Group();
+      body.group.scale.setScalar(1.02);
+      figure.add(body.group);
+      figure.position.z = 2.3;
+      figure.rotation.y = Math.PI;
+      root.add(figure);
+      figure.traverse(o => o.layers.set(1 + i));
+      const end = { root, racket, swing, body, figure, was: 0, shade: arena.spot(1.5, 0.6) };
+      freeArm(end, p.left);
+      return end;
+    }
+
+    /** The arm with the racket is not drawn. The figure looks at us, so its armL is on the player's right. */
+    function freeArm(end, left) {
+      end.body.armL.visible = !!left;
+      end.body.armR.visible = !left;
+    }
+
+    function resize() {
+      S.fit(app.renderer, app.camera, box, stage.governor.pixels());
+      for (const c of stage.cameras) {
+        c.aspect = box.clientWidth / seats.length / Math.max(1, box.clientHeight);
+        c.updateProjectionMatrix();
+      }
+      stage.board.resize(box.clientWidth, box.clientHeight);
+    }
+
+    /** The ball's shadow falls straight down on a racket held flat and straight ahead on one held up. */
+    function shadeRacket(shade, { q, at }, ball) {
+      shade.visible = false;
+      if (!ball) return;
+      const back = inv(q), b = turn(back, [ball[0] - at[0], ball[1] - at[1], ball[2] - at[2]]);
+      const flat = Math.abs(turn(q, [0, 0, 1])[1]) > 0.45, side = b[2] >= 0 ? 1 : -1;
+      const ray = flat ? turn(back, [0, -1, 0]) : [0, 0, -side];
+      if (flat && ray[2] * side > -0.2) return;               // the ball is under the racket
+      const far = (side * 0.0135 - b[2]) / ray[2], x = b[0] + ray[0] * far, y = b[1] + ray[1] * far - BLADE_UP;
+      const size = R * (1.1 + Math.min(1, far) * 1.1), room = BLADE_R * 0.97 - Math.hypot(x, y / 1.06);
+      if (far < 0 || far > 1.1 || room < size * 0.35) return;
+      const s = Math.min(size, room);                         // never past the edge
+      shade.position.set(x, BLADE_UP + y, side * 0.0142);
+      shade.scale.set(s, s, 1);
+      shade.material.opacity = 0.62 * (1 - far / 1.1);
+      shade.visible = true;
+    }
+
+    /** The picture that stays behind the lobby's banner is the first view, drawn over the whole TV. */
+    function free() {
+      window.removeEventListener('resize', resize);
+      stage.board?.dispose();
+      if (app.renderer) {
+        const { domElement: el } = app.renderer;
+        app.renderer.setScissorTest(false);
+        app.renderer.setViewport(0, 0, el.clientWidth, el.clientHeight);
+        if (app.camera) { app.camera.aspect = el.clientWidth / Math.max(1, el.clientHeight); app.camera.updateProjectionMatrix(); }
+        S.dispose(app);
+      }
+      toon?.dispose();
+    }
+
+    return Object.assign(stage, {
+      build,
+      setLeft(i, left) { players[i].left = left; if (ends[i]) freeArm(ends[i], left); },
+
+      ball(i, { x, y, z }, on) {
+        const { mesh, shade } = balls[i];
+        mesh.visible = shade.visible = on;
+        if (!on) return;
+        mesh.position.set(x, y, z);
+        const over = Math.abs(x) < TABLE.halfW && Math.abs(z) < TABLE.halfL && y > TABLE.top;
+        shade.position.set(x, over ? TABLE.top + 0.005 : 0.012, z);
+        const high = y - shade.position.y;
+        shade.scale.setScalar(over ? 0.75 + high * 0.9 : 1.6);
+        shade.material.opacity = 0.75 / (1 + high * 1.6);
+      },
+
+      racket(i, dt, r, ball) {
+        const { racket, swing } = ends[i], s = i === 0 ? 1 : -1;
+        racket.position.set(r.at[0], r.at[1], r.at[2]);
+        racket.quaternion.set(r.q[0], r.q[1], r.q[2], r.q[3]);
+        swing(dt, racket, r.side);
+        shadeRacket(racket.userData.shade, r, ball && [ball.x * s, ball.y, ball.z * s]);
+      },
+
+      figure(i, dt, r, mood) {
+        const e = ends[i], pace = (r.body - e.was) / Math.max(dt, 0.001);
+        e.was = r.body;
+        e.figure.position.x = r.body;
+        e.figure.rotation.y = Math.PI + r.twist * 0.45;
+        SH.toon.animate(e.body, { dt, side: clamp(-pace * 0.5, -1, 1), mood, twist: clamp(r.blade * 0.15 + r.twist, -0.7, 0.7) });
+        e.shade.position.set(r.body * (i === 0 ? 1 : -1), 0.011, i === 0 ? 2.3 : -2.3);
+      },
+
+      eye(i, look, punch) {
+        const c = stage.cameras[seats.indexOf(i)];
+        if (!c) return;
+        // Half a screen: not as far back, or the ball gets small.
+        c.position.set(look, (split ? 1.79 : 1.84) + Math.sin(punch * 9) * 0.012 * punch, (split ? 3.45 : 3.72) - punch * 0.07);
+        c.rotation.set(split ? -0.235 : -0.23, look * 0.16, 0);
+      },
+
+      cut() { for (const e of ends) e.swing.reset(); stage.fx.trail(false); },
+
+      render() {
+        const { renderer, scene } = app, w = box.clientWidth / seats.length, h = box.clientHeight;
+        renderer.setScissorTest(split);
+        stage.cameras.forEach((c, k) => {
+          renderer.setViewport(k * w, 0, w, h);
+          renderer.setScissor(k * w, 0, w, h);
+          renderer.render(scene, c);
+          stage.board.render(renderer, k, k * w, 0, w, h);
+        });
+      },
+
+      close() {
+        if (closed) return;
+        closed = true;
+        if (!building) free();                               // else the build stops at its next step and frees it
+      },
+    });
+  }
+
+  window.SH_PONG_STAGE = { createStage };
+})();
