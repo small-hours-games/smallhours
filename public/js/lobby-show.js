@@ -192,7 +192,7 @@ function createLobbyShow(opts) {
   function dropStage() {
     if (stage) { var s = stage; stage = null; s.dispose(); }
     if (document.body.classList.contains('lobby-live')) {
-      document.body.classList.remove('lobby-live', 'lobby-live-out');
+      document.body.classList.remove('lobby-live', 'lobby-live-out', 'lobby-crash');
       if (opts.onStop) opts.onStop();
     }
   }
@@ -228,6 +228,7 @@ function createLobbyShow(opts) {
   if (watcher && document.querySelector('.vote-panel')) watcher.observe(document.querySelector('.vote-panel'));
   if (typeof MutationObserver === 'function' && document.getElementById('hostVotes')) new MutationObserver(placeWords).observe(document.getElementById('hostVotes'), { childList: true });
   window.addEventListener('resize', placeWords);
+  var scale = 1;
   function cardsHome() {
     if (!thrown) return;
     thrown = false;
@@ -237,10 +238,15 @@ function createLobbyShow(opts) {
   // The game cards fall off the board and come back; the list is drawn anew on every vote, so
   // they are looked up each frame, but only during these seconds.
   function crashBoard(u) {
+    // Each card gets its own layer before it moves: repainting them all in every frame froze a TV for half a second.
+    document.body.classList.toggle('lobby-crash', u != null && u > -4 && u < stageApi.CRASH.len && !reduced);
     if (u == null || u < stageApi.CRASH.hit || u > stageApi.CRASH.lastCard + 0.6 || reduced) { cardsHome(); return; }
     thrown = true;
-    var list = options(), n = list.length, scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--host-scale')) || 1;
-    if (!boardBox || boardBox.length !== n) boardBox = Array.prototype.map.call(list, function (el) { return { x: (el.offsetLeft + el.offsetWidth / 2) * scale, w: el.offsetWidth }; });
+    var list = options(), n = list.length;
+    if (!boardBox || boardBox.length !== n) {
+      scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--host-scale')) || 1;
+      boardBox = Array.prototype.map.call(list, function (el) { return { x: (el.offsetLeft + el.offsetWidth / 2) * scale, w: el.offsetWidth }; });
+    }
     for (var j = 0; j < n; j++) {
       var who = j % 2 ? 'byte' : 'glitch', at = stage && stage.headOf(who, spot);
       thrower.x = at ? (at.x - window.innerWidth / 2) / scale * 0.8 : 0;

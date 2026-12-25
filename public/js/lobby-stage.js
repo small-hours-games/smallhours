@@ -577,10 +577,12 @@
       if (o.smoke && frame.no % 9 === 0) { a.at.set(x, y + 0.5, z); sparks.burst(a.at, 0x8fa3cf, 1, 0.8, 1.6, -1); }
     }
 
-    var pixels, governor = S.createFrameGovernor(function (p) { pixels = p; fit(); });
+    var pixels, governor = S.createFrameGovernor(function (p) { pixels = p; fit(); }, 2);
     pixels = governor.pixels();
+    var wide = 1, high = 1; // read once: asking in every frame makes the page lay itself out again
     function fit() {
       S.fit(renderer, camera, el, pixels);
+      wide = el.clientWidth; high = el.clientHeight;
       px.value = renderer.domElement.height / 1080;
       // Wide enough for the whole cast between the panels, whatever the shape of the screen.
       camera.position.set(0, 3.5, 17.2 * Math.max(1, 1.72 / camera.aspect));
@@ -649,8 +651,8 @@
         probe.setFromMatrixPosition(a.body.head.matrixWorld);
         probe.y += 0.62 * a.def.size;
         probe.project(camera);
-        out.x = (probe.x * 0.5 + 0.5) * el.clientWidth;
-        out.y = (0.5 - probe.y * 0.5) * el.clientHeight;
+        out.x = (probe.x * 0.5 + 0.5) * wide;
+        out.y = (0.5 - probe.y * 0.5) * high;
         return out;
       },
       pixels: function () { return pixels; },

@@ -89,3 +89,11 @@ body.lobby-live .lobby-footer, body.lobby-live .mascot-duel-stage { display: non
 @media (max-width: 899px) { body.lobby-live .lobby-show { display: none; } }
 
 @media (prefers-reduced-motion: reduce) { body.lobby-live .lobby-show { transition: none; } }
+
+/* The Board Crash moves the game cards in every frame. On a TV every new or resized layer costs
+   about 44 ms, so nothing may change its layers then: the cards are clipped to the screen (or the
+   page grows as they fall) and drawn above the panels, and what lies above them has its own layer. */
+body.lobby-live .host-main { overflow: clip; }
+body.lobby-live .vote-panel { position: relative; z-index: 2; }
+body.lobby-live .lobby-lyrics, body.lobby-live .lobby-show-bubble { will-change: transform; }
+body.lobby-crash #hostVotes .lobby-game-option { will-change: transform, opacity; }
