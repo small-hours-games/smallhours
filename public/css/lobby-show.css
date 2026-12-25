@@ -58,7 +58,8 @@ body.in-game .lobby-show, body.in-game .lobby-lyrics, body.in-game .lobby-flight
 
 /* --- Turbo's flight out of the bar and into the game board --- */
 .lobby-flight { position: fixed; inset: 0; z-index: 56; overflow: hidden; pointer-events: none; display: none; }
-body.lobby-crash .lobby-flight { display: block; opacity: 0; }
+/* Not quite 0: a TV draws nothing that is fully see-through, and then hiccups as it takes off. */
+body.lobby-crash .lobby-flight { display: block; opacity: 0.01; }
 body.lobby-crash .lobby-flight.on { opacity: 1; }
 .lobby-rocket, .lobby-puff { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
 .lobby-rocket { width: 168px; height: 210px; margin: -105px 0 0 -84px; }
