@@ -20,6 +20,22 @@
   const { BLADE_UP, BLADE_R } = window.SH_PONG_HAND;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+  /**
+   * THREE with rounder shapes made of fewer pieces. The robots are built for close-ups in the lobby show;
+   * across the table nobody sees the difference, but Nova-7's 39,000 triangles cost frames on a TV (15,000 now).
+   */
+  function coarse(THREE) {
+    const less = (n, usual, least) => Math.max(least, Math.round((n ?? usual) * 0.6));
+    return {
+      ...THREE,
+      SphereGeometry: function (r, w, h, ...more) { return new THREE.SphereGeometry(r, less(w, 32, 8), less(h, 16, 6), ...more); },
+      CylinderGeometry: function (a, b, h, n, ...more) { return new THREE.CylinderGeometry(a, b, h, less(n, 32, 8), ...more); },
+      CapsuleGeometry: function (r, l, c, n) { return new THREE.CapsuleGeometry(r, l, less(c, 4, 3), less(n, 8, 7)); },
+      TorusGeometry: function (r, t, a, b, ...more) { return new THREE.TorusGeometry(r, t, less(a, 12, 5), less(b, 48, 10), ...more); },
+      ExtrudeGeometry: function (shape, o) { return new THREE.ExtrudeGeometry(shape, { ...o, curveSegments: Math.min(o.curveSegments ?? 12, 4), bevelSegments: Math.min(o.bevelSegments ?? 3, 2) }); },
+    };
+  }
+
   function createStage(box, { place, seats, players }) {
     const S = SH.stage3d, split = seats.length > 1;
     const stage = { cameras: [], place, governor: null }, app = { renderer: null, scene: null, camera: null };
@@ -70,7 +86,7 @@
       stage.fx = window.SH_PONG_FX.createEffects(THREE, scene);
       stage.show = window.SH_PONG_SHOW.createShow(THREE, { views: seats, scene });
       stage.board = window.SH_PONG_BOARD.createBoard(THREE, { views: seats, names: players.map(p => p.name), colors: players.map(p => p.color), box, faces: players.map(p => (SH.avatarDataUrl ? SH.avatarDataUrl(p.avatar) : '')) });
-      stage.governor = S.createFrameGovernor(resize);
+      stage.governor = S.createFrameGovernor(resize, !split ? 0 : place === 'hall' ? 2 : 1);     // measured on the TV
       resize();
       window.addEventListener('resize', resize);
       if (!await pause()) return false;
@@ -98,7 +114,7 @@
       looks.push(look);
       root.add(racket);
       const swing = window.SH_PONG_PADDLES.createSwing(THREE, root);
-      const rig = (p.robot && SH.aiRobotRig && SH.aiRobotRig(THREE, p.robot)) || SH.avatarRig(THREE, p.avatar, { smooth: true });
+      const rig = (p.robot && SH.aiRobotRig && SH.aiRobotRig(coarse(THREE), p.robot)) || SH.avatarRig(THREE, p.avatar, { smooth: true });
       if (rig.robotKind === 'boot') window.SH_PONG_SWEATER.wearSweater(THREE, rig); else if (p.robot === 'Turbo') window.SH_PONG_SWEATER.flyBlue(THREE, rig);
       const body = SH.toon.bake(THREE, rig, { material: SH.toon.material(THREE, { rim: p.color }) }), figure = new THREE.Group();
       body.group.scale.setScalar(1.02);
