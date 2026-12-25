@@ -720,7 +720,7 @@
       if (document.getElementById('chatMessages').children.length) {
         document.getElementById('chatPanel').style.display = 'flex';
       }
-      flushPendingLeave();
+      if (lobbyTimer) clearGameScreen();   // started while the last game still showed its winner
       document.body.classList.add('in-game');
       // The game fills the TV and shows its own score inside the world (see .game-immersive in host.css).
       document.body.classList.toggle('game-immersive', !!SH.game(msg.gameType)?.immersive);
@@ -925,6 +925,18 @@
       try { leave?.(); } catch {}
     }
 
+    // The way back to the lobby after a finished game. A new game cancels it.
+    let lobbyTimer = null;
+
+    /** Ends the last game's screen for good. Its picture must go too: Runner and Tennis build their
+        world only when it is not on the page, so a leftover one would stop the next game from starting. */
+    function clearGameScreen() {
+      clearTimeout(lobbyTimer);
+      lobbyTimer = null;
+      flushPendingLeave();
+      document.getElementById('gameContent').innerHTML = '';
+    }
+
     function returnToLobby(msg) {
       const game = SH.game(state.gameType);
       const showsWinner = !!game?.immersive && msg.phase === 'finished';
@@ -940,8 +952,9 @@
           spawnConfetti();
         }
         // Show final state for a few seconds then return to lobby
-        setTimeout(() => {
-          flushPendingLeave();
+        clearTimeout(lobbyTimer);
+        lobbyTimer = setTimeout(() => {
+          clearGameScreen();
           state.gameType = null;
           state.gameEvents = [];
           document.getElementById('lobbyView').style.display = '';
@@ -955,6 +968,7 @@
           reloadIfIdle();
         }, 4000);
       } else if (msg.phase === 'lobby') {
+        clearGameScreen();
         state.gameType = null;
         state.gameEvents = [];
         setTimeout(reloadIfIdle, 0);

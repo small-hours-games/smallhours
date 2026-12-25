@@ -188,6 +188,8 @@
     }
   }
 
+  const RESULT_RETRY_S = 1.5;
+
   function finishRace() {
     if (!sim || sim.finished || !lastMsg) return;
     sim.finished = true;
@@ -202,14 +204,29 @@
       return b.score - a.score;
     });
     const winnerId = ranked[0]?.id || null;
-    const humanId = (lastMsg.players || []).find(id => !String(id).startsWith('bot_'));
-    if (humanId) {
-      send({
-        type: 'RTC_SIGNAL',
-        toPlayerId: humanId,
-        signal: { rnEnd: { winnerId, scores, stats } },
-      });
-    }
+    sim.result = { winnerId, scores, stats };
+    sim.resultTries = 0;
+    sendResult();
+  }
+
+  /** The result reaches the server through a phone, which may be asleep: try them in turn until it is in. */
+  function sendResult() {
+    const people = (lastMsg?.players || []).filter(id => !String(id).startsWith('bot_'));
+    sim.resultTimer = RESULT_RETRY_S;
+    if (!people.length) return;
+    send({
+      type: 'RTC_SIGNAL',
+      toPlayerId: people[sim.resultTries++ % people.length],
+      signal: { rnEnd: sim.result },
+    });
+  }
+
+  /** Over with one runner left, or when every person is out: AI runners alone could go on for ever. */
+  function raceOver(runners) {
+    const alive = runners.filter(r => r.alive);
+    const people = runners.filter(r => !r.isBot);
+    if (people.length && !people.some(r => r.alive)) return true;
+    return alive.length === 0 || (runners.length > 1 && alive.length === 1);
   }
 
   function stepSimulation(dt) {
@@ -319,10 +336,9 @@
         }
       }
 
-      const aliveCount = allRunners.filter(r => r.alive).length;
-      if (aliveCount === 0 || (allRunners.length > 1 && aliveCount <= 1)) {
-        finishRace();
-      }
+      if (raceOver(allRunners)) finishRace();
+    } else if (sim.result && !sim.won && (sim.resultTimer -= dt) <= 0) {
+      sendResult();
     }
 
     if (sim.finished) sim.dz = Math.max(0, sim.dz - dt * 0.35 * Math.max(0.2, sim.dz)) * (sim.won ? Math.max(0, 1 - dt * 3) : 1);
@@ -513,6 +529,8 @@
     sim = null;
     lastMsg = null;
   }
+
+  SH.runnerRaceOver = raceOver;
 
   SH.registerGame('runner', {
     render: renderRunnerTv,
