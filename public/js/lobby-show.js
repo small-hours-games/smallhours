@@ -241,19 +241,26 @@ function createLobbyShow(opts) {
   }
 
   // The small show: the bar opens for each round of the dance and closes after it.
-  var closing = 0;
+  var closing = 0, shutTimer = 0;
+  // Back to the normal bar in one step; lobby-small-shut is on while the lobby slides up (lobby-show.css).
+  function shut() {
+    var on = document.body.classList;
+    onShow = false; closing = 0;
+    if (!on.contains('lobby-live-small')) return;
+    on.remove('lobby-live', 'lobby-live-small', 'lobby-live-out');
+    on.add('lobby-small-shut');
+    clearTimeout(shutTimer);
+    shutTimer = setTimeout(function () { on.remove('lobby-small-shut'); }, 500);
+  }
   function curtain(open, now) {
     var on = document.body.classList;
     if (open && (!onShow || closing)) {
       onShow = true; closing = 0;
       var logo = document.querySelector('.studio-header .brand-logo'), bar = stageEl.getBoundingClientRect();
       frame.logo = logo && bar.width ? (logo.getBoundingClientRect().right - bar.left) / bar.width : 0;
-      on.remove('lobby-live-out');
+      on.remove('lobby-live-out', 'lobby-small-shut');
       on.add('lobby-live', 'lobby-live-small');
-    } else if (!open && onShow && !closing) { closing = now; on.add('lobby-live-out'); } else if (closing && now - closing > 600) {
-      onShow = false; closing = 0;
-      on.remove('lobby-live', 'lobby-live-small', 'lobby-live-out');
-    }
+    } else if (!open && onShow && !closing) { closing = now; on.add('lobby-live-out'); } else if (closing && now - closing > 600) shut();
   }
   function show(loc, ms) {
     frame.talk = {}; frame.mouth = frame.wide = frame.wordHit = 0; frame.crashAt = null;
@@ -261,14 +268,14 @@ function createLobbyShow(opts) {
     stage.render(frame);
   }
   function dropStage() {
-    onShow = false; closing = 0;
+    shut();
     land();
     if (flight.remove) flight.remove();
     lyricsEl.style.transform = lyricsEl.style.width = '';
     placed = null;
     if (stage) { var s = stage; stage = null; s.dispose(); }
     if (document.body.classList.contains('lobby-live')) {
-      document.body.classList.remove('lobby-live', 'lobby-live-small', 'lobby-live-out', 'lobby-crash');
+      document.body.classList.remove('lobby-live', 'lobby-live-out', 'lobby-crash');
       if (opts.onStop) opts.onStop();
     }
   }
