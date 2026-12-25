@@ -72,7 +72,8 @@
     const looks = dealCars(race.cars), view = await loadView([THREE, box, race, people, last.map, looks], loading.step, () => box.isConnected && !!last);
     if (!view) return false;
     app = { race, view, people, looks };
-    app.hud = window.SH_RACE_HUD.create({ box, race, people, areas: view.areas, nameOf, colorOf: c => window.SH_RACE_CARS.find(app.looks[c.index]).color });
+    app.hud = window.SH_RACE_HUD.create({ THREE, box, race, people, areas: view.areas, nameOf, colorOf: c => window.SH_RACE_CARS.find(app.looks[c.index]).color });
+    view.overlay = app.hud;
     app.fps = /[?&]fps=1\b/.test(location.search) ? html('rc-fps', box) : null;
     window.addEventListener('resize', view.resize);
     audio.setMuted(muted);

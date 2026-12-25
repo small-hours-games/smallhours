@@ -40,7 +40,9 @@
     const step = Math.max(1, Math.floor(samples.length / 160));
     let line = '';
     for (let i = 0; i < samples.length; i += step) line += `${line ? 'L' : 'M'}${at(samples[i].x, samples[i].z).map(v => v.toFixed(1)).join(' ')}`;
-    return { line: line + 'Z', at };
+    const points = [];
+    for (let i = 0; i < samples.length; i += step) points.push(at(samples[i].x, samples[i].z));
+    return { line: line + 'Z', points, at };
   }
 
   /** People close together on the map stand side by side across the road, so that everybody sees their own dot.
@@ -117,11 +119,11 @@
   const play = (e, name) => e.animate?.(MOVES[name][0], { duration: MOVES[name][1], easing: 'ease-out' });
 
   /** areas: each player's part of the screen [left, bottom, width, height] 0..1. colorOf(car) is the car's paint. */
-  function create({ box, race, people, areas, nameOf, colorOf }) {
+  function create({ box, race, people, areas, nameOf, colorOf, THREE }) {
     const n = people.length, cars = window.SH_RACE_CARS, tiers = window.SH_RACE_CAR?.DRIFT?.tiers || [0.9, 2, 3.4];
     const now = () => performance.now() / 1000;
     const fullCount = race.countdown, root = html('rc-all', box);
-    let lined = false, off = false, boardAt = 0, board = null, gone = false, beat = 0;
+    let lined = false, off = false, boardAt = 0, board = null, gone = false;
 
     // Every car has its own paint, so the paint tells which car it is.
     const specOf = car => { const c = colorOf?.(car); return cars?.LIST?.find(s => s.color === c) || null; };
@@ -164,13 +166,6 @@
       me.placeBox = html('rc-place', top);
       me.place1 = html('rc-num', me.placeBox); me.place2 = html('rc-nth', me.placeBox);
 
-      const dial = html('rc-gauge', el), ring = html('rc-ring', dial);
-      ring.innerHTML = '<svg viewBox="0 0 200 100"><path d="M10 100A90 90 0 0 1 190 100"/></svg>';
-      me.sweep = html('rc-sweep', ring);
-      me.sweep.innerHTML = '<svg viewBox="0 0 200 200"><path d="M10 100A90 90 0 0 0 190 100"/></svg>';
-      me.speed = html('rc-speed', dial, '0'); html('rc-kmh', dial, 'km/h');
-      me.dial = dial;
-
       me.bar = html('rc-drift', el);
       me.parts = tiers.map((_, k) => { const slot = html('rc-slot', me.bar), fill = html('rc-fill', slot); fill.style.background = TIER[k + 1]; return fill; });
       me.drain = html('rc-drain', me.bar);
@@ -189,25 +184,16 @@
       me.model();
       return me;
     });
-    if (n > 1) html('rc-split', root);
-    if (n > 2) html('rc-split rc-across', root);
 
-    // --- The map: one for everybody. Dots slide by transform, in percent of the map's own size.
+    // --- The map: one for everybody, drawn into the 3D picture together with the speed rings (dials.js).
     const over = html('rc-over', root);
     const spare = n === 3 ? html('rc-spare', over) : null;
     if (spare) picture('rc-logo', spare, LOGO);
-    const shape = mapShape(race.track.samples), map = html('rc-map', spare || over);
-    map.dataset.n = String(n);
-    const s0 = race.track.samples[0], [sx, sy] = shape.at(s0.x, s0.z), tilt = Math.atan2(-s0.tz, -s0.tx) * 180 / Math.PI + 90;
-    map.innerHTML = `<svg viewBox="0 0 100 100"><path class="rc-map-edge" d="${shape.line}"/><path class="rc-map-road" d="${shape.line}"/><path class="rc-map-start" d="M-4.5 0H4.5" transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)}) rotate(${tilt.toFixed(0)})"/></svg>`;
-    const dots = [...race.cars.filter(c => !people.includes(c)), ...people].map(car => {
-      const slide = html('rc-dot', map), dot = html('rc-dot-in', slide);
-      if (people.includes(car)) dot.classList.add('rc-dot-me');
-      dress(car, dot);
-      return { car, slide };
-    });
-    const dotOf = people.map(car => dots.find(d => d.car === car)), spots = people.map(() => ({ x: 0, y: 0, nx: 1, ny: 0 }));
-    const move = (d, x, y) => style(d.slide, 'transform', `translate(${x.toFixed(1)}%,${y.toFixed(1)}%)`);
+    const shape = mapShape(race.track.samples);
+    const s0 = race.track.samples[0], [sx, sy] = shape.at(s0.x, s0.z), tilt = Math.atan2(-s0.tz, -s0.tx) + Math.PI / 2;
+    const order = [...race.cars.filter(c => !people.includes(c)), ...people], bots = order.length - people.length, spots = people.map(() => ({ x: 0, y: 0, nx: 1, ny: 0 }));
+    const dials = THREE && window.SH_RACE_DIALS.create({ THREE, race, people, areas, order, top: TOP_KMH, paintOf: car => Number(colorOf?.(car) ?? 0xf8fafc), track: { points: shape.points, start: [sx, sy, tilt] } });
+    const seen = { map: true, dials: people.map(() => true) };
     // --- With three players the fourth quarter also has the running order.
     const rows = spare ? race.cars.map(car => {
       const list = spare.querySelector('.rc-order') || html('rc-order', spare), row = html('rc-row', list);
@@ -260,7 +246,6 @@
       update() {
         if (gone) return;
         const t = now();
-        beat += 1;
         lineup();
         for (const h of huds) {
           const { car } = h, going = race.phase !== 'grid' && !car.finished;
@@ -278,12 +263,6 @@
           if (put(h.lap, `Lap ${lap}/${race.laps}`) && lap > 1) play(h.lap, 'jump');
           mark(h.lap, 'last', String(lap === race.laps && race.laps > 1));
 
-          // The number five times a second (it could not be read faster), the ring in steps of 2 degrees.
-          const kmh = Math.abs(car.u) * 3.6;
-          if (beat % 2) put(h.speed, String(Math.round(kmh)));
-          style(h.sweep, 'transform', `rotate(${Math.round(clamp(kmh / TOP_KMH) * 90) * 2}deg)`);
-          mark(h.dial, 'fast', String(car.boost > 0));
-
           const { charge, tier } = car.drift, boosting = car.boost > 0.02;
           if (boosting) h.boostMost = Math.max(h.boostMost, car.boost); else h.boostMost = 0;
           const full = fills(charge, tiers);
@@ -300,17 +279,13 @@
             style(h.noteBox, 'opacity', note ? '1' : '0');
           }
         }
-        for (const d of dots) {
-          if (people.includes(d.car)) continue;
-          const [x, y] = shape.at(d.car.x, d.car.z);
-          move(d, x, y);
-        }
+        if (dials) for (let i = 0; i < bots; i++) { const [x, y] = shape.at(order[i].x, order[i].z); dials.dot(i, x, y); }
         people.forEach((car, i) => {
           const p = race.track.samples[car.at] || s0, spot = spots[i];
           [spot.x, spot.y] = shape.at(car.x, car.z);
           spot.nx = -p.tz; spot.ny = p.tx;                     // across the road, as seen on the map
         });
-        fanOut(spots, DOT_GAP, n === 4 ? onDisc : onSquare).forEach(([x, y], i) => move(dotOf[i], x, y));
+        fanOut(spots, DOT_GAP, n === 4 ? onDisc : onSquare).forEach(([x, y], i) => dials?.dot(bots + i, x, y));
         for (const r of rows) {
           if (!put(r.num, String(r.car.place))) continue;
           style(r.row, 'transform', `translateY(${(r.car.place - 1) * 100}%)`);
@@ -362,8 +337,15 @@
         if (isNew) play(board, 'rise');
       },
 
-      recolor() { for (const go of dressed) go(); },
-      close() { gone = true; root.remove(); },
+      /** The map and the speed rings, on top of the finished picture. */
+      draw(renderer, width, height) {
+        if (!dials || gone) return;
+        seen.map = !lined && !board;
+        people.forEach((car, i) => { seen.dials[i] = !lined && !car.finished && !board; });
+        dials.draw(renderer, width, height, seen);
+      },
+      recolor() { for (const go of dressed) go(); dials?.repaint(); },
+      close() { gone = true; root.remove(); dials?.close(); },
     };
     hud.update();
     return hud;

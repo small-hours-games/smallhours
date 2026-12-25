@@ -83,9 +83,10 @@
     const view = { setCar, fx, THREE, scene, renderer, camera: views[0].camera, views, bodies, areas };
     view.governor = S.createFrameGovernor(resize);
     function resize() {
-      // Measured on a TV: three or four pictures at 1080p run at 57 frames a second, at 1.25 megapixels at 60.
-      const most = view.governor.pixels(), start = people.length > 2 && most < 2.5e6 ? Math.min(most, 1.25e6) : most;
+      // Measured on a TV on all maps: this many megapixels give 60 frames a second from the start.
+      const most = view.governor.pixels(), start = most > 2.5e6 ? most : people.length > 2 ? Math.min(most, 1.25e6) * 0.64 : Math.min(most, people.length === 2 ? 1.25e6 : 1.6e6);
       S.fit(renderer, views[0].camera, box, view.fixedPixels || start);
+      view.width = renderer.domElement.clientWidth; view.height = renderer.domElement.clientHeight;
       for (const v of views) { v.camera.aspect = box.clientWidth * v.area[2] / Math.max(1, box.clientHeight * v.area[3]); }
     }
     view.resize = resize;
@@ -185,7 +186,7 @@
       placeCars(dt);
       const now = { race, views, clock: race.clock };
       for (const p of parts) p.update?.(dt, now);
-      const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight, many = views.length > 1;
+      const w = view.width, h = view.height, many = views.length > 1;
       renderer.setScissorTest(many);
       for (const v of views) {
         follow(v, dt);
@@ -198,6 +199,7 @@
         renderer.render(scene, v.camera);
         for (let i = 0; i < n; i++) if (v.hidden[i]) show(i, true);
       }
+      view.overlay?.draw(renderer, w, h);           // the map and the speed rings
     };
     yield 'Warming up';
     return view;
