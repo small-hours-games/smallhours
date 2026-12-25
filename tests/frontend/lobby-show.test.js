@@ -6,7 +6,7 @@ import * as THREE from '../../public/vendor/three/three.module.min.js';
 
 const read = file => readFileSync(new URL('../../public/' + file, import.meta.url), 'utf8');
 const kit = { SH: {} };
-runInNewContext(['avatars.js', 'avatar-3d.js', 'toon-3d.js', 'show-robots.js', 'lobby-lyrics.js', 'lobby-singer.js', 'lobby-stage.js', 'lobby-show.js'].map(f => read('js/' + f)).join('\n'), kit);
+runInNewContext(['avatars.js', 'avatar-3d.js', 'toon-3d.js', 'show-robots.js', 'lobby-lyrics.js', 'lobby-singer.js', 'robot-dance.js', 'lobby-stage.js', 'lobby-show.js'].map(f => read('js/' + f)).join('\n'), kit);
 const stage = kit.SH.lobbyStage;
 const singer = kit.SH.lobbySinger;
 const words = kit.SH.lobbyLyrics;
@@ -528,6 +528,137 @@ describe('the show in the lobby page', () => {
     audio.currentSrc = 'http://tv/music/lobby/other.mp3';
     await play();
     expect(show.state().running).toBe(false);
+  });
+});
+
+describe('the robots\u2019 dance to LGTM remix', () => {
+  const lgtm = JSON.parse(read('shows/lgtm-remix.json')), dance = kit.SH.robotDance, beats = lgtm.beats;
+  const [first, second] = lgtm.rounds, open = r => beats[r.beat - 4], close = r => beats[r.beat + r.bars * 4 + 4];
+  const pose = (t, who = 'nova', ctx) => dance.pose(lgtm, kit.songLocate(lgtm, t), who, ctx);
+  // The kicks as measured in the file, by ear and by the script: the drop at 0:17, and the one after the break.
+  const KICKS = [17.338, 17.878, 18.408, 18.95, 19.48];
+
+  it('has its beats on the kicks, and both rounds at the start of a bar', () => {
+    KICKS.forEach((t, n) => expect(Math.abs(beats[first.beat + n] - t)).toBeLessThan(0.02));
+    expect(Math.abs(first.jump - 16.938)).toBeLessThan(0.02);
+    expect(Math.abs(second.jump - 94.348)).toBeLessThan(0.02);
+    expect([first.beat % 4, second.beat % 4]).toEqual([0, 0]);
+    for (let i = 1; i < beats.length; i++) expect(Math.abs(beats[i] - beats[i - 1] - 60 / lgtm.bpm)).toBeLessThan(0.004);
+  });
+
+  it('jumps forward on the first bass hit, not before, and is down on a beat', () => {
+    for (const r of [first, second]) for (const who of dance.LINE) {
+      expect(pose(r.jump - 0.01, who).y).toBe(0);
+      expect(pose(r.jump - 0.01, who).z).toBeLessThan(-1);
+      expect(pose(r.jump + 0.02, who).y).toBeGreaterThan(0.02);
+      const land = dance.roundAt(lgtm, r.jump).land;
+      expect(beats).toContain(land);
+      expect(pose(land - 0.15, who).y).toBeGreaterThan(0.2);
+      expect(pose(land + 0.001, who).y).toBeLessThan(0.01);
+      expect(pose(land + 0.001, who).z).toBe(dance.FRONT);
+    }
+  });
+
+  it('strikes every step within 20 ms of its beat, feet on the floor, and moves in between', () => {
+    const parts = ['armL', 'armR', 'legL', 'legR', 'swingL', 'swingR', 'lean', 'spread', 'x'];
+    const far = (a, b) => Math.hypot(...parts.map(k => a[k] - b[k]));
+    for (const r of [first, second]) for (let n = 2; n < r.bars * 4; n++) {
+      const t = beats[r.beat + n], there = pose(t + 0.001);
+      expect(far(pose(t - 0.02), there), `beat ${n}`).toBeLessThan(0.03);
+      expect(pose(t).y).toBeLessThan(0.01);
+      expect(far(pose(t - 0.27), there) + Math.abs(pose(t - 0.27).turn - there.turn), `on the way to beat ${n}`).toBeGreaterThan(0.1);
+    }
+  });
+
+  it('moves all three together, in a line that never comes near the logo', () => {
+    for (const r of [first, second]) for (let t = open(r); t < beats[r.beat + r.bars * 4 - 2]; t += 0.05) {
+      const [a, b, c] = dance.LINE.map(who => pose(t, who));
+      for (const k of ['y', 'z', 'legL', 'armR', 'turn', 'lean']) { expect(b[k]).toBe(a[k]); expect(c[k]).toBe(a[k]); }
+      expect(b.x - a.x).toBeCloseTo(dance.GAP, 6);
+      expect(a.x).toBeGreaterThan(-0.35);
+    }
+    expect(pose(20, 'byte')).toBe(null);
+  });
+
+  it('never snaps: no part jumps from one frame to the next', () => {
+    const rough = [];
+    for (const r of [first, second]) for (const who of dance.LINE) {
+      let last = null;
+      for (let t = open(r); t < close(r) - 0.01; t += 1 / 60) {
+        const o = { ...pose(t, who) };
+        if (last) for (const k of Object.keys(o)) {
+          const d = k === 'turn' ? Math.atan2(Math.sin(o[k] - last[k]), Math.cos(o[k] - last[k])) : o[k] - last[k];
+          if (!Number.isFinite(d) || k !== 'hop' && Math.abs(d) > 0.55) rough.push(`${who} ${k} ${t.toFixed(2)} ${d.toFixed(2)}`);
+        }
+        last = o;
+      }
+    }
+    expect(rough).toEqual([]);
+  });
+
+  it('only sways with reduced motion', () => {
+    for (let t = open(first); t < close(first); t += 0.3) {
+      const o = pose(t, 'glitch', { reduced: true });
+      expect([o.x, o.y, o.z, o.turn, o.legL]).toEqual([0, 0, 0, 0, 0]);
+    }
+  });
+
+  describe('in the lobby', () => {
+    let doc, ctx, audio, show, made, frames, now;
+    const settle = () => new Promise(r => setTimeout(r));
+    const step = n => { for (let i = 0; i < n; i++) { now += 16; frames.splice(0).forEach(f => f(now)); } };
+    const seek = t => { audio.currentTime = t; audio.dispatchEvent(new Event('seeked')); step(2); };
+    const small = () => ['lobby-live', 'lobby-live-small'].every(c => doc.body.classList.contains(c));
+    async function boot(t = 0) {
+      doc = page(); made = []; frames = []; now = 1000;
+      const header = new El('header', 'studio-header');
+      header.append(new El('img', 'brand-logo'));
+      doc.body.append(header);
+      audio = Object.assign(new EventTarget(), { paused: true, playbackRate: 1, currentTime: t, currentSrc: 'http://tv/music/lobby/LGTM-remix.mp3', getAttribute: () => '' });
+      const SH = { ...kit.SH, stage3d: {}, toon: {}, loadThree: () => Promise.resolve(THREE) };
+      SH.lobbyStage = { ...stage, create: vi.fn(() => { const s = { renderer: { domElement: new EventTarget() }, render: vi.fn(), portrait: vi.fn(), headOf: () => null, pixels: () => 1, dispose: vi.fn() }; made.push(s); return s; }) };
+      ctx = { SH, document: doc, window: { innerWidth: 1920, innerHeight: 1080, addEventListener() {} }, performance: { now: () => now }, console, getComputedStyle: () => ({ getPropertyValue: () => '1' }),
+        requestAnimationFrame: f => frames.push(f), cancelAnimationFrame: () => { frames.length = 0; }, setTimeout, clearTimeout };
+      runInNewContext(read('js/lobby-show.js'), ctx);
+      show = ctx.createLobbyShow({ audio, fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve(lgtm) }) });
+      audio.paused = false; audio.dispatchEvent(new Event('playing'));
+      await settle();
+    }
+
+    it('is built before the drop but leaves the lobby alone until two seconds before it', async () => {
+      await boot();
+      step(3);
+      expect(made).toHaveLength(1);
+      expect(made[0].render).toHaveBeenCalledTimes(1);
+      expect(doc.body.classList.contains('lobby-live')).toBe(false);
+      expect(show.state().stage).toBe(false);
+      seek(14.9);
+      expect(small()).toBe(false);
+      seek(15.4);
+      expect(small()).toBe(true);
+    });
+
+    it('closes the bar after each round, and opens it for the second', async () => {
+      await boot(30);
+      step(2);
+      expect(small()).toBe(true);                 // joined in the middle
+      for (const [t, on] of [[60, false], [93, true], [120, false]]) {
+        seek(t);
+        step(50);
+        expect(small(), `at ${t}`).toBe(on);
+      }
+      expect(made).toHaveLength(1);
+    });
+
+    it('is gone at once when a game starts', async () => {
+      await boot(30);
+      step(2);
+      doc.body.classList.add('in-game');
+      step(1);
+      expect(made[0].dispose).toHaveBeenCalledTimes(1);
+      expect(doc.body.classList.contains('lobby-live')).toBe(false);
+      expect(doc.body.classList.contains('lobby-live-small')).toBe(false);
+    });
   });
 });
 

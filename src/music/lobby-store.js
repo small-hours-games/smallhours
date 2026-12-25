@@ -33,6 +33,7 @@ const XING_SCAN_BYTES = 8192;
 // Kept in sync with LOBBY_SHOWS in public/js/lobby-show.js (verified by unit test).
 export const LIVE_SHOW_TRACKS = Object.freeze({
   'Looks-good-to-me-remix.mp3': { showUrl: '/shows/looks-good-to-me.json' },
+  'LGTM-remix.mp3': { showUrl: '/shows/lgtm-remix.json' },
 });
 
 function isInsideDir(parentDir, targetPath) {

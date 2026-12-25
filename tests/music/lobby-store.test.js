@@ -156,7 +156,8 @@ describe('createLobbyMusicStore', () => {
       '/music/lobby/The%20Final%20Stretch.mp3',
     ]);
     expect(tracks.find(t => t.filename === 'Looks-good-to-me-remix.mp3')?.liveShow).toBe(true);
-    expect(tracks.find(t => t.filename === 'LGTM-remix.mp3')?.liveShow).toBe(false);
+    expect(tracks.find(t => t.filename === 'LGTM-remix.mp3')?.liveShow).toBe(true);
+    expect(tracks.find(t => t.filename === 'The Final Stretch.mp3')?.liveShow).toBe(false);
     expect(await store.getActiveUrls()).toEqual(tracks.map(t => t.url));
   });
 

@@ -296,7 +296,7 @@ function renderLobbyMusic() {
     const isPreviewing = previewTrackId === t.id && previewAudio && !previewAudio.paused;
     const rankLabel = t.enabled ? `#${enabledRank}` : '—';
     const badges = [
-      t.liveShow ? '<span title="Triggers the live singer & robot show" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">Live Show</span>' : '',
+      t.liveShow ? '<span title="Puts on a live show in the top bar of the TV" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">Live Show</span>' : '',
       isFirst ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">First</span>' : '',
       t.source === 'upload' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/40">Uploaded</span>' : '',
       t.xingWarning ? '<span title="MP3 lacks a Xing header — browser end-of-track fade may trigger early" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-900/60 text-amber-200 border border-amber-500/40">No Xing</span>' : '',
