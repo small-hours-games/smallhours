@@ -391,13 +391,13 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
   });
 });
 
-describe('Runner arrow-first controller (no gyro/tilt)', () => {
-  it('removes tilt toggle and motion listeners from Runner phone UI and binds arrow controls', () => {
+describe('Runner controller: arrows, a big jump button, and raising the phone', () => {
+  it('sends left, jump and right, and a jump when the phone is raised fast', () => {
     expect(runnerPhoneHtml).not.toContain('rnMotionToggle');
     expect(runnerPhoneHtml).not.toContain('Tilt:');
     expect(runnerPhoneHtml).toContain('id="rnLeftBtn"');
     expect(runnerPhoneHtml).toContain('id="rnJumpBtn"');
-    expect(runnerPhoneHtml).toContain('id="rnRightBtn"');
+    expect(runnerPhoneHtml.indexOf('id="rnJumpBtn"')).toBeGreaterThan(runnerPhoneHtml.indexOf('id="rnRightBtn"'));   // its own row, below
 
     const winListeners = {};
     const els = {
@@ -449,12 +449,34 @@ describe('Runner arrow-first controller (no gyro/tilt)', () => {
       Promise,
     };
 
+    let now = 1000;
+    Object.assign(context, { performance: { now: () => now } });
+    context.SH.motionAccess = opts => ({ start: () => { opts.onState('on'); opts.onReady(); }, stop() {} });
     runInNewContext(inputLinkJs + runnerPhoneJs, context);
     registered.render({ phase: 'playing', players: ['p1'] });
 
-    // Never registers deviceorientation or devicemotion
-    expect(winListeners.deviceorientation).toBeUndefined();
-    expect(winListeners.devicemotion).toBeUndefined();
+    // The phone lies tilted in the hand; `up` is the jolt along gravity in m/s².
+    const g = [0, 6.9, 6.9], down = Math.hypot(...g);
+    const play = (ups, { sign = 1, own = true, pause = 40 } = {}) => {
+      const before = wsSent.length;
+      for (const up of [...ups, ...Array(pause).fill(0)]) {
+        now += 16;
+        const at = (i, grav) => sign * (up * g[i] / down + (grav ? g[i] : 0));
+        const v = grav => ({ x: at(0, grav), y: at(1, grav), z: at(2, grav) });
+        context.window.emit('devicemotion', { accelerationIncludingGravity: v(true), acceleration: own ? v(false) : null });
+      }
+      return wsSent.slice(before).filter(m => m.signal?.rnCmd === 'jump').length;
+    };
+    const wave = (peak, n) => Array.from({ length: n }, (_, i) => peak * Math.sin(i / n * 2 * Math.PI));
+    expect(play([0, 0, 0])).toBe(0);
+    expect(play(wave(14, 18))).toBe(1);                       // up 20 cm in 0.3 s, and stop
+    expect(play(wave(14, 18), { own: false })).toBe(1);       // a phone that cannot tell gravity apart
+    expect(play(wave(14, 18), { sign: -1 })).toBe(1);         // an iPhone has every sign the other way
+    expect(play(wave(-14, 18))).toBe(0);                      // lowered again just as fast
+    expect(play(wave(4, 40))).toBe(0);                        // lifted slowly
+    expect(play([18, -18, 9, -9, 0, 0, 20, -20])).toBe(0);    // taps on the glass
+    expect(play([...wave(14, 18), ...wave(-14, 18), ...Array(12).fill(0), ...wave(14, 18)])).toBe(2);
+    wsSent.length = 0;
 
     // Arrow buttons emit left, jump, right
     els.rnLeftBtn.trigger('pointerdown');

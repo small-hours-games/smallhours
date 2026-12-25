@@ -78,7 +78,7 @@ All ten lobby games below are built in and discovered automatically at startup:
 | 🤠 **Texas Hold'em** | 1–8 | Up to 5 | No-Limit Hold'em with community cards on the TV and private hole cards on your phone. |
 | 🔮 **Tilt-Ball Arena** | 1–8 | Up to 5 | Tilt your phone (gyro or touch stick) to knock opponents off a shrinking 60 FPS TV arena. |
 | 🎾 **Small Hours Tennis** | 1–2 | 1 | Swing your phone like a racket to rally and smash in a 1v1 match on the TV. |
-| ⚡ **After Hours Runner** | 1–4 | Up to 3 | Race the synthwave cosmos, dodge barriers, and collect H-O-U-R-S letters. |
+| ⚡ **After Hours Runner** | 1–4 | Up to 3 | Race the night road: dodge walls and barrels, run on truck roofs, bump your rivals, and collect H-O-U-R-S letters. Tap or raise the phone to jump. |
 
 Solo players automatically get AI seats from the robot cast (**Nova-7**, **Glitch**, **Prof. Byte**, **Turbo**, and **Echo**), complete with animated TV vector rigs and in-game quips. Bots fill empty seats cleanly and never earn session points.
 

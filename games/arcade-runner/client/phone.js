@@ -1,4 +1,4 @@
-// After Hours Runner — Phone Arcade Arrow Controller
+// After Hours Runner on the phone: left, right and a big jump button, or raise the phone fast to jump.
 (function () {
   'use strict';
 
@@ -9,7 +9,84 @@
     swipeFired: false,
     visualLane: 0,
     jumpTimer: null,
+    phase: 'ready',   // ready | count | run, told by the TV
+    ready: false,
+    count: 3,
+    motion: 'on',
   };
+
+  // Raising the phone fast is a jump. What counts is the speed upwards, not the jolt: a tap on the
+  // button jolts the phone but hardly moves it, and lowering it ends in an upward jolt too.
+  const LIFT_SPEED = 0.75;      // m/s upwards
+  const LIFT_AGAIN = 0.2;       // slower than this before the next one counts
+  const LIFT_REST_MS = 450;
+  const FORGET_S = 0.6;         // sensor errors add up, so old movement fades
+
+  /** Feed it devicemotion events; true at the moment the phone is raised fast. */
+  function liftDetector() {
+    let g = null, speed = 0, last = 0, armed = true, firedAt = -1e9;
+    return function (e, now) {
+      const all = e.accelerationIncludingGravity, own = e.acceleration;
+      if (!all || all.x == null) return false;
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      const first = !last;
+      last = now;
+      if (own && own.x != null) g = [all.x - own.x, all.y - own.y, all.z - own.z];
+      else if (!g) g = [all.x, all.y, all.z];
+      else { const k = Math.min(1, dt / 1.5); g = [g[0] + (all.x - g[0]) * k, g[1] + (all.y - g[1]) * k, g[2] + (all.z - g[2]) * k]; }
+      const size = Math.hypot(g[0], g[1], g[2]);
+      if (first || size < 4) return false;
+      // Movement along gravity. iPhones turn every sign around, which cancels out here.
+      const up = ((all.x - g[0]) * g[0] + (all.y - g[1]) * g[1] + (all.z - g[2]) * g[2]) / size;
+      speed = (speed + up * dt) * Math.exp(-dt / FORGET_S);
+      if (!armed && speed < LIFT_AGAIN && now - firedAt > LIFT_REST_MS) armed = true;
+      if (!armed || speed < LIFT_SPEED) return false;
+      armed = false;
+      firedAt = now;
+      return true;
+    };
+  }
+  SH.runnerLiftDetector = liftDetector;
+
+  let lifted = null;
+  function onMotion(e) { if (rn.active && lifted(e, performance.now())) sendCmd('jump'); }
+  function motionOff() { window.removeEventListener('devicemotion', onMotion); lifted = null; }
+
+  const motion = SH.motionAccess({
+    onReady() {
+      motionOff();
+      lifted = liftDetector();
+      window.addEventListener('devicemotion', onMotion);
+    },
+    onState(state) { rn.motion = state; showPhase(); },
+  });
+
+  const text = (id, value) => { const el = document.getElementById(id); if (el && el.textContent !== value) el.textContent = value; };
+
+  /** What the race is waiting for, in words. */
+  function showPhase() {
+    const lift = rn.motion === 'denied' ? 'Motion is blocked: use the button' : rn.motion === 'touch' ? 'Touch the screen once to turn on motion' : 'Tap JUMP, or raise the phone fast';
+    const waiting = rn.phase === 'ready';
+    document.getElementById('rnWrap')?.classList.toggle('is-ready', waiting && rn.ready);
+    text('rnPadTitle', waiting ? (rn.ready ? 'Ready! Waiting for the others' : 'Jump when you are ready!') : rn.phase === 'count' ? `Starts in ${rn.count}` : 'Run!');
+    text('rnPadHint', lift);
+    text('rnJumpLabel', waiting ? (rn.ready ? 'READY!' : 'JUMP TO START') : 'JUMP');
+  }
+
+  function fromTv(d) {
+    if (d.type === 'race') {
+      rn.phase = d.phase === 'count' ? 'count' : 'run';
+      rn.count = d.n;
+      vibrate(d.phase === 'go' ? [60, 40, 120] : 40);
+      showPhase();
+    } else if (d.type === 'hud') updateHudFromTv(d);
+    else if (d.type === 'haptic') {
+      if (d.kind === 'hit') vibrate([35, 30, 50]);
+      else if (d.kind === 'letter') vibrate([20, 20, 35]);
+      else if (d.kind === 'bump') vibrate([15, 15, 15]);
+      else if (d.kind === 'gem') vibrate(18);
+    }
+  }
 
   function setLinkBadge(isP2p) {
     const pill = document.getElementById('rnLinkPill');
@@ -28,19 +105,13 @@
 
   const link = SH.phoneLink({
     onState: setLinkBadge,
-    onMessage(d) {
-      if (d.type === 'hud') updateHudFromTv(d);
-      else if (d.type === 'haptic') {
-        if (d.kind === 'hit') vibrate([35, 30, 50]);
-        else if (d.kind === 'letter') vibrate([20, 20, 35]);
-        else if (d.kind === 'gem') vibrate(18);
-      }
-    },
+    onMessage: fromTv,
   });
 
   function sendCmd(cmd) {
     if (!rn.active) return;
     link.input({ cmd }, { rnCmd: cmd });
+    if (cmd === 'jump' && rn.phase === 'ready' && !rn.ready) { rn.ready = true; showPhase(); }
 
     // Feedback now, not a frame or two later.
     vibrate(12);
@@ -69,6 +140,12 @@
   }
 
   function updateHudFromTv(d) {
+    const phase = d.phase === 'over' ? 'run' : d.phase;
+    if (phase && (phase !== rn.phase || !!d.ready !== rn.ready)) {
+      rn.phase = phase;
+      rn.ready = rn.ready || !!d.ready;
+      showPhase();
+    }
     const livesEl = document.getElementById('rnMyLives');
     if (livesEl) {
       livesEl.textContent = d.alive
@@ -141,8 +218,11 @@
 
   function renderRunnerPhone(msg) {
     bindUi();
-    rn.active = msg.phase === 'playing';
-    if (rn.active) link.start();
+    const active = msg.phase === 'playing';
+    if (active && !rn.active) Object.assign(rn, { phase: 'ready', ready: false, visualLane: 0 });
+    rn.active = active;
+    if (rn.active) { link.start(); motion.start(); } else motion.stop();
+    showPhase();
 
     const myId = state.playerId;
     const myAvatar = (state.players || []).find(p => p.playerId === myId)?.avatar || '\u{26A1}';
@@ -162,10 +242,13 @@
         send({ type: 'GAME_ACTION', action: { type: 'reportRaceEnd', ...sig.rnEnd } });
         return;
       }
+      if (sig.rnTv) { fromTv(sig.rnTv); return; }
       link.signal(sig);
     },
     reset() {
-      rn.active = false;
+      Object.assign(rn, { active: false, phase: 'ready', ready: false, visualLane: 0 });
+      motion.stop();
+      motionOff();
       link.close();
     },
   });

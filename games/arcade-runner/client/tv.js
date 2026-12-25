@@ -1,13 +1,11 @@
-// After Hours Runner — the race itself: lanes, jumps, pickups, lives, camera and winner.
-// The road, the city and the signs are in lib/world.js.
+// After Hours Runner on the TV: the runners, the camera, the calls and the way to the phones.
+// The race itself (road, obstacles, lives, AI) is in lib/race.js; the road and city in lib/world.js.
 (function () {
   'use strict';
 
-  const LANE_W = 2.2;
-  const LANES = [-2, -1, 0, 1, 2];
-  const WORD = ['H', 'O', 'U', 'R', 'S'];
+  const { createRace, tick, command, zOf, LANE_W } = window.SH_RUNNER_RACE;
   const RUNNER_SIZE = 1.32;
-  const CAMERA = { y: 5.3, z: 8.4, fov: 58, lookY: 1.5, lookZ: -22 };
+  const CAMERA = { y: 7.1, z: 10.6, fov: 58, lookY: 1.5, lookZ: -24 };
 
   let sim = null;
   let lastMsg = null;
@@ -39,19 +37,13 @@
   }
 
   function handleRunnerCmd(playerId, cmd) {
-    if (!sim || sim.finished) return;
-    const r = sim.runners[playerId];
-    if (!r || !r.alive) return;
-    if (cmd === 'left') {
-      if (r.lane > -2) { r.lane -= 1; window.SH_RUNNER_AUDIO?.lane(); }
-    } else if (cmd === 'right') {
-      if (r.lane < 2) { r.lane += 1; window.SH_RUNNER_AUDIO?.lane(); }
-    } else if (cmd === 'jump') {
-      if (!r.jumping) {
-        r.jumping = true;
-        r.vy = 11.2;
-        window.SH_RUNNER_AUDIO?.jump();
-      }
+    if (sim && !sim.finished) command(sim.race, playerId, cmd);
+  }
+
+  /** Something short every phone must hear, also one without a direct line. */
+  function tellPhones(payload) {
+    for (const r of Object.values(sim.runners)) {
+      if (!r.isBot && !sendToPhone(r.id, payload)) send({ type: 'RTC_SIGNAL', toPlayerId: r.id, signal: { rnTv: payload } });
     }
   }
 
@@ -103,49 +95,13 @@
 
     // Build Runners
     const players = msg.players || [];
-    const startLanes = players.length === 1 ? [0] : players.length === 2 ? [-1, 1] : players.length === 3 ? [-2, 0, 2] : [-2, -1, 1, 2];
-    const runners = {};
-    players.forEach((id, idx) => {
-      const rig = buildRunner(THREE, scene, id, msg);
-      const lane = startLanes[idx % startLanes.length];
-      rig.group.position.set(lane * LANE_W, 0, 0);
-      scene.add(rig.group);
-      runners[id] = {
-        id,
-        isBot: String(id).startsWith('bot_'),
-        rig,
-        lane,
-        x: lane * LANE_W,
-        y: 0,
-        vy: 0,
-        jumping: false,
-        lives: 3,
-        gems: 0,
-        letters: 0,
-        score: 0,
-        alive: true,
-        invuln: 0,
-        fall: 0,
-        sideX: 0,
-        backZ: 0,
-        stack: 0,
-        vx: 0,
-        flash: 0,
-      };
-    });
-
-    sim = {
-      speed: 21,
-      distance: 0,
-      spawnZ: -28,
-      nextLetterIdx: 0,
-      items: [],
-      runners,
-      elimOrder: [],
-      finished: msg.phase === 'finished',
-      hudTimer: 0,
-      dz: 0,
-    };
+    const race = createRace(players, { on: onRace });
+    for (const r of Object.values(race.runners)) {
+      Object.assign(r, { rig: buildRunner(THREE, scene, r.id, msg), fall: 0, sideX: 0, backZ: 0, stack: 0 });
+      r.rig.group.position.set(r.x, 0, 0);
+    }
+    sim = { race, runners: race.runners, finished: msg.phase === 'finished', hudTimer: 0, dz: 0 };
+    if (!sim.finished) world.call('Jump when you are ready!', '#38bdf8', 60);
     updateSigns();
     // Compile every shader now: the first gem must not make the race stutter.
     renderer.compile(scene, camera);
@@ -156,35 +112,83 @@
     window.addEventListener('resize', resizeHandler);
   }
 
-  function spawnRow(z) {
-    if (!threeApp || !sim) return;
-
-    // Pick 1–3 lanes for barriers, leaving at least 2 lanes clear
-    const shuffled = [...LANES].sort(() => Math.random() - 0.5);
-    const barrierCount = Math.min(3, 1 + Math.floor(sim.distance / 450));
-    const blocked = new Set(shuffled.slice(0, barrierCount));
-
-    for (const lane of blocked) {
-      const mesh = threeApp.world.take('barrier');
-      mesh.position.set(lane * LANE_W, 0, z);
-      sim.items.push({ type: 'barrier', lane, z, mesh, active: true });
+  /** What happens in the race, seen and heard. */
+  function onRace(what, r, it) {
+    if (!threeApp) return;
+    const audio = window.SH_RUNNER_AUDIO, world = threeApp.world;
+    const buzz = kind => sendToPhone(r.id, { type: 'haptic', kind });
+    switch (what) {
+      case 'spawn':
+        it.mesh = world.take(it.type, it.idx);
+        it.mesh.rotation.set(0, 0, 0);
+        placeItem(it);
+        break;
+      case 'gone': world.give(it.type, it.mesh); break;
+      case 'ready':
+        audio?.ready();
+        spawnRunnerSparks(r.x, 2, 0, 0x4ade80);
+        updateSigns();
+        break;
+      case 'count':
+        world.call(String(it), '#facc15', 1, true);
+        audio?.count();
+        tellPhones({ type: 'race', phase: 'count', n: it });
+        updateSigns();
+        break;
+      case 'go':
+        world.call('Go!', '#4ade80', 0.8, true);
+        audio?.go();
+        tellPhones({ type: 'race', phase: 'go' });
+        break;
+      case 'jump': audio?.jump(); break;
+      case 'lane': audio?.lane(); break;
+      case 'blocked': audio?.bump(); buzz('bump'); break;
+      case 'bump':
+        audio?.bump();
+        spawnRunnerSparks((r.x + it.x) / 2, r.y + 1.4, 0, 0xffffff);
+        buzz('bump');
+        break;
+      case 'bounce':
+        audio?.bounce();
+        spawnRunnerSparks(r.x, 0.6, 0, 0x4ade80);
+        buzz('letter');
+        break;
+      case 'hit':
+        if (!r.isBot) threeApp.shake = 1;
+        spawnRunnerSparks(r.x, r.y + 0.9, 0, 0xfb7185);
+        audio?.hit();
+        buzz('hit');
+        break;
+      case 'out': world.call(`${nameFor(r.id, lastMsg)} is out`, '#fb7185'); break;
+      case 'gem':
+        spawnRunnerSparks(r.x, r.y + 1.0, 0, 0x38bdf8);
+        audio?.gem();
+        buzz('gem');
+        break;
+      case 'letter':
+      case 'word':
+        spawnRunnerSparks(r.x, r.y + 1.1, 0, 0xfacc15);
+        if (what === 'word') { world.call(`${nameFor(r.id, lastMsg)} spells HOURS! +1000`, '#facc15'); audio?.wordComplete(); } else audio?.letter();
+        buzz('letter');
+        break;
+      case 'over': finishRace(); break;
     }
+  }
 
-    // Spawn a gem or H-O-U-R-S letter in an open lane
-    const open = LANES.filter(l => !blocked.has(l));
-    if (open.length) {
-      const lane = open[Math.floor(Math.random() * open.length)];
-      if (Math.random() < 0.24) {
-        const idx = sim.nextLetterIdx % WORD.length;
-        sim.nextLetterIdx += 1;
-        const mesh = threeApp.world.take('letter', idx);
-        mesh.position.set(lane * LANE_W, 1.25, z);
-        sim.items.push({ type: 'letter', letterIdx: idx, lane, z, mesh, active: true });
-      } else {
-        const mesh = threeApp.world.take('gem');
-        mesh.position.set(lane * LANE_W, 1.0, z);
-        sim.items.push({ type: 'gem', lane, z, mesh, active: true });
-      }
+  function placeItem(it) {
+    const m = it.mesh;
+    m.visible = it.active;
+    const z = zOf(sim ? sim.race : { distance: 0 }, it);
+    // A wall that is behind the runners would stand right in front of the camera: it sinks away.
+    const y = it.type === 'barrel' ? 0.55 : it.type === 'wall' ? -Math.max(0, z - 0.8) * 1.6 : it.y;
+    m.position.set(it.x ?? it.lane * LANE_W, y, z);
+  }
+
+  function moveItems(dt) {
+    for (const it of sim.race.items) {
+      placeItem(it);
+      if (it.type === 'gem' || it.type === 'letter') it.mesh.rotation.y += dt * 2.6;
+      else if (it.rolls) it.mesh.rotation.x += dt * 16;
     }
   }
 
@@ -221,129 +225,24 @@
     });
   }
 
-  /** Over with one runner left, or when every person is out: AI runners alone could go on for ever. */
-  function raceOver(runners) {
-    const alive = runners.filter(r => r.alive);
-    const people = runners.filter(r => !r.isBot);
-    if (people.length && !people.some(r => r.alive)) return true;
-    return alive.length === 0 || (runners.length > 1 && alive.length === 1);
-  }
+  const racing = () => sim.race.phase === 'run' || sim.race.phase === 'over';
+  /** 0 at the start, 1 at top speed. */
+  const fast = () => Math.max(0, Math.min(1, (sim.race.speed - 21) / 17));
 
   function stepSimulation(dt) {
     if (!sim || !threeApp) return;
 
     if (!sim.finished) {
-      sim.speed = Math.min(38, 21 + sim.distance * 0.008);
-      const dz = sim.speed * dt;
-      sim.distance += dz;
-
-      sim.dz = dz;
-
-      // Spawn rows ahead
-      while (sim.spawnZ > -95) {
-        spawnRow(sim.spawnZ);
-        sim.spawnZ -= 16;
-      }
-      sim.spawnZ += dz;
-
-      // Move items toward players
-      for (let i = sim.items.length - 1; i >= 0; i--) {
-        const it = sim.items[i];
-        it.z += dz;
-        it.mesh.position.z = it.z;
-        if (it.type === 'gem' || it.type === 'letter') it.mesh.rotation.y += dt * 2.6;
-        if (it.z > 10 || !it.active) {
-          threeApp.world.give(it.type, it.mesh);
-          sim.items.splice(i, 1);
-        }
-      }
-
-      // Update runners
-      const allRunners = Object.values(sim.runners);
-      for (const r of allRunners) {
-        if (!r.alive) {
-          continue;
-        }
-        r.score += dz * 2.2;
-        if (r.invuln > 0) r.invuln = Math.max(0, r.invuln - dt);
-
-        // AI steering
-        if (r.isBot) {
-          const hazard = sim.items.find(it => it.active && it.type === 'barrier' && it.lane === r.lane && it.z > -14 && it.z < -1.5);
-          if (hazard) {
-            const safe = LANES.filter(l => Math.abs(l - r.lane) === 1 && !sim.items.some(it => it.active && it.type === 'barrier' && it.lane === l && it.z > -15 && it.z < 1));
-            if (safe.length) r.lane = safe[Math.floor(Math.random() * safe.length)];
-            else if (!r.jumping) { r.jumping = true; r.vy = 11.2; }
-          }
-        }
-
-        // Smooth lane X + jump Y
-        const targetX = r.lane * LANE_W;
-        const dx = targetX - r.x;
-        const step = dx * Math.min(1, dt * 24);
-        r.x += step;
-        r.vx += (step / Math.max(dt, 0.001) / 14 - r.vx) * Math.min(1, dt * 16);
-        if (r.jumping) {
-          r.y += r.vy * dt;
-          r.vy -= 29 * dt;
-          if (r.y <= 0) { r.y = 0; r.vy = 0; r.jumping = false; }
-        }
-
-        // Collisions near z = 0
-        for (const it of sim.items) {
-          if (!it.active || Math.abs(it.z) > 1.05) continue;
-          if (Math.abs(it.lane * LANE_W - r.x) > 0.95) continue;
-
-          if (it.type === 'barrier') {
-            if (r.y < 1.1 && r.invuln <= 0) {
-              it.active = false;
-              r.lives -= 1;
-              r.invuln = 1.4;
-              r.flash = 1;
-              if (!r.isBot) threeApp.shake = 1;
-              spawnRunnerSparks(r.x, r.y + 0.9, 0, 0xfb7185);
-              window.SH_RUNNER_AUDIO?.hit();
-              sendToPhone(r.id, { type: 'haptic', kind: 'hit' });
-              if (r.lives <= 0) {
-                r.alive = false;
-                sim.elimOrder.push(r.id);
-                threeApp.world.call(`${nameFor(r.id, lastMsg)} is out`, '#fb7185');
-              }
-            }
-          } else if (it.type === 'gem') {
-            it.active = false;
-            r.gems += 1;
-            r.score += 100;
-            spawnRunnerSparks(r.x, r.y + 1.0, 0, 0x38bdf8);
-            window.SH_RUNNER_AUDIO?.gem();
-            sendToPhone(r.id, { type: 'haptic', kind: 'gem' });
-          } else if (it.type === 'letter') {
-            it.active = false;
-            r.score += 250;
-            spawnRunnerSparks(r.x, r.y + 1.1, 0, 0xfacc15);
-            if (r.letters < WORD.length) r.letters += 1;
-            if (r.letters >= WORD.length) {
-              r.score += 1000;
-              r.lives = Math.min(3, r.lives + 1);
-              r.letters = 0;
-              threeApp.world.call(`${nameFor(r.id, lastMsg)} spells HOURS! +1000`, '#facc15');
-              window.SH_RUNNER_AUDIO?.wordComplete();
-            } else {
-              window.SH_RUNNER_AUDIO?.letter();
-            }
-            sendToPhone(r.id, { type: 'haptic', kind: 'letter' });
-          }
-        }
-      }
-
-      if (raceOver(allRunners)) finishRace();
+      tick(sim.race, dt);
+      sim.dz = sim.race.dz;
+      moveItems(dt);
     } else if (sim.result && !sim.won && (sim.resultTimer -= dt) <= 0) {
       sendResult();
     }
 
     if (sim.finished) sim.dz = Math.max(0, sim.dz - dt * 0.35 * Math.max(0.2, sim.dz)) * (sim.won ? Math.max(0, 1 - dt * 3) : 1);
     threeApp.sparks.update(dt);
-    threeApp.world.update(dt, sim.dz, Math.max(0, Math.min(1, (sim.speed - 21) / 17)) * (sim.won ? 0 : 1) + (sim.won ? 0 : 0.25));
+    threeApp.world.update(dt, sim.dz, sim.won || !racing() ? 0 : fast() + 0.25);
     spreadInLanes(dt);
     for (const r of Object.values(sim.runners)) animateRunner(r, dt);
     moveCamera(dt);
@@ -361,6 +260,8 @@
             letters: r.letters,
             score: Math.round(r.score),
             alive: r.alive,
+            phase: sim.race.phase,
+            ready: r.ready,
           });
         }
       }
@@ -406,8 +307,8 @@
     rig.badge.group.visible = !over;
     const pace = over ? 0 : 1;
     SH.toon.animate(rig.body, {
-      dt, side: 0, ahead: pace, rate: 0.75 + sim.speed * 0.022, mood: won ? 'win' : '',
-      air: r.jumping && !over ? Math.min(1, r.y * 1.6) : 0,
+      dt, side: 0, ahead: pace, rate: 0.75 + sim.race.speed * 0.022 * (racing() ? 1 : 0.4), mood: won ? 'win' : '',
+      air: r.jumping && !over ? Math.min(1, (r.y - r.floor) * 1.6) : 0,
     });
     const px = won ? r.x : r.x + r.sideX, pz = won ? 0 : r.backZ;
     rig.group.position.set(px, won ? 0 : r.y, pz);
@@ -417,7 +318,8 @@
     rig.turn.rotation.y += (face - rig.turn.rotation.y) * Math.min(1, dt * (won ? 5 : 18));
     rig.mark.position.x = px;
     rig.mark.position.z = pz;
-    rig.mark.material.uniforms.uLift.value = r.y;
+    rig.mark.position.y = (won ? 0 : r.floor) + 0.05;
+    rig.mark.material.uniforms.uLift.value = Math.max(0, r.y - r.floor);
     rig.badge.group.position.set(px, r.y + 2.95 + r.stack, pz + 0.2);
     rig.badge.set(r.lives, r.gems, r.letters);
   }
@@ -429,8 +331,9 @@
     const people = alive.filter(r => !r.isBot);
     const group = people.length ? people : alive;
     const mid = group.length ? group.reduce((a, r) => a + r.x, 0) / group.length : 0;
-    let x = mid * 0.3, y = CAMERA.y, z = CAMERA.z, lx = mid * 0.18, ly = CAMERA.lookY, lz = CAMERA.lookZ;
-    let fov = CAMERA.fov + Math.max(0, Math.min(1, (sim.speed - 21) / 17)) * 9;
+    const up = group.length ? group.reduce((a, r) => a + r.floor, 0) / group.length : 0;
+    let x = mid * 0.3, y = CAMERA.y + up * 0.45, z = CAMERA.z, lx = mid * 0.18, ly = CAMERA.lookY, lz = CAMERA.lookZ;
+    let fov = CAMERA.fov + fast() * 9;
     let ease = Math.min(1, dt * 3.2);
     const best = sim.won && sim.runners[sim.won];
     if (best) {
@@ -465,8 +368,13 @@
       out: !r.alive,
       lead: all.length > 1 && r === lead,
     })));
+    if (sim.race.phase === 'ready') {
+      all.forEach((r, i) => world.setScore(i, r.ready ? 'Ready!' : '...'));
+      world.setNote(`Starts in ${Math.max(0, Math.ceil(sim.race.left))} s`);
+      return;
+    }
     all.forEach((r, i) => world.setScore(i, Math.round(r.score)));
-    world.setSpeed(Math.round(sim.speed * 4), Math.round(sim.distance));
+    world.setSpeed(racing() ? Math.round(sim.race.speed * 4) : 0, Math.round(sim.race.distance));
   }
 
   function startLoop() {
@@ -511,10 +419,10 @@
     sim.finished = true;
     if (!best) return;
     sim.won = winnerId;
-    best.y = 0;
+    best.y = best.floor = 0;
     best.flash = 0;
-    for (const it of sim.items) threeApp.world.give(it.type, it.mesh);
-    sim.items = [];
+    for (const it of sim.race.items) threeApp.world.give(it.type, it.mesh);
+    sim.race.items = [];
     threeApp.world.champion(nameFor(winnerId, lastMsg), best.x);
     for (const c of [0xfacc15, 0x38bdf8, 0xfb7185]) spawnRunnerSparks(best.x, 2, 0, c);
   }
@@ -529,8 +437,6 @@
     sim = null;
     lastMsg = null;
   }
-
-  SH.runnerRaceOver = raceOver;
 
   SH.registerGame('runner', {
     render: renderRunnerTv,

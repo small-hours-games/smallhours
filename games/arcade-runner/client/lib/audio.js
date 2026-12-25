@@ -43,6 +43,11 @@
     wordComplete() {
       [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, f, 0.22, 'sawtooth', 0.12, i * 0.07));
     },
+    ready() { tone(520, 780, 0.16, 'triangle', 0.16); },
+    count() { tone(440, 440, 0.18, 'square', 0.1); },
+    go() { [660, 880, 1320].forEach((f, i) => tone(f, f, 0.3, 'square', 0.09, i * 0.03)); },
+    bounce() { tone(180, 900, 0.34, 'sine', 0.2); },
+    bump() { tone(190, 110, 0.12, 'triangle', 0.2); },
     hit() {
       tone(150, 45, 0.25, 'sawtooth', 0.24);
     },

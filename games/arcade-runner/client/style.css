@@ -59,7 +59,7 @@
 
 .rn-phone-wrap {
   display: grid;
-  grid-template-rows: auto auto auto minmax(175px, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(112px, 1fr) auto;
   gap: 8px;
   padding: 4px 0;
 }
@@ -109,7 +109,7 @@
 
 .rn-swipe-pad {
   position: relative;
-  min-height: 138px;
+  min-height: 112px;
   border-radius: 22px;
   overflow: hidden;
   background: linear-gradient(180deg, #1c1a55 0%, #0b1530 100%);
@@ -182,7 +182,7 @@
 
 .rn-phone-orb-stage {
   position: relative;
-  height: 64px;
+  height: 46px;
   width: 120px;
   margin: 0 auto 4px;
   pointer-events: none;
@@ -231,9 +231,9 @@
 
 .rn-dpad-row {
   display: grid;
-  grid-template-columns: 1fr 1.25fr 1fr;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: minmax(92px, auto) clamp(136px, 22vh, 230px);
   gap: 12px;
-  min-height: 136px;
 }
 
 .rn-ctrl-btn {
@@ -271,8 +271,36 @@
 }
 
 .rn-ctrl-btn.jump {
+  grid-column: 1 / -1;
   background: linear-gradient(180deg, #fde047 0%, #facc15 100%);
   border-color: #fef08a;
   color: #0b1530;
   box-shadow: 0 10px 26px -8px rgba(250, 204, 21, 0.55);
+}
+
+.rn-ctrl-btn.jump .rn-arrow-glyph { font-size: 3.2rem; }
+.rn-ctrl-btn.jump .rn-arrow-label { font-size: 1.3rem; letter-spacing: 0.06em; }
+
+/* Before the race the button asks for the jump that says "I am ready". */
+.rn-phone-wrap.is-ready .rn-ctrl-btn.jump {
+  background: #4ade80;
+  border-color: #bbf7d0;
+}
+
+/* Low phones and landscape: keep the whole deck on the screen. */
+@media (max-height: 640px) {
+  .rn-phone-wrap { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .rn-phone-brand-bar, .rn-phone-orb-stage { display: none; }
+  .rn-swipe-pad { min-height: 64px; }
+  .rn-dpad-row { grid-template-rows: minmax(72px, auto) minmax(112px, 26vh); }
+}
+
+/* A phone held sideways: only the controls fit. */
+@media (max-height: 480px) {
+  .rn-letters-bar, .rn-swipe-pad { display: none; }
+  .rn-phone-wrap { grid-template-rows: auto auto; }
+  .rn-phone-header { padding: 4px 14px; }
+  .rn-dpad-row { grid-template-rows: 72px 96px; gap: 8px; }
+  .rn-ctrl-btn { padding: 6px 10px; }
+  .rn-arrow-btn.jump .rn-arrow-glyph { font-size: 2.2rem; }
 }

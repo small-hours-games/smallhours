@@ -1,12 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 
-// The TV script is a plain browser script: run it with just enough of a page to register itself.
-const SH = { registerGame: vi.fn(), createTvInputLink: () => ({}), inputLinkTv: () => ({}) };
-const window = { SH };
-const src = readFileSync(new URL('./client/tv.js', import.meta.url), 'utf8');
-new Function('window', 'SH', 'document', 'state', 'send', src)(window, new Proxy(SH, { get: (t, k) => t[k] ?? (() => ({})) }), {}, {}, () => {});
-const over = list => SH.runnerRaceOver(list.map(([isBot, alive]) => ({ isBot, alive })));
+const window = {};
+new Function('window', readFileSync(new URL('./client/lib/race.js', import.meta.url), 'utf8'))(window);
+const over = list => window.SH_RUNNER_RACE.raceOver(list.map(([isBot, alive]) => ({ isBot, alive })));
 const ME = false, AI = true;
 
 describe('a Runner race is over', () => {

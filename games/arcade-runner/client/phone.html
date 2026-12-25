@@ -1,5 +1,5 @@
 <div class="section" id="runnerSection">
-  <div class="rn-phone-wrap">
+  <div id="rnWrap" class="rn-phone-wrap">
     <div class="rn-phone-brand-bar">
       <img src="/images/smallhours-logo.svg" alt="Smallhours" class="rn-brand-logo" /><span>Runner</span>
     </div>
@@ -37,8 +37,8 @@
           <div id="rnCssOrbShadow" class="rn-css-orb-shadow"></div>
           <div id="rnCssOrb" class="rn-css-orb"></div>
         </div>
-        <div class="font-extrabold text-sm">Use Arrow Keys Below</div>
-        <div id="rnPadHint" class="text-xs text-slate-300 mt-0.5">Tap ◀ / ▲ JUMP / ▶ to dodge barriers</div>
+        <div id="rnPadTitle" class="font-extrabold text-lg">Jump when you are ready!</div>
+        <div id="rnPadHint" class="text-xs text-slate-300 mt-0.5">Tap JUMP, or raise the phone fast</div>
       </div>
     </div>
 
@@ -47,13 +47,13 @@
         <span class="rn-arrow-glyph" aria-hidden="true">◀</span>
         <span class="rn-arrow-label">LEFT</span>
       </button>
-      <button id="rnJumpBtn" type="button" class="rn-ctrl-btn rn-arrow-btn jump" aria-label="Jump">
-        <span class="rn-arrow-glyph" aria-hidden="true">▲</span>
-        <span class="rn-arrow-label">JUMP</span>
-      </button>
       <button id="rnRightBtn" type="button" class="rn-ctrl-btn rn-arrow-btn" aria-label="Move Right">
         <span class="rn-arrow-glyph" aria-hidden="true">▶</span>
         <span class="rn-arrow-label">RIGHT</span>
+      </button>
+      <button id="rnJumpBtn" type="button" class="rn-ctrl-btn rn-arrow-btn jump" aria-label="Jump">
+        <span class="rn-arrow-glyph" aria-hidden="true">▲</span>
+        <span id="rnJumpLabel" class="rn-arrow-label">JUMP</span>
       </button>
     </div>
   </div>

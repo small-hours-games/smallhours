@@ -79,12 +79,48 @@
       ctx.fillRect(264, 276, 56, 104);
       ctx.fillStyle = '#8e2a5c';
       ctx.fillRect(328, 276, 56, 104);
+      paintObstacles(ctx);
     });
     atlas.colorSpace = THREE.NoColorSpace; // shown as painted, no conversion per pixel
     atlas.anisotropy = aniso;
     owned.push(atlas);
     const rect = (x, y, w, h) => [x / AW, 1 - (y + h) / AH, (x + w) / AW, 1 - y / AH];
-    const R = { arch: rect(0, 0, 1024, 96), stripes: rect(2, 278, 252, 100), yellow: rect(280, 300, 20, 40), rose: rect(340, 300, 20, 40), card: i => rect(4 + i * 112, 104, 104, 160) };
+    /** The rest of the bottom row: truck, wall, barrel, trampoline. */
+    function paintObstacles(ctx) {
+      const at = (x, w, color) => { ctx.fillStyle = color; ctx.fillRect(x, 276, w, 104); };
+      // Side of a truck: Smallhours blue with a yellow stripe
+      at(392, 168, '#2f6fd6');
+      ctx.fillStyle = '#facc15'; ctx.fillRect(392, 330, 168, 16);
+      ctx.fillStyle = '#1d3f8f'; ctx.fillRect(392, 362, 168, 18);
+      for (let x = 392; x < 560; x += 28) ctx.fillRect(x, 276, 3, 86);
+      // Back of a truck: doors and lights
+      at(568, 104, '#3f86ee');
+      ctx.fillStyle = '#1d3f8f'; ctx.fillRect(568, 362, 104, 18); ctx.fillRect(618, 284, 4, 74);
+      ctx.fillStyle = '#ff4d6a'; ctx.fillRect(574, 344, 18, 12); ctx.fillRect(648, 344, 18, 12);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(568, 276, 104, 8);
+      // Roof: light, with arrows that say "run here"
+      at(680, 72, '#9fd2ff');
+      ctx.fillStyle = '#facc15'; ctx.fillRect(680, 276, 6, 104); ctx.fillRect(746, 276, 6, 104);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 9;
+      for (const y of [318, 362]) { ctx.beginPath(); ctx.moveTo(698, y); ctx.lineTo(716, y - 20); ctx.lineTo(734, y); ctx.stroke(); }
+      // Wall: bricks and a no-entry sign
+      at(760, 104, '#7a2f9e');
+      ctx.fillStyle = '#53207a';
+      for (let i = 0; i < 6; i++) { ctx.fillRect(760, 276 + i * 18, 104, 3); for (let x = i % 2 ? 772 : 786; x < 864; x += 34) ctx.fillRect(x, 276 + i * 18, 3, 18); }
+      ctx.fillStyle = '#ff4d6a'; ctx.beginPath(); ctx.arc(812, 326, 32, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(790, 319, 44, 14);
+      // Barrel
+      at(872, 64, '#ff8a3c');
+      ctx.fillStyle = '#ffd9a8'; ctx.fillRect(872, 292, 64, 12); ctx.fillRect(872, 352, 64, 12);
+      ctx.fillStyle = '#b3471a'; for (let x = 872; x < 936; x += 16) ctx.fillRect(x, 276, 3, 104);
+      // Trampoline
+      at(944, 76, '#20103f');
+      ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.arc(982, 328, 36, 0, 7); ctx.fill();
+      ctx.fillStyle = '#0f3d2a'; ctx.beginPath(); ctx.arc(982, 328, 27, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#eafff2'; ctx.lineWidth = 8;
+      for (const y of [334, 350]) { ctx.beginPath(); ctx.moveTo(968, y); ctx.lineTo(982, y - 16); ctx.lineTo(996, y); ctx.stroke(); }
+    }
+    const R = { side: rect(394, 278, 164, 100), back: rect(570, 278, 100, 100), roof: rect(682, 278, 68, 100), wall: rect(762, 278, 100, 100), barrel: rect(874, 278, 60, 100), hop: rect(946, 292, 72, 72), arch: rect(0, 0, 1024, 96), stripes: rect(2, 278, 252, 100), yellow: rect(280, 300, 20, 40), rose: rect(340, 300, 20, 40), card: i => rect(4 + i * 112, 104, 104, 160) };
 
     // Textured quads, merged. at() places one: centre, size, turn around y (or flat on top).
     function quads() {
@@ -99,6 +135,12 @@
             T.push(a ? uv[2] : uv[0], b ? uv[3] : uv[1]);
             Z.push(row || 0);
           }
+          I.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
+        },
+        /** Any four corners: near left, near right, far left, far right. */
+        face(uv, corners) {
+          const n = P.length / 3;
+          corners.forEach((p, i) => { P.push(...p); T.push(i % 2 ? uv[2] : uv[0], i > 1 ? uv[3] : uv[1]); Z.push(0); });
           I.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
         },
         geometry() {
@@ -337,11 +379,12 @@
     lights.mesh.visible = false;
     scene.add(lights.mesh);
     let callLeft = 0, callAge = 0, callSize = 1;
-    function call(text, color) {
+    /** `hold`: seconds it stays, instead of a moment. `big`: the countdown, right over the runners. */
+    function call(text, color, hold, big) {
       lights.set(text, color || '#facc15');
-      lights.mesh.position.set(0, 7.2, -22);
-      callSize = Math.min(2.1, 25 / Math.max(1, lights.width));
-      callLeft = 1.7;
+      lights.mesh.position.set(0, big ? 5 : hold ? 5.6 : 7.2, big ? -6 : -22);
+      callSize = Math.min(big ? 4.6 : 2.1, 25 / Math.max(1, lights.width));
+      callLeft = hold || 1.7;
       callAge = 0;
     }
     function champion(name, x) {
@@ -395,9 +438,44 @@
       vC = mix(tint * 1.15 + vec3(0.55, 0.6, 0.6) * pow(max(0.0, dot(n, normalize(vec3(0.3, 0.5, 0.8)))), 6.0), uFog, haze(w.z) * 0.8);
       gl_Position = projectionMatrix * viewMatrix * vec4(bend(w.xyz), 1.0); }`,
       'varying mediump vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0); }');
-    const pools = { barrier: [], gem: [], letter: [] };
+    // A truck or ramp starts at z 0 and reaches away from the camera, so its near end is its place.
+    const { ROOF, TRUCK, RAMP, HEIGHT } = window.SH_RUNNER_RACE;
+    const tw = laneW * 0.44;
+    const truck = quads();
+    truck.face(R.back, [[-tw, 0.2, 0], [tw, 0.2, 0], [-tw, ROOF, 0], [tw, ROOF, 0]]);
+    for (let i = 0; i < 2; i++) {
+      const z0 = -i * TRUCK / 2, z1 = z0 - TRUCK / 2;
+      for (const s of [-tw, tw]) truck.face(R.side, [[s, 0.2, z0], [s, 0.2, z1], [s, ROOF, z0], [s, ROOF, z1]]);
+      truck.face(R.roof, [[-tw, ROOF, z0], [tw, ROOF, z0], [-tw, ROOF, z1], [tw, ROOF, z1]]);
+    }
+    const ramp = quads();
+    ramp.face(R.roof, [[-tw, 0.03, 0], [tw, 0.03, 0], [-tw, ROOF, -RAMP], [tw, ROOF, -RAMP]]);
+    for (const s of [-tw, tw]) ramp.face(R.yellow, [[s, 0, 0], [s, 0, -RAMP], [s, 0.03, 0], [s, ROOF, -RAMP]]);
+    const wall3d = quads(), wh = HEIGHT.wall;
+    wall3d.at(R.wall, bw + 0.2, wh, 0, wh / 2, 0.3, 0);
+    for (const s of [-1, 1]) wall3d.at(R.rose, 0.6, wh, s * (bw + 0.2) / 2, wh / 2, 0, s * Math.PI / 2);
+    wall3d.at(R.yellow, bw + 0.4, 0.22, 0, wh + 0.05, 0.32, 0);
+    const slider = quads();
+    slider.at(R.yellow, bw, 0.8, 0, 0.66, 0.3, 0);
+    slider.at(R.stripes, bw - 0.3, 0.5, 0, 0.66, 0.32, 0);
+    slider.at(R.yellow, bw + 0.16, 0.68, 0, 1.1, 0, 0, 0, true);
+    for (const s of [-0.6, 0.6]) slider.at(R.rose, 0.26, 0.28, s, 0.14, 0.3, 0);
+    // The barrel lies across the lane and turns around its middle.
+    const barrel = quads(), BR = 0.55, bl = bw / 2;
+    for (let i = 0; i < 10; i++) {
+      const p = a => [Math.cos(a) * BR, Math.sin(a) * BR], [y0, z0] = p(i * Math.PI / 5), [y1, z1] = p((i + 1) * Math.PI / 5);
+      const uv = [R.barrel[0] + (i % 2) * 0.004, R.barrel[1], R.barrel[2], R.barrel[3]];
+      barrel.face(uv, [[-bl, y0, z0], [-bl, y1, z1], [bl, y0, z0], [bl, y1, z1]]);
+      for (const s of [-bl, bl]) barrel.face(R.rose, [[s, 0, 0], [s, 0, 0], [s, y0, z0], [s, y1, z1]]);
+    }
+    const hop = quads();
+    hop.at(R.hop, bw + 0.2, 2.0, 0, 0.34, 0, 0, 0, true);
+    hop.at(R.yellow, bw + 0.2, 0.3, 0, 0.17, 1, 0);
+    const shapes = { barrier: barrierG, truck: truck.geometry(), ramp: ramp.geometry(), wall: wall3d.geometry(), slider: slider.geometry(), barrel: barrel.geometry(), trampoline: hop.geometry(), gem: gemG, letter: letterG[0] };
+    const pools = {};
+    for (const kind in shapes) pools[kind] = [];
     function take(kind, idx) {
-      const m = pools[kind].pop() || add(kind === 'gem' ? gemG : barrierG, kind === 'gem' ? gemMat : objMat, 0);
+      const m = pools[kind].pop() || add(shapes[kind], kind === 'gem' ? gemMat : objMat, 0);
       if (kind === 'letter') m.geometry = letterG[idx];
       m.visible = true;
       return m;
@@ -457,6 +535,7 @@
     return {
       setPlayers, call, champion, take, give, createBadge,
       setScore(i, value) { sign.scores[i]?.set(String(value), '#facc15'); },
+      setNote(text) { speedo.set(text, '#9fdcff'); },
       setSpeed(kmh, metres) { speedo.set(`${metres} m   ${kmh} km/h`, '#9fdcff'); },
       /** dz: metres run since the last frame; pace 0..1: how close to top speed. */
       update(dt, dz, pace) {

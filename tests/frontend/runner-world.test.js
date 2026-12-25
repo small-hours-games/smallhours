@@ -14,7 +14,7 @@ function world() {
     setTimeout,
   };
   context.window = context;
-  runInNewContext(['public/js/avatars.js', 'public/js/avatar-3d.js', 'public/js/stage-3d.js', 'public/js/toon-3d.js', 'games/arcade-runner/client/lib/world.js'].map(read).join('\n'), context);
+  runInNewContext(['public/js/avatars.js', 'public/js/avatar-3d.js', 'public/js/stage-3d.js', 'public/js/toon-3d.js', 'games/arcade-runner/client/lib/race.js', 'games/arcade-runner/client/lib/world.js'].map(read).join('\n'), context);
   const scene = new THREE.Scene();
   const renderer = { capabilities: { getMaxAnisotropy: () => 4 }, domElement: { height: 1080 } };
   return { scene, w: context.SH_RUNNER_WORLD.createRunnerWorld(THREE, { scene, renderer, laneW: 2.2 }) };
@@ -30,7 +30,7 @@ describe('Runner world', () => {
 
   it('reuses barriers, gems and letters instead of making new ones', () => {
     const { scene, w } = world();
-    for (const kind of ['barrier', 'gem', 'letter']) {
+    for (const kind of ['barrier', 'truck', 'ramp', 'wall', 'slider', 'barrel', 'trampoline', 'gem', 'letter']) {
       const first = w.take(kind, 0);
       const count = scene.children.length;
       w.give(kind, first);
