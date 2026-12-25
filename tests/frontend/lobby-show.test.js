@@ -6,8 +6,9 @@ import * as THREE from '../../public/vendor/three/three.module.min.js';
 
 const read = file => readFileSync(new URL('../../public/' + file, import.meta.url), 'utf8');
 const kit = { SH: {} };
-runInNewContext(['avatars.js', 'avatar-3d.js', 'toon-3d.js', 'show-robots.js', 'lobby-lyrics.js', 'lobby-stage.js', 'lobby-show.js'].map(f => read('js/' + f)).join('\n'), kit);
+runInNewContext(['avatars.js', 'avatar-3d.js', 'toon-3d.js', 'show-robots.js', 'lobby-lyrics.js', 'lobby-singer.js', 'lobby-stage.js', 'lobby-show.js'].map(f => read('js/' + f)).join('\n'), kit);
 const stage = kit.SH.lobbyStage;
+const singer = kit.SH.lobbySinger;
 const words = kit.SH.lobbyLyrics;
 const map = JSON.parse(read('shows/looks-good-to-me.json'));
 const { lines } = JSON.parse(read('shows/looks-good-to-me.lyrics.json'));
@@ -160,13 +161,6 @@ describe('the cast', () => {
     expect(bad).toEqual([]);
   });
 
-  it('waits for the drop: the singer is not on stage before it and lands on it', () => {
-    expect(stage.pose(at(10), 'singer').show).toBe(0);
-    expect(stage.pose(at(10), 'nova').show).toBe(1);
-    expect(stage.pose(at(map.dropTime - 0.3), 'singer').y).toBeGreaterThan(1);
-    expect(stage.pose(at(map.dropTime + 0.02), 'singer').y).toBeLessThan(0.15);
-  });
-
   it('changes steps every two bars, never the same twice in a row, and uses them all', () => {
     const steps = Array.from({ length: 70 }, (_, k) => stage.stepOf(k * 2));
     for (let i = 1; i < steps.length; i++) expect(steps[i], `bar ${i * 2}`).not.toBe(steps[i - 1]);
@@ -182,17 +176,81 @@ describe('the cast', () => {
     }
   });
 
-  it('has a singer with the same parts as every other character, a mouth and a ponytail', () => {
-    const rig = stage.singerRig(THREE);
-    const size = new THREE.Box3().setFromObject(rig.group, true);
-    expect(size.max.y - size.min.y).toBeGreaterThan(1.6);
-    expect(size.max.y - size.min.y).toBeLessThan(1.95);
-    expect(Math.abs(size.min.y)).toBeLessThan(0.03);
-    const body = kit.SH.toon.bake(THREE, rig);
+});
+
+describe('the singer', () => {
+  const at60 = (from, to, each) => { for (let t = from; t < to; t += 1 / 60) each(singer.pose(at(t)), t); };
+
+  it('falls in on the drop with a somersault, and lands on her feet', () => {
+    expect(singer.pose(at(10)).show).toBe(0);
+    expect(singer.pose(at(map.dropTime - 0.3)).y).toBeGreaterThan(1);
+    const landed = singer.pose(at(map.dropTime + 0.02));
+    expect(landed.y).toBeLessThan(0.1);
+    expect(Math.abs(Math.sin(singer.pose(at(map.dropTime - 0.005)).flip))).toBeLessThan(0.1);
+  });
+
+  it('jumps a lot: several times in every bar of a drop, and travels between them', () => {
+    const inDrop = [...map.bars].map((k, i) => i).filter(i => map.bars[i] === 'd');
+    const few = [];
+    for (const bar of inDrop) {
+      const from = map.beats[map.firstBar + bar * 4], to = map.beats[map.firstBar + bar * 4 + 4];
+      if (from < map.dropTime || !to) continue;
+      let jumps = 0, up = false;
+      at60(from, to, o => { const high = o.y > 0.1; if (high && !up) jumps += 1; up = high; });
+      if (jumps < (bar % 8 === 7 ? 1 : 2)) few.push(`${bar}: ${jumps}`);
+      expect(Math.abs(singer.spotOf(bar) - singer.spotOf(bar + 1))).toBeGreaterThan(0.6);
+    }
+    expect(few).toEqual([]);
+  });
+
+  it('uses every move, and does a flip in every eighth bar of a drop', () => {
+    const moves = Array.from({ length: 48 }, (_, i) => singer.moveOf(i, 'd'));
+    expect(new Set(moves)).toEqual(new Set([...singer.DROP, singer.flip]));
+    expect(singer.moveOf(15, 'd')).toBe(singer.flip);
+    for (let i = 1; i < moves.length; i++) expect(moves[i]).not.toBe(moves[i - 1]);
+    expect(new Set(Array.from({ length: 40 }, (_, i) => singer.moveOf(i, 'g'))).size).toBe(singer.GROOVE.length);
+  });
+
+  it('never strikes a broken pose, sinks into the floor or leaves the middle of the bar', () => {
+    const bad = [];
+    at60(map.dropTime - 0.5, 289, (o, t) => {
+      const reach = Math.max(singer.legReach(o, -1), singer.legReach(o, 1));
+      if (!Object.values(o).every(Number.isFinite) || o.y < 0 || Math.abs(o.x) > 1.7 || reach < 0.3 || reach > 0.93) bad.push(t.toFixed(2));
+    });
+    expect(bad).toEqual([]);
+  });
+
+  it('moves without a jerk', () => {
+    let last = null;
+    const jerks = [];
+    at60(map.dropTime + 0.1, 289, (o, t) => {
+      if (last && Math.hypot(o.x - last.x, o.y - last.y) > 0.32) jerks.push(t.toFixed(2));
+      last = { x: o.x, y: o.y };
+    });
+    expect(jerks).toEqual([]);
+  });
+
+  it('wears her shades in the drops only, and stands nearly still with reduced motion', () => {
+    for (let t = 21; t < 280; t += 0.7) {
+      const loc = at(t);
+      if (!loc.riser) expect(singer.pose(loc).shades).toBe(loc.kind === 'd' ? 1 : 0);
+      const calm = singer.pose(loc, { reduced: true });
+      expect([calm.y, calm.x, calm.turn, calm.flip]).toEqual([0, 0, 0, 0]);
+    }
+  });
+
+  it('has a ponytail that stays on her head and off the floor, whatever she does', () => {
+    const scene = new THREE.Scene(), her = singer.create(THREE, scene);
+    at60(map.dropTime, map.dropTime + 24, o => {
+      her.apply(o, 1 / 60, { mouth: 0.5 });
+      her.hair.forEach((p, i) => {
+        if (!Number.isFinite(p.x + p.y + p.z) || p.y < 0.05) throw new Error('hair ' + i + ' at ' + p.toArray());
+        if (i) expect(p.distanceTo(her.hair[i - 1])).toBeLessThan(0.45);
+      });
+    });
     let meshes = 0;
-    body.group.traverse(o => { if (o.isMesh) meshes += 1; });
-    expect(meshes).toBeLessThanOrEqual(8);
-    expect(rig.mouth && rig.tail.length).toBeTruthy();
+    scene.traverse(o => { if (o.isMesh) meshes += 1; });
+    expect(meshes).toBeLessThanOrEqual(26);
   });
 });
 
@@ -211,7 +269,6 @@ describe('Board Crash', () => {
       if (end) expect(Math.hypot(end.x - home(who).x, end.z - home(who).z)).toBeLessThan(0.1);
       expect(stage.crash(stage.CRASH.len, who)).toBeNull();
     }
-    expect(stage.crash(3, 'singer')).toBeNull();
   });
 
   it('drops every game out of the screen and has each back in its place before the end', () => {
@@ -270,7 +327,7 @@ describe('the show in the lobby page', () => {
       performance: { now: () => now }, getComputedStyle: () => ({ getPropertyValue: () => '1' }), console: { warn: vi.fn() },
       requestAnimationFrame: f => frames.push(f), cancelAnimationFrame: () => { frames = []; },
     };
-    runInNewContext(['lobby-lyrics.js', 'lobby-stage.js', 'lobby-show.js'].map(f => read('js/' + f)).join('\n'), ctx);
+    runInNewContext(['lobby-lyrics.js', 'lobby-singer.js', 'lobby-stage.js', 'lobby-show.js'].map(f => read('js/' + f)).join('\n'), ctx);
     ctx.SH.lobbyStage.create = create;
     show = ctx.createLobbyShow({ audio, fetch: url => Promise.resolve({ ok: true, json: () => Promise.resolve(url.includes('lyrics') ? { lines } : map) }) });
   }

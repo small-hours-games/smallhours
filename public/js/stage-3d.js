@@ -33,10 +33,9 @@
   // Full-screen games start at 1080p on a TV and step down, never below the old 1 megapixel,
   // when frames keep missing the screen refresh. One step per call at most: a resize costs a frame.
   var STEPS = [2.08e6, 1.6e6, 1.25e6, 1.0e6];
-  // A scene that shares the screen with a page starts lower: `start` is the step to begin at.
-  function createFrameGovernor(onPixels, start) {
+  function createFrameGovernor(onPixels) {
     // Starts below zero: the first seconds hitch while pictures and shaders load.
-    var step = start || 0, frames = -240, late = 0, bad = 0;
+    var step = 0, frames = -240, late = 0, bad = 0;
     return {
       pixels: function () { return lowPower ? STEPS[step] : 2.6e6; },
       /** Call once per drawn frame with the time since the previous one. */

@@ -1,6 +1,6 @@
-// The live show in the TV lobby: when a song with a beat map starts, the lobby opens up around a
-// full-screen 3D stage (lobby-stage.js), the cast performs to the beat and the words are shown
-// as they are sung (lobby-lyrics.js). It ends when the song does, when the sound is muted, or
+// The live show in the TV lobby: when a song with a beat map starts, the top bar opens up into a
+// 3D stage (lobby-stage.js), the singer and the robots perform to the beat and the words are shown
+// beside them as they are sung (lobby-lyrics.js). The lobby below stays as it is. It ends when the song does, when the sound is muted, or
 // when a game starts.
 //
 // Timing comes from public/shows/*.json (made by scripts/song-beatmap.py): the real time of
@@ -123,7 +123,7 @@ function createLobbyShow(opts) {
   var clock = createSongClock(audio);
   var data = {}, song = null, name = '', running = false, muted = false, turn = 0;
   var stage = null, noStage = false, raf = 0, lastNow = 0, no = 0, hint = -1, leaving = 0;
-  var frame = { talk: {} }, bubbles = {}, spot = { x: 0, y: 0 }, thrower = { x: 0, y: 0 }, thrown = false, boardBox = null;
+  var frame = { talk: {} }, spot = { x: 0, y: 0 }, thrower = { x: 0, y: 0 }, thrown = false, boardBox = null;
 
   var root = document.createElement('div');
   root.className = 'lobby-show';
@@ -134,11 +134,8 @@ function createLobbyShow(opts) {
   var lyricsEl = document.createElement('div');
   lyricsEl.className = 'lobby-lyrics';
   lyricsEl.setAttribute('aria-hidden', 'true');
-  var talkEl = document.createElement('div');
-  talkEl.className = 'lobby-show-talk';
-  talkEl.setAttribute('aria-hidden', 'true');
-  document.body.prepend(root);
-  document.body.append(lyricsEl, talkEl);
+  (document.querySelector('.studio-header') || document.body).prepend(root);
+  document.body.append(lyricsEl);
   var lyrics = words.create(lyricsEl);
 
   function trackName() {
@@ -177,8 +174,7 @@ function createLobbyShow(opts) {
         var made = stage = stageApi.create(THREE, stageEl);
         // Only a context the TV took away: closing a stage gives its own back, with the same event.
         made.renderer.domElement.addEventListener('webglcontextlost', function () { if (stage === made) { noStage = true; dropStage(); } });
-        document.body.classList.add('lobby-live');           // the lobby makes room for the stage
-        placeWords();
+        document.body.classList.add('lobby-live');           // the bar opens up
         if (opts.onStart) opts.onStart();
       }).catch(function (err) {
         // No 3D on this TV: the lobby stays as it is, with the words along the bottom.
@@ -202,7 +198,6 @@ function createLobbyShow(opts) {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     lyrics.clear();
-    talk([]);
     cardsHome();
     dropStage();
   }
@@ -217,17 +212,6 @@ function createLobbyShow(opts) {
   }
 
   function options() { return document.querySelectorAll('#hostVotes .lobby-game-option'); }
-  // The board has two even rows, and the words stand just above it.
-  function placeWords() {
-    var n = options().length;
-    document.documentElement.style.setProperty('--lobby-cols', n > 5 ? Math.ceil(n / 2) : Math.max(1, n));
-    var board = document.querySelector('.vote-panel');
-    if (board && stage) document.documentElement.style.setProperty('--lobby-shelf', Math.max(0, window.innerHeight - board.getBoundingClientRect().top) + 'px');
-  }
-  var watcher = typeof ResizeObserver === 'function' ? new ResizeObserver(placeWords) : null;
-  if (watcher && document.querySelector('.vote-panel')) watcher.observe(document.querySelector('.vote-panel'));
-  if (typeof MutationObserver === 'function' && document.getElementById('hostVotes')) new MutationObserver(placeWords).observe(document.getElementById('hostVotes'), { childList: true });
-  window.addEventListener('resize', placeWords);
   var scale = 1;
   function cardsHome() {
     if (!thrown) return;
@@ -245,31 +229,23 @@ function createLobbyShow(opts) {
     var list = options(), n = list.length;
     if (!boardBox || boardBox.length !== n) {
       scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--host-scale')) || 1;
-      boardBox = Array.prototype.map.call(list, function (el) { return { x: (el.offsetLeft + el.offsetWidth / 2) * scale, w: el.offsetWidth }; });
+      boardBox = Array.prototype.map.call(list, function (el) { return el.getBoundingClientRect().top / scale; });
     }
     for (var j = 0; j < n; j++) {
       var who = j % 2 ? 'byte' : 'glitch', at = stage && stage.headOf(who, spot);
       thrower.x = at ? (at.x - window.innerWidth / 2) / scale * 0.8 : 0;
-      thrower.y = -260;
+      thrower.y = 40 - boardBox[j];     // from the robots in the bar, however far down the board the card is
       var c = crashCard(u, j, n, 700, thrower, stageApi);
       list[j].style.transform = c ? 'translate(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px) rotate(' + c.rot.toFixed(1) + 'deg)' : '';
       list[j].style.opacity = c ? c.op.toFixed(2) : '';
     }
   }
-  // Speech bubbles over the robots' heads, for what they say besides the song.
-  function talk(lines) {
-    var used = {};
-    lines.forEach(function (line) {
-      var at = stage && stage.headOf(line.who, spot);
-      if (!at) return;
-      used[line.who] = true;
-      var b = bubbles[line.who];
-      if (!b) { b = bubbles[line.who] = document.createElement('div'); b.className = 'lobby-show-bubble'; talkEl.append(b); }
-      if (b.textContent !== line.text) b.textContent = line.text;
-      b.style.transform = 'translate(' + at.x.toFixed(0) + 'px,' + (at.y - 10).toFixed(0) + 'px) translate(-50%, -100%)';
-      b.classList.add('on');
-    });
-    Object.keys(bubbles).forEach(function (k) { if (!used[k]) bubbles[k].classList.remove('on'); });
+  // What the robots say between the sung lines of the crash, as lines of their own.
+  function asides(of) {
+    return of.asides || (of.asides = LOBBY_CRASH_TALK.map(function (l) {
+      var from = of.crashAt + l.at, parts = l.text.split(' ');
+      return { who: l.who, words: parts.map(function (w, i) { return [from + i * 0.6 * l.len / parts.length, w]; }), end: from + l.len };
+    }));
   }
 
   function tick(now) {
@@ -282,11 +258,11 @@ function createLobbyShow(opts) {
     var t = clock.now(now, opts.delayMs ? opts.delayMs() / 1000 : 0);
     var loc = songLocate(song.map, t, hint);
     hint = loc.i;
-    var line = leaving ? null : words.lineAt(song.lines, t);
+    var u = song.crashAt != null ? t - song.crashAt : null;
+    if (u != null && (u < -stageApi.CRASH.pre || u >= stageApi.CRASH.len)) u = null;
+    var line = leaving ? null : words.lineAt(song.lines, t) || (u != null && stage && !reduced ? words.lineAt(asides(song), t) : null);
     lyrics.update(line, t);
     if (stage) {
-      var u = song.crashAt != null ? t - song.crashAt : null;
-      if (u != null && (u < -stageApi.CRASH.pre || u >= stageApi.CRASH.len)) u = null;
       frame.talk = {};
       if (line) frame.talk[line.who] = true;
       var open = words.mouthAt(line, t);
@@ -296,7 +272,6 @@ function createLobbyShow(opts) {
       frame.reduced = reduced; frame.crashAt = leaving ? null : u;
       stage.render(frame);
       crashBoard(frame.crashAt);
-      talk(frame.crashAt == null ? [] : LOBBY_CRASH_TALK.filter(function (l) { return u >= l.at && u < l.at + l.len; }));
     }
     raf = requestAnimationFrame(tick);
   }

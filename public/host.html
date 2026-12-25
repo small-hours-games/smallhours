@@ -208,6 +208,7 @@
   <script src="/js/ai-stage.js"></script>
   <script src="/js/show-robots.js"></script>
   <script src="/js/lobby-lyrics.js"></script>
+  <script src="/js/lobby-singer.js"></script>
   <script src="/js/lobby-stage.js"></script>
   <script src="/js/lobby-show.js"></script>
   <script src="/js/branded-qr.js"></script>
@@ -239,7 +240,7 @@
     const lobbyMusic = createLobbyMusic(lobbyAudio, playing => {
       document.body.classList.toggle('lobby-music-playing', playing);
     });
-    // Songs with a beat map put on a live show around the lobby (public/js/lobby-show.js).
+    // Songs with a beat map put on a live show in the top bar (public/js/lobby-show.js).
     // If the TV's sound lags the picture, set the delay once with ?showDelay=150 (ms), or with
     // the up and down arrow keys while the show plays; each TV remembers its own.
     let showDelay = 0;

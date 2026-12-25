@@ -282,8 +282,7 @@
 
     function triggerDuel() {
       if (!isLobbyVisible() || isRunning) return false;
-      // The lion and the frog are dancing in the live show: the duel stage is hidden then,
-      // so don't spend frames flying cards nobody sees.
+      // The live show has the stage: the lion and the frog watch, and the TV saves the frames.
       if (document.body.classList.contains('lobby-live')) return false;
       ensureStage();
       if (!stageEl) return false;
