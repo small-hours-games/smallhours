@@ -30,12 +30,23 @@ body.in-game .lobby-show, body.in-game .lobby-lyrics, body.in-game .lobby-flight
 @media (min-width: 900px) {
   body.lobby-live { --show-bar: clamp(112px, 18dvh, 208px); }
   /* Only the robots' dance next to the logo: a lower bar. */
-  body.lobby-live.lobby-live-small { --show-bar: clamp(84px, 13dvh, 150px); }
+  body.lobby-live-small, body.lobby-small-shut { --small-bar: clamp(84px, 13dvh, 150px); }
+  body.lobby-live.lobby-live-small { --show-bar: var(--small-bar); }
   .host-screen .studio-header > .max-w-7xl { position: relative; z-index: 1; transition: height 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
   body.lobby-live .studio-header { backdrop-filter: none; -webkit-backdrop-filter: none; }
   body.lobby-live .studio-header > .max-w-7xl { height: var(--show-bar); max-width: none; }
   /* The lobby gives back what the bar takes; arcade-lobby.css scales to what is left. */
   body.lobby-live.host-screen #lobbyView { height: calc((100dvh - 1px - var(--show-bar)) / var(--host-scale, 1) - 58px); }
+
+  /* The small show opens in the middle of the lobby, right before a drop. Growing the bar bit by bit laid the
+     whole lobby out again in every frame (up to 0.18 s each on a TV), so its height changes in one step and
+     the parts slide there: a transform costs no layout. */
+  .host-screen.lobby-live-small .studio-header > .max-w-7xl, .host-screen.lobby-small-shut .studio-header > .max-w-7xl { transition: none; }
+  .host-screen.lobby-live-small, .host-screen.lobby-small-shut { --slide: calc((64px - var(--small-bar)) / var(--host-scale, 1)); }
+  .host-screen.lobby-live-small #lobbyView { animation: small-show-open 0.45s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  .host-screen.lobby-small-shut #lobbyView { animation: small-show-shut 0.45s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  @keyframes small-show-open { from { transform: translateY(var(--slide)); } }
+  @keyframes small-show-shut { from { transform: translateY(calc(-1 * var(--slide))); } }
 
   /* A bubble on whoever sings; lobby-show.js moves it. */
   body.lobby-live .lobby-lyrics {
@@ -79,3 +90,7 @@ body.lobby-live .host-main { overflow: clip; }
 body.lobby-live .vote-panel { position: relative; z-index: 2; overflow: visible; }
 body.lobby-live .lobby-lyrics, body.lobby-live .studio-header, body.lobby-live .studio-header > .max-w-7xl { will-change: transform; }
 body.lobby-crash .vote-panel, body.lobby-crash #hostVotes .lobby-game-option { will-change: transform, opacity; }
+
+@media (prefers-reduced-motion: reduce) {
+  .host-screen.lobby-live-small #lobbyView, .host-screen.lobby-small-shut #lobbyView { animation: none; }
+}

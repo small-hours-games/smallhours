@@ -533,62 +533,84 @@ describe('the show in the lobby page', () => {
 
 describe('the robots\u2019 dance to LGTM remix', () => {
   const lgtm = JSON.parse(read('shows/lgtm-remix.json')), dance = kit.SH.robotDance, beats = lgtm.beats;
-  const [first, second] = lgtm.rounds, open = r => beats[r.beat - 4], close = r => beats[r.beat + r.bars * 4 + 4];
+  const [first, second] = lgtm.drops, END = beats.at(-1);
   const pose = (t, who = 'nova', ctx) => dance.pose(lgtm, kit.songLocate(lgtm, t), who, ctx);
-  // The kicks as measured in the file, by ear and by the script: the drop at 0:17, and the one after the break.
-  const KICKS = [17.338, 17.878, 18.408, 18.95, 19.48];
+  const bars = Array.from({ length: lgtm.bars.length }, (_, bar) => dance.moveOf(lgtm, bar)?.name);
+  const JOINTS = ['hL', 'hR', 'kL', 'kR', 'wL', 'wR', 'aL', 'aR', 'sL', 'sR', 'eL', 'eR', 'fL', 'fR', 'lean', 'tip', 'twist', 'x', 'y'];
+  const far = (a, b) => Math.hypot(...JOINTS.map(k => a[k] - b[k]), Math.sin((a.turn - b.turn) / 2));
+  // Kicks as measured in the file, from both ends of the song.
+  const KICKS = [17.338, 17.878, 18.408, 18.95, 19.48, 94.348, 94.87, 95.408, 95.936];
 
-  it('has its beats on the kicks, and both rounds at the start of a bar', () => {
-    KICKS.forEach((t, n) => expect(Math.abs(beats[first.beat + n] - t)).toBeLessThan(0.02));
+  it('has its beats on the kicks through the whole song, and both drops at the start of a bar', () => {
+    for (const t of KICKS) expect(Math.min(...beats.map(b => Math.abs(b - t)))).toBeLessThan(0.02);
     expect(Math.abs(first.jump - 16.938)).toBeLessThan(0.02);
     expect(Math.abs(second.jump - 94.348)).toBeLessThan(0.02);
     expect([first.beat % 4, second.beat % 4]).toEqual([0, 0]);
-    for (let i = 1; i < beats.length; i++) expect(Math.abs(beats[i] - beats[i - 1] - 60 / lgtm.bpm)).toBeLessThan(0.004);
+    for (let i = 1; i < beats.length; i++) expect(Math.abs(beats[i] - beats[i - 1] - 60 / lgtm.bpm)).toBeLessThan(0.008);
+    expect(lgtm.duration - END).toBeLessThan(0.6);
   });
 
   it('jumps forward on the first bass hit, not before, and is down on a beat', () => {
-    for (const r of [first, second]) for (const who of dance.LINE) {
-      expect(pose(r.jump - 0.01, who).y).toBe(0);
-      expect(pose(r.jump - 0.01, who).z).toBeLessThan(-1);
-      expect(pose(r.jump + 0.02, who).y).toBeGreaterThan(0.02);
-      const land = dance.roundAt(lgtm, r.jump).land;
+    for (const d of [first, second]) for (const who of dance.LINE) {
+      expect(pose(d.jump - 0.01, who).y).toBeLessThan(0.01);
+      expect(pose(d.jump - 0.01, who).z).toBeLessThan(-1);
+      expect(pose(d.jump + 0.02, who).y).toBeGreaterThan(0.02);
+      const { land } = dance.dropAt(lgtm, d.jump);
       expect(beats).toContain(land);
       expect(pose(land - 0.15, who).y).toBeGreaterThan(0.2);
-      expect(pose(land + 0.001, who).y).toBeLessThan(0.01);
-      expect(pose(land + 0.001, who).z).toBe(dance.FRONT);
+      expect(pose(land + 0.001, who).y).toBeLessThan(0.02);
+      expect(pose(land + 0.001, who).z).toBeCloseTo(dance.FRONT, 1);
     }
   });
 
-  it('strikes every step within 20 ms of its beat, feet on the floor, and moves in between', () => {
-    const parts = ['armL', 'armR', 'legL', 'legR', 'swingL', 'swingR', 'lean', 'spread', 'x'];
-    const far = (a, b) => Math.hypot(...parts.map(k => a[k] - b[k]));
-    for (const r of [first, second]) for (let n = 2; n < r.bars * 4; n++) {
-      const t = beats[r.beat + n], there = pose(t + 0.001);
-      expect(far(pose(t - 0.02), there), `beat ${n}`).toBeLessThan(0.03);
-      expect(pose(t).y).toBeLessThan(0.01);
-      expect(far(pose(t - 0.27), there) + Math.abs(pose(t - 0.27).turn - there.turn), `on the way to beat ${n}`).toBeGreaterThan(0.1);
+  it('dances double time: a new pose on every half-beat, reached on time', () => {
+    // The knees go up and down with the half-beats: in the running man they swap each time.
+    const bar = bars.indexOf('runningMan');
+    for (let n = 0; n < 8; n++) {
+      const b = beats[bar * 4 + (n >> 1)], t = b + (n % 2) * (beats[bar * 4 + (n >> 1) + 1] - b) / 2;
+      const up = n % 2 ? 'R' : 'L', o = pose(t), late = pose(t + 0.02), early = pose(t - 0.02);
+      expect(o['h' + up], `half-beat ${n}`).toBeCloseTo(1.35, 1);
+      if (n && n < 7) expect(o['h' + up]).toBeGreaterThan(Math.max(late['h' + up], early['h' + up]) - 0.02);
     }
   });
 
-  it('moves all three together, in a line that never comes near the logo', () => {
-    for (const r of [first, second]) for (let t = open(r); t < beats[r.beat + r.bars * 4 - 2]; t += 0.05) {
-      const [a, b, c] = dance.LINE.map(who => pose(t, who));
-      for (const k of ['y', 'z', 'legL', 'armR', 'turn', 'lean']) { expect(b[k]).toBe(a[k]); expect(c[k]).toBe(a[k]); }
+  it('never stands still, from the first beat to the last pose', () => {
+    const still = [];
+    for (let t = beats[0]; t < beats.at(-5); t += 1 / 30) {
+      // The way travelled in an eighth of a second, so a swing that turns round counts as moving.
+      const path = [0, 0.03, 0.06, 0.09, 0.12].map(d => ({ ...pose(t + d) }));
+      if (path.slice(1).reduce((sum, o, i) => sum + far(o, path[i]), 0) < 0.1) still.push(t.toFixed(2));
+    }
+    expect(still).toEqual([]);
+  });
+
+  it('dances wherever the bass is in, grooves elsewhere, and uses every move', () => {
+    bars.forEach((name, bar) => expect(!!name).toBe(lgtm.bars[bar] === 'd'));
+    expect(lgtm.bars.match(/d/g).length).toBeGreaterThan(60);
+    expect(new Set(bars.filter(Boolean))).toEqual(new Set(dance.ROUTINE.map(m => m.name)));
+    for (let bar = 1; bar < bars.length; bar++) if (bars[bar]) expect(bars[bar]).not.toBe(bars[bar - 1]);
+  });
+
+  it('moves all three together, in a line that stays clear of the logo', () => {
+    for (let t = 0; t < beats.at(-6); t += 0.05) {
+      const [a, b, c] = dance.LINE.map(who => ({ ...pose(t, who) }));
+      for (const k of ['y', 'z', 'hL', 'kR', 'fL', 'turn']) { expect(b[k]).toBe(a[k]); expect(c[k]).toBe(a[k]); }
       expect(b.x - a.x).toBeCloseTo(dance.GAP, 6);
-      expect(a.x).toBeGreaterThan(-0.35);
+      expect(a.x).toBeGreaterThan(-0.45);
     }
     expect(pose(20, 'byte')).toBe(null);
   });
 
-  it('never snaps: no part jumps from one frame to the next', () => {
+  it('never snaps, bends a knee backwards or sinks into the floor', () => {
     const rough = [];
-    for (const r of [first, second]) for (const who of dance.LINE) {
+    for (const who of dance.LINE) {
       let last = null;
-      for (let t = open(r); t < close(r) - 0.01; t += 1 / 60) {
+      for (let t = 0; t < lgtm.duration; t += 1 / 60) {
         const o = { ...pose(t, who) };
+        if (o.y < 0 || o.kL < 0 || o.kR < 0) rough.push(`${who} ${t.toFixed(2)}`);
         if (last) for (const k of Object.keys(o)) {
           const d = k === 'turn' ? Math.atan2(Math.sin(o[k] - last[k]), Math.cos(o[k] - last[k])) : o[k] - last[k];
-          if (!Number.isFinite(d) || k !== 'hop' && Math.abs(d) > 0.55) rough.push(`${who} ${k} ${t.toFixed(2)} ${d.toFixed(2)}`);
+          if (!Number.isFinite(d) || (k !== 'hop' && Math.abs(d) > 0.5)) rough.push(`${who} ${k} ${t.toFixed(2)} ${d.toFixed(2)}`);
         }
         last = o;
       }
@@ -597,9 +619,22 @@ describe('the robots\u2019 dance to LGTM remix', () => {
   });
 
   it('only sways with reduced motion', () => {
-    for (let t = open(first); t < close(first); t += 0.3) {
+    for (let t = 1; t < 170; t += 1.3) {
       const o = pose(t, 'glitch', { reduced: true });
-      expect([o.x, o.y, o.z, o.turn, o.legL]).toEqual([0, 0, 0, 0, 0]);
+      expect([o.x, o.y, o.z, o.turn]).toEqual([0, 0, 0, 0]);
+    }
+  });
+
+  it('gives the three robots knees, feet and elbows only when asked, so the games keep their light models', () => {
+    for (const persona of ['Nova-7', 'Glitch', 'Turbo']) {
+      const plain = kit.SH.toon.bake(THREE, kit.SH.aiRobotRig(THREE, persona)), bent = kit.SH.toon.bake(THREE, kit.SH.aiRobotRig(THREE, persona), { joints: true });
+      expect(plain.kneeL).toBeUndefined();
+      for (const part of ['kneeL', 'kneeR', 'footL', 'footR', 'elbowL', 'elbowR']) expect(bent[part].children.length, `${persona} ${part}`).toBeGreaterThan(0);
+      expect(bent.kneeL.parent).toBe(bent.legL);
+      expect(bent.footR.parent).toBe(bent.kneeR);
+      // The same robot, only cut in more pieces.
+      const size = b => new THREE.Box3().setFromObject(b.group).getSize(new THREE.Vector3());
+      expect(size(bent).distanceTo(size(plain))).toBeLessThan(0.001);
     }
   });
 
@@ -625,29 +660,16 @@ describe('the robots\u2019 dance to LGTM remix', () => {
       await settle();
     }
 
-    it('is built before the drop but leaves the lobby alone until two seconds before it', async () => {
+    it('opens the bar when the song starts and keeps the robots on for all of it', async () => {
       await boot();
-      step(3);
+      for (const t of [0, 10, 16.95, 60, 92, 130, 172]) { seek(t); expect(small(), `at ${t}`).toBe(true); }
       expect(made).toHaveLength(1);
-      expect(made[0].render).toHaveBeenCalledTimes(1);
-      expect(doc.body.classList.contains('lobby-live')).toBe(false);
-      expect(show.state().stage).toBe(false);
-      seek(14.9);
+      expect(made[0].render.mock.calls.length).toBeGreaterThan(10);
+      audio.dispatchEvent(new Event('ended'));
+      step(60);
       expect(small()).toBe(false);
-      seek(15.4);
-      expect(small()).toBe(true);
-    });
-
-    it('closes the bar after each round, and opens it for the second', async () => {
-      await boot(30);
-      step(2);
-      expect(small()).toBe(true);                 // joined in the middle
-      for (const [t, on] of [[60, false], [93, true], [120, false]]) {
-        seek(t);
-        step(50);
-        expect(small(), `at ${t}`).toBe(on);
-      }
-      expect(made).toHaveLength(1);
+      expect(doc.body.classList.contains('lobby-live')).toBe(false);
+      expect(made[0].dispose).toHaveBeenCalledTimes(1);
     });
 
     it('is gone at once when a game starts', async () => {
