@@ -1185,7 +1185,7 @@ document.getElementById('serverUpdateBtn')?.addEventListener('click', async () =
   const lines = [];
   if (!st.updateAvailable && !st.latest.error) lines.push('This server already runs the newest build. Update (restart) anyway?');
   if (st.players > 0 || st.rooms > 0) {
-    lines.push(`⚠ WARNING: people are playing right now.\n${st.players} player${st.players === 1 ? '' : 's'} in ${st.rooms} room${st.rooms === 1 ? '' : 's'}${st.games ? `, ${st.games} game${st.games === 1 ? '' : 's'} in progress` : ''}.\nUpdating restarts the server: everyone is disconnected and running games end. Waiting is safer: the server updates by itself once nobody is playing.`);
+    lines.push(`⚠ WARNING: people are playing right now.\n${st.players} player${st.players === 1 ? '' : 's'} in ${st.rooms} room${st.rooms === 1 ? '' : 's'}${st.games ? `, ${st.games} game${st.games === 1 ? '' : 's'} in progress` : ''}.\nUpdating closes every room now: all players are kicked and running games end. Waiting is safer: the server updates by itself once nobody is playing.`);
   }
   if (!confirm([...lines, 'Update the server now?'].join('\n\n'))) return;
   await api('/admin/api/update', { method: 'POST', body: '{}' });
@@ -1195,6 +1195,7 @@ document.getElementById('serverUpdateBtn')?.addEventListener('click', async () =
 
 // --- Quiz voice ---
 const VOICE_STATES = {
+  elevenlabs: ['text-emerald-300', 'The ElevenLabs voice is working.'],
   google: ['text-emerald-300', 'Google\u2019s voice is working.'],
   basic: ['text-amber-300', 'Using the basic backup voice.'],
   none: ['text-rose-300', 'No voice from the server. The TV reads with its own voice, if it has one.'],

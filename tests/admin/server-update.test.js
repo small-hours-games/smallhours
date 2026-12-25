@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createServerUpdater, updateChannel, REQUEST_FILE, STATUS_FILE } from '../../src/admin/server-update.js';
+import { createServerUpdater, updateChannel, updateNow, REQUEST_FILE, STATUS_FILE } from '../../src/admin/server-update.js';
 
 const RUNNING = 'a'.repeat(40);
 const NEWER = 'b'.repeat(40);
@@ -77,6 +77,27 @@ describe('server updater', () => {
     const st = await down.status();
     expect(st.updateAvailable).toBe(false);
     expect(st.latest.error).toMatch(/403/);
+  });
+
+  it('knows when the host failed or never picked the request up', async () => {
+    let t = Date.parse('2026-12-17T02:00:00.900Z');
+    const u = createServerUpdater({ dir, buildInfo: { version: '1', commit: RUNNING }, fetchImpl: fakeGithub().fetchImpl, now: () => t });
+    const host = (state, at) => fs.writeFile(path.join(dir, STATUS_FILE), JSON.stringify({ state, at }));
+    await host('failed', '2026-12-17T01:00:00Z');   // an older failure says nothing
+    const req = await u.request();
+    expect(await u.gaveUp(req)).toBe(false);
+    t += 5 * 60 * 1000;
+    expect(await u.gaveUp(req)).toBe(true);         // still lying there
+    await fs.rm(path.join(dir, REQUEST_FILE));
+    expect(await u.gaveUp(req)).toBe(false);        // picked up: a slow download
+    await host('failed', '2026-12-17T02:00:00Z');
+    expect(await u.gaveUp(req)).toBe(true);
+  });
+
+  it('lets rooms open again when the update failed', async () => {
+    const pauses = [];
+    await updateNow({ request: async () => ({}), gaveUp: async () => true }, { pauseNewRooms: ms => pauses.push(ms) }, { checkMs: 5 });
+    await vi.waitFor(() => expect(pauses).toEqual([10 * 60 * 1000, 0]));
   });
 
   it('writes the update request for the host and reads the host status back', async () => {

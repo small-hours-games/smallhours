@@ -188,7 +188,7 @@ describe('smallhours update', () => {
     adminDir = path.join(tmp, 'admin');
     activity = { roomCount: 0, playerCount: 0, gameCount: 0 };
     served = { commit: 'a'.repeat(40), version: '1.0.0' };
-    const fakeManager = { rooms: new Map(), stats: () => activity, getRoom: () => null };
+    const fakeManager = { pauseNewRooms() {}, rooms: new Map(), stats: () => activity, getRoom: () => null };
     const updater = createServerUpdater({
       dir: adminDir,
       buildInfo: { version: '1.0.0', commit: 'a'.repeat(40) },

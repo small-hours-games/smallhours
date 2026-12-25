@@ -145,7 +145,7 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
       res.status(201).json({ code: room.code });
       notifyRoomCreated(room.code).catch(() => {});
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(err.status || 500).json({ error: err.message });
     }
   });
 
@@ -175,7 +175,7 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
     res.json({ stories: gameStories() });
   });
 
-  // Generic TTS endpoint: text -> audio URL (uses Gemini if GEMINI_API_KEY set)
+  // Generic TTS endpoint: text -> audio URL (ElevenLabs for prepared quiz lines, else Gemini)
   app.post('/api/tts', express.json(), async (req, res) => {
     const text = (req.body && req.body.text || '').toString().slice(0, 500);
     if (!text) {
@@ -183,9 +183,12 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
       return;
     }
     const { getNarration } = await import('../fetcher/cached-narration.js');
+    const style = req.body.style === 'game-show' || req.body.style === 'game-show-reveal'
+      ? req.body.style
+      : undefined;
     const result = await getNarration(text, {
       voice: req.body.voice || undefined,
-      style: req.body.style === 'game-show' ? 'game-show' : undefined,
+      style,
     });
     if (!result.ok) {
       res.status(502).json({ error: result.error.message });
@@ -194,7 +197,7 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
     res.json({ url: `/api/audio/tts/${result.id}`, cached: result.cached });
   });
 
-  // Serve generated TTS audio (tts_<id>.wav, or tts_<id>.mp3 from the fallback voice)
+  // Serve generated TTS audio (tts_<id>.wav, or tts_<id>.mp3 from ElevenLabs and the fallback voice)
   app.get('/api/audio/tts/:id', async (req, res) => {
     const { id } = req.params;
     // Guard against path traversal: id must be a plain base64url/hex slug.

@@ -99,20 +99,29 @@ describe('Cached host narration', () => {
   describe('warmQuizNarration', () => {
     const questions = [{ question: 'Q1?', correct_answer: 'A1' }, { question: 'Q2?', correct_answer: 'A2' }];
     const texts = () => synthesizeSpeech.mock.calls.map(c => c[0]);
+    const calls = () => synthesizeSpeech.mock.calls.map(([text, opts]) => ({ text, style: opts?.style }));
     beforeEach(() => { process.env.GEMINI_API_KEY = 'test'; });
     afterEach(() => { delete process.env.GEMINI_API_KEY; });
 
-    it('keeps preparing the rest after one text fails', async () => {
+    it('keeps preparing the rest after one text fails and uses reveal style for answers', async () => {
       synthesizeSpeech.mockImplementation(async text => (text === 'Q1?'
         ? { ok: false, error: { code: 'NETWORK_ERROR', message: 'reset' } }
         : { ok: true, audioData: Buffer.from('wav') }));
       await warmQuizNarration(questions, { retryDelayMs: 0 });
-      expect(texts()).toEqual(expect.arrayContaining(['The answer is: A1', 'Q2?', 'The answer is: A2']));
+      expect(calls()).toEqual(expect.arrayContaining([
+        { text: 'The answer is... A1!', style: 'game-show-reveal' },
+        { text: 'Q2?', style: 'game-show' },
+        { text: 'The answer is... A2!', style: 'game-show-reveal' },
+      ]));
     });
 
     it('tries again when a reply has no audio', async () => {
-      synthesizeSpeech.mockResolvedValueOnce({ ok: true, audioData: Buffer.from('wav') }) // the intro
-        .mockResolvedValueOnce({ ok: false, error: { code: 'NO_AUDIO', message: 'none' } });
+      synthesizeSpeech.mockImplementation(async text => {
+        if (text === 'Q1?' && texts().filter(t => t === 'Q1?').length === 1) {
+          return { ok: false, error: { code: 'NO_AUDIO', message: 'none' } };
+        }
+        return { ok: true, audioData: Buffer.from('wav') };
+      });
       await warmQuizNarration(questions.slice(0, 1), { retryDelayMs: 0 });
       expect(texts().filter(t => t === 'Q1?')).toHaveLength(2);
     });
@@ -120,17 +129,21 @@ describe('Cached host narration', () => {
     it('stops when the key is rejected', async () => {
       synthesizeSpeech.mockResolvedValueOnce({ ok: true, audioData: Buffer.from('wav') })
         .mockResolvedValue({ ok: false, error: { code: 'API_ERROR', message: 'HTTP 401: bad key' } });
-      await warmQuizNarration(questions, { retryDelayMs: 0 });
+      await warmQuizNarration(questions, { retryDelayMs: 0, concurrency: 1 });
       expect(texts()).toHaveLength(2);
     });
 
-    it('warms reveal narration (but skips question prompt and intro) for Music Quiz media questions', async () => {
+    it('warms Music Quiz intro and reveal narration (skipping question prompts) for media questions', async () => {
       const musicQuestions = [
         { id: 'dz_1', question: 'Who is the artist?', correct_answer: 'Daft Punk', media: { preview: 'https://cdn.example/1.mp3' } },
         { id: 'dz_2', question: "What's the song called?", correct_answer: 'Get Lucky', media: { preview: 'https://cdn.example/2.mp3' } },
       ];
-      await warmQuizNarration(musicQuestions, { retryDelayMs: 0 });
-      expect(texts()).toEqual(['The answer is: Daft Punk', 'The answer is: Get Lucky']);
+      await warmQuizNarration(musicQuestions, { retryDelayMs: 0, concurrency: 1 });
+      expect(calls()).toEqual([
+        { text: 'Welcome to the Small Hours Music Quiz! Listen closely... 3, 2, 1!', style: 'game-show' },
+        { text: 'The answer is... Daft Punk!', style: 'game-show-reveal' },
+        { text: 'The answer is... Get Lucky!', style: 'game-show-reveal' },
+      ]);
     });
   });
 });

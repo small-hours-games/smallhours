@@ -145,12 +145,12 @@
       try {
         const res = await fetch('/api/rooms', { method: 'POST' });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.code) throw new Error(data.error || 'HTTP ' + res.status);
+        if (!res.ok || !data.code) throw Object.assign(new Error(data.error || 'HTTP ' + res.status), { status: res.status });
         location.replace('/host/' + data.code + '?tv=1');
       } catch (err) {
         attempt++;
         const wait = Math.min(30, 2 * attempt);
-        document.getElementById('status').textContent = 'Could not reach the server, trying again in ' + wait + ' s…';
+        document.getElementById('status').textContent = (err.status === 503 ? 'The server is busy or updating' : 'Could not reach the server') + ', trying again in ' + wait + ' s…';
         setTimeout(createRoom, wait * 1000);
       }
     }

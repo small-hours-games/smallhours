@@ -91,7 +91,7 @@ Experimental / hidden games included in `games/` (`Högt/Lågt`, `Uno`, and the 
 
 - **Branded Night-Navy QR Join:** Scannable Level-H SVG QR code on the TV lobby with the Smallhours four-card Moon emblem, rounded modules, and one-tap room codes — zero phone app install needed.
 - **Touch-First Phone Controls:** Card games use a shared card-table kit with press-and-slide thumb lift, swipe-up or drag-to-play gestures, and a four-colour suit toggle; Tilt-Ball Arena supports live phone motion steering; installable as a fullscreen PWA.
-- **Talking Game-Show Host:** Quiz questions and reveals are narrated aloud on the TV using Gemini TTS (when configured) or the browser's built-in speech synthesis.
+- **Talking Game-Show Host:** Quiz questions and reveals are narrated aloud on the TV using ElevenLabs or Gemini TTS (when configured) or the browser's built-in speech synthesis.
 - **Beat-Synced Lobby Show:** Music in `music/lobby/` pairs with beat maps (`public/shows/`) to animate the top bar — complete with an upgraded dancing singer, animated flame effects, and reacting AI robots.
 - **Upgraded AI Robot Cast:** Distinct animated vector robot characters with per-game strategies and personality quips for solo or small-group card and arena play.
 - **Votes, Chat & Live Scoreboard:** Lobby voting for next game and category, party chat on the TV, answer breakdown reveals, and persistent session scores across rounds.
@@ -168,6 +168,8 @@ Copy `.env.example` to `.env` to customize settings. No external keys are requir
 | --- | --- | --- | --- |
 | `PORT` | `.env` | `3000` | HTTP, WebSocket, and Docker healthcheck port. |
 | `DOMAIN` | `.env` | `localhost:3000` | Base URL included in room-created notifications. |
+| `ELEVENLABS_API_KEY` | `.env` | none | Quiz and Music Quiz host voice from ElevenLabs (`eleven_v4`). Without it, or when its credits run out, Gemini speaks. |
+| `ELEVENLABS_VOICE_ID` | `.env` | George | Another ElevenLabs voice for the host. |
 | `GEMINI_API_KEY` | `.env` | none | Enables Gemini TTS game-show narration (falls back to browser speech when unset). |
 | `DISCORD_WEBHOOK_URL` | `.env` | none | Sends a Discord notification with push preview text when a room is created. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `OIDC_SCOPES` | `.env` | none | Enables OIDC authentication for the `/admin` portal. |

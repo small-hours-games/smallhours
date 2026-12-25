@@ -264,7 +264,7 @@
 
     SH.registerGame('quiz', {
       render: renderQuiz,
-      onEnter() { quizNarrator.stop(); },
+      onEnter() { quizNarrator.stop(); quizNarrator.prepareIntro(state.gameType); },
       onLeave() { quizNarrator.stop(); stopTotals(); totals.questionId = null; },
       onMute(muted) {
         quizNarrator.setMuted(muted);

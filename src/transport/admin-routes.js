@@ -39,7 +39,7 @@ import { getPotStore } from '../pot/store.js';
 import { DEFAULT_BANK_PCT, MIN_POT_PLAYERS } from '../pot/payout.js';
 import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
 import { defaultLobbyIdleStore } from '../music/lobby-idle.js';
-import { getServerUpdater, activityFrom } from '../admin/server-update.js';
+import { getServerUpdater, activityFrom, updateNow } from '../admin/server-update.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url));
 
@@ -374,7 +374,12 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
   app.post('/admin/api/pots', requireAdminSession, express.json(), (req, res) => {
     const parsed = parsePotConfig(req.body || {});
     if (!parsed.ok) return res.status(400).json({ error: parsed.error });
-    const room = manager.createRoom();
+    let room;
+    try {
+      room = manager.createRoom();
+    } catch (err) {
+      return res.status(err.status || 500).json({ error: err.message });
+    }
     try {
       makePotRoom(room, parsed.config, { createdBy: req.adminUser?.email || req.adminUser?.sub });
     } catch (err) {
@@ -407,14 +412,13 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
     const u = req.adminUser || {};
     const by = u.email || u.name || u.sub || 'admin';
     try {
-      const pending = await serverUpdater.request({ by });
-      res.status(202).json({ ok: true, pending });
+      res.status(202).json({ ok: true, ...await updateNow(serverUpdater, manager, { by }) });
     } catch (err) {
       res.status(500).json({ error: `Could not request the update: ${err.message}` });
     }
   });
 
-  // The quiz narrator: is Google's voice working, and a button to try it now.
+  // The quiz narrator: which voice is working, and a button to try it now.
   app.get('/admin/api/voice', requireAdminSession, (_req, res) => res.json(getVoiceStatus()));
   app.post('/admin/api/voice/test', requireAdminSession, async (_req, res) => {
     try {

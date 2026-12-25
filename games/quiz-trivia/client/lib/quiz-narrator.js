@@ -1,7 +1,8 @@
 // One TV host voice per countdown/question/reveal. Stale requests never play over a new phase.
-const QUIZ_INTRO_TEXT = 'Welcome to Smallhours Quiz Challenge, Here We go 3...2...1';
+const QUIZ_INTRO_TEXT = 'Welcome to the Small Hours Quiz Challenge! Here we go... 3, 2, 1!';
+const MUSIC_QUIZ_INTRO_TEXT = 'Welcome to the Small Hours Music Quiz! Listen closely... 3, 2, 1!';
 // How long a slow clip may take before the browser voice reads instead.
-const QUIZ_VOICE_WAIT_MS = { countdown: 2000, question: 3000, reveal: 1500 };
+const QUIZ_VOICE_WAIT_MS = { countdown: 2000, question: 3000, reveal: 2400 };
 
 function createQuizNarrator(onSpeaking = () => {}) {
   let currentKey = null;
@@ -12,18 +13,24 @@ function createQuizNarrator(onSpeaking = () => {}) {
   let blocked = false;
   let expiresAt = 0;
   let spokenFallback = null;
-  let introClip = null;
-  let introLoading = false;
+  const introClips = {};
+  const introLoading = {};
+  function introKeyFor(gameType) {
+    return gameType === 'music-quiz' ? 'music-quiz' : 'quiz';
+  }
+  function introTextFor(introKey) {
+    return introKey === 'music-quiz' ? MUSIC_QUIZ_INTRO_TEXT : QUIZ_INTRO_TEXT;
+  }
   function browserVoice(text, requestRevision, isCountdown) {
     if (requestRevision !== revision || muted || Date.now() >= expiresAt ||
         typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') return;
     const utterance = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
     const english = voices.filter(voice => /^en[-_]/i.test(voice.lang));
-    utterance.voice = english.find(voice => /Daniel|Ryan|Google UK English Male|Alex/i.test(voice.name)) || english[0] || null;
+    utterance.voice = english.find(voice => /Google UK English Male|Microsoft Ryan|Microsoft Guy|Daniel|Ryan|Alex/i.test(voice.name)) || english[0] || null;
     utterance.lang = utterance.voice?.lang || 'en-GB';
-    utterance.rate = isCountdown ? 1.15 : 1.0;
-    utterance.pitch = 0.88;
+    utterance.rate = isCountdown ? 1.15 : 1.02;
+    utterance.pitch = 0.94;
     utterance.onstart = () => { if (requestRevision === revision) onSpeaking(true); };
     utterance.onend = utterance.onerror = () => { if (requestRevision === revision) onSpeaking(false); };
     spokenFallback = utterance;
@@ -85,13 +92,14 @@ function createQuizNarrator(onSpeaking = () => {}) {
   return {
     sync(msg) {
       const q = msg.question;
-      const isCountdown = msg.phase === 'countdown' && msg.gameType !== 'music-quiz';
+      const isCountdown = msg.phase === 'countdown';
+      const introKey = introKeyFor(msg.gameType);
       // Let the song itself ask the Music Quiz question.
-      const text = isCountdown ? QUIZ_INTRO_TEXT
+      const text = isCountdown ? introTextFor(introKey)
         : msg.phase === 'question' && !q?.media ? q?.text
-        : msg.phase === 'reveal' && msg.correctAnswer != null ? 'The answer is: ' + msg.correctAnswer : null;
+        : msg.phase === 'reveal' && msg.correctAnswer != null ? 'The answer is... ' + msg.correctAnswer + '!' : null;
       if (!text) { stop(); return; }
-      const key = isCountdown ? 'countdown:intro' : (q?.id || q?.text || '') + ':' + msg.phase;
+      const key = isCountdown ? 'countdown:' + introKey : (q?.id || q?.text || '') + ':' + msg.phase;
       if (key === currentKey) return;
       stop();
       currentKey = key;
@@ -99,10 +107,11 @@ function createQuizNarrator(onSpeaking = () => {}) {
       expiresAt = Date.now() + phaseDurationSec * 1000;
       if (muted) return;
       const requestRevision = revision;
-      if (isCountdown && introClip) {
+      const preparedIntro = isCountdown ? introClips[introKey] : null;
+      if (preparedIntro) {
         // Already loaded, so the voice starts with the countdown instead of after a download.
-        introClip.currentTime = 0;
-        startClip(introClip, requestRevision, true);
+        preparedIntro.currentTime = 0;
+        startClip(preparedIntro, requestRevision, true);
         return;
       }
       let replaced = false;
@@ -118,9 +127,10 @@ function createQuizNarrator(onSpeaking = () => {}) {
         clearWait();
         browserVoice(text, requestRevision, isCountdown);
       };
+      const style = msg.phase === 'reveal' ? 'game-show-reveal' : 'game-show';
       fetch('/api/tts', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, style: 'game-show' }),
+        body: JSON.stringify({ text, style }),
       }).then(async response => {
         if (!response.ok) { useBrowserVoice(); return; }
         const data = await response.json();
@@ -129,17 +139,19 @@ function createQuizNarrator(onSpeaking = () => {}) {
         startClip(new Audio(data.url), requestRevision, isCountdown);
       }).catch(useBrowserVoice); // Keep the game moving if the provider is unavailable.
     },
-    prepareIntro() {
-      if (introClip || introLoading) return;
-      introLoading = true;
+    prepareIntro(gameType = 'quiz') {
+      const introKey = introKeyFor(gameType);
+      if (introClips[introKey] || introLoading[introKey]) return;
+      introLoading[introKey] = true;
       fetch('/api/tts', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: QUIZ_INTRO_TEXT, style: 'game-show' }),
+        body: JSON.stringify({ text: introTextFor(introKey), style: 'game-show' }),
       }).then(response => (response.ok ? response.json() : null)).then(data => {
         if (!data?.url) return;
-        introClip = new Audio(data.url);
-        introClip.preload = 'auto';
-      }).catch(() => {}).finally(() => { introLoading = false; });
+        const audio = new Audio(data.url);
+        audio.preload = 'auto';
+        introClips[introKey] = audio;
+      }).catch(() => {}).finally(() => { introLoading[introKey] = false; });
     },
     setMuted(value) {
       muted = value;

@@ -214,6 +214,7 @@
       maxReconnect: 10,
       reconnectTimer: null,
       roomNotFound: false,
+      away: false,   // the TV app is in the background, and this screen has left the room
     };
 
     // Mute toggle
@@ -418,13 +419,31 @@
           return;
         }
         setConnectionStatus('disconnected', 'Disconnected');
-        scheduleReconnect();
+        if (!state.away) scheduleReconnect();
       };
 
       ws.onerror = () => {
         ws.close();
       };
     }
+
+    // Home on the TV remote only hides the app. After a minute this screen leaves the room, and the
+    // server closes it unless someone comes back: connect() then finds it, or /tv makes a new one.
+    const AWAY_MS = 60 * 1000;
+    let awayTimer = null;
+    if (TV_MODE) document.addEventListener('visibilitychange', () => {
+      clearTimeout(awayTimer);
+      if (document.visibilityState === 'hidden') {
+        awayTimer = setTimeout(() => {
+          state.away = true;
+          clearTimeout(state.reconnectTimer);
+          state.ws?.close();
+        }, AWAY_MS);
+      } else if (state.away) {
+        state.away = false;
+        connect();
+      }
+    });
 
     function scheduleReconnect() {
       if (state.roomNotFound) return;

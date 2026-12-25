@@ -181,7 +181,7 @@ describe('TV game-show narration', () => {
     await settle();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({
-      text: 'Welcome to Smallhours Quiz Challenge, Here We go 3...2...1',
+      text: 'Welcome to the Small Hours Quiz Challenge! Here we go... 3, 2, 1!',
       style: 'game-show',
     });
     expect(clips[0].playbackRate).toBeGreaterThan(1.15);
@@ -191,7 +191,20 @@ describe('TV game-show narration', () => {
     expect(clips[0].pause).toHaveBeenCalled();
   });
 
-  it('reads once per phase and cancels the question at reveal', async () => {
+  it('narrates a dedicated Music Quiz countdown intro while keeping music questions silent', async () => {
+    const { narrator, clips, fetcher } = setup(undefined, undefined, 4);
+    narrator.sync({ phase: 'countdown', timeLeft: 5, gameType: 'music-quiz' });
+    await settle();
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({
+      text: 'Welcome to the Small Hours Music Quiz! Listen closely... 3, 2, 1!',
+      style: 'game-show',
+    });
+    narrator.sync({ phase: 'question', timeLeft: 20, gameType: 'music-quiz', question: { id: 'dz_1', text: 'Who is the artist?', media: { preview: 'song.mp3' } } });
+    expect(clips[0].pause).toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads once per phase and uses reveal style when cancelling the question at reveal', async () => {
     const { narrator, clips, fetcher } = setup();
     narrator.sync(question);
     narrator.sync(question);
@@ -202,7 +215,10 @@ describe('TV game-show narration', () => {
     narrator.sync({ ...question, phase: 'reveal', correctAnswer: 'Paris' });
     expect(clips[0].pause).toHaveBeenCalled();
     await settle();
-    expect(JSON.parse(fetcher.mock.calls[1][1].body).text).toBe('The answer is: Paris');
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({
+      text: 'The answer is... Paris!',
+      style: 'game-show-reveal',
+    });
     narrator.stop();
     expect(clips[1].pause).toHaveBeenCalled();
   });
@@ -237,12 +253,12 @@ it('uses the browser host voice when Gemini is unavailable, retries /api/tts on 
   await settle();
   expect(browserSpeech.speak).toHaveBeenCalledTimes(1);
   expect(browserSpeech.speak.mock.calls[0][0].text).toBe('Question?');
-  expect(browserSpeech.speak.mock.calls[0][0].rate).toBe(1);
-  expect(browserSpeech.speak.mock.calls[0][0].pitch).toBe(0.88);
+  expect(browserSpeech.speak.mock.calls[0][0].rate).toBe(1.02);
+  expect(browserSpeech.speak.mock.calls[0][0].pitch).toBe(0.94);
   narrator.sync({ ...question, phase: 'reveal', correctAnswer: 'Mars' });
   expect(browserSpeech.cancel).toHaveBeenCalled();
   await settle();
-  expect(browserSpeech.speak.mock.calls[1][0].text).toBe('The answer is: Mars');
+  expect(browserSpeech.speak.mock.calls[1][0].text).toBe('The answer is... Mars!');
   expect(fetcher).toHaveBeenCalledTimes(2);
   narrator.setMuted(true);
   expect(browserSpeech.cancel).toHaveBeenCalledTimes(2);

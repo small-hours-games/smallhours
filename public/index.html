@@ -19,6 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
   <script src="/js/tailwind-config.js"></script>
   <script src="/js/build-info.js"></script>
+  <script src="/js/scan-zoom.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
   <link rel="stylesheet" href="/css/light-lobby.css">
   <style>
@@ -73,6 +74,9 @@
     .scan-overlay.open { display: flex; }
     .scan-box { position: relative; width: min(84vw, 380px); aspect-ratio: 1; border-radius: 24px; overflow: hidden; background: #000; border: 3px solid var(--sun); }
     .scan-box video { width: 100%; height: 100%; object-fit: cover; }
+    .scan-zoom { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(5,11,28,.75); }
+    .scan-zoom button { min-width: 48px; min-height: 44px; border-radius: 999px; font-weight: 800; color: #fff; }
+    .scan-zoom button[aria-pressed="true"] { background: var(--sun); color: #0b1020; }
     @media (prefers-reduced-motion: reduce) { .night * { transition: none !important; animation: none !important; } }
   </style>
   <link rel="icon" type="image/svg+xml" href="/images/smallhours-icon.svg">
@@ -430,7 +434,12 @@
 
   <div id="scanOverlay" class="scan-overlay" role="dialog" aria-modal="true" aria-labelledby="scanTitle">
     <h2 id="scanTitle" class="font-display font-bold text-2xl text-center">Point at the QR code on the TV</h2>
-    <div class="scan-box"><video id="scanVideo" playsinline muted></video></div>
+    <div class="scan-box"><video id="scanVideo" playsinline muted></video>
+      <div class="scan-zoom" role="group" aria-label="Zoom">
+        <button type="button" data-zoom="1" aria-pressed="false">1x</button>
+        <button type="button" data-zoom="3" aria-pressed="true">3x</button>
+      </div>
+    </div>
     <p id="scanStatus" class="text-sm text-[#c3cde3] text-center max-w-xs" aria-live="polite">Starting the camera…</p>
     <button type="button" id="scanClose" class="btn-ghost min-h-[50px] px-8 rounded-xl font-bold">Cancel</button>
   </div>
@@ -577,6 +586,14 @@
     const scanOverlay = document.getElementById('scanOverlay');
     const scanVideo = document.getElementById('scanVideo');
     const scanStatus = document.getElementById('scanStatus');
+    // The TV is across the room, so the camera starts at 3x; 1x is for a code close by.
+    const scanZoom = createScanZoom(scanVideo);
+    const zoomButtons = document.querySelectorAll('.scan-zoom button');
+    function setZoom(zoom) {
+      zoomButtons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.zoom) === zoom)));
+      return scanZoom.set(zoom);
+    }
+    zoomButtons.forEach(b => b.addEventListener('click', () => setZoom(Number(b.dataset.zoom))));
 
     function loadJsQR() {
       if (window.jsQR) return Promise.resolve();
@@ -599,17 +616,22 @@
 
     async function readFrame() {
       if (scanVideo.readyState < 2) return null;
-      if (scan.detector) {
+      const crop = scanZoom.nextCrop();
+      if (scan.detector && crop.full) {
         const found = await scan.detector.detect(scanVideo);
         return found.length ? found[0].rawValue : null;
       }
-      const w = scanVideo.videoWidth, h = scanVideo.videoHeight;
+      const { x, y, w, h } = crop;
       if (!w || !h) return null;
       const scale = Math.min(1, 640 / Math.max(w, h));
       const c = scan.canvas || (scan.canvas = document.createElement('canvas'));
       c.width = Math.round(w * scale); c.height = Math.round(h * scale);
       const ctx = c.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(scanVideo, 0, 0, c.width, c.height);
+      ctx.drawImage(scanVideo, x, y, w, h, 0, 0, c.width, c.height);
+      if (scan.detector) {
+        const found = await scan.detector.detect(c);
+        return found.length ? found[0].rawValue : null;
+      }
       const img = ctx.getImageData(0, 0, c.width, c.height);
       const hit = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
       return hit ? hit.data : null;
@@ -646,13 +668,15 @@
           } catch { /* fall back to jsQR */ }
         }
         const [stream] = await Promise.all([
-          navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }),
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }),
           scan.detector ? null : loadJsQR(),
         ]);
         if (!scanOverlay.classList.contains('open')) { stream.getTracks().forEach(t => t.stop()); return; }
         scan.stream = stream;
         scanVideo.srcObject = stream;
+        scanZoom.use(stream.getVideoTracks()[0]);
         await scanVideo.play();
+        await setZoom(3);
         scanStatus.textContent = 'Hold the code inside the yellow frame.';
         scanLoop();
       } catch {
@@ -698,6 +722,13 @@
       }
     }
     shLoadBuildInfo(renderBuildInfo);
+
+    // Sent here because the room closed: say why, once.
+    try {
+      const reason = sessionStorage.getItem('sh_left_reason');
+      sessionStorage.removeItem('sh_left_reason');
+      if (reason) showError('codeError', reason + '.');
+    } catch { /* storage unavailable */ }
 
     // Deep link: /?code=XXXX jumps straight to the nickname step
     const preset = new URLSearchParams(location.search).get('code');

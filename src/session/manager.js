@@ -10,6 +10,7 @@ const CLEANUP_INTERVAL_MS = 60 * 1000;       // 60 seconds
 class RoomManager {
   constructor() {
     this.rooms = new Map();
+    this._pausedUntil = 0;
     this._cleanupTimer = setInterval(() => this.cleanup(), CLEANUP_INTERVAL_MS);
     // Allow the process to exit even if the timer is still running
     if (this._cleanupTimer.unref) {
@@ -22,6 +23,9 @@ class RoomManager {
    * Retries if a code collision occurs (unlikely with the character space).
    */
   createRoom() {
+    if (Date.now() < this._pausedUntil) {
+      throw Object.assign(new Error('The server is updating. Try again in a minute.'), { status: 503 });
+    }
     let code;
     let attempts = 0;
     do {
@@ -42,6 +46,14 @@ class RoomManager {
    */
   getRoom(code) {
     return this.rooms.get(code) || null;
+  }
+
+  /**
+   * Refuse new rooms for a while: a server update closes every room, and a TV whose room
+   * closes asks for a new one at once. It ends by itself, in case the update never comes.
+   */
+  pauseNewRooms(ms) {
+    this._pausedUntil = Date.now() + ms;
   }
 
   /**

@@ -1008,3 +1008,89 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     expect(a._sent.some(m => m.type === 'SURRENDER_LOBBY')).toBe(true);
   });
 });
+
+// -----------------------------------------------------------------------
+// The TV closes the room
+// -----------------------------------------------------------------------
+describe('ws-adapter - the last TV leaving closes the room', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function connectTv(env) {
+    const ws = makeFakeWs(env.room.code, 'host');
+    fakeWss.emit('connection', ws, makeFakeReq(`/ws/host/${env.room.code}`));
+    return ws;
+  }
+  const isOpen = env => env.manager.getRoom(env.room.code) === env.room;
+  const types = ws => ws._sent.map(m => m.type);
+
+  it('warns the phones, then ends the game and disconnects them', async () => {
+    const env = makeEnv();
+    const tv = connectTv(env);
+    const phones = [connectPlayer(env, 'Ada'), connectPlayer(env, 'Bo')];
+    await startByVote(env, phones, 'shithead');
+    expect(env.room.game).toBeTruthy();
+
+    tv.emit('close');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(phones.every(ws => ws._sent.some(m => m.type === 'TV_GONE' && m.closesIn === 15))).toBe(true);
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(isOpen(env)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(isOpen(env)).toBe(false);
+    expect(env.room.game).toBeNull();
+    for (const ws of phones) expect(ws.close).toHaveBeenCalledWith(4004, 'The TV closed the room');
+  });
+
+  it('keeps the room when the TV comes back in time, and counts from zero the next time', async () => {
+    const env = makeEnv();
+    const phone = connectPlayer(env, 'Ada');
+    connectTv(env).emit('close');
+    await vi.advanceTimersByTimeAsync(15_000);
+    const back = connectTv(env);
+    expect(types(phone)).toContain('TV_BACK');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(isOpen(env)).toBe(true);
+    back.emit('close');
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(isOpen(env)).toBe(true);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(isOpen(env)).toBe(false);
+  });
+
+  it('says nothing to the phones about a quick refresh', async () => {
+    const env = makeEnv();
+    const phone = connectPlayer(env, 'Ada');
+    connectTv(env).emit('close');
+    await vi.advanceTimersByTimeAsync(3_000);
+    connectTv(env);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(isOpen(env)).toBe(true);
+    expect(types(phone)).not.toContain('TV_GONE');
+    expect(types(phone)).not.toContain('TV_BACK');
+  });
+
+  it('keeps a room with a second TV, a pot room, and a room that never had a TV', async () => {
+    const second = makeEnv();
+    const tv = connectTv(second);
+    connectTv(second);
+    const phone = connectPlayer(second, 'Ada');
+    tv.emit('close');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(isOpen(second)).toBe(true);
+    expect(types(phone)).not.toContain('TV_GONE');
+
+    const pot = makeEnv();
+    const potTv = connectTv(pot);
+    pot.room.pot = {};
+    potTv.emit('close');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(isOpen(pot)).toBe(true);
+
+    const none = makeEnv();
+    connectPlayer(none, 'Ada').emit('close');
+    connectPlayer(none, 'Bo');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(isOpen(none)).toBe(true);
+  });
+});
