@@ -5,7 +5,7 @@
   'use strict';
 
   const RAD = Math.PI / 180;
-  const RANGES = [60, 90, 130];  // degrees to full lock; the player chooses, 90 to begin with
+  const RANGE = { least: 35, first: 95, most: 120 };  // degrees each way to full lock: 190 from side to side, until calibration finds the player's own
   const DEAD = 1.6 * RAD;        // hands are never quite still
   const STILL_S = 0.7;
   const near = a => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
@@ -14,8 +14,8 @@
   function curve(angle, full) {
     const a = Math.abs(angle);
     if (a <= DEAD) return 0;
-    const t = Math.min(1, (a - DEAD) / ((full || RANGES[1] * RAD) - DEAD));
-    return Math.sign(angle) * (0.62 * t + 0.38 * t * t);
+    const t = Math.min(1, (a - DEAD) / ((full || RANGE.first * RAD) - DEAD));
+    return Math.sign(angle) * (0.8 * t + 0.2 * t * t);
   }
 
   function createWheel() {
@@ -23,7 +23,7 @@
       side: 1,             // which long side is up: 1 the right one, -1 the left one
       angle: 0,            // how far the phone is turned, clockwise, radians
       middle: 0,           // the player's own straight ahead
-      full: RANGES[1] * RAD, // turned this far is full lock
+      full: RANGE.first * RAD, // turned this far is full lock
       ready: false, upright: false, flat: false, hasPose: false, still: 0,
     };
     let turned = 0;
@@ -82,6 +82,40 @@
   }
 
   /**
+   * Finds straight ahead and how far this player likes to turn: hold still, turn left, turn right.
+   * Full lock is a little inside what they showed, so it is reached without straining.
+   * update(now) -> 'centre' | 'left' | 'right' | 'done'; progress 0..1 of the step.
+   */
+  function createCalibration(wheel, quick) {
+    const c = { step: 'centre', progress: 0, range: null };
+    let top = 0, topAt = 0, first = 0;
+    const next = (step, now) => { c.step = step; c.progress = top = 0; topAt = now; };
+    wheel.ready = false; wheel.still = 0;
+    c.update = now => {
+      if (c.step === 'centre') {
+        c.progress = Math.min(1, wheel.still / STILL_S);
+        if (wheel.ready) next(quick ? 'done' : 'left', now);
+      } else if (c.step !== 'done') {
+        const a = wheel.turned() * (c.step === 'left' ? -1 : 1) / RAD;
+        if (a > top + 1) { top = a; topAt = now; }
+        c.progress = Math.min(1, Math.max(0, a) / 60);
+        // Far enough, and then held there or on the way back
+        if (top > 25 && (now - topAt > 0.45 || a < top - 12)) {
+          if (c.step === 'left') { first = top; next('right', now); }
+          else {
+            c.range = Math.round(Math.min(RANGE.most, Math.max(RANGE.least, Math.min(first, top) * 0.85)));
+            wheel.full = c.range * RAD;
+            next('done', now);
+          }
+        }
+      }
+      return c.step;
+    };
+    c.skip = () => { if (!wheel.ready) wheel.centre(); c.step = 'done'; };
+    return c;
+  }
+
+  /**
    * How far the page must be turned (degrees, clockwise) to stand upright for someone holding the
    * phone with `side` up, when the browser itself has turned it by screenAngle.
    */
@@ -93,5 +127,5 @@
   /** A pedal: where on its height the thumb is, 0 at the bottom. The outer parts are all or nothing. */
   function pedal(part) { return Math.max(0, Math.min(1, (part - 0.14) / 0.68)); }
 
-  window.SH_RACE_WHEEL = { createWheel, curve, pageTurn, pedal, RANGES };
+  window.SH_RACE_WHEEL = { createWheel, curve, createCalibration, pageTurn, pedal, RANGE };
 })();

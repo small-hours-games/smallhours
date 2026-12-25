@@ -38,7 +38,7 @@
       let top = 90;
       for (let d = 0; d < 130; d += track.gap * 3) {
         const p = S[track.wrap((car.at || 0) + Math.round(d / track.gap))];
-        const corner = Math.sqrt(car.spec.grip * G * 0.8 * skill * skill / Math.max(0.0022, Math.abs(p.bend)));
+        const corner = Math.sqrt(car.spec.grip * car.spec.bite * G * 0.55 * skill * skill / Math.max(0.0022, Math.abs(p.bend)));
         top = Math.min(top, Math.sqrt(corner * corner + 2 * 9.5 * skill * d));
       }
       const spare = top - car.u;
@@ -71,10 +71,12 @@
     });
 
     /** Newest input from a person's phone. */
-    race.drive = (id, steer, throttle, brake) => {
+    /** rate: how fast the wheel is being turned, a second; it bridges the moment until the next message. */
+    race.drive = (id, steer, throttle, brake, rate) => {
       const car = race.cars.find(c => c.id === id);
       if (!car || car.bot) return;
       car.input.steer = clamp(steer, -1, 1); car.input.throttle = clamp(throttle, 0, 1); car.input.brake = clamp(brake, 0, 1);
+      car.input.rate = clamp(rate || 0, -12, 12);
       car.heard = race.clock;
     };
 
@@ -202,7 +204,8 @@
         car.away = !car.bot && race.clock - car.heard > NOBODY_S && race.clock > NOBODY_S;
         const self = car.bot || car.away || car.finished;
         const wish = self ? car.driver(car, race.cars) : car.input;
-        input.steer = wish.steer; input.brake = wish.brake; input.throttle = car.finished ? wish.throttle * 0.6 : wish.throttle;
+        const ahead = wish === car.input && wish.rate ? wish.rate * Math.min(0.08, race.clock - car.heard + 0.03) : 0;
+        input.steer = clamp(wish.steer + ahead, -1, 1); input.brake = wish.brake; input.throttle = car.finished ? wish.throttle * 0.6 : wish.throttle;
         tow(car);
         const mark = race.events.length;
         car.step(input, track.ground, race.events);

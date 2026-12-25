@@ -12,10 +12,11 @@
 
   const G = 9.81, DT = 1 / 120;
   const CAR = {
-    mass: 1150, inertia: 1750, front: 1.22, rear: 1.32, track: 1.62, cg: 0.46,
+    mass: 1150, inertia: 1750, front: 1.22, rear: 1.32, track: 1.62, cg: 0.32,
     halfL: 2.05, halfW: 0.92,
     power: 285e3, pull: 10800, drag: 1.28, roll: 190, brake: 17800, reverse: 5200,
     grip: 1.62,                // tyres of a cartoon car: about one and a half times real road tyres
+    bite: 1.9,                 // and that much more of it sideways: it turns harder than it brakes
     lock: 0.58,                // most the front wheels turn, radians
     boost: 6200,
   };
@@ -24,8 +25,9 @@
     counterFrom: 0.05, counterFull: 0.2,
     spinFrom: 0.72, spinHold: 9,  // past this angle the car is held back from spinning round
     rearBrake: 0.3, rearBrakeTurn: 0.34,   // share of the braking at the rear: straight on, and more with the wheel turned
-    rearSure: 1.16, rearLoose: 0.94,   // grip of the rear against the front: planted, and once it has been provoked
+    rearSure: 1.16, rearLoose: 0.86,   // grip of the rear against the front: planted, and once it has been provoked
     angle: 0.2, angleTurn: 0.47,       // angle of a drift: a little turn of the wheel holds a small one, full lock a big one
+    turnIn: 11, turnMost: 2.5,         // while the rear grips the car turns as fast as the wheel asks: how firmly, and the limit (rad/s)
     hold: 26, calm: 7,                 // how firmly it does
     slideKeep: 0.55,           // how much of the speed a drift would cost is given back while on the throttle
   };
@@ -90,7 +92,7 @@
         // A flick from one side to the other keeps the charge; straight driving cashes it in.
         d.on = false;
         d.rest = (d.rest || 0) + DT;
-        if (d.rest > 0.22) {
+        if (d.rest > (Math.abs(car.steer) > 0.75 && car.loose > 0 ? 0.6 : 0.22)) {
           if (d.tier) { car.boost = Math.max(car.boost, DRIFT.gives[d.tier - 1]); events?.push({ type: 'boost', tier: d.tier }); }
           d.charge = d.tier = d.time = d.rest = 0;
         }
@@ -117,10 +119,10 @@
       // --- Steering. Full lock asks for the most the tyres can give at this speed, never more, so the
       // whole turn of the phone is useful at any speed.
       const slide = fast > 2 ? Math.atan2(car.v, fast) : 0;
-      const limit = Math.min(c.lock, 0.14 + base * c.grip * G / Math.max(20, car.u * car.u) * 1.08);
+      const limit = Math.min(c.lock, 0.12 + base * c.grip * c.bite * G / Math.max(20, car.u * car.u));
       const follow = AID.counter * ramp(Math.abs(slide), AID.counterFrom, AID.counterFull) * (car.u > 0 ? 1 : 0);
       const want = clamp(-steer * limit + slide * follow, -c.lock, c.lock);
-      car.turn += clamp((want - car.turn) * 0.3, -0.075, 0.075);
+      car.turn += clamp((want - car.turn) * 0.45, -0.12, 0.12);
 
       // --- Ground
       const under = ground(car.x, car.z, car);
@@ -151,7 +153,8 @@
       const provoke = Math.max(ramp(brake * steering, 0.12, 0.45), ramp(throttle * Math.abs(steer), 0.75, 1) * (1 - ramp(car.u, 9, 15)) * ramp(car.u, 4, 7) * 0.8);
       const size0 = Math.abs(slide), kept = car.drift.on && size0 > DRIFT.keep && (throttle > 0.2 || size0 > 0.3) && steer * slide > 0.05 * size0;
       if (provoke > car.loose) car.loose += (provoke - car.loose) * 0.16;
-      else if (!kept) car.loose = Math.max(0, car.loose - DT * 2.6);
+      // Thrown over to the other side with full opposite lock, the tail stays loose on its way.
+      else if (!kept) car.loose = Math.max(0, car.loose - DT * (car.drift.charge > 0 && throttle > 0.2 && Math.abs(steer) > 0.75 && steer * slide < 0 ? 0.5 : 2.6));
       const rearShare = AID.rearBrake + AID.rearBrakeTurn * steering;
       const drive = car.reverse ? -brake * c.reverse * (car.u < -9 ? 0 : 1) : throttle * Math.min(c.pull, c.power / Math.max(8, fast)) * (car.u < -0.5 ? 1.6 : 1);
       const push = car.boost > 0 ? c.boost : 0;
@@ -180,7 +183,7 @@
         const gives = clamp(asks, -most, most);
         // What is left for holding the line. Spinning or locked rear wheels keep about a third.
         const left = front ? Math.sqrt(1 - Math.min(0.8, used * used * 0.8)) : Math.sqrt(1 - Math.min(0.9, used * used * (0.22 + 0.6 * car.loose)));
-        const holds = -hold * left * tyre(slip);
+        const holds = -hold * c.bite * (1 - (0.3 + 0.12 * (1 - ramp(car.u, 14, 25))) * car.loose) * left * tyre(slip);
         w.locked = used > 0.98;
         w.slide = car.air ? 0 : Math.min(1, Math.max(ramp(Math.abs(slip), 0.13, 0.42), w.locked ? ramp(used, 0.98, 1.5) * 0.8 : 0)) * ramp(Math.abs(px) + Math.abs(py), 2, 9);
         w.spin = roll;
@@ -214,6 +217,12 @@
         }
       }
       spin -= c.inertia * car.r * (car.air ? 0.6 : 0.9);
+      // The whole wheel counts: half the wheel is half of what the tyres can do at this speed.
+      if (!car.air && car.u > 3) {
+        const holdsRoad = (SURFACE[car.wheels[0].surface] || SURFACE.road).grip * (1 - 0.45 * brake);
+        const asked = -steer * Math.min(AID.turnMost, 0.88 * c.bite * c.grip * G * holdsRoad / car.u, car.u / 6);
+        spin += c.inertia * (asked - car.r) * AID.turnIn * (1 - Math.max(car.loose, provoke)) * (car.drift.on ? 1 - ramp(car.loose, 0, 0.25) : 1) * ramp(car.u, 3, 7);
+      }
 
       const ax = fx / c.mass, ay = fy / c.mass;
       car.u += (ax + car.r * car.v) * DT;
@@ -229,7 +238,7 @@
       car.ay += (ay - car.ay) * 0.085;
       // The body on its springs
       car.pitchV += ((-car.ax * 0.0072 - car.pitch) * 95 - car.pitchV * 11) * DT;
-      car.rollV += ((car.ay * 0.0088 - car.roll) * 95 - car.rollV * 11) * DT;
+      car.rollV += ((car.ay * 0.0062 - car.roll) * 95 - car.rollV * 11) * DT;
       car.pitch += car.pitchV * DT;
       car.roll += car.rollV * DT;
 

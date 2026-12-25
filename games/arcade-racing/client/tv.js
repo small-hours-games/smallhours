@@ -7,11 +7,11 @@
   const { createRace } = window.SH_RACE;
   const { createView } = window.SH_RACE_VIEW;
   const audio = window.SH_RACE_AUDIO;
-  const CARS = 6, WAIT_S = 15, RESEND_S = 1.2, AFTER_FIRST_S = 40, INFO_S = 0.5;
+  const CARS = 6, WAIT_S = 25, RESEND_S = 1.2, AFTER_FIRST_S = 40, INFO_S = 0.5;
   const NAMES = ['Nova', 'Glitch', 'Byte', 'Turbo', 'Echo', 'Dash'];
 
   let app = null, last = null, raf = null, muted = false, report = null, clock = 0, counted = 9, infoAt = 0, hudAt = 0;
-  let aimed = {}, started = false;
+  let aiming = {}, aimed = {}, started = false;
 
   const nameOf = id => (state.playerNames || {})[id] || last?.playerNames?.[id] || 'Player';
   const num = (v, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0);
@@ -20,7 +20,9 @@
   function fromPhone(id, d) {
     if (!d || d.type !== 'drive') return;
     if (d.a) aimed[id] = true;
-    app?.race.drive(id, num(d.s, -1, 1), num(d.g, 0, 1), num(d.b, 0, 1));
+    if (typeof d.c === 'string') aiming[id] = d.c;
+    app?.race.drive(id, num(d.s, -1, 1), num(d.g, 0, 1), num(d.b, 0, 1), num(d.w, -12, 12));
+    if (app && d.e) app.lag = Math.round(performance.now() - d.e);
   }
   function tell(id, payload, sure) {
     if (!link.send(id, payload) || sure) send({ type: 'RTC_SIGNAL', toPlayerId: id, signal: { rcOut: payload } });
@@ -72,7 +74,7 @@
   function waiting() {
     const missing = app.people.filter(c => !aimed[c.id]);
     if (!missing.length || clock > WAIT_S) { started = true; return; }
-    for (const c of app.people) call(c, aimed[c.id] ? `Waiting for ${nameOf(missing[0].id)}` : 'Hold your phone sideways', 0.3);
+    for (const c of app.people) call(c, aimed[c.id] ? `Waiting for ${nameOf(missing[0].id)}` : aiming[c.id] === 'left' ? 'Turn left as far as you like' : aiming[c.id] === 'right' ? 'Now turn right' : 'Hold your phone sideways', 0.3);
   }
 
   function happened(e) {
@@ -116,7 +118,7 @@
     });
     if (clock > infoAt) {
       infoAt = clock + INFO_S;
-      for (const c of people) link.send(c.id, { type: 'state', place: c.place, of: race.cars.length, lap: Math.min(race.laps, c.lap + 1), laps: race.laps });
+      for (const c of people) link.send(c.id, { type: 'state', t: performance.now(), place: c.place, of: race.cars.length, lap: Math.min(race.laps, c.lap + 1), laps: race.laps });
     }
   }
 
@@ -151,7 +153,7 @@
       if (ms > 21) late += 1;
       if (t - mark > 1000) {
         app.rate = { fps: Math.round(frames * 1000 / (t - mark)), late, calls: app.view.renderer.info.render.calls, pixels: app.view.renderer.domElement.width + 'x' + app.view.renderer.domElement.height };
-        if (app.fps) put(app.fps, `${app.rate.fps} fps, ${late} late, ${app.rate.pixels}`);
+        if (app.fps) put(app.fps, `${app.rate.fps} fps, ${late} late, ${app.rate.pixels}, phone ${app.lag ?? '-'} ms there and back`);
         frames = late = 0; mark = t;
       }
     };
@@ -183,6 +185,7 @@
     app = last = raf = report = null;
     window.__race = null;
     aimed = {};
+    aiming = {};
     started = false;
     clock = infoAt = hudAt = 0;
     counted = 9;

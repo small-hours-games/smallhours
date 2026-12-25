@@ -72,6 +72,16 @@ describe('driving', () => {
     }
   });
 
+  it('answers the wheel at once and turns hard', () => {
+    for (const [u, rate] of [[20, 70], [30, 50], [42, 36]]) {
+      const car = at(u), turned = [];
+      drive(car, 1, (t, c) => { turned.push(Math.abs(deg(c.r))); return { steer: 1, throttle: 0.6 }; });
+      const most = turned.at(-1);
+      expect(most, `${u} m/s`).toBeGreaterThan(rate);
+      expect(turned.findIndex(r => r > most * 0.8) * DT, `${u} m/s`).toBeLessThan(0.12);
+    }
+  });
+
   it('a little more wheel is always a tighter turn', () => {
     for (const u of [15, 25, 35]) {
       const turned = [0.15, 0.3, 0.45, 0.6].map(steer => { const c = at(u); drive(c, 1.2, { steer, throttle: 0.4 }); return -c.h; });

@@ -123,7 +123,7 @@
     });
 
     const areas = windows(people.length);
-    const views = people.map((car, i) => ({ car, area: areas[i], camera: new THREE.PerspectiveCamera(60, 1, 0.3, 520), h: car.h, dist: 6, shake: 0, fov: 60, look: 0, dip: 0, at: null }));
+    const views = people.map((car, i) => ({ car, area: areas[i], camera: new THREE.PerspectiveCamera(60, 1, 0.3, 520), h: car.h, dist: 6, shake: 0, fov: 60, look: 0, at: null }));
 
     const view = { THREE, scene, renderer, camera: views[0].camera, views, bodies, areas };
     view.governor = S.createFrameGovernor(resize);
@@ -196,15 +196,14 @@
     /** Behind the car, looking where it is going: in a drift that shows the car from the side a little. */
     function follow(v, dt) {
       const car = v.car, b = bodies[car.index], split = people.length === 2;
-      const travel = car.u > 5 ? b.h + car.drift.angle * 0.62 : b.h;
+      const travel = car.u > 5 ? b.h + car.drift.angle * 0.62 + car.r * 0.05 : b.h;     // it looks into the turn
       let turn = travel - v.h;
       turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
-      v.h += turn * (1 - Math.exp(-dt * (car.u > 5 ? 7.5 : 4)));
+      v.h += turn * (1 - Math.exp(-dt * (car.u > 5 ? 15 : 6)));
       const fast = clamp(car.u / 58, 0, 1.15);
       // It falls back under power, comes closer under braking, and jumps back on a boost.
       const far = (split ? 6.6 : 5.9) + fast * 1.1 + clamp(car.ax * 0.05, -0.7, 0.8) + (car.boost > 0 ? 0.7 : 0);
       v.dist += (far - v.dist) * (1 - Math.exp(-dt * 5));
-      v.dip += ((car.y - b.y) * 0 - v.dip) * dt;
       const wantFov = (split ? 66 : 58) + fast * 14 + (car.boost > 0 ? 9 : 0);
       v.fov += (wantFov - v.fov) * (1 - Math.exp(-dt * 4));
       v.shake = Math.max(0, v.shake - dt * 2.6);
