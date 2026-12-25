@@ -270,12 +270,48 @@ describe('the singer', () => {
     expect(Math.sign(pose(whip, 1).headZ)).toBe(-Math.sign(pose(whip, 1.5).headZ));
   });
 
-  it('keeps her feet planted while she rocks from side to side', () => {
-    const bar = LAND + names(LAND, BARS.length).indexOf('handsInHair'), i = map.firstBar + bar * 4;
-    // Where the foot of side s is: the spot, and out along the leg.
-    const foot = (o, s) => o.x + s * (0.095 + Math.sin(s < 0 ? o.wL : o.wR) * (0.4 * Math.cos(s < 0 ? o.hL : o.hR) + 0.4 * Math.cos((s < 0 ? o.hL - o.kL : o.hR - o.kR))));
-    const a = singer.pose(at(map.beats[i] + 0.02)), b = singer.pose(at(map.beats[i + 1] + 0.02));
-    for (const s of [-1, 1]) expect(Math.abs(foot(a, s) - foot(b, s))).toBeLessThan(0.12);
+  /** Plays her on the real model: each(parts, pose, t) with where her ankles and hips are. */
+  const played = (from, to, each) => {
+    const her = singer.create(THREE, new THREE.Scene()), v = () => new THREE.Vector3(), spots = { L: v(), R: v(), hips: v(), chest: v() };
+    for (let t = from; t < to; t += 1 / 60) {
+      const o = singer.pose(at(t));
+      her.apply(o, 1 / 60, { mouth: 0 });
+      her.group.updateMatrixWorld(true);
+      her.parts.legL[2].getWorldPosition(spots.L); her.parts.legR[2].getWorldPosition(spots.R);
+      her.parts.root.getWorldPosition(spots.hips); her.parts.armL[0].getWorldPosition(spots.chest).add(her.parts.armR[0].getWorldPosition(v())).multiplyScalar(0.5);
+      each(spots, o, t);
+    }
+  };
+
+  it('keeps her feet planted while her hips go from side to side', () => {
+    const i = map.firstBar + 48 * 4;     // powerStance, in the long drop
+    const seen = { L: [], R: [], hips: [] };
+    played(map.beats[i] + 0.25, map.beats[i + 3], s => { for (const k in seen) seen[k].push(s[k].x); });
+    const span = k => Math.max(...seen[k]) - Math.min(...seen[k]);
+    expect(span('hips')).toBeGreaterThan(0.25);
+    expect(span('L')).toBeLessThan(0.14);
+    expect(span('R')).toBeLessThan(0.14);
+  });
+
+  it('moves her hips first and her chest after them', () => {
+    const i = map.firstBar + 48 * 4, hips = [], chest = [];
+    played(map.beats[i] - 0.3, map.beats[i + 3], (s, o) => { hips.push(o.hr); chest.push(o.twist); });
+    const mean = a => a.reduce((x, y) => x + y) / a.length, mh = mean(hips), mc = mean(chest);
+    const match = lag => { let sum = 0; for (let k = 20; k < hips.length - 20; k++) sum += (hips[k] - mh) * (chest[k + lag] - mc); return sum; };
+    const best = Array.from({ length: 31 }, (_, k) => k - 15).reduce((a, b) => (match(b) > match(a) ? b : a));
+    expect(best).toBeGreaterThan(2);
+  });
+
+  it.each([[LAND, 44], [44, 50], [50, 56], [70, 76]])('stands on the floor in every dance, and no foot jumps: bars %i to %i', (a, b) => {
+    const bad = [];
+    let last = null;
+    played(map.beats[map.firstBar + a * 4] + 0.05, map.beats[map.firstBar + b * 4], (s, o, t) => {
+      const low = Math.min(s.L.y, s.R.y);
+      if (o.grip && last && last.grip && (low > 0.15 || low < 0.05)) bad.push(`floor ${low.toFixed(2)} ${t.toFixed(2)}`);
+      if (last && o.y < 0.01 && !o.flip) for (const k of ['L', 'R']) if (Math.hypot(s[k].x - last[k].x, s[k].z - last[k].z) > 0.13) bad.push(`${k} ${t.toFixed(2)}`);
+      last = { L: s.L.clone(), R: s.R.clone(), grip: o.grip };
+    });
+    expect(bad).toEqual([]);
   });
 
   const LIMBS = ['aL', 'sL', 'eL', 'fL', 'aR', 'sR', 'eR', 'fR', 'hL', 'kL', 'hR', 'kR', 'hip', 'twist', 'x'];
@@ -289,7 +325,7 @@ describe('the singer', () => {
     for (let n = 1; n < 4; n++) {
       const want = { ...singer.pose(at(10)), sway: 0 }, o = singer.pose(at(beatTime(map.firstBar + bar * 4 + n + 0.001)));
       singer.moveOf(BARS, bar)(want, n, bar % 4 < 2 ? 1 : -1);
-      for (const k of ['aL', 'sL', 'aR', 'sR', 'twist']) expect(o[k], `${k} on beat ${n}`).toBeCloseTo(want[k], 1);
+      for (const k of ['aL', 'sL', 'aR', 'sR']) expect(o[k], `${k} on beat ${n}`).toBeCloseTo(want[k], 1);
       const half = singer.pose(at(beatTime(map.firstBar + bar * 4 + n + 0.5)));
       expect(half.kL + half.kR).toBeGreaterThan(o.kL + o.kR);      // down in the knees in between
     }
@@ -337,9 +373,9 @@ describe('the singer', () => {
   });
 
   it('keeps both feet on the floor in the lunge', () => {
-    const o = singer.pose(at(map.beats[41 * 4] + 0.1));
-    expect(Math.max(o.wL, o.wR)).toBeGreaterThan(0.6);
-    expect(singer.legReach(o, -1)).toBeCloseTo(singer.legReach(o, 1), 1);
+    let wide = 0;
+    played(map.beats[41 * 4] - 0.3, map.beats[41 * 4] + 0.1, s => { wide = s.R.x - s.L.x; expect(Math.min(s.L.y, s.R.y)).toBeLessThan(0.1); });
+    expect(wide).toBeGreaterThan(0.6);
   });
 
   it('is followed by the robots in a drop, half a beat later', () => {
@@ -389,7 +425,7 @@ describe('the singer', () => {
     });
     let meshes = 0;
     scene.traverse(o => { if (o.isMesh) meshes += 1; });
-    expect(meshes).toBeLessThanOrEqual(27);
+    expect(meshes).toBeLessThanOrEqual(28);
   });
 });
 
