@@ -1,0 +1,67 @@
+// Sensor Lab, controls: the parts of the control tests that are plain maths, shared by phone and TV.
+// They answer one question: which ways of using a phone are good enough to build a game on?
+(function () {
+  'use strict';
+
+  var TESTS = [
+    { id: 'delay', name: 'Delay', icon: '⏱️' },
+    { id: 'point', name: 'Point at the TV', icon: '🎯' },
+    { id: 'shake', name: 'Shake', icon: '🫨' },
+    { id: 'draw', name: 'Draw', icon: '✏️' },
+    { id: 'mic', name: 'Microphone', icon: '🎤' },
+    { id: 'buzz', name: 'Vibration', icon: '📳' },
+  ];
+  // Where the targets are on the TV, 0..1 from the top left. The last one is hit blind: the dot is hidden.
+  var TARGETS = [[0.2, 0.25], [0.8, 0.7], [0.75, 0.2], [0.25, 0.75], [0.5, 0.5]];
+  var WIDE = 40, HIGH = 24;      // degrees of phone movement from edge to edge
+
+  function short(deg) { var a = ((deg % 360) + 360) % 360; return a > 180 ? a - 360 : a; }
+
+  /** Which way the top edge of the phone points: yaw to the left and pitch up, in degrees. */
+  function aim(o) {
+    var r = Math.PI / 180, a = (o.alpha || 0) * r, b = (o.beta || 0) * r;
+    var x = -Math.sin(a) * Math.cos(b), y = Math.cos(a) * Math.cos(b), z = Math.sin(b);
+    return { yaw: Math.atan2(-x, y) / r, pitch: Math.asin(Math.max(-1, Math.min(1, z))) / r };
+  }
+  /** The spot on the TV, 0..1, for an aim, when `centre` was the aim at the middle of the screen. */
+  function spot(now, centre) {
+    var x = 0.5 - short(now.yaw - centre.yaw) / WIDE, y = 0.5 - (now.pitch - centre.pitch) / HIGH;
+    return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+  }
+  /** How far off a shot is, in percent of the width of the screen. */
+  function missBy(p, target) { return 100 * Math.hypot(p.x - target[0], (p.y - target[1]) * 9 / 16); }
+
+  /** Counts shakes, there and back being one. feed(acceleration without gravity, ms) returns the count. */
+  function shakeCounter() {
+    var last = null, at = -1000, turns = 0;
+    return function (a, t) {
+      var size = Math.hypot(a.x, a.y, a.z);
+      if (size < 12 || t - at < 60) return Math.floor(turns / 2);
+      if (!last || (a.x * last.x + a.y * last.y + a.z * last.z) / size < -0.3) {
+        last = { x: a.x / size, y: a.y / size, z: a.z / size }; at = t; turns += 1;
+      }
+      return Math.floor(turns / 2);
+    };
+  }
+
+  function sorted(list) { return list.slice().sort(function (a, b) { return a - b; }); }
+  function median(list) { return list.length ? sorted(list)[Math.floor(list.length / 2)] : null; }
+  function high(list) { return list.length ? sorted(list)[Math.min(list.length - 1, Math.floor(list.length * 0.9))] : null; }
+
+  /** One line for people about a finished test. */
+  function sum(id, r) {
+    if (!r) return '';
+    if (r.error) return r.error;
+    if (id === 'delay') return r.median + ' ms there and back (slowest tenth ' + r.slow + ' ms), ' + r.lost + ' lost';
+    if (id === 'point') return 'off by ' + r.miss + '% of the screen, blind ' + r.blind + '%, ' + r.seconds + ' s a target';
+    if (id === 'shake') return r.count + ' of 10 counted, hardest ' + r.peak + ' m/s²';
+    if (id === 'draw') return r.points + ' points in ' + r.strokes + ' lines, ' + r.rate + ' a second';
+    if (id === 'mic') return 'quiet ' + r.quiet + ' dB, loud ' + r.loud + ' dB, allowed after ' + r.asked + ' s';
+    if (id === 'buzz') return r.felt ? 'felt' : r.supported ? 'supported, but not felt' : 'not supported';
+    return '';
+  }
+
+  var api = { TESTS: TESTS, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
+  if (typeof SH !== 'undefined') SH.controlTests = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})();

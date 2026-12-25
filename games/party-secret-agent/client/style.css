@@ -1,0 +1,42 @@
+/* Secret Agent: phone and TV */
+.sa-phone { gap: 12px; }
+.sa-pills { display: flex; gap: 6px; }
+.sa-title { font: 600 1.9rem/1.1 'Fredoka', system-ui, sans-serif; text-align: center; color: #fff; margin: 10px 0 0; overflow-wrap: anywhere; }
+.sa-sub { text-align: center; color: #b9c5e2; font-size: 1rem; margin: 0; }
+.sa-card {
+  width: 100%; min-height: 190px; border-radius: 24px; border: 2px solid #34467a; background: #13234a; color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.sa-card[hidden] { display: none; }
+.sa-card.sa-open { background: #1b2e5c; border-color: #facc15; }
+.sa-topic { font-weight: 700; color: #b9c5e2; }
+.sa-word { font: 600 2.1rem/1.1 'Fredoka', system-ui, sans-serif; color: #facc15; overflow-wrap: anywhere; }
+.sa-hold { color: #b9c5e2; font-size: 0.95rem; }
+.sa-body { flex: 1; min-height: 0; overflow-y: auto; }
+.sa-main { width: 100%; background: #facc15; color: #0b1530; }
+.sa-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sa-choices .tc-btn { overflow-wrap: anywhere; }
+.sa-gain { text-align: center; font: 600 4rem/1.2 'Fredoka', system-ui, sans-serif; color: #facc15; margin: 12px 0 0; }
+
+.sa-tv { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px 28px; color: #fff; text-align: center; }
+.sa-tv-top { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 1.5rem; color: #b9c5e2; }
+.sa-tv-top b { color: #fff; }
+.sa-tv-time { font-size: 2.4rem; font-weight: 800; color: #facc15; min-width: 2ch; }
+.sa-tv-title { font: 600 3.9rem/1.05 'Fredoka', system-ui, sans-serif; margin: 0; overflow-wrap: anywhere; }
+.sa-tv-sub { font-size: 1.7rem; color: #b9c5e2; margin: 0; }
+.sa-tv-sub b { color: #facc15; font-size: 1.25em; }
+.sa-tv-words { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.sa-tv-words span { padding: 10px 20px; border-radius: 14px; background: #1b2e5c; font-weight: 700; font-size: 1.4rem; }
+.sa-tv-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 8px; }
+.sa-tile { width: 168px; padding: 12px; border-radius: 20px; background: #13234a; border: 3px solid #22335f; }
+.sa-tile-av { width: 72px; height: 72px; margin: 0 auto 6px; font-size: 3rem; line-height: 72px; }
+.sa-tile-av svg { width: 100%; height: 100%; }
+.sa-tile-name { font-weight: 800; font-size: 1.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-tile-foot { min-height: 1.6em; display: flex; justify-content: center; gap: 12px; font-size: 1.1rem; color: #b9c5e2; }
+.sa-tile-foot b { color: #facc15; }
+.sa-many .sa-tile { width: 142px; padding: 8px; }
+.sa-many .sa-tile-av { width: 48px; height: 48px; font-size: 2rem; line-height: 48px; margin-bottom: 2px; }
+.sa-tile.sa-spoke { opacity: 0.6; }
+.sa-tile.sa-now { border-color: #facc15; background: #1b2e5c; }
+.sa-tile.sa-agent { border-color: #fb7185; background: #4a1d35; }

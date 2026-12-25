@@ -12,6 +12,7 @@ var SH_SECTIONS = [
   { id: 'quiz', title: 'Quiz games', hint: 'Answer on your phone', color: '#38bdf8' },
   { id: 'card', title: 'Card games', hint: 'Your hand is on your phone', color: '#fb7185' },
   { id: 'arcade', title: 'Action games', hint: 'Your phone is the controller', color: '#c084fc' },
+  { id: 'party', title: 'Party games', hint: 'Talk, bluff and laugh', color: '#4ade80' },
   { id: 'more', title: 'More games', hint: '', color: '#facc15' },
 ];
 

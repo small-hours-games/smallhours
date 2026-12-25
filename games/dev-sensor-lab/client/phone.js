@@ -31,6 +31,7 @@
     p2pState: 'off', // off | connecting | open | closed
     p2pIsLan: false,
     linkCheckAt: 0,
+    test: null,          // the running control test: it has the connection to itself
   };
 
   function round1(n) { return Math.round(n * 10) / 10; }
@@ -181,7 +182,7 @@
   }
 
   function sendSnapshot(force) {
-    if (!sl.active) return;
+    if (!sl.active || sl.test) return;
     const now = performance.now();
     const p2p = isP2pOpen();
     if (p2p && now - sl.linkCheckAt >= 2000) {
@@ -279,6 +280,7 @@
       gamma: e.gamma ?? 0,
       absolute: !!e.absolute,
     };
+    if (sl.test && sl.test.onAim) sl.test.onAim(sl.rawOrient);
     sendSnapshot(false);
   }
 
@@ -292,6 +294,7 @@
     if (e.rotationRate) {
       sl.rotRate = { alpha: e.rotationRate.alpha ?? 0, beta: e.rotationRate.beta ?? 0, gamma: e.rotationRate.gamma ?? 0 };
     }
+    if (sl.test && sl.test.onMove && sl.accel) sl.test.onMove(sl.accel);
     sendSnapshot(false);
   }
 
@@ -377,7 +380,207 @@
     send({ type: 'GAME_ACTION', action: { type: 'finish' } });
   };
 
+  // ---- Control tests: each shows itself on the TV while it runs, and leaves one line of numbers ----
+  const C = SH.controlTests, LIVE_MS = 50;      // 20 a second: under the server's limit of 30
+  const el = id => document.getElementById(id);
+  const results = {};
+  let myId = null, mic = null;
+
+  function act(type, more) { send({ type: 'GAME_ACTION', action: { type, ...more } }); }
+  function say(text, go) {
+    el('slTestText').textContent = text;
+    el('slTestGo').hidden = !go;
+    if (go) el('slTestGo').textContent = go;
+  }
+  function big(text) { el('slTestBig').hidden = text == null; el('slTestBig').textContent = text ?? ''; }
+  function live(facts, now) {
+    const t = performance.now();
+    if (!sl.test || (!now && t - sl.test.sentAt < LIVE_MS)) return;
+    sl.test.sentAt = t;
+    act('testLive', { test: sl.test.id, live: facts });
+  }
+  function later(fn, ms) { const test = sl.test; test.timers.push(setTimeout(() => { if (sl.test === test) fn(); }, ms)); }
+
+  function drawTests() {
+    const box = el('slTests');
+    if (!box) return;
+    box.innerHTML = C.TESTS.map(t => `<button type="button" class="sl-test-btn${results[t.id] ? ' sl-done' : ''}" onclick="slTestStart('${t.id}')"><span>${t.icon}</span><b>${t.name}</b><small>${results[t.id] ? escapeHtml(C.sum(t.id, results[t.id])) : 'Tap to test'}</small></button>`).join('');
+    box.hidden = !!sl.test;
+    el('slTest').hidden = !sl.test;
+  }
+
+  function endTest() {
+    const test = sl.test;
+    if (!test) return;
+    test.timers.forEach(clearTimeout);
+    if (mic) { mic.stream.getTracks().forEach(t => t.stop()); mic.ctx.close().catch(() => {}); mic = null; }
+    sl.test = null;
+    big(null);
+    if (el('slPad')) el('slPad').hidden = true;
+    act('testLive', { test: null });
+    drawTests();
+  }
+  function done(result) {
+    if (!sl.test) return;
+    results[sl.test.id] = result;
+    act('testResult', { test: sl.test.id, result: { ...result, phone: phoneName() } });
+    endTest();
+  }
+  /** Which kind of phone the numbers belong to, no more than that. */
+  function phoneName() {
+    const ua = navigator.userAgent, ios = /iPhone OS (\d+)|CPU OS (\d+)/.exec(ua), android = /Android (\d+)/.exec(ua);
+    const browser = /CriOS|Chrome/.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : 'browser';
+    return (ios ? 'iPhone, iOS ' + (ios[1] || ios[2]) : android ? 'Android ' + android[1] : 'computer') + ', ' + browser;
+  }
+
+  const RUN = {
+    delay(test) {
+      say('Measuring how long a move takes to the server and back. Just wait.');
+      const sent = {}, times = [];
+      let n = 0;
+      test.onState = msg => { const p = msg.pings?.[myId]; if (sent[p]) { times.push(performance.now() - sent[p]); delete sent[p]; big(Math.round(C.median(times)) + ' ms'); } };
+      const next = () => {
+        if (n < 30) { n += 1; sent[n] = performance.now(); act('ping', { n }); later(next, 120); return; }
+        later(() => done(times.length ? { median: Math.round(C.median(times)), slow: Math.round(C.high(times)), lost: 30 - times.length } : { error: 'nothing came back' }), 700);
+      };
+      later(next, 100);
+    },
+
+    point(test) {
+      // An iPhone asks for the motion sensor at this very tap: wait for the answer.
+      if (!sl.rawOrient || sl.simActive) {
+        say('If the phone asks, allow motion. Waiting for the sensor …');
+        test.waited = (test.waited || 0) + 1;
+        if (sl.permission === 'denied' || test.waited > 60) done({ error: sl.permission === 'denied' ? 'motion not allowed' : 'no motion sensor' });
+        else later(() => RUN.point(test), 250);
+        return;
+      }
+      let centre = null, step = -1, from = 0, at = { x: 0.5, y: 0.5 };
+      const misses = [], times = [];
+      say('Hold the phone like a remote control. Point its top edge at the middle of the TV, then tap.', 'This is the middle');
+      const show = now => live({ step, x: at.x, y: at.y, hits: misses.length }, now);
+      show(true);
+      test.onAim = o => { if (!centre) return; at = C.spot(C.aim(o), centre); show(false); };
+      test.onGo = () => {
+        if (!centre) centre = C.aim(sl.rawOrient);
+        else { misses.push(C.missBy(at, C.TARGETS[step])); times.push(performance.now() - from); }
+        step += 1; from = performance.now();
+        if (step >= C.TARGETS.length) {
+          const blind = misses.pop();
+          times.pop();
+          done({ miss: Math.round(10 * misses.reduce((a, b) => a + b) / misses.length) / 10, blind: Math.round(10 * blind) / 10, seconds: Math.round(times.reduce((a, b) => a + b) / times.length / 100) / 10 });
+          return;
+        }
+        say(step === C.TARGETS.length - 1 ? 'Now without the dot: point at the middle target and tap.' : 'Move the dot to the ring on the TV and tap.', 'Shoot');
+        show(true);
+      };
+    },
+
+    shake(test) {
+      say('Shake the phone exactly 10 times, there and back is one. Then tap Done.', 'Done');
+      const feed = C.shakeCounter();
+      let count = 0, peak = 0;
+      big('0');
+      live({ count }, true);
+      test.onMove = a => {
+        peak = Math.max(peak, Math.hypot(a.x, a.y, a.z));
+        const c = feed(a, performance.now());
+        if (c !== count) { count = c; big(String(c)); live({ count }, true); }
+      };
+      test.onGo = () => done(peak ? { count, peak: Math.round(peak) } : { error: 'no motion sensor' });
+    },
+
+    draw(test) {
+      say('Draw a cat. Watch it appear on the TV, then tap Done.', 'Done');
+      const pad = el('slPad'), pen = pad.getContext('2d');
+      pad.hidden = false;
+      pen.clearRect(0, 0, pad.width, pad.height);
+      Object.assign(pen, { lineWidth: 9, lineCap: 'round', lineJoin: 'round', strokeStyle: '#0f172a' });
+      let wait = [], points = 0, strokes = 0, from = 0, drawn = 0, last = null;
+      live({}, true);
+      act('ink', { add: [], fresh: true });
+      const flush = () => { if (wait.length) act('ink', { add: wait.splice(0, 200) }); later(flush, 66); };
+      later(flush, 66);
+      const spot = e => { const r = pad.getBoundingClientRect(); return [Math.round(1000 * (e.clientX - r.left) / r.width), Math.round(1000 * (e.clientY - r.top) / r.height)].map(v => Math.max(0, Math.min(1000, v))); };
+      const add = p => {
+        if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 8) return;
+        wait.push(p[0], p[1]); points += 1;
+        pen.beginPath(); pen.moveTo(...(last || p).map(v => v * 0.6)); pen.lineTo(p[0] * 0.6, p[1] * 0.6 + 0.01); pen.stroke();
+        last = p;
+      };
+      pad.onpointerdown = e => { if (sl.test !== test) return; e.preventDefault(); pad.setPointerCapture(e.pointerId); if (strokes) wait.push(-1, -1); strokes += 1; last = null; from = performance.now(); add(spot(e)); };
+      pad.onpointermove = e => { if (sl.test === test && last) add(spot(e)); };
+      pad.onpointerup = pad.onpointercancel = () => { if (last) drawn += performance.now() - from; last = null; };
+      test.onGo = () => { if (wait.length) act('ink', { add: wait.splice(0, 200) }); done({ points, strokes, rate: drawn ? Math.round(points / drawn * 1000) : 0 }); };
+    },
+
+    mic(test) {
+      say('The phone will ask for the microphone. The sound stays on your phone: only how loud it is is sent.', 'Start');
+      test.onGo = async () => {
+        test.onGo = null;
+        const from = performance.now();
+        let stream, ctx;
+        try {
+          ctx = new (window.AudioContext || window.webkitAudioContext)();
+          stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        } catch (err) {
+          ctx?.close().catch(() => {});
+          if (sl.test === test) done({ error: err?.name === 'NotAllowedError' ? 'not allowed' : 'no microphone' });
+          return;
+        }
+        if (sl.test !== test) { stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {}); return; }
+        mic = { stream, ctx };
+        await ctx.resume();
+        const asked = Math.round((performance.now() - from) / 100) / 10;
+        const ear = ctx.createAnalyser(), wave = new Float32Array(1024);
+        ear.fftSize = 1024;
+        mic.source = ctx.createMediaStreamSource(stream);      // kept: a browser may drop a source nobody holds
+        mic.source.connect(ear);
+        const quiet = [], loud = [];
+        let into = quiet;
+        const listen = () => {
+          ear.getFloatTimeDomainData(wave);
+          const db = Math.max(-90, 20 * Math.log10(Math.sqrt(wave.reduce((a, v) => a + v * v, 0) / wave.length) || 1e-6));
+          into.push(db);
+          big(Math.round(db) + ' dB');
+          live({ level: Math.max(0, Math.min(1, (db + 70) / 65)), loud: into === loud });
+          later(listen, 60);
+        };
+        say('Be quiet for 3 seconds …');
+        listen();
+        later(() => { into = loud; say('Now shout!'); }, 3000);
+        later(() => done({ quiet: Math.round(C.median(quiet)), loud: Math.round(C.high(loud)), asked }), 6000);
+      };
+    },
+
+    buzz(test) {
+      const supported = typeof navigator.vibrate === 'function';
+      say('Tap, and feel if the phone vibrates.', 'Vibrate');
+      live({}, true);
+      test.onGo = () => {
+        if (supported) navigator.vibrate([120, 80, 120, 80, 300]);
+        say('Did you feel it? Tap here if you did, or stop the test if not.', 'Yes, I felt it');
+        test.onGo = () => done({ supported, felt: true });
+        test.onNo = () => done({ supported, felt: false });
+      };
+    },
+  };
+
+  window.slTestStart = function slTestStart(id) {
+    if (sl.test || !sl.active) return;
+    sl.test = { id, timers: [], sentAt: 0 };
+    drawTests();
+    say('');
+    RUN[id](sl.test);
+  };
+  window.slTestGo = function slTestGo() { sl.test?.onGo?.(); };
+  window.slTestNo = function slTestNo() { if (sl.test?.onNo) sl.test.onNo(); else endTest(); };
+
   function renderSensorLabState(msg) {
+    myId = state.playerId ?? myId;
+    if (sl.active && msg.phase !== 'live') endTest();
+    if (!sl.active) { Object.assign(results, msg.results?.[myId]); drawTests(); }      // also after a reconnect
+    sl.test?.onState?.(msg);
     sl.active = msg.phase === 'live';
     if (sl.active && !sl.pc) startRtc();
     if (sl.active) motion.start();
@@ -390,6 +593,8 @@
     onRtcSignal: handleRtcSignal,
     redraw() { updateLocalPreview(); },
     reset() {
+      endTest();
+      for (const id of Object.keys(results)) delete results[id];
       motion.stop();
       sl.active = false;
       sl.simActive = false;
