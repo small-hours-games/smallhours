@@ -22,10 +22,14 @@
   // aL out and up from the side (3 = straight up), sL swings forward, eL elbow up, fL elbow forward.
   // vL, uL: the wrist, up and forward like eL and fL.
   // hL lifts the leg forward, wL out to the side, kL bends the knee.
+  // While she dances (grip 1) her feet stand on the floor and the legs follow from there: gxL, gyL, gzL is where
+  // the foot is on the stage, tL how far its heel is up. The wave through her body: hr, hy, hp roll, turn and
+  // pitch the hips, bl and bp bend the waist, cl and cp the chest.
   function blank() {
     return { x: 0, y: 0, z: 0, turn: 0, flip: 0, hip: 0, lean: 0, tip: 0, twist: 0, headX: 0, headY: 0, headZ: 0,
       aL: 0.25, sL: 0, eL: 0.2, fL: 0.35, aR: 0.25, sR: 0, eR: 0.2, fR: 0.35,
-      hL: 0, wL: 0.1, kL: 0, hR: 0, wR: 0.1, kR: 0, vL: 0, uL: 0, vR: 0, uR: 0, sway: 0, show: 1, shades: 0 };
+      hL: 0, wL: 0.1, kL: 0, hR: 0, wR: 0.1, kR: 0, vL: 0, uL: 0, vR: 0, uR: 0, sway: 0, show: 1, shades: 0,
+      grip: 0, gxL: 0, gyL: 0, gzL: 0, tL: 0, gxR: 0, gyR: 0, gzR: 0, tR: 0, hr: 0, hy: 0, hp: 0, bl: 0, bp: 0, cl: 0, cp: 0 };
   }
   function crouch(o, c) { o.hL += c * 0.95; o.kL += c * 1.95; o.hR += c * 0.95; o.kR += c * 1.95; o.tip += c * 0.35; }
   function arms(o, a, e, f, s) { o.aL = o.aR = a; o.eL = o.eR = e; o.fL = o.fR = f || 0; o.sL = o.sR = s || 0; }
@@ -319,7 +323,7 @@
   // The four poses around a stretch between two beats stay the same for all of it: the last few stretches are
   // kept, for her, for what trails behind her, and for the robots half a beat later.
   var kept = [], turnOf = 0;
-  for (var slot = 0; slot < 6; slot++) kept.push({ bars: null, at: 0, d: 0, land: 0, keys: [blank(), blank(), blank(), blank()], before: false, next: false });
+  for (var slot = 0; slot < 12; slot++) kept.push({ bars: null, at: 0, d: 0, land: 0, keys: [blank(), blank(), blank(), blank()], before: false, next: false });
   function stretch(loc, x0, d) {
     var at = loc.bar * 4 + x0, one, n;
     for (n = 0; n < kept.length; n++) { one = kept[n]; if (one.at === at && one.d === d && one.bars === loc.bars && one.land === loc.landBar) return one; }
@@ -352,7 +356,73 @@
     flow(trail, loc, from, d);
     o.vL = bend(1.5 * (trail.eL - o.eL)); o.uL = bend(1.5 * (trail.fL - o.fL)); o.vR = bend(1.5 * (trail.eR - o.eR)); o.uR = bend(1.5 * (trail.fR - o.fR));
     TRAILS.forEach(function (part) { o[part] = trail[part]; });
+    wave(o, loc, x, d, p, here);
     return o;
+  }
+
+  // The wave: her hips are ahead of the beat, her chest behind it, and only the arms are right on it. So a
+  // change of weight runs up through her body, instead of all of her arriving at once.
+  var LEAD = 0.14, BEHIND = 0.13, hips = blank(), ribs = blank();
+  function weight(o) { return o.hip + 1.1 * o.sway; }
+  function wave(o, loc, x, d, p, here) {
+    var x0 = x - p * d, late = x - BEHIND * (here.next ? 1 : Math.min(1, 2 * (1 - p)));
+    flow(hips, loc, here.next ? x + LEAD : Math.min(x + LEAD, x0 + d * 0.999), d);
+    flow(ribs, loc, late < x0 && !here.before ? x0 : late, d);
+    var over = weight(hips), after = weight(ribs), roll = 1.2 * over, slide = Math.max(-0.2, Math.min(0.2, 0.7 * (over - after)));
+    o.hip = 1.15 * hips.hip; o.sway = 1.35 * hips.sway; o.lean = ribs.lean; o.tip = ribs.tip; o.twist = ribs.twist;
+    o.hL = hips.hL; o.kL = hips.kL; o.wL = hips.wL; o.hR = hips.hR; o.kR = hips.kR; o.wR = hips.wR;
+    o.hr = roll;
+    // Hips in a circle: they turn into the side they are on their way to.
+    o.hy = Math.max(-0.4, Math.min(0.4, 1.5 * (over - after))) - 0.3 * o.twist;
+    var rest = o.lean - 0.45 * after - roll;
+    o.bl = 0.6 * rest - slide; o.cl = 0.4 * rest + slide;
+    // And from front to back, most to see when she stands sideways.
+    var a = (d < 1 ? 0.09 : 0.07) * (1 + 0.9 * Math.abs(Math.sin(o.turn))), at = TAU * x * (d < 1 ? 1 : 0.5);
+    o.hp = a * Math.sin(at); o.bp = -1.6 * a * Math.sin(at - 0.9); o.cp = 1.3 * a * Math.sin(at - 1.8);
+  }
+
+  // ---- Her feet ----
+  var UPPER = 0.4, LOWER = 0.42, ANKLE = 0.08, WIDE = 0.095;
+  /** Where the angles of a pose put the foot of side s, seen from her hips: x, y and z in out. */
+  function footOf(o, s, out) {
+    var h = s < 0 ? o.hL : o.hR, k = s < 0 ? o.kL : o.kR, w = s < 0 ? o.wL : o.wR, down = UPPER + LOWER * Math.cos(k), back = LOWER * Math.sin(k);
+    out.x = s * (WIDE + Math.sin(w) * down) + o.sway;
+    out.y = -Math.cos(w) * down * Math.cos(h) - back * Math.sin(h);
+    out.z = Math.cos(w) * down * Math.sin(h) - back * Math.cos(h);
+    return out;
+  }
+  function spotAt(loc, bar, n) {
+    if (n >= 4) { bar += 1; n = 0; }
+    var from = spotOf(loc.bars, bar), gone = 0, go = moveOf(loc.bars, bar).go || EVEN;
+    for (var i = 0; i < n; i++) gone += go[i];
+    return from + (spotOf(loc.bars, bar + 1) - from) * gone;
+  }
+  var a0 = {}, a1 = {}, b0 = {}, b1 = {};
+  function stepped(o, L, from, to, p, begin, end, turn, way0, way1) {
+    var k = ease((p - begin) / (end - begin)), far = Math.hypot(to.x + way1 - from.x - way0, to.z - from.z), up = Math.sin(Math.PI * clamp((p - begin) / (end - begin)));
+    var x = mix(from.x, to.x, k), z = mix(from.z, to.z, k);
+    o['gx' + L] = mix(way0, way1, k) + x * Math.cos(turn) + z * Math.sin(turn);
+    o['gz' + L] = z * Math.cos(turn) - x * Math.sin(turn);
+    o['gy' + L] = mix(from.up, to.up, k) + Math.min(0.1, 0.4 * far) * up * up;
+  }
+  /** From the pose of one beat to the next: a foot leaves the floor only to go somewhere, one at a time. */
+  function feet(o, loc, n, p) {
+    var k = stretch(loc, n, 1).keys, way0 = spotAt(loc, loc.bar, n), way1 = spotAt(loc, loc.bar, n + 1);
+    [[k[1], a0, b0], [k[2], a1, b1]].forEach(function (one) {
+      footOf(one[0], -1, one[1]); footOf(one[0], 1, one[2]);
+      var low = Math.min(one[1].y, one[2].y);
+      one[1].up = one[1].y - low < 0.05 ? 0 : one[1].y - low; one[2].up = one[2].y - low < 0.05 ? 0 : one[2].y - low;
+    });
+    // First the foot that is in the air, last the one that ends there, otherwise the one on the side she goes to.
+    var first = a0.up !== b0.up ? (a0.up > b0.up ? -1 : 1) : a1.up !== b1.up ? (a1.up > b1.up ? 1 : -1) : way1 + a1.x + b1.x < way0 + a0.x + b0.x ? -1 : 1;
+    stepped(o, 'L', a0, a1, p, first < 0 ? 0 : 0.45, first < 0 ? 0.55 : 1, o.turn, way0, way1);
+    stepped(o, 'R', b0, b1, p, first < 0 ? 0.45 : 0, first < 0 ? 1 : 0.55, o.turn, way0, way1);
+    // The leg without her weight comes up on its toes, and the knee gives.
+    // On a long way the feet keep up with her.
+    o.gxL = Math.max(o.x - 0.62, Math.min(o.x + 0.3, o.gxL)); o.gxR = Math.max(o.x - 0.3, Math.min(o.x + 0.62, o.gxR));
+    var over = weight(o), narrow = 1 - ease((mix(b0.x - a0.x, b1.x - a1.x, p) - 0.42) / 0.25);
+    o.tL = 0.75 * narrow * ease(over / 0.22); o.tR = 0.75 * narrow * ease(-over / 0.22);
+    o.grip = 1;
   }
 
   /** ctx: { reduced, sings, out }. */
@@ -388,7 +458,7 @@
     // To the next spot: in the steps between the poses of a dance, otherwise while she is in the air.
     var from = spotOf(loc.bars, loc.bar), way = spotOf(loc.bars, loc.bar + 1) - from, gone = 0, i;
     if (dance) { for (i = 0; i < n; i++) gone += going.go[i]; gone += going.go[n] * done; }
-    else gone = (n + ease((p - 0.1) / 0.8)) / 4;
+    else { var go = going === flip || !going ? EVEN : moveOf(loc.bars, loc.bar).go || EVEN; for (i = 0; i < n; i++) gone += go[i]; gone += go[n] * ease((p - 0.1) / 0.8); }
     o.x = from + way * gone + o.sway;
     if (dance) {
       // The step itself: one foot leaves the floor, on every half-beat in a drop.
@@ -397,6 +467,8 @@
     } else o.y *= (0.85 + 0.2 * loc.energy) * (0.82 + 0.18 * (loc.kick == null ? 1 : loc.kick));
     if (loc.riser) o.shades = b / 4;
     if (loc.sectionStart && !o.flip) o.turn += TAU * ease(p);
+    if (dance) feet(o, loc, n, p);
+    else { footOf(o, -1, a0); footOf(o, 1, b0); o.gxL = o.x + a0.x - o.sway; o.gxR = o.x + b0.x - o.sway; o.gzL = a0.z; o.gzR = b0.z; }   // ready for the next dance
     // She always looks at the room, however she turns.
     var away = Math.atan2(Math.sin(o.turn), Math.cos(o.turn));
     o.headY -= (away * 0.75 + o.twist * 0.6) * (1 - ease((Math.abs(away) - 1.1) / 0.8));
@@ -448,8 +520,9 @@
     var legL = leg(-1), legR = leg(1);
 
     // Waist, black crop top with the four cards, open white bomber jacket
-    var chest = seg(root, 0, 0.1, 0);
-    add(chest, lathe([[0, 0], [0.128, 0], [0.112, 0.08], [0.125, 0.15], [0, 0.15]]), SKIN, 0, 0, 0).scale.z = 0.8;
+    var waist = seg(root, 0, 0.08, 0), chest = seg(waist, 0, 0.1, 0);
+    add(waist, lathe([[0, -0.02], [0.126, -0.01], [0.128, 0.02], [0.113, 0.1], [0.108, 0.15], [0, 0.19]]), SKIN, 0, 0, 0).scale.z = 0.8;
+    // Her chest is built from the hips up; it turns around the middle of her body.
     add(chest, lathe([[0, 0.13], [0.132, 0.13], [0.158, 0.23], [0.15, 0.31], [0.07, 0.36], [0, 0.36]]), INK, 0, 0, 0.005).scale.z = 0.84;
     [SKY, LILA, ROSE, SUN].forEach(function (color, i) {
       var card = add(chest, new THREE.BoxGeometry(0.036, 0.062, 0.012), color, (i - 1.5) * 0.031, 0.232 - Math.abs(i - 1.5) * 0.006, 0.138, true);
@@ -524,6 +597,7 @@
     });
     add(shades, new THREE.BoxGeometry(0.03, 0.01, 0.01), SUN, 0, 0.012, 0.222, true);
 
+    chest.children.forEach(function (c) { c.position.y -= 0.08; });
     // One mesh for each part that moves
     segs.forEach(function (g) {
       var own = g.children.filter(function (c) { return c.isMesh; });
@@ -539,7 +613,7 @@
       add(one, ball(fat), i > 5 ? PINK : i % 2 ? '#7a2ff0' : HAIR, 0, 0, 0).scale.set(1, 1, LEN / fat * 0.95);
       links.push(T.merge(THREE, one, toon).children[0]);
     }
-    return { root: root, chest: chest, head: head, eyes: eyes, mouth: mouth, smile: smile, shades: shades, armL: armL, armR: armR, legL: legL, legR: legR, links: links, linkLength: LEN, toon: toon };
+    return { root: root, waist: waist, chest: chest, head: head, eyes: eyes, mouth: mouth, smile: smile, shades: shades, armL: armL, armR: armR, legL: legL, legR: legR, links: links, linkLength: LEN, toon: toon };
   }
 
   function create(THREE, scene) {
@@ -552,7 +626,37 @@
     var tie = new THREE.Vector3(), skull = new THREE.Vector3(), front = new THREE.Vector3(), d = new THREE.Vector3();
     var shown = null, blink = 2, open = 0, wide = 0.5, shade = 0, fresh = true;
     // Everything glides into the next pose except what goes full circle.
-    var SKIP = { turn: 1, flip: 1, show: 1, shades: 1, x: 1, y: 1, z: 1 };
+    var SKIP = { turn: 1, flip: 1, show: 1, shades: 1, x: 1, y: 1, z: 1, gxL: 1, gxR: 1, gzL: 1, gzR: 1 };
+
+    var rootQ = new THREE.Quaternion(), legQ = new THREE.Quaternion(), kneeQ = new THREE.Quaternion(), footQ = new THREE.Quaternion(), basis = new THREE.Matrix4(), turnE = new THREE.Euler(0, 0, 0, 'YXZ');
+    var hipAt = new THREE.Vector3(), to = new THREE.Vector3(), knee = new THREE.Vector3(), ax = new THREE.Vector3(), ay = new THREE.Vector3(), az = new THREE.Vector3(), RIGHT = new THREE.Vector3(1, 0, 0);
+    /** How high her hips can be with the foot of side s where it is: the leg is only so long. */
+    function reachOf(q, s) {
+      var L = s < 0 ? 'L' : 'R';
+      hipAt.set(s * WIDE, -0.02, 0).applyQuaternion(rootQ);
+      var x = q['gx' + L] - q.x - B.root.position.x - hipAt.x, z = q['gz' + L] - q.z - hipAt.z, long = (UPPER + LOWER) * 0.997;
+      return Math.sqrt(Math.max(0.05, long * long - x * x - z * z)) + ANKLE + q['gy' + L] + 0.07 * q['t' + L] - hipAt.y;
+    }
+    /** Bends hip, knee and ankle so that the foot is where it stands, whatever her hips do. */
+    function stand(q, leg, s) {
+      var L = s < 0 ? 'L' : 'R', heel = q['t' + L], lift = q['gy' + L];
+      hipAt.set(s * WIDE, -0.02, 0).applyQuaternion(rootQ).add(B.root.position);
+      to.set(q['gx' + L] - q.x, ANKLE + lift + 0.07 * heel, q['gz' + L] - q.z).sub(hipAt);
+      var far = Math.min((UPPER + LOWER) * 0.999, Math.max(0.12, to.length()));
+      to.normalize();
+      var wide = clamp((Math.abs(to.x) - 0.1) / 0.5), out = q.turn + 0.6 * q.hy + s * (0.16 + 0.55 * wide + 0.9 * clamp(lift * 2.5) - 0.5 * heel);
+      // The knee points where her toes do.
+      az.set(Math.sin(out), 0, Math.cos(out)); az.addScaledVector(to, -az.dot(to)).normalize();
+      var bend = Math.acos(Math.max(-1, Math.min(1, (UPPER * UPPER + far * far - LOWER * LOWER) / (2 * UPPER * far))));
+      knee.copy(to).multiplyScalar(Math.cos(bend)).addScaledVector(az, Math.sin(bend));
+      ay.copy(knee).negate(); az.addScaledVector(knee, -az.dot(knee)).normalize(); ax.crossVectors(ay, az);
+      legQ.setFromRotationMatrix(basis.makeBasis(ax, ay, az));
+      kneeQ.setFromAxisAngle(RIGHT, Math.PI - Math.acos(Math.max(-1, Math.min(1, (UPPER * UPPER + LOWER * LOWER - far * far) / (2 * UPPER * LOWER)))));
+      footQ.setFromEuler(turnE.set(heel + 0.8 * clamp(lift * 4), out, 0));
+      footQ.premultiply(kneeQ.clone().premultiply(legQ).invert());
+      legQ.premultiply(rootQ.clone().invert());
+      leg[0].quaternion.slerp(legQ, q.grip); leg[1].quaternion.slerp(kneeQ, q.grip); leg[2].quaternion.slerp(footQ, q.grip);
+    }
 
     function hair(dt) {
       B.head.updateWorldMatrix(true, false);
@@ -596,14 +700,15 @@
         if (!on) { fresh = true; shown = null; return; }
         if (!shown) shown = Object.assign({}, o);
         var k = 1 - Math.exp(-dt * 60);     // only takes the edge off: more would bring her behind the beat
-        for (var key in o) shown[key] = SKIP[key] ? o[key] : shown[key] + (o[key] - shown[key]) * k;
-        var q = shown;
+        for (var key in o) shown[key] = SKIP[key] ? o[key] : shown[key] + (o[key] - shown[key]) * (key === 'grip' ? k * 0.4 : k);
+        var q = shown, g = q.grip, side = q.lean - 1.5 * q.hip;
         var hip = Math.max(legReach(q, -1), legReach(q, 1));
         group.position.set(q.x, q.y, q.z);
         B.root.position.set(q.hip * 0.35, hip + 0.02, 0);
-        B.root.rotation.set(q.flip, q.turn, q.hip * 0.8);
-        B.chest.rotation.set(q.tip, q.twist, -q.hip * 1.5 + q.lean);
-        B.head.rotation.set(q.headX - q.tip * 0.6, q.headY, q.headZ + q.hip * 0.5 - q.lean * 0.5);
+        B.root.rotation.set(q.flip + g * q.hp, q.turn + g * q.hy, mix(q.hip * 0.8, q.hr, g));
+        B.waist.rotation.set(0.4 * q.tip + g * q.bp, 0.4 * q.twist - 0.5 * g * q.hy, mix(0.5 * side, q.bl, g));
+        B.chest.rotation.set(0.6 * q.tip + g * q.cp, 0.6 * q.twist - 0.5 * g * q.hy, mix(0.5 * side, q.cl, g));
+        B.head.rotation.set(q.headX - q.tip * 0.6 - g * (q.hp + q.bp + q.cp), q.headY, q.headZ + mix(q.hip * 0.5 - q.lean * 0.5, -0.5 * (q.hr + q.bl + q.cl), g));
         B.armL[0].rotation.set(q.sL, 0, -q.aL); B.armL[1].rotation.set(-q.fL, 0, -q.eL);
         B.armR[0].rotation.set(q.sR, 0, q.aR); B.armR[1].rotation.set(-q.fR, 0, q.eR);
         B.armL[2].rotation.set(-q.uL, 0, -q.vL); B.armR[2].rotation.set(-q.uR, 0, q.vR);
@@ -612,6 +717,12 @@
         // Feet flat on the floor, toes pointed in the air
         var toes = clamp(q.y * 4) * 0.7;
         B.legL[2].rotation.set((q.hL - q.kL) * (1 - toes) + toes, 0, q.wL * (1 - toes)); B.legR[2].rotation.set((q.hR - q.kR) * (1 - toes) + toes, 0, -q.wR * (1 - toes));
+        if (g > 0.01) {
+          rootQ.setFromEuler(B.root.rotation);
+          var top = Math.min(reachOf(q, -1), reachOf(q, 1)), high = B.root.position.y;
+          B.root.position.y = mix(high, Math.min(high, top), g);
+          stand(q, B.legL, -1); stand(q, B.legR, 1);
+        }
         open += ((ctx.mouth || 0) - open) * Math.min(1, dt * 60);
         wide += ((ctx.wide == null ? 0.5 : ctx.wide) - wide) * Math.min(1, dt * 30);
         B.mouth.visible = open > 0.08; B.smile.visible = !B.mouth.visible;
