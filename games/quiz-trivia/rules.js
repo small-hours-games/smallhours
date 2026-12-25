@@ -60,7 +60,7 @@ const quiz = {
     if (enriched.length === 0) {
       throw new Error('No questions available for this category');
     }
-    if (enriched.length > 0 && process.env.GEMINI_API_KEY) {
+    if (enriched.length > 0 && (process.env.ELEVENLABS_API_KEY || process.env.GEMINI_API_KEY)) {
       await Promise.race([
         warmQuizNarration(enriched.slice(0, 1), { maxRetries: 0 }),
         new Promise(resolve => setTimeout(resolve, 3500)),

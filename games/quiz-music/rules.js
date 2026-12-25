@@ -90,7 +90,7 @@ const musicQuiz = {
       throw new Error('No playable songs right now');
     }
 
-    if (selected.length > 0 && process.env.GEMINI_API_KEY) {
+    if (selected.length > 0 && (process.env.ELEVENLABS_API_KEY || process.env.GEMINI_API_KEY)) {
       await Promise.race([
         warmQuizNarration(selected.slice(0, 1), { maxRetries: 0 }),
         new Promise(resolve => setTimeout(resolve, 3500)),
