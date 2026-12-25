@@ -54,5 +54,5 @@ body.in-game .lobby-show, body.in-game .lobby-lyrics { display: none; }
    their own layers. */
 body.lobby-live .host-main { overflow: clip; }
 body.lobby-live .vote-panel { position: relative; z-index: 2; overflow: visible; }
-body.lobby-live .lobby-lyrics, body.lobby-live .studio-header > .max-w-7xl { will-change: transform; }
+body.lobby-live .lobby-lyrics, body.lobby-live .studio-header, body.lobby-live .studio-header > .max-w-7xl { will-change: transform; }
 body.lobby-crash #hostVotes .lobby-game-option { will-change: transform, opacity; }
