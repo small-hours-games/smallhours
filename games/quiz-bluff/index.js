@@ -1,0 +1,23 @@
+import rules from './rules.js';
+
+// Bluff Quiz: write a false answer to an odd fact, then find the true one. Hidden until
+// it has been tried with real people on dev.smallhours.se.
+export default function defineGame() {
+  return {
+    ...rules,
+    id: 'quiz-bluff',
+    category: 'quiz',
+    order: 3,
+    label: 'Bluff Quiz',
+    icon: '🤥',
+    theme: { color: '#a78bfa' },
+    hidden: true, // toggle on in /admin -> Lobby Visibility once tried
+    min: 2,
+    max: 12,
+    blurb: '2–12 players • Make up a lie, then spot the truth!',
+    tagline: 'fool your friends with a lie',
+    music: true,
+    roundCountdown: false,
+  };
+}
+Object.assign(defineGame, defineGame());

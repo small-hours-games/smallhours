@@ -1,0 +1,50 @@
+/* Bluff Quiz: phone and TV */
+.bq-phone { gap: 12px; }
+.bq-pills { display: flex; gap: 6px; }
+.bq-fact { font: 600 1.55rem/1.2 'Fredoka', system-ui, sans-serif; color: #fff; text-align: center; margin: 10px 0 0; overflow-wrap: anywhere; }
+.bq-sub { text-align: center; color: #b9c5e2; font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
+.bq-form { display: grid; gap: 10px; }
+.bq-form[hidden] { display: none; }
+.bq-input { width: 100%; min-height: 56px; padding: 0 16px; border-radius: 16px; border: 2px solid #34467a; background: #13234a; color: #fff; font-size: 1.2rem; }
+.bq-input::placeholder { color: #a9b6d3; }
+.bq-input:focus { outline: none; border-color: #facc15; }
+.bq-main { width: 100%; background: #facc15; color: #0b1530; }
+.bq-body { flex: 1; min-height: 0; overflow-y: auto; }
+.bq-options { display: grid; gap: 10px; }
+/* All answers in capitals: otherwise a capital letter tells a player's lie from our truth. */
+.bq-options .tc-btn, .bq-opt b, .bq-truth { text-transform: uppercase; }
+.bq-options .tc-btn { font-size: 1.05rem; overflow-wrap: anywhere; }
+.bq-truth { margin: 6px 0 0; text-align: center; font: 600 2rem/1.15 'Fredoka', system-ui, sans-serif; color: #4ade80; overflow-wrap: anywhere; }
+.bq-truth span { display: block; font: 700 0.95rem/1.6 'Plus Jakarta Sans', system-ui, sans-serif; color: #b9c5e2; }
+.bq-gain { text-align: center; font: 600 3.6rem/1.2 'Fredoka', system-ui, sans-serif; color: #facc15; margin: 8px 0 0; }
+
+.bq-tv { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 20px; padding: 16px 28px; color: #fff; }
+.bq-tv-top { display: flex; justify-content: space-between; align-items: center; gap: 24px; font-size: 1.5rem; color: #b9c5e2; min-height: 3rem; }
+.bq-tv-time { font-size: 2.4rem; font-weight: 800; color: #facc15; }
+.bq-tv-fact { font: 600 3.1rem/1.2 'Fredoka', system-ui, sans-serif; margin: 0; text-align: center; text-wrap: balance; }
+.bq-tv[data-phase="write"] .bq-tv-fact, .bq-tv[data-phase="ready"] .bq-tv-fact { font-size: 4rem; padding: 24px 0; }
+.bq-gap { display: inline-block; min-width: 3.5em; line-height: 1.05; border-bottom: 5px solid #facc15; color: #facc15; }
+.bq-tv-options { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 14px; }
+.bq-opt { padding: 16px 18px; border-radius: 18px; background: #1b2e5c; border: 3px solid #34467a; text-align: center; display: grid; align-content: center; gap: 2px; }
+.bq-opt b { font: 600 1.45rem/1.15 'Fredoka', system-ui, sans-serif; overflow-wrap: anywhere; }
+.bq-opt small { font-size: 1.05rem; color: #b9c5e2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bq-pickers { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; min-height: 40px; }
+.bq-pickers i { width: 40px; height: 40px; font-size: 1.8rem; line-height: 40px; font-style: normal; }
+.bq-pickers i svg { width: 100%; height: 100%; }
+.bq-opt.bq-true { background: #14532d; border-color: #4ade80; }
+.bq-opt.bq-lie { background: #13234a; border-color: #22335f; }
+.bq-many .bq-opt { padding: 8px 12px; }
+.bq-many { gap: 10px; }
+.bq-many .bq-opt b { font-size: 1.1rem; }
+.bq-many .bq-opt small { font-size: 0.95rem; }
+.bq-many .bq-pickers { min-height: 24px; }
+.bq-many .bq-pickers i { width: 24px; height: 24px; font-size: 1.2rem; line-height: 24px; }
+.bq-tv.bq-full { gap: 10px; padding-block: 6px; }
+.bq-tv.bq-full .bq-tv-fact { font-size: 2.1rem; }
+.bq-full .bq-person { padding: 3px 12px 3px 5px; font-size: 1rem; }
+.bq-full .bq-person i { width: 28px; height: 28px; font-size: 1.2rem; line-height: 28px; }
+.bq-people { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.bq-person { display: flex; align-items: center; gap: 8px; padding: 6px 16px 6px 8px; border-radius: 99px; background: #13234a; font-weight: 700; font-size: 1.15rem; opacity: 0.55; }
+.bq-person.bq-done { opacity: 1; background: #1b2e5c; }
+.bq-person i { width: 38px; height: 38px; font-size: 1.6rem; line-height: 38px; font-style: normal; }
+.bq-person i svg { width: 100%; height: 100%; }
