@@ -213,22 +213,18 @@ function createLobbyShow(opts) {
       if (mine !== turn) return;
       if (!loaded || !wanted()) { running = false; return; }
       song = loaded;
-      if (song.map.drops) document.body.classList.add('lobby-duel-rest');      // no new card duel (mascot-duel.js)
+      document.body.classList.add('lobby-duel-rest');      // no new card duel (mascot-duel.js)
       clock.reset();
       hint = -1; lastNow = 0;
       if (!raf) raf = requestAnimationFrame(tick);
       if (noStage || stage || !SH.loadThree || !SH.stage3d || !SH.toon) return;
-      Promise.all([SH.loadThree(), song.map.drops ? duelOver() : null]).then(function (got) {
+      Promise.all([SH.loadThree(), duelOver()]).then(function (got) {
         var THREE = got[0];
         if (mine !== turn || !running || stage) return;
-        var small = !!song.map.drops, made = stage = stageApi.create(THREE, stageEl, small ? { dance: song.map } : undefined);
+        var small = !!song.map.drops, made = stage = stageApi.create(THREE, stageEl, small ? { dance: song.map } : { map: song.map });
         // Only a context the TV took away: closing a stage gives its own back, with the same event.
         made.renderer.domElement.addEventListener('webglcontextlost', function () { if (stage === made) { noStage = true; dropStage(); } });
-        if (small) { prepare(made); return; }
-        made.portrait('turbo', picture);
-        document.body.append(flight);
-        document.body.classList.add('lobby-live');           // the bar opens up
-        if (opts.onStart) opts.onStart();
+        prepare(made, small);
       }).catch(function (err) {
         // No 3D on this TV: the lobby stays as it is, with the words along the bottom.
         console.warn('[lobby-show] no 3D stage:', err && err.message);
@@ -246,26 +242,32 @@ function createLobbyShow(opts) {
   function duelOver() {
     return new Promise(function (done) {
       (function look() {
-        var left = song ? song.map.drops[0].jump - clock.now(performance.now(), 0) : 0;
+        var left = song ? firstDrop() - clock.now(performance.now(), 0) : 0;
         var duel = document.querySelector('.mascot-duel-stage');
         if (left < 6 || !duel || !duel.classList.contains('is-active')) done(); else setTimeout(look, 250);
       })();
     });
   }
-  function prepare(made) {
+  function firstDrop() { return song.map.drops ? song.map.drops[0].jump : song.map.dropTime; }
+  function prepare(made, small) {
     var steps = (made.steps || []).slice();
-    document.body.classList.add('lobby-small-ready');
-    measure();
+    if (small) { document.body.classList.add('lobby-small-ready'); measure(); }
+    else steps.push(function () { made.portrait('turbo', picture); });
     (function next() {
       if (stage !== made) return;
-      if (!steps.length) { ready = true; return; }
+      if (!steps.length) { ready = true; if (!small) openBig(); return; }
       // A breath in between, so that the lobby keeps moving; not when the drop is near or gone.
-      var hurry = clock.now(performance.now(), 0) > song.map.drops[0].jump - 5;
+      var hurry = clock.now(performance.now(), 0) > firstDrop() - 5;
       Promise.resolve(steps.shift()()).then(function () { setTimeout(next, hurry ? 0 : 200); }).catch(function (err) {
         console.warn('[lobby-show] no 3D stage:', err && err.message);
         if (stage === made) { noStage = true; dropStage(); }
       });
     })();
+  }
+  function openBig() {
+    document.body.append(flight);
+    document.body.classList.add('lobby-live');           // the bar opens up
+    if (opts.onStart) opts.onStart();
   }
   /** What the slide needs to know: where the logo ends, and how much the lobby shrinks to make room. */
   function measure() {
@@ -448,9 +450,9 @@ function createLobbyShow(opts) {
     }
     var u = song.crashAt != null ? t - song.crashAt : null;
     if (u != null && (u < -stageApi.CRASH.pre || u >= stageApi.CRASH.len)) u = null;
-    var line = leaving ? null : words.lineAt(song.lines, t) || (u != null && stage && !reduced ? words.lineAt(asides(song), t) : null);
+    var line = leaving ? null : words.lineAt(song.lines, t) || (u != null && stage && ready && !reduced ? words.lineAt(asides(song), t) : null);
     lyrics.update(line, t);
-    if (stage) {
+    if (stage && ready) {
       frame.talk = {};
       if (line) frame.talk[line.who] = true;
       words.lipsAt(line, t, song.mouth, lips);

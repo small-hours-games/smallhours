@@ -1399,14 +1399,20 @@ function tbsCreateProfByte(THREE, opts) {
   shoulderL.position.set(-0.58, 0.62, 0.04);
   torsoGroup.add(shoulderL);
   shoulderL.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), matDarkCoat));
-  var sleeveL = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.30, 8, 12), matCoat);
-  sleeveL.position.set(-0.16, -0.18, 0.06);
-  sleeveL.rotation.z = -0.45;
-  sleeveL.rotation.x = -0.22;
-  shoulderL.add(sleeveL);
+  // The sleeve in two halves, with the elbow in the middle.
+  var elbowL = new THREE.Group();
+  elbowL.position.set(-0.16, -0.18, 0.06);
+  shoulderL.add(elbowL);
+  [-1, 1].forEach(function (end) {
+    var half = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.13, 8, 12), matCoat);
+    half.rotation.z = -0.45;
+    half.rotation.x = -0.22;
+    half.position.set(-0.435 * 0.085 * end, -0.878 * 0.085 * end, 0.197 * 0.085 * end);
+    if (end < 0) { half.position.add(elbowL.position); shoulderL.add(half); } else elbowL.add(half);
+  });
   var handL = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), matWhite);
-  handL.position.set(-0.30, -0.34, 0.14);
-  shoulderL.add(handL);
+  handL.position.set(-0.14, -0.16, 0.08);
+  elbowL.add(handL);
 
   // Right arm holding the 3D Martini Glass with Green Olive & Gold Pick
   var shoulderR = new THREE.Group();
@@ -1541,6 +1547,7 @@ function tbsCreateProfByte(THREE, opts) {
     legR: byteLegR.hip,
     armL: shoulderL,
     armR: shoulderR,
+    joints: { kneeL: byteLegL.knee, kneeR: byteLegR.knee, footL: byteLegL.ankle, footR: byteLegR.ankle, elbowL: elbowL, elbowR: elbowR, handR: handR },   // handR holds the glass
     shadow: shadow,
     flame: null,
     sweatPos: [0.68, 0.42, 0.35],

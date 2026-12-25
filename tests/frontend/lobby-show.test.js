@@ -188,6 +188,28 @@ describe('the cast', () => {
     expect(stage.stepOf(4)).toBe(stage.stepOf(5));
   });
 
+  it('flows through its own steps without a stop or a snap', () => {
+    const joints = ['aL', 'aR', 'sL', 'sR', 'eL', 'eR', 'fL', 'fR', 'hL', 'hR', 'kL', 'kR', 'lean', 'twist', 'squash'], rough = [], still = [];
+    for (const who of ['nova', 'byte', 'turbo']) {
+      let last = null, way = [];
+      for (let t = 21; t < 280; t += 1 / 60) {
+        const loc = at(t);
+        if (loc.kind !== 'g' || loc.riser) { last = null; way = []; continue; }
+        const o = { ...stage.pose(loc, who) };
+        if (last) {
+          const d = Math.hypot(...joints.map(k => o[k] - last[k]));
+          if (d > 0.7) rough.push(`${who} ${t.toFixed(2)} ${d.toFixed(2)}`);
+          way.push(d);
+          if (way.length > 8) way.shift();
+          if (way.length === 8 && way.reduce((a, b) => a + b) < 0.08) still.push(`${who} ${t.toFixed(2)}`);
+        }
+        last = o;
+      }
+    }
+    expect(rough).toEqual([]);
+    expect(still).toEqual([]);
+  });
+
   it('stands almost still with reduced motion', () => {
     for (let t = 21; t < 60; t += 0.3) {
       const o = stage.pose(at(t), 'turbo', { reduced: true });
@@ -256,18 +278,43 @@ describe('the singer', () => {
     for (const s of [-1, 1]) expect(Math.abs(foot(a, s) - foot(b, s))).toBeLessThan(0.12);
   });
 
-  it('strikes each pose on the beat and holds it, and is on her way to the next one before it comes', () => {
-    const limbs = ['aL', 'sL', 'eL', 'aR', 'sR', 'eR', 'hip', 'kL', 'kR'];
-    const far = (a, b) => Math.hypot(...limbs.map(k => a[k] - b[k]));
-    let moved = 0, beats = 0;
-    for (let bar = 42; bar < 46; bar++) for (let n = 0; n < 4; n++) {
-      const i = map.firstBar + bar * 4 + n, len = map.beats[i + 1] - map.beats[i], p = x => singer.pose(at(map.beats[i] + x * len));
-      expect(far(p(0.001), p(0.4))).toBeLessThan(0.05);
-      expect(far(p(0.96), singer.pose(at(map.beats[i + 1] + 0.001)))).toBeLessThan(0.05);
-      beats += 1;
-      if (far(p(0.2), p(0.96)) > 0.3) moved += 1;
+  const LIMBS = ['aL', 'sL', 'eL', 'fL', 'aR', 'sR', 'eR', 'fR', 'hL', 'kL', 'hR', 'kR', 'hip', 'twist', 'x'];
+  const far = (a, b) => Math.hypot(...LIMBS.map(k => a[k] - b[k]));
+  const beatTime = x => { const i = Math.floor(x); return map.beats[i] + (x - i) * (map.beats[i + 1] - map.beats[i]); };
+
+  it('passes each pose of a move on its beat, with another one on the half-beat of a drop', () => {
+    // powerStance: her arms and hips as the move has them, right on the beat.
+    const bar = 48;
+    expect(singer.moveOf(BARS, bar).name).toBe('powerStance');
+    for (let n = 1; n < 4; n++) {
+      const want = { ...singer.pose(at(10)), sway: 0 }, o = singer.pose(at(beatTime(map.firstBar + bar * 4 + n + 0.001)));
+      singer.moveOf(BARS, bar)(want, n, bar % 4 < 2 ? 1 : -1);
+      for (const k of ['aL', 'sL', 'aR', 'sR', 'twist']) expect(o[k], `${k} on beat ${n}`).toBeCloseTo(want[k], 1);
+      const half = singer.pose(at(beatTime(map.firstBar + bar * 4 + n + 0.5)));
+      expect(half.kL + half.kR).toBeGreaterThan(o.kL + o.kR);      // down in the knees in between
     }
-    expect(moved).toBe(beats);
+  });
+
+  it('never stands still in a drop', () => {
+    const still = [];
+    let last = null, way = [];
+    for (let t = map.dropTime + 0.1; t < map.beats.at(-6); t += 1 / 30) {
+      const loc = at(t);
+      if (loc.kind !== 'd') { last = null; way = []; continue; }
+      const o = singer.pose(loc);
+      way.push(last ? far(o, last) : 1);
+      last = { ...o };
+      if (way.length > 4) way.shift();
+      if (way.reduce((a, b) => a + b) < 0.1) still.push(t.toFixed(2));
+    }
+    expect(still).toEqual([]);
+  });
+
+  it('lets her wrists trail behind her arms, a little', () => {
+    let most = 0;
+    at60(90, 110, o => { for (const k of ['vL', 'uL', 'vR', 'uR']) most = Math.max(most, Math.abs(o[k])); });
+    expect(most).toBeGreaterThan(0.2);
+    expect(most).toBeLessThanOrEqual(0.7);
   });
 
   it('opens a drop with a jump, but not the one she lands in', () => {
@@ -298,8 +345,9 @@ describe('the singer', () => {
   it('is followed by the robots in a drop, half a beat later', () => {
     const len = map.beats[169] - map.beats[168];   // halo, bar 42: the arms open wide on the third beat
     const her = singer.pose(at(map.beats[170] + 0.1 * len)), nova = b => ({ ...stage.pose(at(map.beats[170] + b * len), 'nova') });
-    expect(nova(0.6).armL).toBeCloseTo(her.aL + 0.4 * her.eL, 1);
-    expect(nova(0.1).armL).toBeGreaterThan(nova(0.6).armL + 0.5);
+    expect(nova(0.6).aL).toBeCloseTo(her.aL, 1);
+    expect(nova(0.6).kL).toBeGreaterThan(0);
+    expect(nova(0.1).fL).toBeGreaterThan(nova(0.6).fL + 0.3);     // elbows still up over the head
   });
 
   it('never strikes a broken pose, sinks into the floor or leaves the middle of the bar', () => {
@@ -341,7 +389,7 @@ describe('the singer', () => {
     });
     let meshes = 0;
     scene.traverse(o => { if (o.isMesh) meshes += 1; });
-    expect(meshes).toBeLessThanOrEqual(26);
+    expect(meshes).toBeLessThanOrEqual(27);
   });
 });
 
@@ -422,10 +470,10 @@ describe('the song clock', () => {
 describe('the show in the lobby page', () => {
   let audio, frames, show, made, now, doc;
   const step = (n = 1) => { for (let i = 0; i < n; i++) { now += 16; const run = frames; frames = []; run.forEach(f => f(now)); } };
-  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  const settle = async () => { for (let n = 0; n < 3; n++) { for (let i = 0; i < 20; i++) await Promise.resolve(); await new Promise(r => setTimeout(r, 2)); } };
 
   // The page's globals for the script, with a stage that only counts what it is asked to do.
-  function boot({ no3d = false } = {}) {
+  function boot({ no3d = false, steps = [] } = {}) {
     frames = []; now = 1000; made = [];
     doc = page();
     const board = new El('div', 'vote-panel');
@@ -434,7 +482,7 @@ describe('the show in the lobby page', () => {
     audio = Object.assign(new EventTarget(), { currentTime: 206, paused: true, playbackRate: 1, currentSrc: 'http://tv/music/lobby/' + SONG, getAttribute: () => null });
     const create = () => {
       if (no3d) throw new Error('no WebGL');
-      const s = { render: vi.fn(), headOf: (who, out) => Object.assign(out, { x: 5, y: 5, r: 2, m: 50 }), portrait: vi.fn(), pixels: () => 1, renderer: { domElement: new EventTarget() } };
+      const s = { steps, render: vi.fn(), headOf: (who, out) => Object.assign(out, { x: 5, y: 5, r: 2, m: 50 }), portrait: vi.fn(), pixels: () => 1, renderer: { domElement: new EventTarget() } };
       // Like the real one: giving the WebGL context back fires the same event as losing it.
       s.dispose = vi.fn(() => { Promise.resolve().then(() => s.renderer.domElement.dispatchEvent(new Event('webglcontextlost'))); });
       made.push(s);
@@ -444,7 +492,7 @@ describe('the show in the lobby page', () => {
       SH: { loadThree: () => Promise.resolve({}), stage3d: {}, toon: {} }, document: doc,
       window: { matchMedia: () => ({ matches: false }), addEventListener() {}, innerHeight: 1080, innerWidth: 1920 },
       performance: { now: () => now }, getComputedStyle: () => ({ getPropertyValue: () => '1' }), console: { warn: vi.fn() },
-      requestAnimationFrame: f => frames.push(f), cancelAnimationFrame: () => { frames = []; },
+      requestAnimationFrame: f => frames.push(f), cancelAnimationFrame: () => { frames = []; }, setTimeout, clearTimeout,
     };
     runInNewContext(['lobby-lyrics.js', 'lobby-singer.js', 'lobby-stage.js', 'lobby-show.js'].map(f => read('js/' + f)).join('\n'), ctx);
     ctx.SH.lobbyStage.create = create;
@@ -463,6 +511,19 @@ describe('the show in the lobby page', () => {
     expect(doc.body.classList.contains('lobby-live')).toBe(false);
     expect(made[0].dispose).toHaveBeenCalledTimes(1);
     expect(show.state().running).toBe(false);
+  });
+
+  it('opens only when everything is built, step by step', async () => {
+    const steps = [vi.fn(), vi.fn(() => new Promise(() => {}))];
+    boot({ steps });
+    await play();
+    step(3);
+    await vi.waitFor(() => expect(steps[1]).toHaveBeenCalled(), { timeout: 2000 });
+    step(3);
+    expect(doc.body.classList.contains('lobby-live')).toBe(false);
+    expect(made[0].render).not.toHaveBeenCalled();
+    show.stop();
+    expect(made[0].dispose).toHaveBeenCalledTimes(1);
   });
 
   it('is gone at once when a game starts in the middle of the Board Crash, with the board intact', async () => {
@@ -638,13 +699,14 @@ describe('the robots\u2019 dance to LGTM remix', () => {
     }
   });
 
-  it('gives the three robots knees, feet and elbows only when asked, so the games keep their light models', () => {
-    for (const persona of ['Nova-7', 'Glitch', 'Turbo']) {
+  it('gives the robots knees, feet and elbows only when asked, so the games keep their light models', () => {
+    for (const persona of ['Nova-7', 'Glitch', 'Turbo', 'Prof. Byte']) {
       const plain = kit.SH.toon.bake(THREE, kit.SH.aiRobotRig(THREE, persona)), bent = kit.SH.toon.bake(THREE, kit.SH.aiRobotRig(THREE, persona), { joints: true });
       expect(plain.kneeL).toBeUndefined();
       for (const part of ['kneeL', 'kneeR', 'footL', 'footR', 'elbowL', 'elbowR']) expect(bent[part].children.length, `${persona} ${part}`).toBeGreaterThan(0);
       expect(bent.kneeL.parent).toBe(bent.legL);
       expect(bent.footR.parent).toBe(bent.kneeR);
+      if (persona === 'Prof. Byte') expect(bent.handR.parent).toBe(bent.elbowR);      // the hand with the glass, kept level
       // The same robot, only cut in more pieces.
       const size = b => new THREE.Box3().setFromObject(b.group).getSize(new THREE.Vector3());
       expect(size(bent).distanceTo(size(plain))).toBeLessThan(0.001);
