@@ -25,6 +25,15 @@ describe('smallhours CLI: argument parsing and quiz files', () => {
     });
   });
 
+  it.each([
+    { argv: ['--'], positional: [], flags: {} },
+    { argv: ['quiz', 'push', '--'], positional: ['quiz', 'push'], flags: {} },
+    { argv: ['--', '--help', '--', '-'], positional: ['--help', '--', '-'], flags: {} },
+    { argv: ['quiz', '--json', '--', '--no-json', '--id=x', 'q.csv'], positional: ['quiz', '--no-json', '--id=x', 'q.csv'], flags: { json: true } },
+  ])('keeps arguments after the separator positional: $argv', ({ argv, positional, flags }) => {
+    expect(parseArgs(argv, { booleans: ['json'] })).toEqual({ positional, flags });
+  });
+
   it('normalizes server names', () => {
     expect(normalizeServer('dev.smallhours.se')).toBe('https://dev.smallhours.se');
     expect(normalizeServer('https://dev.smallhours.se/admin')).toBe('https://dev.smallhours.se');
