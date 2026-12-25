@@ -46,7 +46,8 @@ describe('the engine sound', () => {
   });
   it.skipIf(!existsSync(list))('has a file for each recorded engine, with loops in rising order', () => {
     const engines = JSON.parse(readFileSync(list, 'utf8'));
-    expect(engines.length).toBeGreaterThanOrEqual(6);
+    // Players sit last on a grid of six, and a car's engine is its place in the list: four players, four engines.
+    expect(new Set([2, 3, 4, 5].map(i => i % engines.length)).size).toBe(4);
     for (const e of engines) {
       expect(existsSync(new URL(e.file, folder))).toBe(true);
       e.loops.forEach((l, i) => { expect(l.length).toBeGreaterThan(0.3); if (i) expect(l.f).toBeGreaterThan(e.loops[i - 1].f); });
