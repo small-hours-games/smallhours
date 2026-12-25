@@ -229,7 +229,11 @@
   var WIDE = 2.4;        // metres from the top to the bottom of the bar when she dances
   var LENS = 6;          // degrees, top to bottom: long, or a bar ten times wider than high bends at the ends
   var MIDDLE = 0.5;      // where the stage's middle is across the bar
-  function create(THREE, el) {
+  // The small show, only the robots' own dance (robot-dance.js): a lower bar, no singer, no Prof. Byte.
+  var SMALL = 2.25;
+  /** opts.dance: a beat map with rounds, for the small show. */
+  function create(THREE, el, opts) {
+    var dance = (opts && opts.dance) || null, crew = dance ? SH.robotDance.LINE : CREW;
     var S = SH.stage3d, T = SH.toon, low = S.lowPower;
     var singer = SH.lobbySinger;
     var renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -369,7 +373,7 @@
     var sparks = S.createSparkPool(THREE, scene, low ? 28 : 48, new THREE.OctahedronGeometry(0.05), { glow: true });
 
     // ---- The cast ----
-    var actors = {}, spare = {}, star = singer.create(THREE, scene), starPose = {}, starCtx = { out: starPose };
+    var actors = {}, spare = {}, star = dance ? null : singer.create(THREE, scene), starPose = {}, starCtx = { out: starPose };
     function ring(color, size) {
       var m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2), T.groundMark(THREE, color));
       m.scale.setScalar(size);
@@ -378,7 +382,8 @@
       return m;
     }
     var starRing = ring('#facc15', 0.5);
-    CREW.forEach(function (who, n) {
+    starRing.visible = false;
+    crew.forEach(function (who, n) {
       var d = CAST[who], rig = (SH.aiRobotRig && SH.aiRobotRig(THREE, d.persona)) || SH.avatarRig(THREE, '🤖', { smooth: true });
       var body = T.bake(THREE, rig), holder = new THREE.Group();
       holder.add(body.group);
@@ -420,7 +425,7 @@
       if (o.boost > 0.2 && frame.no % 2 === 0) sparks.burst(a.holder.position, 0xffa53a, 1, 2, 0.5, 14);
     }
 
-    var wide = 1, high = 1, aspect = 10, ext = WIDE, camY = 1.1, camX = 0, lastFeet = 0; // sizes are read once: asking in every frame makes the page lay itself out again
+    var wide = 1, high = 1, aspect = 10, ext = dance ? SMALL : WIDE, camY = dance ? 1.02 : 1.1, camX = 0, lastFeet = 0; // sizes are read once: asking in every frame makes the page lay itself out again
     function fit() {
       wide = el.clientWidth || 1280; high = el.clientHeight || 130; aspect = wide / high;
       // The bar is small, so it can be drawn at twice its size, which keeps her edges clean.
@@ -429,6 +434,23 @@
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
       px.value = renderer.domElement.height / 130;
+    }
+    // The small show: the line starts right of the logo. frame.logo: where that ends, 0..1 across the bar.
+    var aside = {}, asideCtx = {};
+    function danceFrame(frame, dt) {
+      var far = ext / 2 / Math.tan(LENS * Math.PI / 360), across = ext * aspect, first = ((frame.logo || 0) - 0.5) * across + 1.05;
+      camera.position.set(0, camY + far * 0.07, far);
+      camera.lookAt(0, camY, 0);
+      for (var n = 0; n < crew.length; n++) {
+        asideCtx.reduced = frame.reduced; asideCtx.out = aside;
+        var o = SH.robotDance.pose(dance, frame.loc, crew[n], asideCtx) || Object.assign(aside, blank(), { x: n * SH.robotDance.GAP });
+        var x = first + o.x;
+        // Far out to the side: turned to the camera, and not pushed outwards by coming closer.
+        o.turn += Math.atan2(-x, far);
+        o.x = x * (far - o.z) / far;
+        o.stage = true;
+        apply(crew[n], o, dt, frame);
+      }
     }
     // Close on her in the quiet parts, wide when she needs the room to jump.
     function film(loc, dt, crashing, o) {
@@ -457,6 +479,8 @@
         var loc = frame.loc, dt = frame.dt, p = loc.phase, hit = Math.pow(1 - p, 2.4) * (0.45 + 0.55 * (loc.kick == null ? 1 : loc.kick));
         if (frame.reduced) hit = 0.35;
         var target = loc.stage === 'intro' ? 0.22 + 0.4 * clamp(loc.t / 20) : loc.stage === 'fall' ? 0.15 : loc.kind === 'd' ? 1 : loc.kind === 'g' ? 0.72 : 0.5;
+        var round = dance && SH.robotDance.roundAt(dance, loc.t);
+        if (dance) target = !round || loc.t < round.jump ? 0.2 : loc.t < round.end ? 0.9 : 0.35;
         live += (target - live) * Math.min(1, dt * (target > live ? 12 : 3));
         beat.uHit.value = hit; beat.uLive.value = live; beat.uTime.value = loc.t % 1000; beat.uBeat.value = Math.max(0, loc.i);
         for (var n = 0; n < BARS; n++) {
@@ -468,6 +492,18 @@
         for (n = 0; n < 6; n++) {
           beams[n].rotation.z = beams[n].userData.base + (frame.reduced ? 0 : 0.26 * Math.sin(loc.t * 0.9 + n * 1.3) + 0.05 * hit * (n % 2 ? 1 : -1));
           beams[n].material.uniforms.uAlpha.value = (0.05 + 0.3 * live * (0.45 + 0.55 * hit));
+        }
+        if (dance) {
+          beams[6].material.uniforms.uAlpha.value = 0;
+          fire.visible = false;
+          confetti.position.z = -3.4;       // behind them: it starts right where they jump
+          if (round && !frame.reduced && loc.t >= round.jump && lastDrop !== round.round.beat) { lastDrop = round.round.beat; burst.value = loc.t - round.jump; }
+          burst.value += dt;
+          confetti.visible = burst.value < 6;
+          danceFrame(frame, dt);
+          sparks.update(dt);
+          renderer.render(scene, camera);
+          return;
         }
         var u = frame.crashAt;
         starCtx.reduced = frame.reduced; starCtx.sings = frame.mouth > 0;

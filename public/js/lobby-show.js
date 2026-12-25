@@ -9,6 +9,8 @@
 var LOBBY_SHOWS = {
   // file name in music/lobby  ->  beat map, words, and the second the Board Crash starts
   'Looks-good-to-me-remix.mp3': { map: '/shows/looks-good-to-me.json', lyrics: '/shows/looks-good-to-me.lyrics.json', crashAt: 207 },
+  // Only the robots' dance next to the logo, when the song drops (robot-dance.js).
+  'LGTM-remix.mp3': { map: '/shows/lgtm-remix.json' },
 };
 
 // Turbo's picture: pixels, and how high it is in the page before scaling (CSS px).
@@ -160,7 +162,7 @@ function createLobbyShow(opts) {
   var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var clock = createSongClock(audio);
   var data = {}, song = null, name = '', running = false, muted = false, turn = 0;
-  var stage = null, noStage = false, raf = 0, lastNow = 0, no = 0, hint = -1, leaving = 0;
+  var stage = null, noStage = false, raf = 0, lastNow = 0, no = 0, hint = -1, leaving = 0, onShow = false;
   var frame = { talk: {} }, lips = {}, spot = { x: 0, y: 0 }, thrower = { x: 0, y: 0 }, thrown = false, boardBox = null;
 
   var root = document.createElement('div');
@@ -217,9 +219,14 @@ function createLobbyShow(opts) {
       if (noStage || stage || !SH.loadThree || !SH.stage3d || !SH.toon) return;
       SH.loadThree().then(function (THREE) {
         if (mine !== turn || !running || stage) return;
-        var made = stage = stageApi.create(THREE, stageEl);
+        var small = !!song.map.rounds, made = stage = stageApi.create(THREE, stageEl, small ? { dance: song.map } : undefined);
         // Only a context the TV took away: closing a stage gives its own back, with the same event.
         made.renderer.domElement.addEventListener('webglcontextlost', function () { if (stage === made) { noStage = true; dropStage(); } });
+        if (small) {
+          // Ready long before the drop: one frame behind the closed curtain, so nothing has to be built then.
+          show(songLocate(song.map, 0), 16);
+          return;
+        }
         made.portrait('turbo', picture);
         document.body.append(flight);
         document.body.classList.add('lobby-live');           // the bar opens up
@@ -233,14 +240,35 @@ function createLobbyShow(opts) {
     });
   }
 
+  // The small show: the bar opens for each round of the dance and closes after it.
+  var closing = 0;
+  function curtain(open, now) {
+    var on = document.body.classList;
+    if (open && (!onShow || closing)) {
+      onShow = true; closing = 0;
+      var logo = document.querySelector('.studio-header .brand-logo'), bar = stageEl.getBoundingClientRect();
+      frame.logo = logo && bar.width ? (logo.getBoundingClientRect().right - bar.left) / bar.width : 0;
+      on.remove('lobby-live-out');
+      on.add('lobby-live', 'lobby-live-small');
+    } else if (!open && onShow && !closing) { closing = now; on.add('lobby-live-out'); } else if (closing && now - closing > 600) {
+      onShow = false; closing = 0;
+      on.remove('lobby-live', 'lobby-live-small', 'lobby-live-out');
+    }
+  }
+  function show(loc, ms) {
+    frame.talk = {}; frame.mouth = frame.wide = frame.wordHit = 0; frame.crashAt = null;
+    frame.loc = loc; frame.ms = ms; frame.dt = Math.min(0.05, Math.max(0.001, ms / 1000)); frame.no = ++no; frame.reduced = reduced;
+    stage.render(frame);
+  }
   function dropStage() {
+    onShow = false; closing = 0;
     land();
     if (flight.remove) flight.remove();
     lyricsEl.style.transform = lyricsEl.style.width = '';
     placed = null;
     if (stage) { var s = stage; stage = null; s.dispose(); }
     if (document.body.classList.contains('lobby-live')) {
-      document.body.classList.remove('lobby-live', 'lobby-live-out', 'lobby-crash');
+      document.body.classList.remove('lobby-live', 'lobby-live-small', 'lobby-live-out', 'lobby-crash');
       if (opts.onStop) opts.onStop();
     }
   }
@@ -256,7 +284,7 @@ function createLobbyShow(opts) {
   /** now: at once (a game starts); otherwise the stage fades out first. */
   function stop(now) {
     if (!running) return;
-    if (now || !stage || !raf) { finish(); return; }
+    if (now || !stage || !raf || (song && song.map.rounds && !onShow)) { finish(); return; }
     if (!leaving) { leaving = performance.now(); document.body.classList.add('lobby-live-out'); lyrics.clear(); }
   }
   function check() {
@@ -387,6 +415,14 @@ function createLobbyShow(opts) {
     var t = clock.now(now, opts.delayMs ? opts.delayMs() / 1000 : 0);
     var loc = songLocate(song.map, t, hint);
     hint = loc.i;
+    if (song.map.rounds) {
+      if (stage) {
+        if (!leaving) curtain(!!SH.robotDance.roundAt(song.map, t), now);
+        if (onShow) show(loc, ms);
+      }
+      raf = requestAnimationFrame(tick);
+      return;
+    }
     var u = song.crashAt != null ? t - song.crashAt : null;
     if (u != null && (u < -stageApi.CRASH.pre || u >= stageApi.CRASH.len)) u = null;
     var line = leaving ? null : words.lineAt(song.lines, t) || (u != null && stage && !reduced ? words.lineAt(asides(song), t) : null);
@@ -415,7 +451,7 @@ function createLobbyShow(opts) {
   return {
     setMuted: function (value) { muted = !!value; check(); },
     stop: function () { stop(true); },
-    state: function () { return { running: running, track: trackName(), stage: !!stage, pixels: stage ? stage.pixels() : 0, leaving: !!leaving }; },
+    state: function () { return { running: running, track: trackName(), stage: !!stage && (onShow || !(song && song.map.rounds)), pixels: stage ? stage.pixels() : 0, leaving: !!leaving }; },
   };
 }
 
