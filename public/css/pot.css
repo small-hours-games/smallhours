@@ -37,7 +37,7 @@
 /* Pay to enter */
 #lobbySection.pot-locked #lobbyStart,
 #lobbySection.pot-locked #voteList,
-#lobbySection.pot-locked #lobbyPlayers,
+#lobbySection.pot-locked .phone-players,
 #lobbySection.pot-locked .lobby-chat,
 #lobbySection.pot-locked #categoryReturn { display: none !important; }
 .pot-gate { margin-top: 10px; font-size: 1rem; }

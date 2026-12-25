@@ -43,7 +43,7 @@ describe('Light lobby uses the multiplayer state', () => {
     expect(context.gameBlurb(palace)).toMatch(/Solo vs AI/);
     context.state.players.push({ playerId: 'p2', connected: true }, { playerId: 'p3', connected: true });
     expect(context.gameBlocker(gin)).toBe('Max 2');
-    expect(context.gameBlurb(palace)).toBe(palace.blurb);
+    expect(context.gameBlurb(palace)).toBe('2–6 players, beat the pile');
   });
 
   it('uses live TV tallies and moves the same chat panel between lobby and gameplay', () => {
@@ -159,14 +159,9 @@ describe('Light lobby uses the multiplayer state', () => {
     expect(elements.playerGrid.innerHTML).toContain('Alice');
   });
 
-  it('gives every built-in game (including arcade and admin-activated games) a coloured panel in light-lobby.css and shows activated games on the TV', () => {
-    const css = read('css/light-lobby.css');
+  it('gives every built-in game (including arcade and admin-activated games) a tile colour in its manifest and shows activated games on the TV', () => {
     for (const game of listGames().filter(g => !g.isCustom)) {
-      expect(css).toContain(`.lobby-game-option[data-game="${game.id}"]`);
-      expect(game.theme?.color).toMatch(/^#[0-9a-f]{6}$/i);
-      for (const alias of game.aliases || []) {
-        expect(css).toContain(`.lobby-game-option[data-game="${alias}"]`);
-      }
+      expect(game.theme?.color, game.id).toMatch(/^#[0-9a-f]{6}$/i);
     }
 
     // When an admin activates a dev/hidden game (e.g. sensor-lab), it gets hasUi: true and appears in TV hostVotes

@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="/css/smallhours.css">
   <link rel="stylesheet" href="/css/player.css">
   <link rel="stylesheet" href="/css/light-lobby.css">
+  <link rel="stylesheet" href="/css/arcade-lobby.css">
   <link rel="stylesheet" href="/css/pot.css">
   <link rel="stylesheet" href="/css/table-cards.css">
   <link rel="stylesheet" href="/css/get-ready.css">
@@ -109,10 +110,7 @@
           <button type="button" class="app-hint-action" id="appHintAction" hidden>Install</button>
           <button type="button" class="app-hint-close" onclick="dismissAppHint()" aria-label="Hide this tip">✕</button>
         </div>
-        <div class="flex items-center justify-between pb-2 border-b border-sky-200">
-          <span class="font-display font-bold text-lg text-slate-800">Games Dashboard</span>
-          <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-200/80 text-sky-900">Tap to Vote</span>
-        </div>
+        <h2 class="phone-lobby-title" id="voteTitle">Pick the next game</h2>
         <button id="categoryReturn" onclick="showSection('categorySection')" class="hidden w-full p-2.5 rounded-xl bg-white border-2 border-sky-400 text-sky-800 text-xs font-extrabold items-center justify-between shadow-sm">
           <span><i class="fa-solid fa-list-check"></i> Quiz category vote is open &mdash; Tap to choose</span>
           <i class="fa-solid fa-chevron-right text-xs"></i>
@@ -122,12 +120,12 @@
 
         <div id="lobbyStart" class="space-y-2"></div>
 
-        <div id="voteList"></div>
+        <div id="voteList" class="phone-lobby"></div>
 
-        <!-- Players & current score -->
-        <div class="bg-white/95 rounded-xl p-2.5 border border-sky-200 shadow-sm max-h-28 overflow-y-auto" id="lobbyPlayers">
-          <div class="text-xs text-slate-500">Waiting for players...</div>
-        </div>
+        <section class="phone-players">
+          <div class="low-head"><h2>Players</h2><span id="lobbyPlayerCount"></span></div>
+          <ul id="lobbyPlayers"></ul>
+        </section>
 
         <!-- Chat -->
         <details class="bg-white/95 rounded-xl border border-sky-200 shadow-sm lobby-chat group">
@@ -150,26 +148,20 @@
 
     <!-- QUIZ CATEGORY VOTE -->
     <div class="section" id="categorySection">
-      <div class="device-screen bg-sky-100 border-4 border-white rounded-[2.5rem] p-5 flex flex-col gap-3.5">
-        <div class="pt-1">
-          <div class="flex items-center justify-between pb-3 border-b border-sky-200">
-            <button onclick="showSection('lobbySection')" class="text-xs font-bold text-sky-700 hover:underline flex items-center gap-1 px-2 py-1 rounded-lg bg-white/70">
-              <i class="fa-solid fa-chevron-left text-[10px]"></i> Games
-            </button>
-            <h2 class="font-display font-bold text-lg text-slate-800">Pick Quiz Topic</h2>
-            <span class="w-12"></span>
-          </div>
-          <p class="text-xs text-slate-600 text-center mt-2 font-semibold">Tap your favorite topic &mdash; most votes wins!</p>
+      <div class="device-screen bg-sky-100 border-4 border-white rounded-[2.5rem] p-3.5 flex flex-col gap-2.5">
+        <div class="phone-topic-head">
+          <h2 class="phone-lobby-title">Pick a quiz topic</h2>
+          <button type="button" onclick="showSection('lobbySection')"><i class="fa-solid fa-chevron-left"></i> Games</button>
         </div>
 
         <div id="categoryStart"></div>
 
-        <div id="categoryList" class="space-y-2.5"></div>
+        <div id="categoryList" class="phone-lobby"></div>
 
-        <div class="bg-white/95 rounded-2xl p-3 border border-sky-200 shadow-sm">
-          <div class="text-[11px] font-bold text-slate-700 uppercase mb-1.5">Players &bull; Current Score</div>
-          <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600" id="categoryScores"></div>
-        </div>
+        <section class="phone-players">
+          <div class="low-head"><h2>Players</h2><span id="categoryPlayerCount"></span></div>
+          <ul id="categoryPlayers"></ul>
+        </section>
       </div>
     </div>
 
@@ -1031,17 +1023,14 @@
       return state.players.filter(p => p.connected !== false).length;
     }
 
-    function votesLabel(n) {
-      return n + ' vote' + (n === 1 ? '' : 's');
-    }
-
     // Alone in the room: card games can be played against AI opponents.
     function playsVsAi(g) {
       return !!g.aiMax && connectedCount() === 1;
     }
 
     function gameBlurb(g) {
-      return playsVsAi(g) ? g.soloBlurb : g.blurb;
+      if (!playsVsAi(g)) return shTileText(g);
+      return g.tagline ? 'Solo vs AI, ' + g.tagline : g.soloBlurb;
     }
 
     function gameBlocker(g) {
@@ -1229,31 +1218,28 @@
     }
 
 
+    // The same cabinets as on the TV, with tiles to tap.
     function renderVoteList() {
-      const counts = {};
-      Object.values(state.gameSuggestions || {}).forEach(g => { counts[g] = (counts[g] || 0) + 1; });
       const mine = (state.gameSuggestions || {})[state.playerId];
-      // Keep playable games in a stable order so cards don't jump under the player's thumb
-      // A pot room plays only its own game.
-      const games = [...SH_GAMES].filter(g => !state.pot || g.type === state.pot.gameType)
-        .sort((a, b) => (gameBlocker(a) ? 1 : 0) - (gameBlocker(b) ? 1 : 0));
+      const drawn = shCabinets({
+        suggestions: state.gameSuggestions, players: state.players, leadingGame: state.leadingGame, only: state.pot && state.pot.gameType,
+        vote: g => {
+          const blocker = gameBlocker(g);
+          return { mine: g.type === mine, text: blocker || gameBlurb(g), attrs: blocker ? 'disabled' : 'onclick="suggestGame(this.dataset.game)"' };
+        },
+      });
+      drawInto('voteList', drawn);
+      const title = document.getElementById('voteTitle');
+      if (title) title.textContent = state.pot ? 'Tonight\'s pot game' : 'Pick the next game';
+    }
 
-      const html = '<div class="lobby-game-list">' + games.map(g => {
-        const blocker = gameBlocker(g);
-        const count = counts[g.type] || 0;
-        const isMine = g.type === mine;
-        const isLeading = state.leadingGame === g.type && count > 0;
-        const badgeText = isMine ? '✓ Picked' : (isLeading ? '★ Leading' : '');
-        return '<button class="lobby-game-option' + (isMine ? ' is-selected' : '') + '" data-game="' + g.type +
-          '" aria-pressed="' + isMine + '" ' + (blocker ? 'disabled' : 'onclick="suggestGame(this.dataset.game)"') + '>' +
-          '<span class="lobby-game-icon" aria-hidden="true">' + g.icon + '</span>' +
-          '<span class="lobby-game-info"><span class="lobby-game-name">' + escapeHtml(g.label) + '</span>' +
-          '<span class="lobby-game-description">' + escapeHtml(blocker || gameBlurb(g)) + '</span></span>' +
-          '<span class="lobby-vote-side"><span class="lobby-vote-count">' + count + '</span>' +
-          (badgeText ? '<span class="lobby-leading-label">' + badgeText + '</span>' : '') + '</span></button>';
-      }).join('') + '</div>';
-
-      document.getElementById('voteList').innerHTML = html;
+    // Only when something changed: a redraw under a thumb would lose the tap.
+    function drawInto(id, drawn) {
+      const el = document.getElementById(id);
+      if (el._html === drawn.html) return;
+      el._html = drawn.html;
+      el.className = 'phone-lobby ' + drawn.className;
+      el.innerHTML = drawn.html;
     }
 
     function suggestGame(game) {
@@ -1361,75 +1347,28 @@
     }
 
     // --- Players & current score ---
-    function sortedPlayers() {
-      return [...state.players].sort((a, b) => (b.sessionScore || 0) - (a.sessionScore || 0));
-    }
-
     function renderLobbyPlayers() {
-      const container = document.getElementById('lobbyPlayers');
-      const rows = sortedPlayers().map(p => {
-        const isMe = p.playerId === state.playerId;
-        const voted = (state.gameSuggestions || {})[p.playerId];
-        const potMark = state.pot && state.pot.status !== 'settled'
-          ? (state.pot.players?.[p.playerId]?.paid ? '<span class="pot-mark" title="Paid in">💰</span>' : '<span class="pot-mark is-waiting" title="Not paid yet">⏳</span>')
-          : '';
-        const vote = potMark + (voted ? '<span class="text-[11px]" title="Voted ' + escapeHtml(shGame(voted).label) + '">' + shGame(voted).icon + '</span>' : '');
-        return '<div class="flex justify-between items-center py-1 px-2 rounded-lg ' +
-            (isMe ? 'bg-sky-50 text-slate-800 font-medium' : 'bg-slate-50 text-slate-600') + (p.connected === false ? ' opacity-50' : '') + '">' +
-          '<span class="flex items-center gap-1.5 min-w-0"><span class="lobby-avatar-glyph">' + escapeHtml(p.avatar || '🎮') + '</span>' +
-            '<span class="truncate">' + escapeHtml(p.username || p.name) + (isMe ? ' (You)' : '') + '</span>' + vote + '</span>' +
-          '<span class="font-bold shrink-0 ' + (isMe ? 'text-sky-700' : 'text-slate-700') + '">' + (p.sessionScore || 0) + ' pts</span>' +
-        '</div>';
-      }).join('');
-
-      setSwayHtml(container,
-        '<div class="flex items-center justify-between mb-2">' +
-          '<span class="text-xs font-bold text-slate-700 uppercase">Players &middot; Score</span>' +
-          '<span class="text-[10px] text-slate-500 font-medium">' + connectedCount() + ' in lobby</span>' +
-        '</div>' +
-        '<div class="space-y-1.5 text-xs">' + (rows || '<div class="text-slate-500">Waiting for players...</div>') + '</div>');
+      const potMark = p => !state.pot || state.pot.status === 'settled' ? ''
+        : state.pot.players?.[p.playerId]?.paid ? '<span class="pot-mark" title="Paid in">💰</span>' : '<span class="pot-mark is-waiting" title="Not paid yet">⏳</span>';
+      const html = shSeats(state.players, { me: state.playerId, mark: potMark }).join('');
+      for (const [list, count] of [['lobbyPlayers', 'lobbyPlayerCount'], ['categoryPlayers', 'categoryPlayerCount']]) {
+        setSwayHtml(document.getElementById(list), html);
+        document.getElementById(count).textContent = connectedCount() + ' in lobby';
+      }
     }
 
     // --- Quiz category vote ---
     function renderCategoryVote() {
       if (!state.votingActive) return;
-      const tallies = state.voteTallies || {};
       const cats = state.availableCategories || [];
-      const max = Math.max(0, ...Object.values(tallies));
-      const isGeo = c => /geograph/i.test(c.name);
-
-      const voteMeta = c => {
-        const n = tallies[c.id] || 0;
-        return n ? votesLabel(n) + (n === max ? ' &middot; leading' : '') : '';
-      };
-
-      const featured = cats.filter(isGeo).map(c => {
-        const mine = state.myCategory === c.id;
-        return '<button onclick="voteCategory(' + c.id + ')" class="w-full p-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-extrabold text-sm transition flex items-center justify-between shadow-md' +
-          (mine ? ' ring-3 ring-offset-2 ring-offset-sky-100 ring-emerald-400' : '') + '">' +
-          '<span class="flex items-center gap-2"><span class="text-lg">' + shCategoryIcon(c.name) + '</span>' + escapeHtml(shCategoryLabel(c.name)) + ' (Map Challenge)</span>' +
-          '<span class="text-xs bg-white/25 px-2 py-0.5 rounded-lg">' + (voteMeta(c) || (mine ? '✓ Picked' : 'Vote')) + '</span>' +
-        '</button>';
-      }).join('');
-
-      const others = cats.filter(c => !isGeo(c)).map(c => {
-        const mine = state.myCategory === c.id;
-        return '<button onclick="voteCategory(' + c.id + ')" class="p-3.5 rounded-2xl border-2 font-bold text-xs transition flex flex-col items-center justify-center gap-1 shadow-sm ' +
-          (mine ? 'bg-sky-50 border-sky-500 ring-2 ring-sky-300 text-sky-900' : 'bg-white/95 hover:bg-white border-sky-200 text-slate-800') + '">' +
-          '<span class="flex items-center gap-1.5 text-center leading-snug"><span class="text-base">' + shCategoryIcon(c.name) + '</span>' + escapeHtml(shCategoryLabel(c.name)) + '</span>' +
-          '<span class="text-[11px] text-sky-700 font-extrabold min-h-[1em]">' + (voteMeta(c) || (mine ? '✓ Picked' : '')) + '</span>' +
-        '</button>';
-      }).join('');
-
-      document.getElementById('categoryList').innerHTML = featured +
-        '<div class="grid grid-cols-2 gap-2.5 max-h-[48vh] overflow-y-auto no-scrollbar">' + others + '</div>';
+      drawInto('categoryList', shTopics({
+        topics: cats, tallies: state.voteTallies,
+        vote: c => ({ mine: state.myCategory === c.id, attrs: 'onclick="voteCategory(' + Number(c.id) + ')"' }),
+      }));
 
       const lead = cats.find(c => c.id === state.leadingCategory);
       document.getElementById('categoryStart').innerHTML = voteStatusHtml(lead ? shCategoryIcon(lead.name) + ' ' + escapeHtml(shCategoryLabel(lead.name)) : 'The quiz');
 
-      document.getElementById('categoryScores').innerHTML = sortedPlayers().map(p =>
-        '<span>' + escapeHtml(p.username || p.name) + ': <b class="text-sky-700">' + (p.sessionScore || 0) + '</b></span>'
-      ).join('');
     }
 
     function voteCategory(id) {

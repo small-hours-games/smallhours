@@ -1,5 +1,5 @@
-/* Arcade lobby (TV): a join panel, one cabinet per game section, a player-select row and
-   the party chat. Colours come from the night theme in light-lobby.css.
+/* Arcade lobby: on the TV a join panel, one cabinet per game section, a player-select row and
+   the party chat; on the phones the same cabinets, tiles and players, stacked (see the end). Colours come from the night theme in light-lobby.css.
 
    --u is one pixel of the 1600x900 design. It follows the lobby's own box, so the layout looks
    the same on a 720p TV and a 4K screen, and the lobby gets a
@@ -16,7 +16,7 @@
   display: grid; grid-template-columns: 20.6% minmax(0, 1fr); gap: 1.16%; align-items: stretch;
 }
 #lobbyView > * { --u: min(100cqw / 1552, 100cqh / 738); }
-#lobbyView h2, #lobbyView h3, .room-keys, .lobby-vote-count { font-family: 'Fredoka', system-ui, sans-serif; font-weight: 700; margin: 0; }
+#lobbyView h2, #lobbyView h3, .cabinet-sign h3, .phone-lobby-title, .phone-players h2, .room-keys, .lobby-vote-count { font-family: 'Fredoka', system-ui, sans-serif; font-weight: 700; margin: 0; }
 #lobbyView p { margin: 0; }
 
 /* --- Join panel --- */
@@ -80,7 +80,7 @@
   background: var(--night-raised); border-top: calc(4 * var(--u)) solid var(--sign); border-radius: calc(21 * var(--u)) calc(21 * var(--u)) 0 0;
 }
 .cabinet-sign h3 { color: var(--sign); font-size: calc(25 * var(--u)); line-height: 1.2; white-space: nowrap; }
-.cabinet-sign p { color: #dce3f2; font-size: calc(14 * var(--u)); font-weight: 600; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cabinet-sign p { margin: 0; color: #dce3f2; font-size: calc(14 * var(--u)); font-weight: 600; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .has-4 .cabinet-sign p { display: none; }
 /* The bulbs: two layers of dots taking turns. They are lit over the section that leads the vote. */
 .cabinet-bulbs { position: relative; grid-column: 1 / -1; height: calc(8 * var(--u)); margin-bottom: calc(5 * var(--u)); }
@@ -97,22 +97,22 @@
 .cabinet-games { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: calc(7 * var(--u)); }
 
 /* --- Game tiles: chunky arcade buttons in the game's colour --- */
-.host-screen:not(.in-game) #hostVotes .lobby-game-option {
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby) .lobby-game-option {
   position: relative; display: grid; grid-template-columns: calc(80 * var(--u)) minmax(0, 1fr) auto; align-items: center;
   gap: 0 calc(10 * var(--u)); min-width: 0; min-height: 0; margin: 0; padding: 0 calc(12 * var(--u)) calc(4 * var(--u)) calc(10 * var(--u));
   border: 0; border-radius: calc(14 * var(--u)); text-align: left;
   background: var(--game-color, var(--game-quiz)); color: var(--night);
   box-shadow: inset 0 calc(-5 * var(--u)) 0 rgba(11, 21, 48, 0.3);
 }
-.host-screen:not(.in-game) #hostVotes .lobby-game-option.is-selected { box-shadow: inset 0 calc(-5 * var(--u)) 0 rgba(11, 21, 48, 0.3), 0 0 0 calc(4 * var(--u)) #fff; }
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby) .lobby-game-option.is-selected { box-shadow: inset 0 calc(-5 * var(--u)) 0 rgba(11, 21, 48, 0.3), 0 0 0 calc(4 * var(--u)) #fff; }
 .tile-art { align-self: stretch; min-width: 0; min-height: 0; display: grid; place-items: center; font-size: calc(42 * var(--u)); line-height: 1; contain: size; }
 .tile-art img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .tile-text { min-width: 0; }
-.host-screen #hostVotes .lobby-game-name {
+:is(.host-screen #hostVotes, .phone-lobby) .lobby-game-name {
   color: inherit; font-family: 'Fredoka', system-ui, sans-serif; font-size: calc(21 * var(--u)); font-weight: 700; line-height: 1.15;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
-.host-screen #hostVotes .lobby-game-description {
+:is(.host-screen #hostVotes, .phone-lobby) .lobby-game-description {
   margin: 0; color: inherit; opacity: 1; font-size: calc(14 * var(--u)); font-weight: 700; line-height: 1.28;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
@@ -122,58 +122,50 @@
   background: var(--night); border: calc(2 * var(--u)) solid var(--game-color, var(--night)); font-size: calc(18 * var(--u)); line-height: 1;
 }
 .tile-voter + .tile-voter { margin-left: calc(-10 * var(--u)); }
-.host-screen:not(.in-game) #hostVotes .lobby-vote-count {
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby) .lobby-vote-count {
   display: grid; place-items: center; min-width: calc(36 * var(--u)); height: calc(36 * var(--u)); margin-left: calc(7 * var(--u)); padding: 0 calc(6 * var(--u));
   border-radius: calc(11 * var(--u)); background: var(--night); color: #fff; font-size: calc(21 * var(--u)); line-height: 1;
 }
-.host-screen:not(.in-game) #hostVotes .lobby-leading-label {
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby) .lobby-leading-label {
   position: absolute; top: calc(-9 * var(--u)); right: calc(12 * var(--u)); padding: calc(2 * var(--u)) calc(10 * var(--u)); border-radius: 999px;
   background: #fff; color: var(--night); box-shadow: none; font-size: calc(13 * var(--u)); font-weight: 800; line-height: 1.4;
 }
 /* One or two games in a section: posters, with the art on top. */
-.host-screen:not(.in-game) #hostVotes .is-big .lobby-game-option {
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby) .is-big .lobby-game-option {
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; gap: calc(6 * var(--u)) calc(10 * var(--u));
   padding: calc(14 * var(--u)) calc(14 * var(--u)) calc(16 * var(--u));
 }
 .is-big .tile-art { grid-column: 1 / -1; font-size: calc(76 * var(--u)); place-items: center start; }
 .is-big .tile-art img { width: auto; max-width: 100%; height: min(100%, calc(96 * var(--u))); }
 .is-big .tile-votes { align-self: end; }
-.host-screen #hostVotes .is-big .lobby-game-name { font-size: calc(28 * var(--u)); }
-.host-screen:not(.in-game) #hostVotes .is-big .lobby-leading-label { top: calc(12 * var(--u)); font-size: calc(14 * var(--u)); padding: calc(4 * var(--u)) calc(11 * var(--u)); }
-.host-screen:not(.in-game) #hostVotes .is-roomy .lobby-game-option { grid-template-columns: calc(104 * var(--u)) minmax(0, 1fr) auto; }
+:is(.host-screen #hostVotes, .phone-lobby) .is-big .lobby-game-name { font-size: calc(28 * var(--u)); }
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby) .is-big .lobby-leading-label { top: calc(12 * var(--u)); font-size: calc(14 * var(--u)); padding: calc(4 * var(--u)) calc(11 * var(--u)); }
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby) .is-roomy .lobby-game-option { grid-template-columns: calc(104 * var(--u)) minmax(0, 1fr) auto; }
 /* Tall tiles have room for a third line when the voters take the width. */
-.host-screen #hostVotes .is-roomy .lobby-game-description { -webkit-line-clamp: 3; }
+:is(.host-screen #hostVotes, .phone-lobby) .is-roomy .lobby-game-description { -webkit-line-clamp: 3; }
 /* Many games in a section: names only, then two columns. */
 .is-dense .lobby-game-description { display: none !important; }
-.host-screen:not(.in-game) #hostVotes .is-dense .lobby-game-option { grid-template-columns: calc(56 * var(--u)) minmax(0, 1fr) auto; }
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby) .is-dense .lobby-game-option { grid-template-columns: calc(56 * var(--u)) minmax(0, 1fr) auto; }
 .is-dense .tile-art { font-size: calc(26 * var(--u)); }
-.host-screen #hostVotes .is-dense .lobby-game-name { font-size: calc(19 * var(--u)); -webkit-line-clamp: 1; }
+:is(.host-screen #hostVotes, .phone-lobby) .is-dense .lobby-game-name { font-size: calc(19 * var(--u)); -webkit-line-clamp: 1; }
 .is-double .cabinet-games { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .is-double .tile-art, .is-double .tile-voter { display: none; }
-.host-screen:not(.in-game) #hostVotes .is-double .lobby-game-option { grid-template-columns: minmax(0, 1fr) auto; }
-.host-screen #hostVotes .is-double .lobby-game-name { font-size: calc(16 * var(--u)); }
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby) .is-double .lobby-game-option { grid-template-columns: minmax(0, 1fr) auto; }
+:is(.host-screen #hostVotes, .phone-lobby) .is-double .lobby-game-name { font-size: calc(16 * var(--u)); }
 
 /* Four sections: the count alone, so the names keep their width. */
 .has-4 .tile-voter { display: none; }
-.host-screen:not(.in-game) #hostVotes.has-4 .is-roomy .lobby-game-option { grid-template-columns: calc(72 * var(--u)) minmax(0, 1fr) auto; }
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby).has-4 .is-roomy .lobby-game-option { grid-template-columns: calc(72 * var(--u)) minmax(0, 1fr) auto; }
 
 /* --- Quiz topics --- */
 #hostVotes.is-topics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: calc(14 * var(--u)); }
-.host-screen:not(.in-game) #hostVotes.is-topics .lobby-game-option {
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby).is-topics .lobby-game-option {
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; padding: calc(14 * var(--u)) calc(16 * var(--u)) calc(18 * var(--u));
 }
 #hostVotes.is-topics.is-many { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.is-topics .lobby-game-option:nth-child(8n+1) { --game-color: #38bdf8; }
-.is-topics .lobby-game-option:nth-child(8n+2) { --game-color: #a78bfa; }
-.is-topics .lobby-game-option:nth-child(8n+3) { --game-color: #fb7185; }
-.is-topics .lobby-game-option:nth-child(8n+4) { --game-color: #facc15; }
-.is-topics .lobby-game-option:nth-child(8n+5) { --game-color: #34d399; }
-.is-topics .lobby-game-option:nth-child(8n+6) { --game-color: #fb923c; }
-.is-topics .lobby-game-option:nth-child(8n+7) { --game-color: #2dd4bf; }
-.is-topics .lobby-game-option:nth-child(8n+8) { --game-color: #f472b6; }
 .is-topics .tile-art { grid-column: 1 / -1; place-items: center start; font-size: calc(96 * var(--u)); }
-.host-screen #hostVotes.is-topics .lobby-game-name { font-size: calc(24 * var(--u)); }
-.host-screen:not(.in-game) #hostVotes.is-topics .lobby-leading-label { top: calc(12 * var(--u)); font-size: calc(14 * var(--u)); padding: calc(4 * var(--u)) calc(11 * var(--u)); }
+:is(.host-screen #hostVotes, .phone-lobby).is-topics .lobby-game-name { font-size: calc(24 * var(--u)); }
+:is(.host-screen:not(.in-game) #hostVotes, .phone-lobby).is-topics .lobby-leading-label { top: calc(12 * var(--u)); font-size: calc(14 * var(--u)); padding: calc(4 * var(--u)) calc(11 * var(--u)); }
 
 /* --- Players and party chat --- */
 .lobby-low { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: calc(14 * var(--u)); }
@@ -185,28 +177,28 @@
   list-style: none; margin: calc(7 * var(--u)) 0 0; padding: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: calc(6 * var(--u)); min-height: 0; max-height: none; overflow: visible;
 }
-.seat { display: flex; flex-direction: column; align-items: center; min-width: 0; font-size: calc(15 * var(--u)); line-height: 1.25; }
-.seat b { max-width: 100%; margin-top: calc(3 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.seat small { color: var(--night-sun); font-size: calc(14 * var(--u)); font-weight: 700; }
+.lobby-seat { display: flex; flex-direction: column; align-items: center; min-width: 0; font-size: calc(15 * var(--u)); line-height: 1.25; }
+.lobby-seat b { max-width: 100%; margin-top: calc(3 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby-seat small { color: var(--night-sun); font-size: calc(14 * var(--u)); font-weight: 700; }
 .seat-face {
   position: relative; display: grid; place-items: center; width: calc(62 * var(--u)); height: calc(62 * var(--u)); border-radius: calc(17 * var(--u));
   background: var(--night-raised); border: 1px solid var(--night-line-strong); border-bottom: calc(4 * var(--u)) solid #34d399;
   font-size: calc(37 * var(--u)); line-height: 1;
 }
-.seat.is-score-leader .seat-face { border-color: var(--night-sun); }
-.seat.is-offline { opacity: 0.5; }
-.seat.is-offline .seat-face { border-bottom-color: var(--night-muted); }
-.seat.is-free .seat-face { background: none; border: calc(2 * var(--u)) dashed var(--night-line-strong); color: var(--night-muted); font-size: calc(28 * var(--u)); }
-.seat.is-free b { color: var(--night-muted); font-size: calc(14 * var(--u)); font-weight: 600; }
+.lobby-seat.is-score-leader .seat-face { border-color: var(--night-sun); }
+.lobby-seat.is-offline { opacity: 0.5; }
+.lobby-seat.is-offline .seat-face { border-bottom-color: var(--night-muted); }
+.lobby-seat.is-free .seat-face { background: none; border: calc(2 * var(--u)) dashed var(--night-line-strong); color: var(--night-muted); font-size: calc(28 * var(--u)); }
+.lobby-seat.is-free b { color: var(--night-muted); font-size: calc(14 * var(--u)); font-weight: 600; }
 .seat-voted {
   position: absolute; right: calc(-7 * var(--u)); bottom: calc(-6 * var(--u)); display: grid; place-items: center;
   width: calc(21 * var(--u)); height: calc(21 * var(--u)); border-radius: 50%; background: #34d399; color: var(--night); font-size: calc(13 * var(--u)); font-weight: 800;
 }
 .seat-voted.is-waiting { background: var(--night-sun); }
 .host-screen #playerGrid.is-crowded { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: calc(4 * var(--u)); }
-.is-crowded .seat { font-size: calc(14 * var(--u)); line-height: 1.2; }
-.is-crowded .seat small { font-size: calc(13 * var(--u)); line-height: 1.1; }
-.is-crowded .seat b { margin-top: calc(2 * var(--u)); }
+.is-crowded .lobby-seat { font-size: calc(14 * var(--u)); line-height: 1.2; }
+.is-crowded .lobby-seat small { font-size: calc(13 * var(--u)); line-height: 1.1; }
+.is-crowded .lobby-seat b { margin-top: calc(2 * var(--u)); }
 .is-crowded .seat-face { width: calc(42 * var(--u)); height: calc(42 * var(--u)); border-radius: calc(12 * var(--u)); border-bottom-width: calc(3 * var(--u)); font-size: calc(26 * var(--u)); }
 .is-crowded .seat-voted { width: calc(17 * var(--u)); height: calc(17 * var(--u)); font-size: calc(11 * var(--u)); }
 /* 21 to 30 players: three rows, with the name beside the face. */
@@ -255,3 +247,60 @@
 @media (prefers-reduced-motion: reduce) {
   .cabinet-bulbs::before, .cabinet-bulbs::after { animation: none !important; }
 }
+
+/* --- Phones: the TV's cabinets under each other. The two ids make these rules as strong as the
+   TV's; coming later, they win. --- */
+.phone-screen { --u: 1px; }
+.phone-lobby-title { color: #fff; font-size: 24px; line-height: 1.2; }
+.phone-lobby.is-cabinets { display: grid; gap: 12px; }
+.phone-lobby .cabinet-sign { padding: 7px 14px; }
+.phone-lobby .cabinet-sign h3 { font-size: 21px; }
+.phone-lobby .cabinet-sign p, .phone-lobby.has-4 .cabinet-sign p { display: block; font-size: 13px; }
+.phone-lobby .cabinet-games { grid-auto-rows: auto; gap: 9px; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .lobby-game-option {
+  width: 100%; min-height: 66px; grid-template-columns: 68px minmax(0, 1fr) auto; padding: 8px 10px 12px 8px; font: inherit; cursor: pointer;
+  touch-action: manipulation; transition: transform 0.1s ease;
+}
+.phone-screen :is(#voteList, #categoryList).phone-lobby .lobby-game-option:active:not(:disabled) { transform: translateY(2px); }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .lobby-game-option:focus-visible { outline: 3px solid var(--night-sun); outline-offset: 3px; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .lobby-game-name { font-size: 18px; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .lobby-game-description { font-size: 13px; }
+.phone-lobby .tile-voter { width: 27px; height: 27px; font-size: 15px; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .lobby-vote-count { min-width: 31px; height: 31px; font-size: 18px; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .lobby-leading-label, .phone-screen :is(#voteList, #categoryList).phone-lobby .is-big .lobby-leading-label, .phone-screen :is(#voteList, #categoryList).phone-lobby.is-topics .lobby-leading-label {
+  top: -8px; right: 10px; padding: 1px 9px; font-size: 12px; white-space: nowrap;
+}
+.phone-screen :is(#voteList, #categoryList).phone-lobby .is-roomy .lobby-game-option, .phone-screen :is(#voteList, #categoryList).phone-lobby.has-4 .is-roomy .lobby-game-option { grid-template-columns: 68px minmax(0, 1fr) auto; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .is-big .lobby-game-description { -webkit-line-clamp: 4; }
+/* Too few or too many players: the colour goes, the place stays. */
+.phone-screen :is(#voteList, #categoryList).phone-lobby .lobby-game-option:disabled { background: var(--night-raised); color: var(--night-muted); cursor: not-allowed; }
+.phone-lobby .lobby-game-option:disabled .tile-art { opacity: 0.45; }
+/* Posters stand side by side: art and votes on top, the text below. */
+.phone-lobby .is-big .cabinet-games { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .is-big .lobby-game-option, .phone-screen :is(#voteList, #categoryList).phone-lobby.is-topics .lobby-game-option {
+  min-height: 146px; grid-template: 56px 1fr / minmax(0, 1fr) auto; gap: 8px 6px; padding: 14px 10px 14px 12px; align-items: start;
+}
+.phone-lobby .is-big .tile-art, .phone-lobby.is-topics .tile-art { grid-area: 1 / 1; font-size: 44px; }
+.phone-lobby .is-big .tile-art img { height: 100%; object-position: left center; }
+.phone-lobby .is-big .tile-votes, .phone-lobby.is-topics .tile-votes { grid-area: 1 / 2; align-self: start; }
+.phone-lobby .is-big .tile-text, .phone-lobby.is-topics .tile-text { grid-area: 2 / 1 / 3 / 3; align-self: end; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .is-big .lobby-game-name { font-size: 21px; }
+.phone-lobby .is-big .tile-voter { display: none; }
+
+.phone-lobby.is-topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby.is-topics .lobby-game-option { min-height: 104px; grid-template-rows: 44px 1fr; gap: 6px; padding: 10px 10px 13px 12px; }
+.phone-lobby.is-topics .tile-art { font-size: 38px; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby.is-topics .lobby-game-name { font-size: 18px; }
+.phone-topic-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.phone-topic-head button { min-height: 40px; padding: 0 13px; border-radius: 12px; background: var(--night-raised); border: 1px solid var(--night-line-strong); color: #fff; font-size: 14px; font-weight: 700; }
+
+.phone-players { padding: 10px 12px 12px; background: var(--night-panel); border: 1px solid var(--night-line); border-radius: 16px; }
+.phone-players h2 { color: #fff; font-size: 18px; }
+.phone-players ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 10px 6px; }
+.phone-players .lobby-seat { color: #fff; font-size: 13px; }
+.phone-players .lobby-seat small { font-size: 12px; }
+.phone-players .lobby-seat.is-me b { color: var(--night-sun); }
+.phone-players .seat-face { width: 46px; height: 46px; border-radius: 13px; font-size: 28px; }
+.phone-players .pot-mark { position: absolute; top: -7px; left: -8px; font-size: 16px; line-height: 1; }
+@media (prefers-reduced-motion: reduce) { .phone-screen :is(#voteList, #categoryList).phone-lobby .lobby-game-option { transition: none; } }
+@media (max-width: 359px) { .phone-lobby .cabinet-sign p, .phone-lobby.has-4 .cabinet-sign p { display: none; } }

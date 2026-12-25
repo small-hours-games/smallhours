@@ -20,7 +20,7 @@ function tvLobby(state, games = publicGames()) {
   runInNewContext(slice('    function renderHostVotes(', '    function placePartyChat('), context);
   return { elements, context };
 }
-const seatsOf = html => html.split('<li class="seat').slice(1);
+const seatsOf = html => html.split('<li class="lobby-seat').slice(1);
 const player = i => ({ playerId: 'p' + i, username: 'Player ' + i, avatar: '🦊' });
 
 describe('Arcade lobby on the TV', () => {
@@ -101,5 +101,77 @@ describe('Arcade lobby on the TV', () => {
   it('keeps the elements that the live show and the card duel measure', () => {
     const host = read('host.html');
     for (const part of ['id="hostVotes"', 'class="invite-panel', 'id="qrContainer"', 'class="vote-panel', 'brand-logo']) expect(host).toContain(part);
+  });
+});
+
+describe('The same lobby on the phones', () => {
+  function phoneLobby(state) {
+    const elements = {};
+    const el = id => elements[id] ||= { style: { setProperty() {} } };
+    const context = { state: { players: [], ...state }, escapeHtml, SH_GAMES: publicGames(), performance, document: { getElementById: el } };
+    runInNewContext(read('js/games.js'), context);
+    const source = read('player.html');
+    const slice = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
+    runInNewContext(slice('    function connectedCount(', '    function renderLobby('), context);
+    runInNewContext(slice('    function renderVoteList(', '    function suggestGame('), context);
+    runInNewContext(slice('    // Write a list only when it changed', '    // --- Quiz category vote ---'), context);
+    return { elements, context };
+  }
+  const order = html => [...html.matchAll(/<h3>(.*?)<\/h3>|data-game="(.*?)"/g)].map(m => m[1] || m[2]);
+  const two = [{ ...player(1), avatar: '🐯' }, { ...player(2), avatar: '🐧' }];
+
+  it('has the sections and games of the TV, in the same order and colours', () => {
+    const phone = phoneLobby({ players: two });
+    phone.context.renderVoteList();
+    const tv = tvLobby({ players: two, lobby: {} });
+    tv.context.renderHostVotes();
+    expect(order(phone.elements.voteList.innerHTML)).toEqual(order(tv.elements.hostVotes.innerHTML));
+    const colours = html => html.match(/--game-color:#[0-9a-f]{6}/gi);
+    expect(colours(phone.elements.voteList.innerHTML)).toEqual(colours(tv.elements.hostVotes.innerHTML));
+  });
+
+  it('marks your own pick, and the most picked game, on tiles you can tap', () => {
+    const { elements, context } = phoneLobby({ players: two, playerId: 'p1', gameSuggestions: { p1: 'tennis', p2: 'quiz' }, leadingGame: 'quiz' });
+    context.renderVoteList();
+    const tiles = elements.voteList.innerHTML.split('<button').slice(1);
+    const tile = type => tiles.find(t => t.includes(`data-game="${type}"`));
+    expect(tile('tennis')).toContain('is-selected');
+    expect(tile('tennis')).toContain('aria-pressed="true"');
+    expect(tile('tennis')).toContain('✓ Your vote');
+    expect(tile('quiz')).not.toContain('is-selected');
+    expect(tile('quiz')).toContain('Most picked');
+    expect(tile('quiz')).toContain('onclick="suggestGame(this.dataset.game)"');
+  });
+
+  it('keeps a game that needs other numbers of players in its place, and says why', () => {
+    const { elements, context } = phoneLobby({ players: [player(1), player(2), player(3)] });
+    context.renderVoteList();
+    const gin = elements.voteList.innerHTML.split('<button').find(t => t.includes('data-game="card-gin-rummy"'));
+    expect(gin).toContain('disabled');
+    expect(gin).toContain('Max 2');
+  });
+
+  it('shows only the pot game in a pot room', () => {
+    const { elements, context } = phoneLobby({ players: two, pot: { gameType: 'music-quiz' } });
+    context.renderVoteList();
+    expect(order(elements.voteList.innerHTML)).toEqual(['Quiz games', 'music-quiz']);
+  });
+
+  it('leaves the tiles alone when nothing changed, so a tap is not lost', () => {
+    const { elements, context } = phoneLobby({ players: two });
+    context.renderVoteList();
+    elements.voteList.innerHTML = 'untouched';
+    context.renderVoteList();
+    expect(elements.voteList.innerHTML).toBe('untouched');
+  });
+
+  it('shows the players as on the TV, with you marked', () => {
+    const { elements, context } = phoneLobby({ playerId: 'p2', players: [{ ...player(1), voted: true }, player(2)] });
+    context.renderLobbyPlayers();
+    const seats = seatsOf(elements.lobbyPlayers.innerHTML);
+    expect(seats).toHaveLength(2);
+    expect(seats[0]).toContain('seat-voted">✓');
+    expect(seats[1]).toContain('is-me');
+    expect(elements.categoryPlayers.innerHTML).toBe(elements.lobbyPlayers.innerHTML);
   });
 });

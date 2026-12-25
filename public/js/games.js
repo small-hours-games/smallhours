@@ -6,7 +6,7 @@ function shGame(type) {
     || { type: type, label: type, icon: '🎮', min: 1, max: 99, hasUi: false };
 }
 
-// The TV lobby's sections, by the category in each manifest. A game with another category
+// The lobby's sections on the TV and the phones, by the category in each manifest. A game with another category
 // (dev tools, for example) goes in "More games", so it always shows somewhere.
 var SH_SECTIONS = [
   { id: 'quiz', title: 'Quiz games', hint: 'Answer on your phone', color: '#38bdf8' },
@@ -46,4 +46,84 @@ function shCategoryIcon(name) {
 // "Entertainment: Music" -> "Music"
 function shCategoryLabel(name) {
   return String(name || '').replace(/^(Entertainment|Science):\s*/, '');
+}
+
+// --- The lobby, drawn the same way on the TV and the phones ---
+// Both pages load escapeHtml. The TV draws plain tiles; a phone passes `vote`, which makes each
+// tile a button and marks the player's own pick. Styles: public/css/arcade-lobby.css.
+
+var SH_TOPIC_COLORS = ['#38bdf8', '#a78bfa', '#fb7185', '#facc15', '#34d399', '#fb923c', '#2dd4bf', '#f472b6'];
+
+/** One game or topic. t: type, tile or art, label, text, color, count, leading, faces, and on a
+    phone attrs (makes it a button) and mine. */
+function shLobbyTile(t) {
+  const color = /^#[0-9a-f]{6}$/i.test(t.color || '') ? ' style="--game-color:' + t.color + '"' : '';
+  const tag = t.attrs ? 'button' : 'div';
+  const flag = t.mine ? '✓ Your vote' : t.leading ? 'Most picked' : '';
+  return '<' + tag + ' class="lobby-game-option' + ((t.attrs ? t.mine : t.leading) ? ' is-selected' : '') + '" data-game="' + escapeHtml(t.type) + '"' +
+    (t.attrs ? ' aria-pressed="' + !!t.mine + '" ' + t.attrs : '') + color + '>' +
+    '<span class="tile-art" aria-hidden="true">' + (t.tile ? '<img src="' + escapeHtml(t.tile) + '" alt="">' : escapeHtml(t.art)) + '</span>' +
+    '<span class="tile-text"><span class="lobby-game-name">' + escapeHtml(t.label) + '</span>' +
+      (t.text ? '<span class="lobby-game-description">' + escapeHtml(t.text) + '</span>' : '') + '</span>' +
+    '<span class="tile-votes">' + (t.faces || []).map(f => '<span class="tile-voter">' + escapeHtml(f) + '</span>').join('') +
+      (t.count ? '<span class="lobby-vote-count">' + t.count + '</span>' : '') + '</span>' +
+    (flag ? '<span class="lobby-leading-label">' + flag + '</span>' : '') + '</' + tag + '>';
+}
+
+/** The game vote, one cabinet per section. Tiles keep their place while votes come in, so nobody
+    loses track of a game. o: suggestions ({ playerId: type }), players, leadingGame, only (a pot
+    room's one game), and on a phone vote(game) -> { mine, blocker, text, attrs }. */
+function shCabinets(o) {
+  const voters = {}, faces = {};
+  Object.entries(o.suggestions || {}).forEach(([id, g]) => { (voters[g] = voters[g] || []).push(id); });
+  (o.players || []).forEach(p => { faces[p.playerId] = p.avatar; });
+  const sections = shSections(SH_GAMES.filter(g => (g.hasUi || voters[g.type]) && (!o.only || g.type === o.only)));
+  return {
+    className: 'is-cabinets has-' + sections.length,
+    html: sections.map(s => {
+      const lit = s.games.some(g => g.type === o.leadingGame);
+      const n = s.games.length;
+      const size = n <= 2 ? 'is-big' : n === 3 ? 'is-roomy' : n > 12 ? 'is-dense is-double' : n > 6 ? 'is-dense' : '';
+      return '<section class="cabinet ' + size + (lit ? ' is-lit' : '') + '" style="--sign:' + s.color + '">' +
+        '<div class="cabinet-sign"><i class="cabinet-bulbs" aria-hidden="true"></i><h3>' + s.title + '</h3><p>' + s.hint + '</p></div>' +
+        '<div class="cabinet-games">' + s.games.map(g => shLobbyTile(Object.assign({
+          type: g.type, tile: g.tile, art: g.icon, label: g.label, text: shTileText(g), color: g.theme && g.theme.color,
+          count: (voters[g.type] || []).length, leading: g.type === o.leadingGame,
+          faces: (voters[g.type] || []).map(id => faces[id]).filter(Boolean).slice(0, n <= 2 ? 3 : 2),
+        }, o.vote && o.vote(g)))).join('') + '</div></section>';
+    }).join(''),
+  };
+}
+
+/** The quiz topic vote. o: topics, tallies, and on a phone vote(topic) -> { mine, attrs }. */
+function shTopics(o) {
+  const topics = o.topics || [], tallies = o.tallies || {};
+  const lead = Math.max(0, ...topics.map(c => tallies[c.id] || 0));
+  return {
+    className: 'is-topics' + (topics.length > 6 ? ' is-many' : ''),
+    html: topics.map((c, i) => {
+      const count = tallies[c.id] || 0;
+      return shLobbyTile(Object.assign({
+        type: 'category', art: shCategoryIcon(c.name), label: shCategoryLabel(c.name), color: SH_TOPIC_COLORS[i % SH_TOPIC_COLORS.length],
+        count, leading: count > 0 && count === lead,
+      }, o.vote && o.vote(c)));
+    }).join(''),
+  };
+}
+
+/** The players, best score first. o: me (this phone's player id), mark(player) -> extra HTML on the face. */
+function shSeats(players, o) {
+  const opts = o || {};
+  // Once the first vote is in, show who the room is waiting for.
+  const waiting = players.some(p => p.voted);
+  // Before anyone has scored, "0 pts" under every name is noise.
+  const anyScore = players.some(p => (p.sessionScore || 0) > 0);
+  return [...players].sort((a, b) => (b.sessionScore || 0) - (a.sessionScore || 0)).map((p, i) =>
+    '<li class="lobby-seat' + (i === 0 && (p.sessionScore || 0) > 0 ? ' is-score-leader' : '') + (p.connected === false ? ' is-offline' : '') +
+      (opts.me && p.playerId === opts.me ? ' is-me' : '') + '">' +
+      '<span class="seat-face"><span class="lobby-avatar-glyph">' + escapeHtml(p.avatar || '🎮') + '</span>' +
+        (p.voted ? '<span class="seat-voted">✓</span>' : waiting && p.connected !== false ? '<span class="seat-voted is-waiting" title="Has not voted">…</span>' : '') +
+        (opts.mark ? opts.mark(p) : '') + '</span>' +
+      '<b>' + escapeHtml(p.username || p.name) + '</b>' +
+      (anyScore ? '<small>' + (p.sessionScore || 0) + ' pts</small>' : '') + '</li>');
 }

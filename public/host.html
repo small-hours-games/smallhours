@@ -603,74 +603,37 @@
       grid.classList.toggle('is-crowded', total > 8);
       grid.classList.toggle('is-packed', total > 20);
 
-      // Once the first vote is in, show who the room is waiting for.
-      const waiting = state.players.some(p => p.voted);
-      const ranked = [...state.players].sort((a, b) => (b.sessionScore || 0) - (a.sessionScore || 0));
-      // Before anyone has scored, "0 pts" under every name is noise.
-      const anyScore = state.players.some(p => (p.sessionScore || 0) > 0);
-      const seats = ranked.map((p, i) => {
-        const isLeader = i === 0 && (p.sessionScore || 0) > 0;
-        return '<li class="seat' + (isLeader ? ' is-score-leader' : '') + (p.connected === false ? ' is-offline' : '') + '">' +
-          '<span class="seat-face">' +
-            '<span class="lobby-avatar-glyph">' + escapeHtml(p.avatar || '🎮') + '</span>' +
-            (p.voted ? '<span class="seat-voted">✓</span>' : waiting && p.connected !== false ? '<span class="seat-voted is-waiting" title="Has not voted">…</span>' : '') +
-          '</span>' +
-          '<b>' + escapeHtml(p.username || p.name) + '</b>' +
-          (anyScore ? '<small>' + (p.sessionScore || 0) + ' pts</small>' : '') +
-        '</li>';
-      });
+      const seats = shSeats(state.players);
       // Free seats keep inviting people in while the first row has room.
-      for (let i = total; i < 8; i++) seats.push('<li class="seat is-free"><span class="seat-face">+</span><b>Scan to join</b></li>');
+      for (let i = total; i < 8; i++) seats.push('<li class="lobby-seat is-free"><span class="seat-face">+</span><b>Scan to join</b></li>');
       setSwayHtml(grid, seats.join(''));
     }
 
     // Live tallies: one arcade cabinet per game section, or the quiz topics once that vote opens.
-    // Tiles keep their place while votes come in, so nobody loses track of a game.
+    // The phones draw the same ones (shCabinets and shTopics in js/games.js).
     function renderHostVotes() {
       const lobby = state.lobby || {};
       const list = document.getElementById('hostVotes');
       const title = document.getElementById('voteTitle');
       const hint = document.getElementById('voteHint');
-      let total;
+      let total, drawn;
 
       if (lobby.votingActive) {
         title.textContent = 'Pick a quiz topic';
         hint.textContent = 'Vote on your phone. The quiz starts when everyone has voted.';
         const tallies = lobby.voteTallies || {};
-        const topics = lobby.availableCategories || [];
         total = Object.values(tallies).reduce((s, n) => s + n, 0);
-        const lead = Math.max(0, ...topics.map(c => tallies[c.id] || 0));
-        list.className = 'is-topics' + (topics.length > 6 ? ' is-many' : '');
-        list.innerHTML = topics.map(c => {
-          const count = tallies[c.id] || 0;
-          return lobbyTile({ type: 'category', art: shCategoryIcon(c.name), label: shCategoryLabel(c.name), count, leading: count > 0 && count === lead });
-        }).join('');
+        drawn = shTopics({ topics: lobby.availableCategories, tallies });
       } else {
         title.textContent = lobby.pot ? 'Tonight\'s pot game' : 'Pick the next game';
         hint.textContent = lobby.pot
           ? 'Pay in and tap Ready. It starts when everyone who paid is ready, at least ' + lobby.pot.minPlayers + '.'
           : 'Vote on your phone. The game starts when everyone has voted.';
-        const voters = {};
-        Object.entries(lobby.gameSuggestions || {}).forEach(([id, g]) => { (voters[g] = voters[g] || []).push(id); });
-        total = Object.values(voters).reduce((s, v) => s + v.length, 0);
-        const faces = {};
-        (state.players || []).forEach(p => { faces[p.playerId] = p.avatar; });
-        const games = SH_GAMES.filter(g => (g.hasUi || voters[g.type]) && (!lobby.pot || g.type === lobby.pot.gameType));
-        const sections = shSections(games);
-        list.className = 'is-cabinets has-' + sections.length;
-        list.innerHTML = sections.map(s => {
-          const lit = s.games.some(g => g.type === lobby.leadingGame);
-          const n = s.games.length;
-          const size = n <= 2 ? 'is-big' : n === 3 ? 'is-roomy' : n > 12 ? 'is-dense is-double' : n > 6 ? 'is-dense' : '';
-          return '<section class="cabinet ' + size + (lit ? ' is-lit' : '') + '" style="--sign:' + s.color + '">' +
-            '<div class="cabinet-sign"><i class="cabinet-bulbs" aria-hidden="true"></i><h3>' + s.title + '</h3><p>' + s.hint + '</p></div>' +
-            '<div class="cabinet-games">' + s.games.map(g => lobbyTile({
-              type: g.type, tile: g.tile, art: g.icon, label: g.label, text: shTileText(g), color: g.theme && g.theme.color,
-              count: (voters[g.type] || []).length, leading: g.type === lobby.leadingGame,
-              faces: (voters[g.type] || []).map(id => faces[id]).filter(Boolean).slice(0, n <= 2 ? 3 : 2),
-            })).join('') + '</div></section>';
-        }).join('');
+        total = Object.keys(lobby.gameSuggestions || {}).length;
+        drawn = shCabinets({ suggestions: lobby.gameSuggestions, players: state.players, leadingGame: lobby.leadingGame, only: lobby.pot && lobby.pot.gameType });
       }
+      list.className = drawn.className;
+      list.innerHTML = drawn.html;
       const vote = lobby.vote;
       document.getElementById('voteCount').textContent = vote && vote.total
         ? vote.voted + ' of ' + vote.total + (lobby.pot && !lobby.votingActive ? ' ready' : ' voted')
@@ -700,17 +663,6 @@
       state.startTicker = setInterval(tick, 200);
       hint.textContent = (countdown.tie ? 'It was a tie, so it was drawn at random. ' : '') +
         (countdown.mode === 'majority' ? 'Not voted yet? There is still time.' : '');
-    }
-
-    function lobbyTile(t) {
-      const color = /^#[0-9a-f]{6}$/i.test(t.color || '') ? ' style="--game-color:' + t.color + '"' : '';
-      return '<div class="lobby-game-option' + (t.leading ? ' is-selected' : '') + '" data-game="' + escapeHtml(t.type) + '"' + color + '>' +
-        '<span class="tile-art" aria-hidden="true">' + (t.tile ? '<img src="' + escapeHtml(t.tile) + '" alt="">' : escapeHtml(t.art)) + '</span>' +
-        '<div class="tile-text"><div class="lobby-game-name">' + escapeHtml(t.label) + '</div>' +
-          (t.text ? '<div class="lobby-game-description">' + escapeHtml(t.text) + '</div>' : '') + '</div>' +
-        '<div class="tile-votes">' + (t.faces || []).map(f => '<span class="tile-voter">' + escapeHtml(f) + '</span>').join('') +
-          (t.count ? '<span class="lobby-vote-count">' + t.count + '</span>' : '') + '</div>' +
-        (t.leading ? '<span class="lobby-leading-label">Most picked</span>' : '') + '</div>';
     }
 
     function placePartyChat(inGame) {

@@ -20,147 +20,9 @@
   box-shadow: var(--lobby-shadow);
 }
 .host-screen .lobby-panel { padding: 26px 22px; }
-.lobby-game-list { display: flex; flex-direction: column; gap: 12px; }
-.light-lobby .lobby-game-option { display: flex; align-items: center; width: 100%; min-width: 0; min-height: 86px; padding: 13px 16px; gap: 14px; text-align: left; border: 1px solid #d6eaff; border-radius: 20px; background: linear-gradient(105deg,#fff,#f7fbff); color: var(--lobby-ink); transition: border-color .16s,box-shadow .16s; }
-.light-lobby .lobby-game-option.is-selected { border-color: #3aa0ff; background: linear-gradient(100deg,#e7f5ff,#f8fcff); box-shadow: inset 0 0 0 1px rgba(58,160,255,.08),0 5px 15px rgba(49,144,230,.08); }
-.light-lobby button.lobby-game-option:hover:not(:disabled) { border-color: #8bcaff; box-shadow: 0 7px 18px rgba(57,144,218,.09); }
-.light-lobby .lobby-game-option:disabled { opacity: .55; cursor: not-allowed; }
-.lobby-game-icon { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 17px; font-size: 1.8rem; line-height: 1; flex-shrink: 0; background: linear-gradient(145deg,#628cff,#258ef7); box-shadow: inset 0 1px 0 rgba(255,255,255,.3),0 4px 9px rgba(40,80,120,.09); }
-[data-game="quiz"] .lobby-game-icon,
-[data-game="quiz-trivia"] .lobby-game-icon { background: linear-gradient(145deg,#ff537e,#e51e4f); }
-[data-game="music-quiz"] .lobby-game-icon,
-[data-game="quiz-music"] .lobby-game-icon { background: linear-gradient(145deg,#c56aff,#772ff4); }
-[data-game="card-palace"] .lobby-game-icon,
-[data-game="palace"] .lobby-game-icon,
-[data-game="shithead"] .lobby-game-icon {
-  position: relative;
-  overflow: hidden;
-  background: radial-gradient(circle at 30% 25%, #fde047 0%, #f59e0b 48%, #b45309 100%);
-  border: 1.5px solid rgba(254, 240, 138, 0.85);
-  box-shadow:
-    inset 0 2px 3px rgba(255, 255, 255, 0.65),
-    inset 0 -3px 6px rgba(120, 53, 15, 0.35),
-    0 6px 14px rgba(217, 119, 6, 0.28);
-  text-shadow: 0 2px 5px rgba(120, 53, 15, 0.45);
-}
-[data-game="card-palace"] .lobby-game-icon::before,
-[data-game="card-palace"] .lobby-game-icon::after,
-[data-game="palace"] .lobby-game-icon::before,
-[data-game="palace"] .lobby-game-icon::after,
-[data-game="shithead"] .lobby-game-icon::before,
-[data-game="shithead"] .lobby-game-icon::after {
-  content: '';
-  position: absolute;
-  width: 18px;
-  height: 25px;
-  border-radius: 3.5px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(241, 245, 249, 0.82));
-  border: 1px solid rgba(251, 191, 36, 0.65);
-  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.18);
-  pointer-events: none;
-}
-[data-game="card-palace"] .lobby-game-icon::before,
-[data-game="palace"] .lobby-game-icon::before,
-[data-game="shithead"] .lobby-game-icon::before {
-  bottom: 4px;
-  left: 6px;
-  transform: rotate(-16deg);
-}
-[data-game="card-palace"] .lobby-game-icon::after,
-[data-game="palace"] .lobby-game-icon::after,
-[data-game="shithead"] .lobby-game-icon::after {
-  bottom: 4px;
-  right: 6px;
-  transform: rotate(16deg);
-}
-[data-game="card-gin-rummy"] .lobby-game-icon,
-[data-game="gin-rummy"] .lobby-game-icon { background: linear-gradient(145deg,#59e6be,#0fa982); }
-[data-game="card-sjuan"] .lobby-game-icon,
-[data-game="sjuan"] .lobby-game-icon { background: linear-gradient(145deg,#fb923c,#ea580c); }
-[data-game="card-blackjack"] .lobby-game-icon,
-[data-game="blackjack"] .lobby-game-icon { background: linear-gradient(145deg,#34d399,#059669); }
-[data-game="card-texas-holdem"] .lobby-game-icon,
-[data-game="texas-holdem"] .lobby-game-icon { background: linear-gradient(145deg,#2dd4bf,#0d9488); }
-[data-game="tilt-ball"] .lobby-game-icon,
-[data-game="arcade-tilt-ball"] .lobby-game-icon { background: linear-gradient(145deg,#c084fc,#9333ea); }
-[data-game="tennis"] .lobby-game-icon,
-[data-game="arcade-tennis"] .lobby-game-icon { background: linear-gradient(145deg,#a3e635,#65a30d); }
-[data-game="runner"] .lobby-game-icon,
-[data-game="arcade-runner"] .lobby-game-icon { background: linear-gradient(145deg,#f472b6,#db2777); }
-[data-game="sensor-lab"] .lobby-game-icon,
-[data-game="dev-sensor-lab"] .lobby-game-icon { background: linear-gradient(145deg,#22d3ee,#0891b2); }
-[data-game="radar-lab"] .lobby-game-icon,
-[data-game="dev-radar-lab"] .lobby-game-icon { background: linear-gradient(145deg,#a78bfa,#7c3aed); }
-[data-game="pingpong"] .lobby-game-icon,
-[data-game="arcade-ping-pong"] .lobby-game-icon { background: linear-gradient(145deg,#fb7185,#be123c); }
-[data-game="freeze"] .lobby-game-icon,
-[data-game="arcade-freeze"] .lobby-game-icon { background: linear-gradient(145deg,#38bdf8,#0284c7); }
-[data-game="card-uno"] .lobby-game-icon,
-[data-game="uno"] .lobby-game-icon { background: linear-gradient(145deg,#f87171,#dc2626); }
-[data-game="card-hilow"] .lobby-game-icon,
-[data-game="hilow"] .lobby-game-icon { background: linear-gradient(145deg,#60a5fa,#2563eb); }
-.lobby-game-info { min-width: 0; flex: 1; }
-.lobby-game-name { display: block; font-weight: 800; font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }
-.lobby-game-description { display: block; color: var(--lobby-muted); font-size: .75rem; line-height: 1.5; margin-top: 4px; }
-.lobby-vote-side { display: flex; align-items: center; flex-direction: column; gap: 5px; flex-shrink: 0; }
-.lobby-vote-count { min-width: 37px; height: 37px; display: grid; place-items: center; border-radius: 14px; background: #e7f5ff; color: #0878e7; font-size: .95rem; font-weight: 800; padding: 0 8px; }
-.is-selected .lobby-vote-count { background: linear-gradient(145deg,#2fa1ff,#1981f4); color: #fff; }
-.lobby-leading-label { color: #0675d6; background: #d8edff; padding: 3px 7px; border-radius: 99px; font-size: .6rem; font-weight: 800; }
 .lobby-footer { font-size: .8rem; color: #7890af; text-align: center; }
 .in-game .lobby-footer { display: none; }
 .phone-screen #lobbySection .device-screen { padding: 12px; }
-.phone-screen .lobby-game-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.phone-screen .lobby-game-option {
-  position: relative;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  min-height: 82px;
-  padding: 10px;
-  gap: 5px;
-  border-radius: 16px;
-  border-width: 2px;
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
-  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-}
-.phone-screen .lobby-game-option:active:not(:disabled) { transform: scale(0.98); }
-.phone-screen .lobby-game-option.is-selected { border-color: #0284c7; background: linear-gradient(105deg, #e0f2fe, #f0f9ff); box-shadow: 0 5px 14px rgba(2, 132, 199, 0.16); }
-.phone-screen .lobby-game-icon { width: 36px; height: 36px; font-size: 1.25rem; border-radius: 11px; }
-.phone-screen .lobby-game-name { font-size: 0.9rem; font-weight: 800; color: #0f172a; line-height: 1.2; }
-.phone-screen .lobby-game-description {
-  font-size: 0.68rem;
-  color: #475569;
-  font-weight: 500;
-  line-height: 1.25;
-  margin-top: 2px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.phone-screen .lobby-vote-side {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  flex-direction: row-reverse;
-  align-items: center;
-  gap: 4px;
-}
-.phone-screen .lobby-vote-count {
-  min-width: 26px;
-  height: 26px;
-  border-radius: 9px;
-  font-size: 0.78rem;
-  padding: 0 6px;
-}
-.phone-screen .lobby-leading-label {
-  padding: 2px 6px;
-  font-size: 0.56rem;
-}
 .phone-screen .lobby-chat { box-shadow: none; border-color: var(--lobby-line); margin-top: 0; }
 .phone-screen .lobby-chat .chat-messages { background: #f8fcff; max-height: 110px; min-height: 44px; }
 .start-game-cta {
@@ -204,10 +66,6 @@
   .host-screen #lobbyView { grid-template-columns: minmax(0,1fr); }
   .host-screen:not(.in-game) .host-main { padding: 18px 13px; }
   .host-screen .lobby-panel { padding: 22px 16px; }
-  .light-lobby .lobby-game-option { gap: 10px; padding: 11px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .light-lobby .lobby-game-option { transition: none; }
 }
 
 /* Fit the TV's actual viewport, including 720p displays and browser chrome. */
@@ -1030,21 +888,8 @@ body.in-game .mascot-duel-stage {
   --night-muted: #a9b6d3;
   --night-sun: #facc15;
   --game-quiz: #38bdf8;
-  --game-music: #a78bfa;
   --game-palace: #facc15;
   --game-rummy: #fb7185;
-  --game-sjuan: #fb923c;
-  --game-blackjack: #34d399;
-  --game-holdem: #2dd4bf;
-  --game-tilt-ball: #c084fc;
-  --game-tennis: #a3e635;
-  --game-runner: #f472b6;
-  --game-sensor-lab: #22d3ee;
-  --game-radar-lab: #a78bfa;
-  --game-freeze: #38bdf8;
-  --game-pingpong: #ff5c4d;
-  --game-uno: #f87171;
-  --game-hilow: #60a5fa;
 }
 
 /* --- TV lobby --- */
@@ -1091,19 +936,8 @@ body.in-game .mascot-duel-stage {
 
 /* --- Phone dashboard --- */
 .phone-screen.light-lobby #lobbySection .device-screen { background: var(--night); border-color: var(--night-line); color: #fff; }
-.phone-screen #lobbySection .device-screen > .border-b { border-color: var(--night-line); }
-.phone-screen #lobbySection .device-screen > .border-b .text-slate-800 { color: #fff; }
-.phone-screen #lobbySection .device-screen > .border-b .bg-sky-200\/80 { background: var(--night-sun); color: var(--night); }
-.phone-screen #lobbySection #lobbyPlayers,
 .phone-screen #lobbySection .lobby-chat { background: var(--night-panel); border-color: var(--night-line); }
-.phone-screen #lobbySection #lobbyPlayers .text-slate-700,
-.phone-screen #lobbySection #lobbyPlayers .text-slate-800,
 .phone-screen #lobbySection .lobby-chat summary { color: #fff; }
-.phone-screen #lobbySection #lobbyPlayers .text-slate-600,
-.phone-screen #lobbySection #lobbyPlayers .text-slate-500 { color: var(--night-muted); }
-.phone-screen #lobbySection #lobbyPlayers .bg-slate-50 { background: var(--night); }
-.phone-screen #lobbySection #lobbyPlayers .bg-sky-50 { background: var(--night-raised); }
-.phone-screen #lobbySection #lobbyPlayers .text-sky-700 { color: var(--night-sun); }
 .phone-screen #lobbySection .lobby-chat .chat-messages { background: var(--night); color: #dce3f2; }
 .phone-screen #lobbySection .lobby-chat input { background: var(--night); border-color: var(--night-line-strong); color: #fff; }
 .phone-screen #lobbySection .lobby-chat button { background: var(--game-quiz); color: var(--night); }
@@ -1113,69 +947,6 @@ body.in-game .mascot-duel-stage {
 .phone-screen #lobbySection .start-game-cta { background: var(--night-sun); color: var(--night); border-color: transparent; box-shadow: none; }
 .phone-screen #lobbySection .start-game-cta:hover:not(:disabled) { box-shadow: none; filter: brightness(1.06); }
 .phone-screen #lobbySection .start-game-cta:disabled { background: var(--night-raised); color: var(--night-muted); }
-
-/* --- Game vote cards (TV and phone): solid game colour, navy ink --- */
-.phone-screen #lobbySection .lobby-game-option {
-  background: var(--night-raised);
-  border: 2px solid transparent;
-  box-shadow: none;
-  color: #fff;
-}
-.phone-screen #lobbySection .lobby-game-option {
-  background: var(--game-color, var(--game-quiz));
-  color: var(--night);
-}
-.phone-screen #lobbySection .lobby-game-option[data-game="quiz"],
-.phone-screen #lobbySection .lobby-game-option[data-game="quiz-trivia"] { --game-color: var(--game-quiz); background: var(--game-quiz); }
-.phone-screen #lobbySection .lobby-game-option[data-game="music-quiz"],
-.phone-screen #lobbySection .lobby-game-option[data-game="quiz-music"] { --game-color: var(--game-music); background: var(--game-music); }
-.phone-screen #lobbySection .lobby-game-option[data-game="card-palace"],
-.phone-screen #lobbySection .lobby-game-option[data-game="palace"],
-.phone-screen #lobbySection .lobby-game-option[data-game="shithead"] { --game-color: var(--game-palace); background: var(--game-palace); }
-.phone-screen #lobbySection .lobby-game-option[data-game="card-gin-rummy"],
-.phone-screen #lobbySection .lobby-game-option[data-game="gin-rummy"] { --game-color: var(--game-rummy); background: var(--game-rummy); }
-.phone-screen #lobbySection .lobby-game-option[data-game="card-sjuan"],
-.phone-screen #lobbySection .lobby-game-option[data-game="sjuan"] { --game-color: var(--game-sjuan); background: var(--game-sjuan); }
-.phone-screen #lobbySection .lobby-game-option[data-game="card-blackjack"],
-.phone-screen #lobbySection .lobby-game-option[data-game="blackjack"] { --game-color: var(--game-blackjack); background: var(--game-blackjack); }
-.phone-screen #lobbySection .lobby-game-option[data-game="card-texas-holdem"],
-.phone-screen #lobbySection .lobby-game-option[data-game="texas-holdem"] { --game-color: var(--game-holdem); background: var(--game-holdem); }
-.phone-screen #lobbySection .lobby-game-option[data-game="tilt-ball"],
-.phone-screen #lobbySection .lobby-game-option[data-game="arcade-tilt-ball"] { --game-color: var(--game-tilt-ball); background: var(--game-tilt-ball); }
-.phone-screen #lobbySection .lobby-game-option[data-game="tennis"],
-.phone-screen #lobbySection .lobby-game-option[data-game="arcade-tennis"] { --game-color: var(--game-tennis); background: var(--game-tennis); }
-.phone-screen #lobbySection .lobby-game-option[data-game="runner"],
-.phone-screen #lobbySection .lobby-game-option[data-game="arcade-runner"] { --game-color: var(--game-runner); background: var(--game-runner); }
-.phone-screen #lobbySection .lobby-game-option[data-game="sensor-lab"],
-.phone-screen #lobbySection .lobby-game-option[data-game="dev-sensor-lab"] { --game-color: var(--game-sensor-lab); background: var(--game-sensor-lab); }
-.phone-screen #lobbySection .lobby-game-option[data-game="radar-lab"],
-.phone-screen #lobbySection .lobby-game-option[data-game="dev-radar-lab"] { --game-color: var(--game-radar-lab); background: var(--game-radar-lab); }
-.phone-screen #lobbySection .lobby-game-option[data-game="pingpong"],
-.phone-screen #lobbySection .lobby-game-option[data-game="arcade-ping-pong"] { --game-color: var(--game-pingpong); background: var(--game-pingpong); }
-.phone-screen #lobbySection .lobby-game-option[data-game="freeze"],
-.phone-screen #lobbySection .lobby-game-option[data-game="arcade-freeze"] { --game-color: var(--game-freeze); background: var(--game-freeze); }
-.phone-screen #lobbySection .lobby-game-option[data-game="card-uno"],
-.phone-screen #lobbySection .lobby-game-option[data-game="uno"] { --game-color: var(--game-uno); background: var(--game-uno); }
-.phone-screen #lobbySection .lobby-game-option[data-game="card-hilow"],
-.phone-screen #lobbySection .lobby-game-option[data-game="hilow"] { --game-color: var(--game-hilow); background: var(--game-hilow); }
-.phone-screen #lobbySection .lobby-game-option .lobby-game-name { color: inherit; font-family: 'Fredoka', system-ui, sans-serif; font-weight: 700; }
-.phone-screen #lobbySection .lobby-game-option .lobby-game-description { color: inherit; opacity: 0.82; font-weight: 600; }
-.phone-screen #lobbySection .lobby-game-option .lobby-game-icon { background: var(--night); border: 0; box-shadow: none; text-shadow: none; }
-.phone-screen #lobbySection .lobby-game-option[data-game="card-palace"] .lobby-game-icon::before,
-.phone-screen #lobbySection .lobby-game-option[data-game="card-palace"] .lobby-game-icon::after,
-.phone-screen #lobbySection .lobby-game-option[data-game="shithead"] .lobby-game-icon::before,
-.phone-screen #lobbySection .lobby-game-option[data-game="shithead"] .lobby-game-icon::after { display: none; }
-.phone-screen #lobbySection .lobby-game-option .lobby-vote-count { background: var(--night); color: #fff; }
-.phone-screen #lobbySection .lobby-game-option .lobby-leading-label { background: #fff; color: var(--night); box-shadow: none; }
-/* Leading / my vote: white ring so it reads on every game colour */
-.phone-screen #lobbySection .lobby-game-option.is-selected {
-  border-color: #fff;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25);
-}
-.phone-screen #lobbySection .lobby-game-option.is-selected .lobby-vote-count { background: #fff; color: var(--night); }
-/* Not enough players yet: drop the colour instead of dimming it */
-.phone-screen #lobbySection .lobby-game-option[data-game]:disabled { background: var(--night-raised); color: var(--night-muted); opacity: 1; }
-.phone-screen #lobbySection .lobby-game-option:disabled .lobby-game-icon { opacity: 0.6; }
 
 /* ==========================================================================
    Night games: the same theme through quizzes and card games, TV and phone.
