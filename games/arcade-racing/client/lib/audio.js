@@ -1,8 +1,9 @@
-// Small Hours Racing: engines, tyres and bumps, made with oscillators and noise. One engine per person
-// playing; the computer's cars are heard only as a bump.
+// Small Hours Racing: engines, tyres, wind and bumps. The engines are recordings (engine.js); until they are
+// loaded, or without them, an engine made of oscillators plays. The computer's cars are heard when near.
 (function () {
   'use strict';
-  let ctx = null, muted = false, out = null, noise = null, voices = [];
+  let ctx = null, muted = false, out = null, noise = null, voices = [], others = [], clips = null, loading = null, heardAt = 0;
+  const CLIPS = '/games/arcade-racing/sounds/';
 
   function wake() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -28,9 +29,32 @@
     return { s, f, g };
   }
 
-  function start(count) {
+  /** The recorded engines: [{ spec, buffer }]. An empty list when there are none. */
+  function load() {
+    if (loading || !wake()) return loading;
+    loading = fetch(CLIPS + 'engines.json').then(r => (r.ok ? r.json() : [])).then(list => Promise.all(list.map(async spec => {
+      const r = await fetch(CLIPS + spec.file);
+      return { spec, buffer: await ctx.decodeAudioData(await r.arrayBuffer()) };
+    }))).catch(() => []).then(list => { clips = list; return list; });
+    return loading;
+  }
+
+  /** The made-up engine makes way for the recorded one. */
+  function record(v) {
+    if (v.engine || !clips || !clips.length) return;
+    v.engine = window.SH_RACE_ENGINE.createEngine(ctx, clips[v.car % clips.length].buffer, clips[v.car % clips.length].spec, v.pan);
+    for (const { o } of v.osc) o.stop();
+    v.osc = [];
+    v.g.disconnect();
+  }
+
+  /** cars: the index of each player's car; bots: those of the computer's. Every car has its own engine. */
+  function start(cars, bots) {
     stop();
     if (!wake()) return;
+    load();
+    const count = cars.length;
+    others = (bots || []).map(car => ({ car, box: window.SH_RACE_ENGINE.createGearbox(), engine: null }));
     for (let i = 0; i < count; i++) {
       const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(), g = ctx.createGain(), low = ctx.createBiquadFilter();
       if (pan.pan) pan.pan.value = count > 1 ? (i % 2 ? 0.5 : -0.5) : 0;
@@ -40,27 +64,41 @@
       low.connect(g).connect(pan).connect(out);
       const tyres = hiss('bandpass', 1150, 5), wind = hiss('lowpass', 600, 0.5);
       for (const h of [tyres, wind]) { h.s.connect(h.f).connect(h.g).connect(pan); h.s.start(); }
-      voices.push({ osc, low, g, tyres, wind, pan, gear: 1, rev: 0.2 });
+      voices.push({ car: cars[i], osc, low, g, tyres, wind, pan, engine: null, box: window.SH_RACE_ENGINE.createGearbox() });
     }
   }
 
-  /** Once a frame per person. Five gears, so the note climbs, drops and climbs again. */
-  function engine(i, car) {
+  /** Once a frame per person. */
+  function engine(i, car, dt) {
     const v = voices[i];
     if (!v || !ctx) return;
-    const t = ctx.currentTime, TOP = [0, 13, 23, 34, 46, 64], share = voices.length > 1 ? 0.6 : 1;
-    if (car.u > TOP[v.gear] * 0.98 && v.gear < 5) v.gear++;
-    else if (v.gear > 1 && car.u < TOP[v.gear - 1] * 0.8) v.gear--;
-    const from = v.gear > 1 ? TOP[v.gear - 1] * 0.55 : 0, rev = 0.2 + 0.8 * Math.max(0, Math.min(1, (Math.abs(car.u) - from) / (TOP[v.gear] - from)));
-    v.rev += (Math.max(rev, car.u < 2 ? 0.2 + car.throttle * 0.6 : 0) - v.rev) * 0.25;
-    const f = 42 + v.rev * 150;
-    for (const { o, mul } of v.osc) o.frequency.setTargetAtTime(f * mul, t, 0.02);
-    v.low.frequency.setTargetAtTime(260 + v.rev * 900 + car.throttle * 1500, t, 0.03);
-    v.g.gain.setTargetAtTime((0.035 + car.throttle * 0.055 + (car.boost > 0 ? 0.03 : 0)) * share, t, 0.04);
+    const t = ctx.currentTime, share = [1, 1, 0.68, 0.56, 0.48][voices.length] || 0.48, rev = v.box.update(car, dt);
+    record(v);
+    if (v.engine) v.engine.set(rev, car.throttle, 0.8 * share);
+    else {
+      for (const { o, mul } of v.osc) o.frequency.setTargetAtTime((62 + rev * 130) * mul, t, 0.02);
+      v.low.frequency.setTargetAtTime(400 + rev * 760 + car.throttle * 1500, t, 0.03);
+      v.g.gain.setTargetAtTime((0.035 + car.throttle * 0.055 + (car.boost > 0 ? 0.03 : 0)) * share, t, 0.04);
+    }
     const slide = car.air ? 0 : Math.max(...car.wheels.map(w => (w.surface === 'grass' ? 0 : w.slide)));
     v.tyres.g.gain.setTargetAtTime(slide * slide * 0.2 * share, t, 0.05);
     v.tyres.f.frequency.setTargetAtTime(850 + car.speed() * 14, t, 0.05);
     v.wind.g.gain.setTargetAtTime(Math.min(0.11, car.speed() ** 2 * 0.00003 + (car.wheels.some(w => w.surface === 'grass') ? car.speed() * 0.004 : 0)) * share, t, 0.08);
+  }
+
+  /** The computer's cars: the closer to somebody's car, the louder. Ten times a second is enough. */
+  function near(cars, people) {
+    if (!ctx || !clips || !clips.length || ctx.currentTime < heardAt) return;
+    const dt = Math.min(0.3, ctx.currentTime - heardAt + 0.1);
+    heardAt = ctx.currentTime + 0.1;
+    for (const o of others) {
+      const car = cars[o.car], clip = clips[o.car % clips.length];
+      let d = 99;
+      for (const p of people) d = Math.min(d, Math.hypot(p.x - car.x, p.z - car.z));
+      if (!o.engine && d < 40) o.engine = window.SH_RACE_ENGINE.createEngine(ctx, clip.buffer, clip.spec, out);
+      const rev = o.box.update(car, dt);
+      if (o.engine) o.engine.set(rev, car.throttle, 0.3 * Math.max(0, 1 - d / 40) ** 2 / Math.sqrt(people.length));
+    }
   }
 
   function thud(power) {
@@ -90,10 +128,13 @@
   }
 
   function stop() {
-    for (const v of voices) { for (const { o } of v.osc) o.stop(); v.tyres.s.stop(); v.wind.s.stop(); v.pan.disconnect(); }
+    for (const o of others) o.engine?.stop();
+    others = [];
+    heardAt = 0;
+    for (const v of voices) { v.engine?.stop(); for (const { o } of v.osc) o.stop(); v.tyres.s.stop(); v.wind.s.stop(); v.pan.disconnect(); }
     voices = [];
   }
   function setMuted(m) { muted = m; if (out) out.gain.value = m ? 0 : 1; }
 
-  window.SH_RACE_AUDIO = { start, engine, thud, beep, boost, stop, setMuted, wake };
+  window.SH_RACE_AUDIO = { load, start, near, engine, thud, beep, boost, stop, setMuted, wake };
 })();

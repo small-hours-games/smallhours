@@ -58,7 +58,7 @@
     app.fps = /[?&]fps=1\b/.test(location.search) ? html('rc-fps', box) : null;
     window.addEventListener('resize', view.resize);
     audio.setMuted(muted);
-    audio.start(people.length);
+    audio.start(people.map(c => c.index), race.cars.filter(c => c.bot).map(c => c.index));
   }
 
   function call(car, text, seconds, color) {
@@ -133,7 +133,8 @@
       finished();
       sendReport();
     }
-    people.forEach((c, i) => audio.engine(i, c));
+    people.forEach((c, i) => audio.engine(i, c, dt));
+    audio.near(race.cars, people);
     view.draw(dt);
     if (clock > hudAt) { hudAt = clock + 0.1; hud(); }
   }
@@ -164,6 +165,7 @@
     if (!fresh || !content) return;
     content.innerHTML = '<div class="rc-tv" id="rcStage"></div>';
     const box = document.getElementById('rcStage');
+    audio.load();
     SH.loadThree().then(THREE => {
       if (!box.isConnected || app) return;
       init(THREE, box);

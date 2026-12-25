@@ -128,7 +128,9 @@
     const view = { THREE, scene, renderer, camera: views[0].camera, views, bodies, areas };
     view.governor = S.createFrameGovernor(resize);
     function resize() {
-      S.fit(renderer, views[0].camera, box, view.fixedPixels || view.governor.pixels());
+      // Measured on a TV: three or four pictures at 1080p run at 57 frames a second, at 1.25 megapixels at 60.
+      const most = view.governor.pixels(), start = people.length > 2 && most < 2.5e6 ? Math.min(most, 1.25e6) : most;
+      S.fit(renderer, views[0].camera, box, view.fixedPixels || start);
       for (const v of views) { v.camera.aspect = box.clientWidth * v.area[2] / Math.max(1, box.clientHeight * v.area[3]); }
     }
     view.resize = resize;
