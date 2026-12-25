@@ -3,9 +3,49 @@ import { createHash } from 'node:crypto';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { synthesizeSpeech } from './gemini-tts.js';
+import { elevenLabsProfile, hasElevenLabs, synthesizeElevenLabs } from './elevenlabs-tts.js';
 
 const AUDIO_DIR = fileURLToPath(new URL('../../data/audio/', import.meta.url));
 const pending = new Map();
+
+export const QUIZ_INTRO_TEXT = 'Welcome to the Small Hours Quiz Challenge! Here we go... 3, 2, 1!';
+export const MUSIC_QUIZ_INTRO_TEXT = 'Welcome to the Small Hours Music Quiz! Listen closely... 3, 2, 1!';
+export const formatRevealText = (answer) => `The answer is... ${answer}!`;
+
+// ElevenLabs costs credits per character and /api/tts is open to anyone, so it only speaks lines
+// that a game on this server prepared. Any other text gets Google's voice.
+const PREPARED_MAX = 5000;
+const prepared = new Set([QUIZ_INTRO_TEXT, MUSIC_QUIZ_INTRO_TEXT]);
+function notePrepared(text) {
+  prepared.add(text);
+  if (prepared.size > PREPARED_MAX) {
+    for (const old of prepared) {
+      if (old === QUIZ_INTRO_TEXT || old === MUSIC_QUIZ_INTRO_TEXT) continue;
+      prepared.delete(old);
+      break;
+    }
+  }
+}
+
+// After a refusal ElevenLabs rests, so a game does not ask it in vain for every line.
+const ELEVEN_REST_MS = { NO_CREDIT: 30 * 60_000, REJECTED: 30 * 60_000, BUSY: 30_000 };
+const ELEVEN_PROBLEMS = {
+  NO_CREDIT: 'The ElevenLabs account is out of credits.',
+  REJECTED: 'ElevenLabs does not accept the API key or the voice.',
+  BUSY: 'ElevenLabs is busy or did not answer.',
+};
+let elevenRestUntil = 0;
+let elevenProblem = null;
+
+async function askElevenLabs(text, options) {
+  const result = await synthesizeElevenLabs(text, options);
+  elevenProblem = result.ok ? null : ELEVEN_PROBLEMS[result.error.code] || ELEVEN_PROBLEMS.BUSY;
+  elevenRestUntil = result.ok ? 0 : Date.now() + (ELEVEN_REST_MS[result.error.code] || ELEVEN_REST_MS.BUSY);
+  return result;
+}
+
+/** Is there a voice provider worth preparing clips with? */
+const hasVoiceKey = () => hasElevenLabs() || Boolean(process.env.GEMINI_API_KEY);
 
 // Google has no voice for us right now: over the limit (429), out of prepaid credit (402) or busy (503).
 const isQuotaError = error => /\bHTTP (402|429|503)\b/.test(error?.message || '');
@@ -18,8 +58,12 @@ const isPermanentError = error => error?.code === 'NO_API_KEY' || /\bHTTP 40[013
 // How the last request for new speech went, for /admin. Clips from disk say nothing about it.
 let lastVoice = null;
 function noteVoice(voice, error) {
-  lastVoice = { voice, at: new Date().toISOString(), problem: error ? voiceProblem(error) : null };
+  const problems = [hasElevenLabs() && elevenProblem, error && voiceProblem(error)].filter(Boolean);
+  lastVoice = { voice, at: new Date().toISOString(), problem: problems.join(' ') || null };
 }
+
+/** Google can't speak now, or was never set up and ElevenLabs can't either. */
+const needsBasicVoice = error => isQuotaError(error) || (hasElevenLabs() && error?.code === 'NO_API_KEY');
 
 /** The provider's error in words an admin can act on; never the raw reply. */
 function voiceProblem(error) {
@@ -32,17 +76,21 @@ function voiceProblem(error) {
   return 'Google\u2019s voice service did not answer with speech.';
 }
 
-/** { voice: 'google' | 'basic' | 'none', at, problem }, or voice null when nothing was spoken since the start. */
+/** { voice: 'elevenlabs' | 'google' | 'basic' | 'none', at, problem }, or voice null when nothing was spoken since the start. */
 export function getVoiceStatus() {
-  if (!process.env.GEMINI_API_KEY) return { voice: 'none', at: null, problem: voiceProblem({ code: 'NO_API_KEY' }) };
+  if (!hasVoiceKey()) return { voice: 'none', at: null, problem: voiceProblem({ code: 'NO_API_KEY' }) };
   return lastVoice || { voice: null, at: null, problem: null };
 }
 
-/** Ask Google for a short clip now. Nothing is saved. */
+/** Ask for a short clip now, from the first provider that answers. Nothing is saved. */
 export async function testVoice() {
+  if (hasElevenLabs() && (await askElevenLabs('Welcome to Smallhours.', { style: 'game-show' })).ok) {
+    noteVoice('elevenlabs');
+    return getVoiceStatus();
+  }
   const result = await synthesizeSpeech('Welcome to Smallhours.', { style: 'game-show' });
   if (result.ok) noteVoice('google');
-  else noteVoice(isQuotaError(result.error) && (await synthesizeFallbackSpeech('Welcome to Smallhours.')).ok ? 'basic' : 'none', result.error);
+  else noteVoice(needsBasicVoice(result.error) && (await synthesizeFallbackSpeech('Welcome to Smallhours.')).ok ? 'basic' : 'none', result.error);
   return getVoiceStatus();
 }
 
@@ -109,9 +157,32 @@ export async function synthesizeFallbackSpeech(text) {
   }
 }
 
+/** A clip from ElevenLabs, or null when Google should speak instead. */
+async function getElevenLabsNarration(text, options) {
+  if (!hasElevenLabs() || !options.style) return null;
+  const id = createHash('sha256').update(JSON.stringify([...elevenLabsProfile(options.style), text])).digest('hex');
+  const file = `${AUDIO_DIR}tts_${id}.mp3`;
+  try { await access(file); return { ok: true, id, cached: true }; } catch { /* generate it */ }
+  if (pending.has(id)) return pending.get(id);
+  if (!prepared.has(text) || Date.now() < elevenRestUntil) return null;
+  const generation = (async () => {
+    const result = await askElevenLabs(text, options);
+    if (!result.ok) return null;
+    await mkdir(AUDIO_DIR, { recursive: true });
+    await writeFile(file, result.audioData);
+    noteVoice('elevenlabs');
+    return { ok: true, id, cached: false };
+  })().catch(() => null);
+  pending.set(id, generation);
+  try { return await generation; } finally { pending.delete(id); }
+}
+
 export async function getNarration(text, options = {}) {
+  const eleven = await getElevenLabsNarration(text, options);
+  if (eleven) return eleven;
+
   const id = createHash('sha256')
-    .update(JSON.stringify(['narration-v3', options.voice || '', options.style || '', text]))
+    .update(JSON.stringify(['narration-v4', options.voice || '', options.style || '', text]))
     .digest('hex');
   const wavPath = `${AUDIO_DIR}tts_${id}.wav`;
   const mp3Path = `${AUDIO_DIR}tts_${id}.mp3`;
@@ -130,7 +201,7 @@ export async function getNarration(text, options = {}) {
 
     // Out of Gemini quota or credit: use the robotic fallback for now. It is only used after Gemini
     // has said no, so the real voice takes over as soon as the quota is back.
-    if (isQuotaError(result.error)) {
+    if (needsBasicVoice(result.error)) {
       try { await access(mp3Path); noteVoice('basic', result.error); return { ok: true, id, cached: true, fallback: true }; } catch { /* make one */ }
       const fallback = await synthesizeFallbackSpeech(text);
       if (fallback.ok) {
@@ -151,39 +222,61 @@ export async function getNarration(text, options = {}) {
 }
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-export const QUIZ_INTRO_TEXT = 'Welcome to Smallhours Quiz Challenge, Here We go 3...2...1';
 
 // Start during game preparation so the opening countdown can hide generation time.
-// Caches all questions and answers ahead of time so playback never cuts out after Question 2.
+// Caches all questions and answers ahead of time so playback never cuts out mid-game.
 export async function warmQuizNarration(questions, options = {}) {
-  if (!process.env.GEMINI_API_KEY || !Array.isArray(questions)) return;
+  if (!hasVoiceKey() || !Array.isArray(questions)) return;
   const retryDelayMs = options.retryDelayMs ?? 1500;
   const maxRetries = options.maxRetries ?? 2;
+  const concurrency = Math.max(1, options.concurrency ?? 2);
 
-  // Ensure the countdown intro is cached first for standard Quiz games
+  const tasks = [];
   if (questions.some(q => q && !q.media)) {
-    await getNarration(QUIZ_INTRO_TEXT, { style: 'game-show' });
+    tasks.push({ text: QUIZ_INTRO_TEXT, style: 'game-show' });
+  }
+  if (questions.some(q => q && q.media)) {
+    tasks.push({ text: MUSIC_QUIZ_INTRO_TEXT, style: 'game-show' });
   }
 
   for (const question of questions) {
     if (!question) continue;
-    const prompts = [
-      !question.media ? question.question : null,
-      question.correct_answer != null ? `The answer is: ${question.correct_answer}` : null,
-    ].filter(Boolean);
+    if (!question.media && question.question) {
+      tasks.push({ text: question.question, style: 'game-show' });
+    }
+    const answer = question.correct_answer ?? question.correctAnswer;
+    if (answer != null) {
+      tasks.push({ text: formatRevealText(answer), style: 'game-show-reveal' });
+    }
+  }
 
-    for (const text of prompts) {
-      let attempt = 0;
-      while (attempt <= maxRetries) {
-        const result = await getNarration(text, { style: 'game-show' });
-        if (result.ok) break;
-        if (isPermanentError(result.error)) return;
-        if (!isTemporaryError(result.error)) break; // Skip this text, keep preparing the rest.
-        attempt++;
-        if (attempt <= maxRetries) {
-          await sleep(retryDelayMs);
-        }
+  for (const task of tasks) notePrepared(task.text);
+
+  let cursor = 0;
+  let stopped = false;
+
+  async function runTask(task) {
+    let attempt = 0;
+    while (attempt <= maxRetries && !stopped) {
+      const result = await getNarration(task.text, { style: task.style });
+      if (result.ok) return;
+      if (isPermanentError(result.error)) { stopped = true; return; }
+      if (!isTemporaryError(result.error)) return; // Skip this text, keep preparing the rest.
+      attempt++;
+      if (attempt <= maxRetries && !stopped) {
+        await sleep(retryDelayMs);
       }
     }
   }
+
+  async function worker() {
+    while (!stopped) {
+      const idx = cursor++;
+      if (idx >= tasks.length) return;
+      await runTask(tasks[idx]);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, () => worker());
+  await Promise.all(workers);
 }

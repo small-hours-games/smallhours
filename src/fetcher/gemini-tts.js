@@ -2,16 +2,30 @@
 // Uses the Gemini generateContent endpoint with responseModalities: ["AUDIO"].
 
 const GEMINI_TTS_MODELS = [
-  { name: 'gemini-2.5-flash-preview-tts', supportsStylePrompt: true },
-  { name: 'gemini-3.1-flash-tts-preview', supportsStylePrompt: true },
-  { name: 'gemini-3.8-flash-tts', supportsStylePrompt: false },
-  { name: 'gemini-3.8-flash-lite-tts', supportsStylePrompt: false },
+  { name: 'gemini-3.8-flash-tts', styleMode: 'metadata' },
+  { name: 'gemini-3.8-flash-lite-tts', styleMode: 'metadata' },
+  { name: 'gemini-3.1-flash-tts-preview', styleMode: 'inline' },
+  { name: 'gemini-2.5-flash-preview-tts', styleMode: 'inline' },
 ];
 
-export const GAME_SHOW_STYLE = 'Perform as a confident television quiz-show host with a deeper, lower-pitched male voice. Speak with energy but at a clear, natural pace, pausing briefly at commas and question marks. Read only the supplied transcript exactly as written, in its original language. Do not add commentary, clues, extra words, music, or sound effects.';
+export const GAME_SHOW_STYLE = 'Perform as a charismatic, energetic television quiz-show host with a warm, resonant deeper male voice. Speak with lively studio projection at a clear, natural pace, pausing briefly at commas and lifting naturally at question marks. Read only the supplied transcript exactly as written, in its original language. Do not add commentary, clues, extra words, music, or sound effects.';
+
+export const GAME_SHOW_REVEAL_STYLE = 'Perform as a charismatic television quiz-show host revealing the winning answer in a warm, booming deeper male voice. Build a brief beat of playful suspense before delivering the answer with upbeat, celebratory punch at a clear, natural pace. Read only the supplied transcript exactly as written, in its original language. Do not add commentary, clues, extra words, music, or sound effects.';
+
+const METADATA_STYLES = {
+  'game-show': 'Charismatic, energetic television quiz-show host with a warm, resonant deeper male voice. Upbeat studio projection, clear natural pacing, brief pause at commas and rising curiosity at question marks.',
+  'game-show-reveal': 'Charismatic television quiz-show host revealing the winning answer. Warm, booming deeper male voice with playful suspense before the answer and upbeat, celebratory punch on the reveal.',
+};
+
+const INLINE_STYLES = {
+  'game-show': GAME_SHOW_STYLE,
+  'game-show-reveal': GAME_SHOW_REVEAL_STYLE,
+};
+
+export const GAME_SHOW_STYLES = new Set(Object.keys(METADATA_STYLES));
 
 const DEFAULT_VOICE = 'Enceladus';
-const GAME_SHOW_VOICE = 'Charon';
+const GAME_SHOW_VOICE = 'Fenrir';
 const C2PA_TAIL_BYTES = 16 * 1024;
 
 /**
@@ -94,11 +108,13 @@ export function wrapPcmAsWav(pcm, sampleRate, channels, bitsPerSample) {
 
 /**
  * Synthesize speech from text using the Gemini API, falling back across
- * available Gemini TTS models when per-model rate limits (HTTP 429) occur.
+ * available Gemini TTS models when per-model rate limits (HTTP 429) or
+ * unavailable models occur.
  *
  * @param {string} text - Text to convert to speech
  * @param {object} [options]
- * @param {string} [options.voice] - Voice name (default: "Enceladus", or "Charon" for game-show)
+ * @param {string} [options.voice] - Voice name (default: "Enceladus", or "Fenrir" for game-show styles)
+ * @param {string} [options.style] - Optional delivery style ("game-show" or "game-show-reveal")
  * @returns {Promise<{ok: true, audioData: Buffer, mimeType: string} | {ok: false, error: {code: string, message: string}}>}
  */
 export async function synthesizeSpeech(text, options = {}) {
@@ -107,14 +123,16 @@ export async function synthesizeSpeech(text, options = {}) {
     return { ok: false, error: { code: 'NO_API_KEY', message: 'GEMINI_API_KEY not set' } };
   }
 
-  const voice = options.voice || (options.style === 'game-show' ? GAME_SHOW_VOICE : DEFAULT_VOICE);
+  const style = GAME_SHOW_STYLES.has(options.style) ? options.style : null;
+  const voice = options.voice || (style ? GAME_SHOW_VOICE : DEFAULT_VOICE);
   let lastError = { code: 'API_ERROR', message: 'TTS synthesis failed' };
 
   for (const model of GEMINI_TTS_MODELS) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model.name}:generateContent`;
-    const transcript = (options.style === 'game-show' && model.supportsStylePrompt)
-      ? `${GAME_SHOW_STYLE}\n\nTranscript:\n${text}`
-      : text;
+    const useMetadataStyle = Boolean(style && model.styleMode === 'metadata');
+    const part = useMetadataStyle
+      ? { text, speechMetadata: { style: METADATA_STYLES[style] } }
+      : { text: style && model.styleMode === 'inline' ? `${INLINE_STYLES[style]}\n\nTranscript:\n${text}` : text };
 
     try {
       const response = await fetch(`${endpoint}?key=${apiKey}`, {
@@ -124,7 +142,7 @@ export async function synthesizeSpeech(text, options = {}) {
           contents: [
             {
               role: 'user',
-              parts: [{ text: transcript }],
+              parts: [part],
             },
           ],
           generationConfig: {
@@ -141,8 +159,10 @@ export async function synthesizeSpeech(text, options = {}) {
       if (!response.ok) {
         const body = await response.text();
         lastError = { code: 'API_ERROR', message: `HTTP ${response.status}: ${body.slice(0, 200)}` };
-        // On quota/rate-limit (429) or transient overload (503), try the next TTS model in the pool
-        if (response.status === 429 || response.status === 503) {
+        // Fall through to the next TTS model on quota/overload (429/503), retired/unavailable
+        // model (404), or if a metadata-styled request is rejected (400) so inline models can cover.
+        if (response.status === 429 || response.status === 503 || response.status === 404 ||
+            (response.status === 400 && useMetadataStyle)) {
           continue;
         }
         return { ok: false, error: lastError };
@@ -152,15 +172,15 @@ export async function synthesizeSpeech(text, options = {}) {
 
       // Extract audio from response
       const candidate = data.candidates?.[0];
-      const part = candidate?.content?.parts?.[0];
+      const audioPart = candidate?.content?.parts?.[0];
 
-      if (!part?.inlineData?.data) {
+      if (!audioPart?.inlineData?.data) {
         // Preview TTS models sometimes answer without audio; try the next model.
         lastError = { code: 'NO_AUDIO', message: 'Response did not contain audio data' };
         continue;
       }
 
-      const raw = Buffer.from(part.inlineData.data, 'base64');
+      const raw = Buffer.from(audioPart.inlineData.data, 'base64');
       const pcm = extractCleanPcm(raw);
       const audioData = wrapPcmAsWav(pcm, 24000, 1, 16);
 

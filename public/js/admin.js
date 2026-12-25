@@ -1195,6 +1195,7 @@ document.getElementById('serverUpdateBtn')?.addEventListener('click', async () =
 
 // --- Quiz voice ---
 const VOICE_STATES = {
+  elevenlabs: ['text-emerald-300', 'The ElevenLabs voice is working.'],
   google: ['text-emerald-300', 'Google\u2019s voice is working.'],
   basic: ['text-amber-300', 'Using the basic backup voice.'],
   none: ['text-rose-300', 'No voice from the server. The TV reads with its own voice, if it has one.'],

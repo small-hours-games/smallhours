@@ -418,7 +418,7 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
     }
   });
 
-  // The quiz narrator: is Google's voice working, and a button to try it now.
+  // The quiz narrator: which voice is working, and a button to try it now.
   app.get('/admin/api/voice', requireAdminSession, (_req, res) => res.json(getVoiceStatus()));
   app.post('/admin/api/voice/test', requireAdminSession, async (_req, res) => {
     try {

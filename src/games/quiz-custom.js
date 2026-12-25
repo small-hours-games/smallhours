@@ -96,7 +96,7 @@ export function buildCustomQuizDefinition(spec) {
         [pool[i], pool[j]] = [pool[j], pool[i]];
       }
       const selected = pool.slice(0, Math.min(spec.questionCount, pool.length));
-      if (spec.tts && selected.length > 0 && process.env.GEMINI_API_KEY) {
+      if (spec.tts && selected.length > 0 && (process.env.ELEVENLABS_API_KEY || process.env.GEMINI_API_KEY)) {
         await Promise.race([
           warmQuizNarration(selected.slice(0, 1), { maxRetries: 0 }),
           new Promise(resolve => setTimeout(resolve, 3500)),
