@@ -482,7 +482,7 @@
     views.forEach((v, i) => {
       // The eye leans a little with the racket: enough to feel the room, too little to lose the ball.
       const hand = stage === 'play' ? match.ends[v.i].hand : v.play.hand;
-      v.lookX += (Math.max(-0.5, Math.min(0.5, hand.blade[0])) * 0.34 - v.lookX) * (1 - Math.exp(-dt * 4));
+      v.lookX += (hand.body + Math.max(-0.5, Math.min(0.5, hand.blade[0] - hand.home.x)) * 0.34 - v.lookX) * (1 - Math.exp(-dt * 4));
       v.punch = Math.max(0, v.punch - dt * 3);
       const split = views.length > 1;                // half a screen: not as far back, or the ball gets small
       v.camera.position.set(v.lookX, (split ? 1.79 : 1.84) + Math.sin(v.punch * 9) * 0.012 * v.punch, (split ? 3.45 : 3.72) - v.punch * 0.07);

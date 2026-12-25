@@ -32,6 +32,7 @@
   const TOSS_HIT_S = 0.62;           // when the AI strikes its toss
   const TOSS_SPEED = 2.2, CLEAR_SPEED = 3.5;   // m/s: what serves a tossed ball, and what serves without a toss
   const POINT_S = 1.7;
+  const OPEN_SIDE = 0.1;             // the AI plays a little more to the forehand side, as people do
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const other = i => 1 - i;
 
@@ -110,7 +111,7 @@
     function botShot(i) {
       const b = local(ball, i), how = ends[i].plan.how, they = ends[other(i)];
       const away = -clamp(-they.hand.reach(), -0.5, 0.5);
-      const x = clamp((random() - 0.5) * 1.2 + away * 0.35, -0.66, 0.66), high = b.y > TABLE.top + 0.4;
+      const x = clamp((random() - 0.5) * 1.2 + away * 0.35 - Math.sign(they.hand.home.x) * OPEN_SIDE, -0.66, 0.66), high = b.y > TABLE.top + 0.4;
       const spin = high ? 0.1 : clamp((random() - 0.35) * 1.1, -0.45, 0.6), pace = high ? 5 : (3.2 + random() * 1.3) * haste();
       const shot = aimAt(b, x, -(0.65 + random() * 0.45), pace, spin, 0.05);
       if (how === 'net') { shot.vy -= 0.75; shot.vz *= 0.9; } else if (how === 'long') { shot.vy += 0.9; shot.vz *= 1.25; }
@@ -177,7 +178,7 @@
       m.phase = 'toss';
       since = m.clock;
       ball.vy = TOSS_V;
-      ball.vx = 0.24 * sign(m.server) * 0.9;
+      ball.vx = 0.216 * sign(m.server) * Math.sign(ends[m.server].hand.home.x);     // towards the racket
       out.push({ type: 'toss', by: m.server });
       if (ends[m.server].bot) ends[m.server].plan = { at: m.clock + TOSS_HIT_S, how: 'serve' };
     }

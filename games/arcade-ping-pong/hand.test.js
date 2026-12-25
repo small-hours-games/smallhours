@@ -71,3 +71,28 @@ describe('the racket as it is drawn', () => {
     expect(jump).toBeLessThan(0.6);
   });
 });
+
+describe('where a player stands', () => {
+  const { createMatch, UPRIGHT } = window.SH_PONG_MATCH;
+  it('has the forehand side open: the own serve and most balls come there, with either hand', () => {
+    for (const left of [false, true]) {
+      let s = 5, done = null, open = 0, all = 0;
+      const random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }, out = left ? -1 : 1;
+      const m = createMatch({ bots: [false, true], random }), hand = m.ends[0].hand, pose = { q: UPRIGHT, p: [0, 0, 0], v: [0, 0, 0], live: true };
+      hand.setLeft(left);
+      const stroke = () => m.stroke(0, { v: [(random() - 0.5) * 4, 1, -8], q: UPRIGHT, side: 'fh', speed: 8 });
+      for (let k = 0; k < 60; k++) {
+        m.serve(k % 2);
+        for (let i = 0; i < 1500; i++) {
+          if (m.phase === 'serve' && m.server === 0 && i === 80) { expect((m.ball.x - hand.body) * out).toBeGreaterThan(0.15); stroke(); }
+          const g = m.meeting();
+          if (m.phase === 'rally' && g && m.ball.vz > 0 && g !== done && m.clock >= g.at - 0.02) { done = g; all += 1; if ((g.x - hand.body) * out > 0) open += 1; stroke(); }
+          if (m.step(1 / 60, [pose, pose]).some(e => e.type === 'ready')) break;
+        }
+      }
+      expect(all).toBeGreaterThan(100);
+      expect(open / all).toBeGreaterThan(0.62);
+      expect(open / all).toBeLessThan(0.9);       // and the backhand is still needed
+    }
+  });
+});

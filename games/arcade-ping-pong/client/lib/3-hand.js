@@ -6,13 +6,17 @@
   const { turn, mul, about, mix } = window.SH_PONG_RACKET;
   const BLADE_UP = 0.29;            // from the hand to the middle of the blade, as drawn
   const BLADE_R = 0.14;
-  const HOME = { x: 0.12, y: 1.0, z: 1.72 };
+  // As in real table tennis a player stands towards the backhand corner, with the forehand side open:
+  // the body BODY_X from the middle of the table, the racket out on its own side. Mirrored for a left hand.
+  const BODY_X = -0.28;
+  const HOME = { x: 0.2, y: 1.0, z: 1.72 };
 
   function createHand() {
     let lean = null, base = [HOME.x, HOME.y - BLADE_UP, HOME.z];
     const h = { at: base, blade: [HOME.x, HOME.y, HOME.z], home: HOME };
     /** The side of the body the racket waits on. */
-    h.setLeft = left => { h.home = left ? { ...HOME, x: -HOME.x } : HOME; };
+    h.setLeft = left => { h.home = left ? { ...HOME, x: -HOME.x } : HOME; h.body = left ? -BODY_X : BODY_X; };
+    h.body = BODY_X;
     /** Moves the blade towards `to`, sideways at most `fastest` m/s. pose: { q, p } from the phone. */
     h.move = function (dt, pose, to, fastest) {
       const arm = turn(pose.q, [0, BLADE_UP, 0]), k = 1 - Math.exp(-dt * 11), most = (fastest || 9) * dt;
@@ -72,7 +76,7 @@
     };
     /** What the player seems to be getting ready for, -1..1. */
     function guess(pose, x) {
-      const ball = clamp(x * hand / 0.35, -1, 1);
+      const ball = clamp((x * hand - BODY_X) / 0.35, -1, 1);
       if (bot) {                                   // decides once for each ball
         if (!chosen) side = ball > -0.2 ? 1 : -1;
         return side;
@@ -118,10 +122,10 @@
       swung = Math.max(0, swung - dt / HOLD_S);
       coil += ((swung > 0 ? -0.9 * swung : 1) - coil) * (1 - Math.exp(-dt * 16));
       s.twist = -hand * s.wing * 0.55 * coil;
-      s.stand = -hand * (0.1 + 0.24 * s.wing);
+      s.stand = -hand * (0.36 + 0.24 * s.wing);
     };
     return s;
   }
 
-  window.SH_PONG_HAND = { createHand, createStance, BLADE_UP, BLADE_R, HOME };
+  window.SH_PONG_HAND = { createHand, createStance, BLADE_UP, BLADE_R, HOME, BODY_X };
 })();
