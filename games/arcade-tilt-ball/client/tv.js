@@ -18,6 +18,7 @@
   let lastMsg = null;
   let roundReported = 0;
   let nextRoundTimer = null;
+  let wait = null;       // who is still getting ready, before the first round
 
   function initRoundSim(msg) {
     const players = msg.players || [];
@@ -80,7 +81,7 @@
   }
 
   function stepPhysics(dt) {
-    if (!sim || !lastMsg || lastMsg.phase !== 'playing') return;
+    if (!sim || !lastMsg || lastMsg.phase !== 'playing' || wait?.waiting()) return;
     const elapsed = (performance.now() - sim.startedAt) / 1000;
     sim.arenaR = Math.max(MIN_R, START_R - elapsed * 7.2);
 
@@ -299,6 +300,7 @@
 
   async function handleRtcSignal(msg) {
     const id = msg.fromPlayerId;
+    if (id && (msg.signal?.getReady && !wait || wait?.signal(id, msg.signal))) return;
     if (id && msg.signal?.tbTilt) { takeTilt(id, msg.signal.tbTilt); return; }
     if (!id || !msg.signal || typeof RTCPeerConnection === 'undefined') return;
     let entry = peers.get(id);
@@ -351,6 +353,20 @@
       initRoundSim(msg);
     }
 
+    if (!wait && msg.phase === 'playing') {
+      const names = state.playerNames || msg.playerNames || {};
+      wait = SH.waitForReady({
+        box: content.querySelector('.tb-tv'),
+        players: (msg.players || []).map(id => {
+          const ai = SH.aiPersona(id);
+          return { id, name: names[id] || ai?.name || id, face: SH.avatarDataUrl ? SH.avatarDataUrl((state.playerAvatars || {})[id] || ai?.avatar || '\u{1F52E}') : null };
+        }),
+        limitS: msg.round > 1 ? 5 : undefined,      // the TV was reloaded in the middle of a match
+        onReady() {},
+        onStart() { if (sim) sim.startedAt = performance.now(); },   // the ring shrinks from now
+      });
+    }
+
     if (msg.phase === 'round_over' && prevPhase !== 'round_over') {
       clearTimeout(nextRoundTimer);
       nextRoundTimer = setTimeout(() => {
@@ -386,6 +402,8 @@
     onLeave() {
       if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
       clearTimeout(nextRoundTimer);
+      wait?.close();
+      wait = null;
       sim = null;
       lastMsg = null;
       roundReported = 0;

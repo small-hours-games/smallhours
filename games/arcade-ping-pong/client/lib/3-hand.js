@@ -10,7 +10,9 @@
 
   function createHand() {
     let lean = null, base = [HOME.x, HOME.y - BLADE_UP, HOME.z];
-    const h = { at: base, blade: [HOME.x, HOME.y, HOME.z] };
+    const h = { at: base, blade: [HOME.x, HOME.y, HOME.z], home: HOME };
+    /** The side of the body the racket waits on. */
+    h.setLeft = left => { h.home = left ? { ...HOME, x: -HOME.x } : HOME; };
     /** Moves the blade towards `to`, sideways at most `fastest` m/s. pose: { q, p } from the phone. */
     h.move = function (dt, pose, to, fastest) {
       const arm = turn(pose.q, [0, BLADE_UP, 0]), k = 1 - Math.exp(-dt * 11), most = (fastest || 9) * dt;

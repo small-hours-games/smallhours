@@ -44,6 +44,22 @@
   font-weight: 600;
 }
 
+/* Out of the thumb's way, at the top */
+.pp-centre {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #0b1530;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+.pp-centre[hidden] { display: none; }
+
 /* Where the ball met the rubber */
 .pp-flash {
   position: absolute;

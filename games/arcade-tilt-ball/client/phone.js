@@ -111,7 +111,7 @@
   }
 
   function sendTilt(force) {
-    if (!tb.active || tb.phase !== 'playing') return;
+    if (!tb.active || tb.phase !== 'playing' || ready.isOpen()) return;
     const now = performance.now();
     const p2p = isP2pOpen();
     if (p2p && now - tb.linkCheckAt >= 2000) {
@@ -148,7 +148,7 @@
   }
 
   function onOrient(e) {
-    if (tb.dragging) return;
+    if (tb.dragging || ready.isOpen()) return;
     if (e.beta === null && e.gamma === null) return;
     tb.rawBeta = e.beta ?? 0;
     tb.rawGamma = e.gamma ?? 0;
@@ -239,7 +239,7 @@
   }
 
   async function handleRtcSignal(msg) {
-    if (!msg.signal) return;
+    if (!msg.signal || ready.signal(msg.signal)) return;
     if (msg.signal.tbRoundEnd) {
       send({ type: 'GAME_ACTION', action: { type: 'finishRound', ...msg.signal.tbRoundEnd } });
       return;
@@ -258,18 +258,30 @@
   const motion = SH.motionAccess({
     onReady: attachGyro,
     onState(s) {
+      ready.motion(s);
       const hint = document.getElementById('tbPadHint');
       if (hint) hint.textContent = { on: 'Tilt your phone or drag the pad to steer', touch: 'Touch the screen once to steer by tilting', denied: 'Motion is blocked: drag the pad to steer' }[s];
     },
   });
 
+  const ready = SH.getReady({
+    onReady(r) {
+      tb.x = 0;
+      tb.y = 0;
+      if (r.orient) {                              // the reading position: the ball stands still
+        tb.zeroBeta = r.orient.beta;
+        tb.zeroGamma = r.orient.gamma;
+        tb.calibrated = true;
+      }
+      sendTilt(true);
+    },
+  });
+
   window.tbZero = function tbZero() {
-    tb.zeroBeta = tb.rawBeta;
-    tb.zeroGamma = tb.rawGamma;
     tb.x = 0;
     tb.y = 0;
-    sendTilt(true);
-    showToast('Tilt zeroed!', 'success');
+    sendTilt(true);                                // the ball gets no push while its player centres
+    ready.again();
   };
 
   window.tbBoost = function tbBoost() {
@@ -292,7 +304,7 @@
     attachPadListeners();
     if (tb.active && !tb.pc) startRtc();
 
-    if (tb.active) motion.start();
+    if (tb.active) { ready.start(); motion.start(); } else ready.stop();
 
     document.getElementById('tbRoundPill').textContent = 'R' + msg.round + '/' + msg.maxRounds;
     document.getElementById('tbScorePill').textContent = tcNum(msg.scores?.[state.playerId] || 0) + ' pts';
@@ -327,6 +339,7 @@
       tb.boostCooldownUntil = 0;
       stopBoostTicker();
       motion.stop();
+      ready.stop();
       window.removeEventListener('deviceorientation', onOrient);
       if (tb.timer) { clearInterval(tb.timer); tb.timer = null; }
       clearTimeout(tb.trailing);

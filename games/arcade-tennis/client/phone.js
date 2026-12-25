@@ -41,6 +41,7 @@
     roll: 0,
     yaw: 0,
     calibrated: false,
+    left: false,
     rawOrient: { alpha: 0, beta: 0, gamma: 0 },
     zeroOrient: { alpha: 0, beta: 0, gamma: 0 },
     gravity: { x: 0, y: 0, z: 9.81, init: false },
@@ -100,6 +101,12 @@
 
   function sideFromFace(faceUp) {
     return faceUp >= FACE_SIDE_THRESHOLD ? 'forehand' : 'backhand';
+  }
+
+  /** Forehand or backhand from a push to the right (+) or left (-), for the hand that plays. */
+  function sideFromPush(x, least) {
+    if (Math.abs(x) <= least) return null;
+    return (x > 0) === tn.left ? 'forehand' : 'backhand';
   }
 
   /**
@@ -215,7 +222,7 @@
 
   /** A phone's compass drifts and players turn, so each point starts from where the racket rests. */
   function recenterAtRest(linMag, now) {
-    if (!tn.recenterDue || !tn.hasOrient) return;
+    if (!tn.recenterDue || !tn.hasOrient || ready.isOpen()) return;
     if (linMag >= REST_A) { tn.restSince = 0; return; }
     if (!tn.restSince) tn.restSince = now;
     if (now - tn.restSince < REST_MS) return;
@@ -319,7 +326,8 @@
     const speed = mapSwingSpeed(cap.peakA);
     // Screen facing at the hit decides the wing (the wrist turns the phone during the swing).
     // Without an orientation sensor, fall back to the sideways push.
-    const lateralSide = cap.peakLateral < -1.8 ? 'backhand' : cap.peakLateral > 1.8 ? 'forehand' : null;
+    // The screen faces the sky on both hands' forehand; only the sideways push is mirrored.
+    const lateralSide = sideFromPush(-cap.peakLateral, 1.8);
     const side = cap.hasFace ? sideFromFace(cap.faceAtPeak) : lateralSide;
     const swingDirX = clamp(-cap.peakLateral / 60, -0.75, 0.75);
     const dirX = clamp(tn.aim * 0.65 + swingDirX * 0.55, -1, 1);
@@ -344,6 +352,7 @@
     const { lx, ly, lz } = lin;
     const linMag = Math.hypot(lx, ly, lz);
     recenterAtRest(linMag, now);
+    if (ready.isOpen()) return;                 // lifting the phone to read it is not a swing
 
     const rot = e.rotationRate || {};
     const rAlpha = Number(rot.alpha) || 0;
@@ -438,8 +447,20 @@
   const motion = SH.motionAccess({
     onReady: attachSensors,
     onState(state) {
+      ready.motion(state);
       const ro = document.getElementById('tnSensorReadout');
       if (ro) ro.textContent = { on: 'Swing your phone like a racket', touch: 'Touch the screen once to turn on the racket', denied: 'Motion is blocked: swipe here to swing' }[state];
+    },
+  });
+
+  const ready = SH.getReady({
+    hand: true,
+    onReady(r) {
+      tn.left = r.left;
+      tn.swingCapture = null;
+      if (!r.orient) return;                       // no motion: the pad swings the racket
+      tn.rawOrient = { ...r.orient };
+      recenterRacket();
     },
   });
 
@@ -461,6 +482,8 @@
       sendInput({ type: 'toss' });
       vibrate(15);
     });
+
+    document.getElementById('tnCentreBtn')?.addEventListener('click', () => ready.again());
 
     document.querySelectorAll('[data-tn-shot]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -505,7 +528,7 @@
         const avgV = dist / Math.max(14, totalDt);
         const effV = Math.max(avgV, tn.padPeakV * 0.75);
         const speed = clamp(0.6 + effV * 0.36, MIN_SWING_SPEED, MAX_SWING_SPEED);
-        const side = dx > 18 ? 'backhand' : dx < -18 ? 'forehand' : null;
+        const side = sideFromPush(dx, 18);
         const dirX = clamp(dx / 130, -1, 1);
         // Drag up to lob, down to slice, hard down to smash (screen y grows downwards).
         const shot = classifySwing({ speed, vertRatio: -dy / Math.max(Math.abs(dx), 30) });
@@ -521,7 +544,7 @@
             const dt = Math.max(14, performance.now() - tn.padStart.t);
             const effV = Math.max(dist / dt, tn.padPeakV * 0.75);
             const speed = clamp(0.6 + effV * 0.36, MIN_SWING_SPEED, MAX_SWING_SPEED);
-            const side = dx > 14 ? 'backhand' : dx < -14 ? 'forehand' : null;
+            const side = sideFromPush(dx, 14);
             const dirX = clamp(dx / 130, -1, 1);
             emitSwing({ speed: Number(speed.toFixed(2)), side, dirX });
           } else {
@@ -560,7 +583,7 @@
     tn.isMyServe = nextServe;
     tn.lastPointSerial = msg.pointSerial;
 
-    if (tn.active) motion.start();
+    if (tn.active) { ready.start(); motion.start(); } else ready.stop();
 
     const p1 = msg.players?.[0];
     const p2 = msg.players?.[1];
@@ -594,7 +617,7 @@
     render: renderTennisPhone,
     onRtcSignal(msg) {
       const sig = msg.signal;
-      if (!sig) return;
+      if (!sig || ready.signal(sig)) return;
       if (sig.tnPoint) {
         send({ type: 'GAME_ACTION', action: { type: 'reportPoint', ...sig.tnPoint } });
         return;
@@ -607,6 +630,7 @@
       tn.gravity.init = false;
       tn.recenterDue = false;
       motion.stop();
+      ready.stop();
       if (tn.swingFlushTimer) {
         clearTimeout(tn.swingFlushTimer);
         tn.swingFlushTimer = null;

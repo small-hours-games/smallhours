@@ -11,11 +11,11 @@
   const audio = window.SH_PONG_AUDIO;
   const RED = 0xe0263a, BLACK = 0x20242e, SIDES = ['#fb7185', '#38bdf8'];
   const SHOTS = { topspin: 'Topspin', chop: 'Backspin', drive: 'Flat', lob: 'Lob', smash: 'Smash!' };
-  const WARMUP_S = 7, WAIT_S = 20, RESEND_S = 1.2;
+  const WARMUP_S = 7, WAIT_S = 15, RESEND_S = 1.2;
   const STILL = { q: UPRIGHT, p: [0, 0, 0], v: [0, 0, 0], live: false };
 
   let app = null, ends = [], byId = {}, raf = null, onResize = null, last = null;
-  let match = null, stage = 'warmup', clock = 0, startAt = null, firstAim = null, counted = 9, report = null, slow = 0, nextServe = 0, muted = false;
+  let match = null, stage = 'warmup', clock = 0, startAt = null, wait = null, counted = 9, report = null, slow = 0, nextServe = 0, muted = false;
 
   const isBot = id => String(id).startsWith('bot_');
   const persona = id => (SH.aiPersona && SH.aiPersona(id)) || {};
@@ -45,8 +45,7 @@
       return;
     }
     if (!link.accept(id, d.iid)) return;
-    if (d.type === 'aimed') aimed(end);
-    else if (d.type === 'lift') { if (stage === 'play') match.lift(end.i); } else if (d.type === 'stroke') {
+    if (d.type === 'lift') { if (stage === 'play') match.lift(end.i); } else if (d.type === 'stroke') {
       const q = turnOf(d.q), v = numbers(d.v, 3, 40);
       if (!q || !v || !Number.isFinite(d.speed)) return;
       const st = { q, v, speed: Math.max(0, Math.min(40, d.speed)) };
@@ -54,9 +53,15 @@
     }
   }
 
+  /** The hand decides on which side the racket waits, and on which side of it the player stands. */
+  function setLeft(end, left) {
+    end.left = left;
+    end.play.hand.setLeft(left);
+    match.ends[end.i].hand.setLeft(left);
+  }
+
   function aimed(end) {
     end.aimed = true;
-    if (firstAim === null) firstAim = clock;
     tell(end, { type: 'step', step: stage === 'play' ? 'play' : 'warmup' });
   }
 
@@ -231,11 +236,11 @@
 
   function warmup() {
     const all = ends.every(e => e.aimed), started = last.pointSerial > 0;
-    if (startAt === null && firstAim !== null && (all || clock - firstAim > WAIT_S)) startAt = clock + (started ? 1 : WARMUP_S);
+    if (startAt === null && (all || clock > WAIT_S)) startAt = clock + (started ? 1 : WARMUP_S);
     for (const e of app.views) {
       if (e.sayUntil > clock) continue;
       const rival = ends[1 - e.i];
-      say(e, !e.aimed ? 'Point your phone at the TV and tap' : startAt === null ? `Warm up! Waiting for ${nameOf(rival.id)}` : startAt - clock > 3 ? 'Warm up! Flat to bounce, up to hit back' : '');
+      say(e, !e.aimed ? 'Hold your phone as if you\u2019re reading it' : startAt === null ? `Warm up! Waiting for ${nameOf(rival.id)}` : startAt - clock > 3 ? 'Warm up! Flat to bounce, up to hit back' : '');
     }
     if (startAt === null) return;
     const left = Math.ceil(startAt - clock);
@@ -256,7 +261,7 @@
       e.mood = 'ready';
       if (point) shout(e, 'Match point', nameOf(ends[a > b ? 0 : 1].id), '#facc15');
       else if (a === b && a >= 10) shout(e, 'Deuce', 'Two points ahead wins', '#facc15');
-      say(e, e.i === i && !e.bot ? (e.aimed ? 'Your serve: lift to toss, then swing' : 'Point your phone at the TV and tap') : '');
+      say(e, e.i === i && !e.bot ? (e.aimed ? 'Your serve: lift to toss, then swing' : 'Hold your phone as if you\u2019re reading it') : '');
     }
     badge();
   }
@@ -365,7 +370,7 @@
 
     for (const end of ends) {
       const hand = stage === 'play' ? match.ends[end.i].hand : end.play.hand, before = end.figure.position.x;
-      const x = before + (hand.blade[0] * 0.8 - 0.28 - before) * (1 - Math.exp(-dt * 7));
+      const x = before + (hand.blade[0] * 0.8 + (end.left ? 0.28 : -0.28) - before) * (1 - Math.exp(-dt * 7));
       end.figure.position.x = x;
       SH.toon.animate(end.body, { dt, side: Math.max(-1, Math.min(1, -(x - before) / Math.max(dt, 0.001) * 0.5)), mood: end.mood || 'ready', twist: Math.max(-0.5, Math.min(0.5, hand.blade[0] * 0.3)) });
       end.floorShade.position.set(x * (end.i === 0 ? 1 : -1), 0.011, end.i === 0 ? 2.3 : -2.3);
@@ -437,7 +442,9 @@
       audio.setMuted(muted);
       init(THREE, box, last);
       startLoop();
-      for (const e of ends) { link.connect(e.id); tell(e, { type: 'who' }); }
+      for (const e of ends) link.connect(e.id);
+      // Each half says itself who is getting ready, and the warm-up runs meanwhile: no list, no start signal.
+      wait = SH.waitForReady({ box: null, players: ends, onReady(id, r) { setLeft(byId[id], r.left); aimed(byId[id]); }, onStart() {} });
       if (last.phase === 'finished') finish();
     }).catch(err => { console.error('[pingpong]', err); box.textContent = 'The table could not be loaded. Go back to the lobby and start again.'; });
   }
@@ -448,6 +455,7 @@
     if (onResize) window.removeEventListener('resize', onResize);
     onResize = null;
     link.close();
+    wait?.close();
     if (app) {
       // The picture that stays behind the lobby's banner is the winner's half, drawn over the whole TV.
       app.renderer.setScissorTest(false);
@@ -457,7 +465,7 @@
       SH.stage3d.dispose(app);
       app.toon.dispose();
     }
-    app = match = report = last = startAt = firstAim = null;
+    app = match = report = last = startAt = wait = null;
     ends = [];
     byId = {};
     stage = 'warmup';
@@ -471,7 +479,7 @@
     onMute(m) { muted = m; audio.setMuted(m); },
     onRtcSignal(msg) {
       const id = msg.fromPlayerId, sig = msg.signal;
-      if (!id || !sig) return;
+      if (!id || !sig || (sig.getReady && !wait) || wait?.signal(id, sig)) return;
       if (sig.ppIn) fromPhone(id, { ...sig.ppIn, iid: sig.iid });
       else link.signal(id, sig);
     },

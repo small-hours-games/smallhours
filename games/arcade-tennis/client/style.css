@@ -26,6 +26,8 @@
 
 .tn-tv { background: #0b1530; }
 
+.tn-stage { position: relative; }
+
 /* Phone Racket Responsive Grid UI */
 .tn-phone-brand-bar {
   display: inline-flex;

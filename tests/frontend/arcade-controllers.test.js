@@ -53,7 +53,18 @@ function makeEl(id, dataset = {}) {
   };
 }
 
-function setupTennisPhone({ iosPermission = false } = {}) {
+/** The step before the game, done at once: tests/frontend/get-ready.test.js covers the step itself. */
+function readyAtOnce(orient = null, left = false) {
+  return opts => {
+    let done = false;
+    return {
+      start() { if (!done) { done = true; opts.onReady({ how: orient ? 'still' : 'none', left, orient }); } },
+      motion() {}, again() {}, isOpen: () => false, signal: sig => !!sig?.getReady, stop() { done = false; },
+    };
+  };
+}
+
+function setupTennisPhone({ iosPermission = false, orient = null, left = false } = {}) {
   let nowMs = 1000;
   let touched = false;
   const docEl = makeEl('document');
@@ -128,6 +139,7 @@ function setupTennisPhone({ iosPermission = false } = {}) {
     SH: {
       registerGame: (_id, def) => { registered = def; },
       avatarSvg: () => '<svg></svg>',
+      getReady: readyAtOnce(orient, left),
     },
     state: { playerId: 'p1', name: 'Alice', players: [{ playerId: 'p1', avatar: '🦊' }] },
     send: msg => wsSent.push(msg),
@@ -239,9 +251,9 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
    * Plays a recorded real swing (tests/frontend/fixtures/tennis-swings, Swing Lab, ~60 Hz) through
    * the phone controller with its own timestamps and returns the swings it sent to the TV.
    */
-  function replaySwing(name) {
+  function replaySwing(name, opts) {
     const { events } = JSON.parse(readFileSync(new URL(`./fixtures/tennis-swings/${name}.json`, import.meta.url), 'utf8'));
-    const h = setupTennisPhone();
+    const h = setupTennisPhone(opts);
     h.registered.render({ phase: 'playing', players: ['p1', 'p2'], serverId: 'p2' });
     h.openDataChannel();
     for (const e of events) {
@@ -251,6 +263,30 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
     }
     return h.dcSent.filter(m => m.type === 'swing');
   }
+
+  it('reads the same shots after the get-ready step, with either hand', () => {
+    // The screen faces the sky on both hands' forehand, so the hand changes nothing here.
+    for (const left of [false, true]) {
+      for (const name of ['fh-drive', 'fh-topspin', 'bh-drive', 'bh-slice', 'smash']) {
+        const plain = replaySwing(name)[0], after = replaySwing(name, { orient: { alpha: 0, beta: 48, gamma: 0 }, left })[0];
+        for (const k of ['side', 'shotType', 'speed', 'lift']) expect(after[k], `${name} ${k}`).toBe(plain[k]);
+      }
+    }
+  });
+
+  it('mirrors a swipe on the pad for a left-hander', () => {
+    const swipe = left => {
+      const h = setupTennisPhone({ left });
+      h.registered.render({ phase: 'playing', players: ['p1', 'p2'], serverId: 'p2' });
+      h.openDataChannel();
+      h.els.tnRacketPad.trigger('pointerdown', { clientX: 40, clientY: 100 });
+      h.advanceTime(60);
+      h.els.tnRacketPad.trigger('pointermove', { clientX: 150, clientY: 100 });
+      return h.dcSent.find(m => m.type === 'swing').side;
+    };
+    expect(swipe(false)).toBe('backhand');
+    expect(swipe(true)).toBe('forehand');
+  });
 
   it('reads real recorded swings as one hit each, with the right wing, shot and power', () => {
     const cases = {
@@ -526,7 +562,7 @@ describe('Tilt-Ball auto-zero neutral grip', () => {
       setInterval: () => 1,
       clearInterval: () => {},
       DeviceOrientationEvent: function () {},
-      SH: { registerGame: (_id, def) => { registered = def; } },
+      SH: { registerGame: (_id, def) => { registered = def; }, getReady: readyAtOnce() },
       state: { playerId: 'p1' },
       send: msg => wsSent.push(msg),
       showToast: vi.fn(),

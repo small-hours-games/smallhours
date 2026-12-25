@@ -158,7 +158,7 @@
     }
 
     // --- The serve
-    const holdAt = i => { const h = ends[i].hand; return { x: h.reach() - 0.24, y: HOME.y + 0.02, z: HOME.z - 0.16 }; };
+    const holdAt = i => { const h = ends[i].hand; return { x: h.reach() - Math.sign(h.home.x) * 0.24, y: HOME.y + 0.02, z: HOME.z - 0.16 }; };
     function hold() {
       const at = holdAt(m.server), s = sign(m.server);
       Object.assign(ball, { x: at.x * s, y: at.y, z: at.z * s, vx: 0, vy: 0, vz: 0, spin: 0 });
@@ -242,7 +242,7 @@
       ends.forEach((e, i) => {
         e.pose = e.bot ? botPose(i) : poses[i];
         const mine = m.phase === 'rally' && hitter !== i, near = mine && meet && m.clock - since > 0.1;
-        let to = HOME;
+        let to = e.hand.home;
         if (near) to = { x: clamp(meet.x, -1.1, 1.1), y: clamp(meet.y, 0.84, 1.4), z: clamp(meet.z + 0.1, 0.9, HOME.z) };
         e.hand.move(dt, e.pose, to, e.bot && e.plan && e.plan.how !== 'late' ? 5 : GLIDE);
       });

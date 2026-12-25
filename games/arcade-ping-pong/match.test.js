@@ -154,4 +154,12 @@ describe('a match', () => {
     run(m, 600, { until: (_, ev) => { for (const e of ev) if (e.type === 'ready') { points += 1; m.serve(points % 2); } return points >= 40; } });
     expect(points).toBe(40);
   });
+
+  it('keeps a left-hander\'s racket on the left while it waits', () => {
+    const m = createMatch({ bots: [false, false], random: seeded(3) });
+    m.ends[0].hand.setLeft(true);
+    for (let i = 0; i < 120; i++) m.step(1 / 60, [pose(true), pose(true)]);
+    expect(m.ends[0].hand.blade[0]).toBeLessThan(-0.08);
+    expect(m.ends[1].hand.blade[0]).toBeGreaterThan(0.08);
+  });
 });

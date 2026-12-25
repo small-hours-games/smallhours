@@ -34,12 +34,12 @@
   }
 
   /**
-   * Which wing a right-handed player must use for a ball at ballX. The near player faces -z,
-   * so their right (forehand) is +x; the far player faces +z, so their forehand is -x.
+   * Which wing a player must use for a ball at ballX. The near player faces -z, so their right
+   * (a right-hander's forehand) is +x; the far player faces +z, so theirs is -x.
    */
   function wingFor(actor, ballX) {
     const rel = (ballX - actor.pos.x) * (actor.isNear ? 1 : -1);
-    return rel >= 0 ? 'forehand' : 'backhand';
+    return (rel >= 0) !== !!actor.left ? 'forehand' : 'backhand';
   }
 
   /**
@@ -135,6 +135,13 @@
 
   window.SH_TENNIS_PHYSICS = { wingFor, shotVelocity, serveVelocity, botMissChance, tossHeight, SERVE_MIN_Y, SERVE_MAX_Y, SERVE_SWEET, stepBall, bounceBall, physicsSteps, GRAVITY, HALF_L, HALF_W };
 
+  /** +1 when the racket is on the player's +x side of the court, -1 when on the other. */
+  const racketSide = a => (a.isNear ? 1 : -1) * (a.left ? -1 : 1);
+
+  /** The figure is built with the racket in its left hand; a right-hander is its mirror image. */
+  const mirror = left => (left ? 1 : -1);
+
+  let wait = null;       // who is still getting ready, before the first serve
   let sim = null;
   let lastMsg = null;
   let rafId = null;
@@ -246,7 +253,7 @@
     const srv = sim.actors[sim.serverId];
     if (!srv) return;
     sim.phase = 'serve_toss';
-    sim.ball.pos.set(srv.pos.x + (srv.isNear ? 0.32 : -0.32), TOSS_START_Y, srv.pos.z + (srv.isNear ? -0.4 : 0.4));
+    sim.ball.pos.set(srv.pos.x + racketSide(srv) * 0.32, TOSS_START_Y, srv.pos.z + (srv.isNear ? -0.4 : 0.4));
     sim.ball.vel.set(0, TOSS_VY, 0);
     sim.ball.active = true;
     window.SH_TENNIS_AUDIO?.toss();
@@ -384,7 +391,7 @@
     sim.ballHist.count = 0;
     const srv = sim.actors[sim.serverId];
     if (srv) {
-      sim.ball.pos.set(srv.pos.x + (srv.isNear ? 0.35 : -0.35), 1.15, srv.pos.z + (srv.isNear ? -0.35 : 0.35));
+      sim.ball.pos.set(srv.pos.x + racketSide(srv) * 0.35, 1.15, srv.pos.z + (srv.isNear ? -0.35 : 0.35));
     }
     sim.phase = 'serve_wait';
     sim.aiServeDelay = 1.05;
@@ -436,6 +443,7 @@
         persona: String(id).startsWith('bot_') ? nameFor(id, msg) : null,
       });
       char.root.rotation.y = isNear ? Math.PI : 0;
+      char.root.scale.x = mirror(false);
       scene.add(char.root);
       actors[id] = {
         id,
@@ -471,6 +479,25 @@
     };
     resetForNextPoint(msg);
     updateScoreboard(msg);
+    if (!sim.finished) {
+      sim.phase = 'get_ready';                      // nobody serves yet
+      wait = SH.waitForReady({
+        box: container,
+        players: players.map(id => ({ id, name: nameFor(id, msg), face: SH.avatarDataUrl ? SH.avatarDataUrl(avatarFor(id, msg)) : null })),
+        limitS: sim.pointSerial > 0 ? 5 : undefined, // the TV was reloaded in the middle of a match
+        onReady(id, r) {
+          const actor = sim?.actors[id];
+          if (!actor) return;
+          actor.left = r.left;
+          actor.char.root.scale.x = mirror(r.left);
+        },
+        onStart() {
+          if (!sim || sim.phase !== 'get_ready') return;
+          resetForNextPoint(lastMsg || msg);
+          showCallout('PLAY!', '', '#facc15', true);
+        },
+      });
+    }
     // Compile every shader now: the first rally must not wait for the first shot name or streak.
     renderer.compile(scene, camera);
 
@@ -564,10 +591,12 @@
       } else if (actor.liveRacket && (performance.now() - actor.liveRacket.at) < 450) {
         // 1:1 live phone racket orientation tracking between swings
         const lr = actor.liveRacket;
-        const targetY = (lr.yaw * 0.9 - lr.roll * 0.55) * 1.15;
+        // In a mirrored figure a turn to the left has to be made to the right.
+        const hand = mirror(actor.left);
+        const targetY = hand * (lr.yaw * 0.9 - lr.roll * 0.55) * 1.15;
         const targetX = -0.35 + lr.pitch * 0.85;
         // Screen down (backhand grip) turns the racket face over.
-        const targetZ = -lr.roll * 0.95 + (lr.faceUp < -0.25 ? Math.PI : 0);
+        const targetZ = -hand * lr.roll * 0.95 + (lr.faceUp < -0.25 ? Math.PI : 0);
         const blend = Math.min(1, dt * 22);
         actor.char.armPivot.rotation.y += (targetY - actor.char.armPivot.rotation.y) * blend;
         actor.char.armPivot.rotation.x += (targetX - actor.char.armPivot.rotation.x) * blend;
@@ -596,7 +625,7 @@
       actor.pos.x += step;
       actor.char.root.position.copy(actor.pos);
       // The far player faces the other way, so their own left and right are swapped.
-      const own = actor.isNear ? -1 : 1;
+      const own = (actor.isNear ? -1 : 1) * mirror(actor.left);
       actor.vx += (step / Math.max(dt, 0.001) / moveSpeed - actor.vx) * Math.min(1, dt * 14);
       const toBallX = sim.ball.pos.x - actor.pos.x, toBallZ = Math.abs(sim.ball.pos.z - actor.pos.z) + 1.5;
       SH.toon.animate(actor.char.body, {
@@ -782,6 +811,8 @@
     if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
     if (resizeHandler) { window.removeEventListener('resize', resizeHandler); resizeHandler = null; }
     link.close();
+    wait?.close();
+    wait = null;
     SH.stage3d.dispose(threeApp);
     threeApp?.arena.dispose();
     threeApp = null;
@@ -796,7 +827,7 @@
     onRtcSignal(msg) {
       const fromId = msg.fromPlayerId;
       const sig = msg.signal;
-      if (!fromId || !sig) return;
+      if (!fromId || !sig || (sig.getReady && !wait) || wait?.signal(fromId, sig)) return;
       if (sig.tnSwing) { if (link.accept(fromId, sig.iid)) handlePlayerSwing(fromId, sig.tnSwing); return; }
       if (sig.tnToss) { if (link.accept(fromId, sig.iid)) handlePlayerToss(fromId); return; }
       link.signal(fromId, sig);

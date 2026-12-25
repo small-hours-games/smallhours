@@ -11,7 +11,7 @@ function load(src) {
   const window = {};
   runInNewContext(src, {
     window, Math, Number, JSON, String, performance: { now: () => 0 },
-    SH: { registerGame: vi.fn(), phoneLink: vi.fn(), motionAccess: vi.fn(), tvLink: vi.fn() }, document: { getElementById: () => null, querySelectorAll: () => [] },
+    SH: { registerGame: vi.fn(), phoneLink: vi.fn(), getReady: () => ({}), motionAccess: vi.fn(), tvLink: vi.fn() }, document: { getElementById: () => null, querySelectorAll: () => [] },
   });
   return window;
 }
@@ -125,6 +125,9 @@ describe('Tennis TV shot physics', () => {
     expect(P.wingFor({ pos: { x: 0 }, isNear: true }, -1.2)).toBe('backhand');
     expect(P.wingFor({ pos: { x: 0 }, isNear: false }, -1.2)).toBe('forehand');
     expect(P.wingFor({ pos: { x: 0 }, isNear: false }, 1.2)).toBe('backhand');
+    // A left-hander's forehand is on the other side.
+    expect(P.wingFor({ pos: { x: 0 }, isNear: true, left: true }, 1.2)).toBe('backhand');
+    expect(P.wingFor({ pos: { x: 0 }, isNear: false, left: true }, 1.2)).toBe('forehand');
   });
 });
 

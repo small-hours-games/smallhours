@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="/css/light-lobby.css">
   <link rel="stylesheet" href="/css/pot.css">
   <link rel="stylesheet" href="/css/table-cards.css">
+  <link rel="stylesheet" href="/css/get-ready.css">
   <!-- game-styles -->
   <link rel="icon" type="image/svg+xml" href="/images/smallhours-icon.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="/images/smallhours-favicon.png">
@@ -245,6 +246,7 @@
   <script src="/js/game-api.js"></script>
   <script src="/js/input-link.js"></script>
   <script src="/js/motion-access.js"></script>
+  <script src="/js/get-ready.js"></script>
   <script src="/js/avatars.js"></script>
   <!-- game-catalog -->
   <script src="/js/games.js"></script>
@@ -801,6 +803,8 @@
 
         case 'MINI_GAME_STARTING':
           hideGameOverBanner();
+          // A game that was stopped, not finished, is still here. After a short loss of connection it just goes on.
+          if (!(msg.resume && state.gameType === msg.gameType)) SH.game(state.gameType)?.reset?.();
           state.gameType = msg.gameType;
           SH.game(msg.gameType)?.onEnter?.();
           showSection(getGameSectionId(msg.gameType));

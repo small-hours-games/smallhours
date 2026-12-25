@@ -47,9 +47,12 @@
     return mul(LAY, q);
   }
 
-  /** Which way a phone points along the floor: its top edge when flat, its back when upright. */
+  /**
+   * Which way a phone points along the floor: its top edge when flat, its back when upright. Read
+   * lying down, with the screen facing the floor, the top edge leans back over the player: only the back tells.
+   */
   function headingOf(q) {
-    const tip = turn(q, [0, 1, 0]), back = turn(q, [0, 0, -1]);
+    const back = turn(q, [0, 0, -1]), tip = back[1] > 0 ? [0, 0, 0] : turn(q, [0, 1, 0]);
     const x = tip[0] + back[0], z = tip[2] + back[2];
     return Math.hypot(x, z) < 0.15 ? null : Math.atan2(-x, -z);
   }

@@ -44,12 +44,15 @@
 
 /* TV */
 .tb-tv {
+  position: relative;
   width: 100%;
   display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
 .tb-tv-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
 .tb-tv-badge { background: rgba(56, 189, 248, 0.2); border: 1px solid #38bdf8; color: #e0f2fe; font-weight: 800; padding: 4px 14px; border-radius: 999px; }
 .tb-tv-hint { color: #94a3b8; font-size: 0.95rem; }
+/* In the middle of the ring, where no ball starts */
+.tb-tv .gr-tv { top: 52%; bottom: auto; transform: translate(-50%, -50%); }
 #tbCanvas {
   width: min(100%, 900px);
   max-height: calc(100vh - 170px);

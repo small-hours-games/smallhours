@@ -45,6 +45,7 @@
   <link rel="stylesheet" href="/css/light-lobby.css">
   <link rel="stylesheet" href="/css/pot.css">
   <link rel="stylesheet" href="/css/table-cards.css">
+  <link rel="stylesheet" href="/css/get-ready.css">
   <link rel="stylesheet" href="/css/lobby-show.css">
   <!-- game-styles -->
   <link rel="icon" type="image/svg+xml" href="/images/smallhours-icon.svg">
@@ -194,6 +195,7 @@
   <script src="/js/table-cards-tv.js"></script>
   <script src="/js/game-api.js"></script>
   <script src="/js/input-link.js"></script>
+  <script src="/js/get-ready.js"></script>
   <script src="/js/avatars.js"></script>
   <script src="/js/avatar-3d.js"></script>
   <script src="/js/stage-3d.js"></script>
@@ -530,6 +532,11 @@
 
         case 'MINI_GAME_STARTING':
           document.getElementById('potTv')?.remove();
+          if (state.gameType && !lobbyTimer && !(msg.resume && state.gameType === msg.gameType)) {   // the last game was stopped, not finished: it is still here
+            const stopped = SH.game(state.gameType);
+            pendingLeave ||= () => stopped?.onLeave?.({ phase: 'lobby' });
+            clearGameScreen();
+          }
           state.gameType = msg.gameType;
           showGameView(msg);
           break;
