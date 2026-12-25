@@ -111,7 +111,7 @@ export async function synthesizeFallbackSpeech(text) {
 
 export async function getNarration(text, options = {}) {
   const id = createHash('sha256')
-    .update(JSON.stringify(['narration-v3', options.voice || '', options.style || '', text]))
+    .update(JSON.stringify(['narration-v4', options.voice || '', options.style || '', text]))
     .digest('hex');
   const wavPath = `${AUDIO_DIR}tts_${id}.wav`;
   const mp3Path = `${AUDIO_DIR}tts_${id}.mp3`;
@@ -151,39 +151,62 @@ export async function getNarration(text, options = {}) {
 }
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-export const QUIZ_INTRO_TEXT = 'Welcome to Smallhours Quiz Challenge, Here We go 3...2...1';
+export const QUIZ_INTRO_TEXT = 'Welcome to the Small Hours Quiz Challenge! Here we go... 3, 2, 1!';
+export const MUSIC_QUIZ_INTRO_TEXT = 'Welcome to the Small Hours Music Quiz! Listen closely... 3, 2, 1!';
+export const formatRevealText = (answer) => `The answer is... ${answer}!`;
 
 // Start during game preparation so the opening countdown can hide generation time.
-// Caches all questions and answers ahead of time so playback never cuts out after Question 2.
+// Caches all questions and answers ahead of time so playback never cuts out mid-game.
 export async function warmQuizNarration(questions, options = {}) {
   if (!process.env.GEMINI_API_KEY || !Array.isArray(questions)) return;
   const retryDelayMs = options.retryDelayMs ?? 1500;
   const maxRetries = options.maxRetries ?? 2;
+  const concurrency = Math.max(1, options.concurrency ?? 2);
 
-  // Ensure the countdown intro is cached first for standard Quiz games
+  const tasks = [];
   if (questions.some(q => q && !q.media)) {
-    await getNarration(QUIZ_INTRO_TEXT, { style: 'game-show' });
+    tasks.push({ text: QUIZ_INTRO_TEXT, style: 'game-show' });
+  }
+  if (questions.some(q => q && q.media)) {
+    tasks.push({ text: MUSIC_QUIZ_INTRO_TEXT, style: 'game-show' });
   }
 
   for (const question of questions) {
     if (!question) continue;
-    const prompts = [
-      !question.media ? question.question : null,
-      question.correct_answer != null ? `The answer is: ${question.correct_answer}` : null,
-    ].filter(Boolean);
+    if (!question.media && question.question) {
+      tasks.push({ text: question.question, style: 'game-show' });
+    }
+    const answer = question.correct_answer ?? question.correctAnswer;
+    if (answer != null) {
+      tasks.push({ text: formatRevealText(answer), style: 'game-show-reveal' });
+    }
+  }
 
-    for (const text of prompts) {
-      let attempt = 0;
-      while (attempt <= maxRetries) {
-        const result = await getNarration(text, { style: 'game-show' });
-        if (result.ok) break;
-        if (isPermanentError(result.error)) return;
-        if (!isTemporaryError(result.error)) break; // Skip this text, keep preparing the rest.
-        attempt++;
-        if (attempt <= maxRetries) {
-          await sleep(retryDelayMs);
-        }
+  let cursor = 0;
+  let stopped = false;
+
+  async function runTask(task) {
+    let attempt = 0;
+    while (attempt <= maxRetries && !stopped) {
+      const result = await getNarration(task.text, { style: task.style });
+      if (result.ok) return;
+      if (isPermanentError(result.error)) { stopped = true; return; }
+      if (!isTemporaryError(result.error)) return; // Skip this text, keep preparing the rest.
+      attempt++;
+      if (attempt <= maxRetries && !stopped) {
+        await sleep(retryDelayMs);
       }
     }
   }
+
+  async function worker() {
+    while (!stopped) {
+      const idx = cursor++;
+      if (idx >= tasks.length) return;
+      await runTask(tasks[idx]);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, () => worker());
+  await Promise.all(workers);
 }

@@ -77,34 +77,47 @@ describe('synthesizeSpeech', () => {
 
       expect(fetch).toHaveBeenCalledOnce();
       const [url, options] = fetch.mock.calls[0];
-      expect(url).toContain('gemini-2.5-flash-preview-tts');
+      expect(url).toContain('gemini-3.8-flash-tts');
       expect(url).toContain('key=test-key');
 
       const body = JSON.parse(options.body);
       expect(body.contents[0].parts[0].text).toBe('Test text');
+      expect(body.contents[0].parts[0].speechMetadata).toBeUndefined();
       expect(body.generationConfig.responseModalities).toEqual(['AUDIO']);
       expect(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('Enceladus');
     });
 
-    it('uses a deeper host voice at a natural pace for game-show narration', async () => {
+    it('uses Fenrir with speechMetadata style and verbatim text for game-show narration on 3.8 models', async () => {
       mockApiResponse(SUCCESS_RESPONSE);
       await synthesizeSpeech('What is the capital of France?', { style: 'game-show' });
       const body = JSON.parse(fetch.mock.calls[0][1].body);
-      expect(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('Charon');
-      expect(body.contents[0].parts[0].text).toContain('television quiz-show host');
-      expect(body.contents[0].parts[0].text).toContain('deeper, lower-pitched male voice');
-      expect(body.contents[0].parts[0].text).toContain('natural pace');
-      expect(body.contents[0].parts[0].text).not.toMatch(/brisk|quickly/);
-      expect(body.contents[0].parts[0].text).toContain('Do not add commentary, clues');
-      expect(body.contents[0].parts[0].text).toContain('Transcript:\nWhat is the capital of France?');
+      expect(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('Fenrir');
+      expect(body.contents[0].parts[0].text).toBe('What is the capital of France?');
+      expect(body.contents[0].parts[0].speechMetadata.style).toContain('television quiz-show host');
+      expect(body.contents[0].parts[0].speechMetadata.style).toContain('deeper male voice');
+      expect(body.contents[0].parts[0].speechMetadata.style).not.toMatch(/brisk|quickly/);
     });
 
-    it('falls back to secondary Gemini TTS models when primary model returns 429', async () => {
+    it('uses a punchy reveal style for game-show-reveal narration', async () => {
+      mockApiResponse(SUCCESS_RESPONSE);
+      await synthesizeSpeech('The answer is... Daft Punk!', { style: 'game-show-reveal' });
+      const body = JSON.parse(fetch.mock.calls[0][1].body);
+      expect(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('Fenrir');
+      expect(body.contents[0].parts[0].text).toBe('The answer is... Daft Punk!');
+      expect(body.contents[0].parts[0].speechMetadata.style).toContain('revealing the winning answer');
+    });
+
+    it('falls back across 3.8-lite and inline-prompt preview models when primary models hit 429 or 404', async () => {
       fetch
         .mockResolvedValueOnce({
           ok: false,
           status: 429,
           text: () => Promise.resolve('Quota exceeded'),
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 404,
+          text: () => Promise.resolve('Not found'),
         })
         .mockResolvedValueOnce({
           ok: true,
@@ -115,9 +128,30 @@ describe('synthesizeSpeech', () => {
 
       const result = await synthesizeSpeech('Question 3?', { style: 'game-show' });
       expect(result.ok).toBe(true);
-      expect(fetch).toHaveBeenCalledTimes(2);
-      expect(fetch.mock.calls[0][0]).toContain('gemini-2.5-flash-preview-tts');
-      expect(fetch.mock.calls[1][0]).toContain('gemini-3.1-flash-tts-preview');
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(fetch.mock.calls[0][0]).toContain('gemini-3.8-flash-tts');
+      expect(fetch.mock.calls[1][0]).toContain('gemini-3.8-flash-lite-tts');
+      expect(fetch.mock.calls[2][0]).toContain('gemini-3.1-flash-tts-preview');
+      const fallbackBody = JSON.parse(fetch.mock.calls[2][1].body);
+      expect(fallbackBody.contents[0].parts[0].speechMetadata).toBeUndefined();
+      expect(fallbackBody.contents[0].parts[0].text).toContain('television quiz-show host');
+      expect(fallbackBody.contents[0].parts[0].text).toContain('Do not add commentary, clues');
+      expect(fallbackBody.contents[0].parts[0].text).toContain('Transcript:\nQuestion 3?');
+    });
+
+    it('falls back to inline-prompt preview models if metadata models reject speechMetadata with HTTP 400', async () => {
+      fetch
+        .mockResolvedValueOnce({ ok: false, status: 400, text: () => Promise.resolve('Unknown field speechMetadata') })
+        .mockResolvedValueOnce({ ok: false, status: 400, text: () => Promise.resolve('Unknown field speechMetadata') })
+        .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve(SUCCESS_RESPONSE) });
+
+      const result = await synthesizeSpeech('The answer is... Paris!', { style: 'game-show-reveal' });
+      expect(result.ok).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(fetch.mock.calls[2][0]).toContain('gemini-3.1-flash-tts-preview');
+      const body = JSON.parse(fetch.mock.calls[2][1].body);
+      expect(body.contents[0].parts[0].text).toContain('revealing the winning answer');
+      expect(body.contents[0].parts[0].text).toContain('Transcript:\nThe answer is... Paris!');
     });
 
     it('strips nested RIFF/WAVE header and trailing C2PA watermark chunk to prevent 0.3s white noise', () => {

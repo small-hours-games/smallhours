@@ -183,9 +183,12 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
       return;
     }
     const { getNarration } = await import('../fetcher/cached-narration.js');
+    const style = req.body.style === 'game-show' || req.body.style === 'game-show-reveal'
+      ? req.body.style
+      : undefined;
     const result = await getNarration(text, {
       voice: req.body.voice || undefined,
-      style: req.body.style === 'game-show' ? 'game-show' : undefined,
+      style,
     });
     if (!result.ok) {
       res.status(502).json({ error: result.error.message });
