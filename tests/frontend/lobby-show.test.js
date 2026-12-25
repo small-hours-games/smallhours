@@ -209,26 +209,67 @@ describe('the singer', () => {
     expect(Math.abs(Math.sin(singer.pose(at(map.dropTime - 0.005)).flip))).toBeLessThan(0.1);
   });
 
-  it('jumps a lot: several times in every bar of a drop, and travels between them', () => {
-    const inDrop = [...map.bars].map((k, i) => i).filter(i => map.bars[i] === 'd');
-    const few = [];
-    for (const bar of inDrop) {
-      const from = map.beats[map.firstBar + bar * 4], to = map.beats[map.firstBar + bar * 4 + 4];
-      if (from < map.dropTime || !to) continue;
-      let jumps = 0, up = false;
-      at60(from, to, o => { const high = o.y > 0.1; if (high && !up) jumps += 1; up = high; });
-      if (jumps < (bar % 8 === 7 ? 1 : 2)) few.push(`${bar}: ${jumps}`);
-      expect(Math.abs(singer.spotOf(bar) - singer.spotOf(bar + 1))).toBeGreaterThan(0.6);
-    }
-    expect(few).toEqual([]);
+  const BARS = map.bars, LAND = (map.dropBeat - map.firstBar) / 4;
+  const names = (from, to) => Array.from({ length: to - from }, (_, i) => singer.moveOf(BARS, from + i).name);
+
+  it('dances the routine from the top in a long drop, and always ends it with the floor drop and a flip', () => {
+    expect(names(40, 55)).toEqual(['pushOut', 'longLunge', 'halo', 'handsHigh', 'sideReach', 'longLunge', 'floorDrop', 'flip',
+      'pushOut', 'longLunge', 'halo', 'handsHigh', 'sideReach', 'floorDrop', 'flip']);
+    for (const run of BARS.matchAll(/d{6,}/g)) expect(names(run.index, run.index + run[0].length).slice(-2)).toEqual(['floorDrop', 'flip']);
+    // Short drops do not all begin alike.
+    expect(new Set([...BARS.matchAll(/(?<!d)d{1,5}(?!d)/g)].map(run => names(run.index, run.index + 1)[0])).size).toBeGreaterThan(1);
   });
 
-  it('uses every move, and does a flip in every eighth bar of a drop', () => {
-    const moves = Array.from({ length: 48 }, (_, i) => singer.moveOf(i, 'd'));
-    expect(new Set(moves)).toEqual(new Set([...singer.DROP, singer.flip]));
-    expect(singer.moveOf(15, 'd')).toBe(singer.flip);
-    for (let i = 1; i < moves.length; i++) expect(moves[i]).not.toBe(moves[i - 1]);
-    expect(new Set(Array.from({ length: 40 }, (_, i) => singer.moveOf(i, 'g'))).size).toBe(singer.GROOVE.length);
+  it('uses every move in the song, and never the same one in two bars of a drop', () => {
+    const all = names(LAND, BARS.length);
+    expect(new Set(all)).toEqual(new Set([...singer.ROUTINE, ...singer.GROOVE, ...singer.CALM].map(m => m.name)));
+    for (let bar = LAND + 1; bar < BARS.length; bar++) if (BARS[bar] === 'd' && BARS[bar - 1] === 'd') expect(all[bar - LAND]).not.toBe(all[bar - LAND - 1]);
+  });
+
+  it('strikes each pose on the beat and holds it, and is on her way to the next one before it comes', () => {
+    const limbs = ['aL', 'sL', 'eL', 'aR', 'sR', 'eR', 'hip', 'kL', 'kR'];
+    const far = (a, b) => Math.hypot(...limbs.map(k => a[k] - b[k]));
+    let moved = 0, beats = 0;
+    for (let bar = 42; bar < 46; bar++) for (let n = 0; n < 4; n++) {
+      const i = map.firstBar + bar * 4 + n, len = map.beats[i + 1] - map.beats[i], p = x => singer.pose(at(map.beats[i] + x * len));
+      expect(far(p(0.001), p(0.4))).toBeLessThan(0.05);
+      expect(far(p(0.96), singer.pose(at(map.beats[i + 1] + 0.001)))).toBeLessThan(0.05);
+      beats += 1;
+      if (far(p(0.2), p(0.96)) > 0.3) moved += 1;
+    }
+    expect(moved).toBe(beats);
+  });
+
+  it('opens a drop with a jump, but not the one she lands in', () => {
+    const high = bar => { let y = 0; at60(Math.max(map.beats[bar * 4], map.dropTime + 0.02), map.beats[bar * 4 + 1], o => { y = Math.max(y, o.y); }); return y; };
+    expect(high(17)).toBeGreaterThan(0.4);
+    expect(high(40)).toBeGreaterThan(0.4);
+    expect(high(LAND)).toBeLessThan(0.1);
+  });
+
+  it('flows from move to move: no part of her snaps, and she never unwinds after a flip', () => {
+    const rough = [];
+    let last = null;
+    at60(map.dropTime + 0.1, map.beats.at(-1) - 0.1, (o, t) => {
+      const loc = at(t), go = singer.moveOf(BARS, loc.bar).name, dance = !loc.riser && go !== 'flip' && !(singer.opens(loc) && loc.beatInBar < 2);
+      if (dance) expect(Math.abs(Math.sin(o.flip / 2))).toBeLessThan(0.001);
+      if (dance && last) for (const k of Object.keys(o)) if (!['turn', 'headY', 'shades', 'flip'].includes(k) && Math.abs(o[k] - last[k]) > 0.45) rough.push(`${k} ${t.toFixed(2)}`);
+      last = dance ? { ...o } : null;
+    });
+    expect(rough).toEqual([]);
+  });
+
+  it('keeps both feet on the floor in the lunge', () => {
+    const o = singer.pose(at(map.beats[41 * 4] + 0.1));
+    expect(Math.max(o.wL, o.wR)).toBeGreaterThan(0.6);
+    expect(singer.legReach(o, -1)).toBeCloseTo(singer.legReach(o, 1), 1);
+  });
+
+  it('is followed by the robots in a drop, half a beat later', () => {
+    const len = map.beats[169] - map.beats[168];   // halo, bar 42: the arms open wide on the third beat
+    const her = singer.pose(at(map.beats[170] + 0.1 * len)), nova = b => ({ ...stage.pose(at(map.beats[170] + b * len), 'nova') });
+    expect(nova(0.6).armL).toBeCloseTo(her.aL + 0.4 * her.eL, 1);
+    expect(nova(0.1).armL).toBeGreaterThan(nova(0.6).armL + 0.5);
   });
 
   it('never strikes a broken pose, sinks into the floor or leaves the middle of the bar', () => {

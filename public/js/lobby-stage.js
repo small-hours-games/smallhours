@@ -77,6 +77,28 @@
     return (k * 2 + Math.floor(hash(Math.floor(k / STEPS.length), 11) * 2) + Math.floor(k / 3)) % STEPS.length;
   }
 
+  // In a drop the robots dance after her: her pose of half a beat ago, with what their joints can do.
+  var echo = {}, echoCtx = { out: echo }, echoLoc = {}, echoOf = null;
+  function follow(o, loc, h) {
+    var her = echo;
+    if (echoOf !== loc) {   // worked out once for all four
+      var i = loc.beatInBar + loc.phase - 0.5;
+      Object.assign(echoLoc, loc);
+      echoLoc.sectionStart = false;
+      if (i < 0 && loc.bars.charAt(loc.bar - 1) === 'd') { echoLoc.bar -= 1; i += 4; }
+      i = Math.max(0, i);
+      echoLoc.beatInBar = Math.floor(i); echoLoc.phase = i % 1;
+      SH.lobbySinger.pose(echoLoc, echoCtx);
+      echoOf = loc;
+    }
+    // Their arms have no elbows: a bent arm points where her hand is.
+    o.armL = Math.max(0.1, Math.min(3, her.aL + 0.4 * her.eL)); o.armR = Math.max(0.1, Math.min(3, her.aR + 0.4 * her.eR));
+    o.swingL = Math.max(-1.6, her.sL - 0.4 * her.fL); o.swingR = Math.max(-1.6, her.sR - 0.4 * her.fR);
+    o.y = 0.4 * her.y; o.x = 0.5 * her.hip; o.lean = 0.5 * her.lean - 0.6 * her.hip; o.twist = her.twist; o.turn = her.flip ? 0 : 0.6 * her.turn;
+    o.squash = 0.1 * h + 0.2 * Math.min(1, Math.min(her.kL, her.kR)); o.spread = 0.06 + 0.4 * Math.max(her.wL, her.wR) - 0.04;
+    o.headZ = her.headZ; o.headX = 0.6 * her.headX;
+  }
+
   /**
    * A performer's pose at a located moment (songLocate). ctx: { talk: has a line now, reduced }.
    * x, y, z are metres from the spot; angles in radians; armL/armR 0 hangs down, 3 points up.
@@ -120,12 +142,13 @@
       o.lean = 0.11 * s; o.headZ = -0.12 * s; o.x = 0.12 * s; o.squash = 0.04 * Math.pow(1 - (b % 2) / 2, 3);
       o.armL = c.talk ? 1.1 + 0.5 * s : 2.5 - 0.3 * s; o.armR = 0.25;
     } else {
-      STEPS[stepOf(loc.bar)](o, b, h, air);
+      var after = loc.kind === 'd' && loc.bars && SH.lobbySinger;
+      if (after) follow(o, loc, h); else STEPS[stepOf(loc.bar)](o, b, h, air);
       var size = style.big * (loc.kind === 'd' ? 0.75 + 0.35 * loc.energy : 0.62) * (0.7 + 0.3 * (loc.kick == null ? 1 : loc.kick));
       ['x', 'y', 'lean', 'twist', 'legL', 'legR', 'swingL', 'swingR', 'headZ', 'headX', 'headY'].forEach(function (k) { o[k] *= size; });
       o.squash *= Math.min(1.2, size);
       if (loc.sectionStart) o.turn = TAU * ease(loc.phase);            // a spin into every drop
-      if (who === 'turbo' && loc.bar % 4 === 3) o.turn = TAU * ease(b / 4);
+      if (who === 'turbo' && !after && loc.bar % 4 === 3) o.turn = TAU * ease(b / 4);
     }
     if (style.twitch && hash(loc.i * 2 + (loc.phase > 0.5 ? 1 : 0), 5) > 0.72) { o.x += 0.09; o.headZ += 0.3; o.twist -= 0.25; }
     if (loc.sinceDrop < loc.beatLen) {
