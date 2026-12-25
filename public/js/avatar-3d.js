@@ -431,6 +431,7 @@
     return {
       group: root, head: bot.head, body: bot.group,
       legL: bot.legL, legR: bot.legR, armL: bot.armL, armR: bot.armR,
+      joints: bot.joints || null,   // knees, feet and elbows, for SH.toon.bake(..., { joints: true })
       shoulderY: 1.0,
       meta: { id: 'robot-' + kind, rim: rim, accent: rim },
       robotKind: kind,

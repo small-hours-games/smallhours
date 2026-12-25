@@ -231,7 +231,7 @@
   var MIDDLE = 0.5;      // where the stage's middle is across the bar
   // The small show, only the robots' own dance (robot-dance.js): a lower bar, no singer, no Prof. Byte.
   var SMALL = 2.25;
-  /** opts.dance: a beat map with rounds, for the small show. */
+  /** opts.dance: a beat map with drops, for the small show. */
   function create(THREE, el, opts) {
     var dance = (opts && opts.dance) || null, crew = dance ? SH.robotDance.LINE : CREW;
     var S = SH.stage3d, T = SH.toon, low = S.lowPower;
@@ -385,7 +385,7 @@
     starRing.visible = false;
     crew.forEach(function (who, n) {
       var d = CAST[who], rig = (SH.aiRobotRig && SH.aiRobotRig(THREE, d.persona)) || SH.avatarRig(THREE, '🤖', { smooth: true });
-      var body = T.bake(THREE, rig), holder = new THREE.Group();
+      var body = T.bake(THREE, rig, { joints: !!dance }), holder = new THREE.Group();
       holder.add(body.group);
       holder.scale.setScalar(d.size);
       scene.add(holder);
@@ -438,19 +438,45 @@
     // The small show: the line starts right of the logo. frame.logo: where that ends, 0..1 across the bar.
     var aside = {}, asideCtx = {};
     function danceFrame(frame, dt) {
-      var far = ext / 2 / Math.tan(LENS * Math.PI / 360), across = ext * aspect, first = ((frame.logo || 0) - 0.5) * across + 1.05;
+      var far = ext / 2 / Math.tan(LENS * Math.PI / 360), across = ext * aspect, first = ((frame.logo || 0) - 0.5) * across + 1.15;
       camera.position.set(0, camY + far * 0.07, far);
       camera.lookAt(0, camY, 0);
       for (var n = 0; n < crew.length; n++) {
         asideCtx.reduced = frame.reduced; asideCtx.out = aside;
-        var o = SH.robotDance.pose(dance, frame.loc, crew[n], asideCtx) || Object.assign(aside, blank(), { x: n * SH.robotDance.GAP });
-        var x = first + o.x;
+        var o = SH.robotDance.pose(dance, frame.loc, crew[n], asideCtx), x = first + o.x;
         // Far out to the side: turned to the camera, and not pushed outwards by coming closer.
         o.turn += Math.atan2(-x, far);
         o.x = x * (far - o.z) / far;
-        o.stage = true;
-        apply(crew[n], o, dt, frame);
+        bend(actors[crew[n]], o, dt);
       }
+    }
+    /** A robot with knees, feet and elbows (robot-dance.js has the angles). Its height follows from its legs. */
+    function bend(a, o, dt) {
+      var b = a.body, size = a.def.size, low = 0, reach = [0, 0];
+      ['L', 'R'].forEach(function (L, n) {
+        var h = o['h' + L], k = o['k' + L], w = o['w' + L];
+        reach[n] = -b['knee' + L].position.y * Math.cos(h) * Math.cos(w) - b['foot' + L].position.y * (Math.cos(w) * Math.cos(h) * Math.cos(k) + Math.sin(h) * Math.sin(k));
+        low = Math.max(low, reach[n]);
+      });
+      ['L', 'R'].forEach(function (L, n) {
+        var side = n ? 1 : -1, h = o['h' + L], k = o['k' + L], flat = 1 - clamp((low - reach[n]) / 0.1);
+        b['leg' + L].rotation.set(-h, 0, side * o['w' + L]);
+        b['knee' + L].rotation.x = k;
+        // Flat on the floor, toes down in the air.
+        b['foot' + L].rotation.set((h - k) * flat + 0.45 * (1 - flat), 0, -side * o['w' + L] * flat);
+        b['arm' + L].rotation.set(-o['s' + L], 0, side * o['a' + L]);
+        b['elbow' + L].rotation.set(-o['e' + L], 0, side * o['f' + L]);
+      });
+      var hang = -b.kneeL.position.y - b.footL.position.y;
+      a.holder.position.set(o.x, o.y + (low - hang) * size, o.z);
+      a.holder.rotation.set(0, o.turn, 0);
+      b.torso.rotation.set(o.tip, o.twist, -o.lean);
+      b.head.rotation.set(o.headX, o.headY - o.twist * 0.5, o.headZ);
+      a.mark.position.set(o.x, 0.02, o.z);
+      a.mark.material.uniforms.uLift.value = Math.max(0, o.y);
+      a.blink -= dt;
+      if (a.blink < -0.13) a.blink = 1.6 + Math.random() * 3.4;
+      b.eyes.scale.y = a.blink < 0 ? 0.12 : 1;
     }
     // Close on her in the quiet parts, wide when she needs the room to jump.
     function film(loc, dt, crashing, o) {
@@ -479,8 +505,7 @@
         var loc = frame.loc, dt = frame.dt, p = loc.phase, hit = Math.pow(1 - p, 2.4) * (0.45 + 0.55 * (loc.kick == null ? 1 : loc.kick));
         if (frame.reduced) hit = 0.35;
         var target = loc.stage === 'intro' ? 0.22 + 0.4 * clamp(loc.t / 20) : loc.stage === 'fall' ? 0.15 : loc.kind === 'd' ? 1 : loc.kind === 'g' ? 0.72 : 0.5;
-        var round = dance && SH.robotDance.roundAt(dance, loc.t);
-        if (dance) target = !round || loc.t < round.jump ? 0.2 : loc.t < round.end ? 0.9 : 0.35;
+        if (dance) target = loc.kind === 'd' ? 0.9 : 0.3;
         live += (target - live) * Math.min(1, dt * (target > live ? 12 : 3));
         beat.uHit.value = hit; beat.uLive.value = live; beat.uTime.value = loc.t % 1000; beat.uBeat.value = Math.max(0, loc.i);
         for (var n = 0; n < BARS; n++) {
@@ -497,7 +522,8 @@
           beams[6].material.uniforms.uAlpha.value = 0;
           fire.visible = false;
           confetti.position.z = -3.4;       // behind them: it starts right where they jump
-          if (round && !frame.reduced && loc.t >= round.jump && lastDrop !== round.round.beat) { lastDrop = round.round.beat; burst.value = loc.t - round.jump; }
+          var drop = SH.robotDance.dropAt(dance, loc.t);
+          if (drop && !frame.reduced && loc.t >= drop.jump && lastDrop !== drop.drop.beat) { lastDrop = drop.drop.beat; burst.value = loc.t - drop.jump; }
           burst.value += dt;
           confetti.visible = burst.value < 6;
           danceFrame(frame, dt);
