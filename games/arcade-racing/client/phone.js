@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { createWheel, createCalibration, pageTurn, pedal, RANGE } = window.SH_RACE_WHEEL;
+  const { createWheel, createCalibration, pageTurn, pedals, RANGE } = window.SH_RACE_WHEEL;
   const { createGarage, mapPicture, mapList, wheelSvg, lightsSvg, REVS } = window.SH_RACE_DASH;
   const cars = window.SH_RACE_CARS?.LIST || [];
   const LINK_MS = 11, WS_MS = 45;              // the server takes 30 messages a second from a phone
@@ -123,7 +123,7 @@
     return { x: 0.5 + (dx * Math.cos(a) - dy * Math.sin(a)) / box.clientWidth, y: 0.5 - (dx * Math.sin(a) + dy * Math.cos(a)) / box.clientHeight };
   }
 
-  const held = new Map();        // pointerId -> 'left' | 'right' | { x }
+  const held = new Map();        // pointerId -> { side: 'left' | 'right', y } | { x }
   function onDown(e) {
     if (e.target.closest('button')) return;
     e.preventDefault();
@@ -131,22 +131,23 @@
     try { el('rcPad').setPointerCapture(e.pointerId); } catch { /* gone already */ }
     // Without a motion sensor the middle is the wheel: slide a thumb from side to side.
     if (rc.motion === 'denied' && p.x > 0.36 && p.x < 0.64) held.set(e.pointerId, { x: p.x });
-    else held.set(e.pointerId, p.x < 0.5 ? 'left' : 'right');
+    else held.set(e.pointerId, { side: p.x < 0.5 ? 'left' : 'right', y: p.y });
     onSlide(e);
   }
   function onSlide(e) {
     const what = held.get(e.pointerId);
     if (!what) return;
     const p = inside(e);
-    if (typeof what === 'object') rc.touch = Math.max(-1, Math.min(1, (p.x - what.x) * 7));
-    else rc.pads[what] = pedal(p.y);
+    if (!what.side) { rc.touch = Math.max(-1, Math.min(1, (p.x - what.x) * 7)); return; }
+    // A palm or a second finger on the same pedal must not take it from the thumb: the deepest touch counts.
+    what.y = p.y;
+    rc.pads = pedals(held.values());
   }
   function onUp(e) {
     const what = held.get(e.pointerId);
     held.delete(e.pointerId);
-    if (typeof what === 'object') rc.touch = 0;
-    // The other thumb may have landed on the same side.
-    else if (what && ![...held.values()].includes(what)) rc.pads[what] = 0;
+    if (what && !what.side) rc.touch = 0;
+    else rc.pads = pedals(held.values());
   }
   function letGo() { held.clear(); rc.pads.left = rc.pads.right = rc.touch = 0; }
 

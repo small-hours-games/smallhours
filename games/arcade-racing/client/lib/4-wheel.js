@@ -127,5 +127,15 @@
   /** A pedal: where on its height the thumb is, 0 at the bottom. The outer parts are all or nothing. */
   function pedal(part) { return Math.max(0, Math.min(1, (part - 0.14) / 0.68)); }
 
-  window.SH_RACE_WHEEL = { createWheel, curve, createCalibration, pageTurn, pedal, RANGE };
+  /**
+   * Both pedals from everything that touches them: [{ side: 'left' | 'right', y }]. A pedal is as far
+   * down as its deepest touch, so the heel of a hand resting on its lower edge does not lift the thumb.
+   */
+  function pedals(touches) {
+    const pads = { left: 0, right: 0 };
+    for (const t of touches) if (t.side in pads) pads[t.side] = Math.max(pads[t.side], pedal(t.y));
+    return pads;
+  }
+
+  window.SH_RACE_WHEEL = { createWheel, curve, createCalibration, pageTurn, pedal, pedals, RANGE };
 })();

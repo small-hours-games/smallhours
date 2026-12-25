@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 
 const window = {};
 new Function('window', readFileSync(new URL('./client/lib/4-wheel.js', import.meta.url), 'utf8'))(window);
-const { createWheel, pageTurn, pedal, curve, createCalibration } = window.SH_RACE_WHEEL;
+const { createWheel, pageTurn, pedal, pedals, curve, createCalibration } = window.SH_RACE_WHEEL;
 const RAD = Math.PI / 180;
 
 /** Sensor angles of a phone whose screen leans back by `lean` and is turned clockwise by `turn` from sideways (right side up). */
@@ -104,5 +104,13 @@ describe('the phone as a wheel', () => {
     expect(pedal(0.05)).toBe(0);
     expect(pedal(0.48)).toBeCloseTo(0.5, 1);
     expect(pedal(0.85)).toBe(1);
+  });
+  it('keeps the throttle down when a palm touches the lower edge of the same pedal', () => {
+    const thumb = { side: 'right', y: 0.9 }, palm = { side: 'right', y: 0.04 };
+    expect(pedals([thumb, palm])).toEqual({ left: 0, right: 1 });
+    expect(pedals([palm, thumb])).toEqual({ left: 0, right: 1 });
+    expect(pedals([palm])).toEqual({ left: 0, right: 0 });
+    expect(pedals([thumb, { side: 'left', y: 0.48 }, { x: 0.5 }]).left).toBeCloseTo(0.5, 1);
+    expect(pedals([])).toEqual({ left: 0, right: 0 });
   });
 });
