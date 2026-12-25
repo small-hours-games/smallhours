@@ -1,7 +1,8 @@
 // Small Hours Racing: the road. A map is a closed line through a few points; everything a car asks
 // about the ground (height, slope, tarmac or grass, how far to the wall) is answered from it.
 //
-// map: { points: [[x, z, y?, width?], ...], width, kerb, grass, surface }
+// map: { name, points: [[x, z, y?, width?], ...], width, kerb, grass, surface, patches, hazards }
+// patches: [{ from, to, left, right, surface }]: from/to along the lap 0..1, left/right across the road 1..-1 (left is 1)
 // Lookups follow the car along the line (car.at), so a bridge may cross over the road below it.
 (function () {
   'use strict';
@@ -74,12 +75,19 @@
       return o;
     }
 
+    const patches = map.patches || [];
+    function patch(p, off) {
+      const at = p.s / length, across = off / p.half;
+      for (const q of patches) if (at >= q.from && at <= q.to && across <= (q.left ?? 1) && across >= (q.right ?? -1)) return q.surface;
+      return null;
+    }
+
     const spot = {};
     const reply = { y: 0, slope: 0, bank: 0, surface: 'road' };
     /** What is under a point, for a car whose place on the line is car.at. */
     function ground(x, z, car, wheel) {
       const o = find(x, z, car.at, spot), p = S[o.i], side = Math.abs(o.off);
-      reply.surface = side <= p.half ? map.surface || 'road' : side <= p.half + kerb ? 'kerb' : 'grass';
+      reply.surface = side <= p.half ? patch(p, o.off) || map.surface || 'road' : side <= p.half + kerb ? 'kerb' : 'grass';
       if (wheel) return reply;
       car.at = o.i;
       // Along the car's own direction
@@ -113,6 +121,7 @@
 
   // The grey test track: a long straight, a fast bend, a hairpin, a chicane, a crest and a wide sweep.
   const TEST = {
+    name: 'Test track',
     id: 'test', label: 'Test track', width: 15,
     points: [
       [0, 0], [0, 90], [0, 185], [18, 262], [82, 300], [152, 282], [186, 222, 3], [232, 176, 6], [298, 180, 6], [336, 226, 4], [318, 276, 1],

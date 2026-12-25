@@ -49,12 +49,12 @@
   }
 
   /** cars: the index of each player's car; bots: those of the computer's. Every car has its own engine. */
-  function start(cars, bots) {
+  function start(cars, bots, engines) {
     stop();
     if (!wake()) return;
     load();
     const count = cars.length;
-    others = (bots || []).map(car => ({ car, box: window.SH_RACE_ENGINE.createGearbox(), engine: null }));
+    others = (bots || []).map(car => ({ car, clip: engines?.[car] ?? car, box: window.SH_RACE_ENGINE.createGearbox(), engine: null }));
     for (let i = 0; i < count; i++) {
       const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(), g = ctx.createGain(), low = ctx.createBiquadFilter();
       if (pan.pan) pan.pan.value = count > 1 ? (i % 2 ? 0.5 : -0.5) : 0;
@@ -64,7 +64,7 @@
       low.connect(g).connect(pan).connect(out);
       const tyres = hiss('bandpass', 1150, 5), wind = hiss('lowpass', 600, 0.5);
       for (const h of [tyres, wind]) { h.s.connect(h.f).connect(h.g).connect(pan); h.s.start(); }
-      voices.push({ car: cars[i], osc, low, g, tyres, wind, pan, engine: null, box: window.SH_RACE_ENGINE.createGearbox() });
+      voices.push({ car: engines?.[cars[i]] ?? cars[i], osc, low, g, tyres, wind, pan, engine: null, box: window.SH_RACE_ENGINE.createGearbox() });
     }
   }
 
@@ -92,7 +92,7 @@
     const dt = Math.min(0.3, ctx.currentTime - heardAt + 0.1);
     heardAt = ctx.currentTime + 0.1;
     for (const o of others) {
-      const car = cars[o.car], clip = clips[o.car % clips.length];
+      const car = cars[o.car], clip = clips[o.clip % clips.length];
       let d = 99;
       for (const p of people) d = Math.min(d, Math.hypot(p.x - car.x, p.z - car.z));
       if (!o.engine && d < 40) o.engine = window.SH_RACE_ENGINE.createEngine(ctx, clip.buffer, clip.spec, out);

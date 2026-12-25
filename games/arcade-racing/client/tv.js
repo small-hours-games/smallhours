@@ -20,6 +20,7 @@
   function fromPhone(id, d) {
     if (!d || d.type !== 'drive') return;
     if (d.a) aimed[id] = true;
+    if (typeof d.k === 'string' && app && !started) pickCar(id, d.k);
     if (typeof d.c === 'string') aiming[id] = d.c;
     app?.race.drive(id, num(d.s, -1, 1), num(d.g, 0, 1), num(d.b, 0, 1), num(d.w, -12, 12));
     if (app && d.e) app.lag = Math.round(performance.now() - d.e);
@@ -27,6 +28,25 @@
   function tell(id, payload, sure) {
     if (!link.send(id, payload) || sure) send({ type: 'RTC_SIGNAL', toPlayerId: id, signal: { rcOut: payload } });
   }
+
+  /** Everybody gets their own car: people first, in the order they sit; the computer takes what is left. */
+  function dealCars(cars) {
+    const free = window.SH_RACE_CARS.LIST.map(c => c.id), looks = [];
+    for (const c of [...cars.filter(x => !x.bot), ...cars.filter(x => x.bot)]) looks[c.index] = free.shift();
+    return looks;
+  }
+  /** A player picks a car on the phone, until the start. Somebody else's stays theirs; a computer car swaps. */
+  function pickCar(id, wish) {
+    if (!app || started || !window.SH_RACE_CARS.LIST.some(c => c.id === wish)) return;
+    const me = app.people.find(c => c.id === id), at = app.looks.indexOf(wish);
+    if (!me || at === me.index || (at >= 0 && !app.race.cars[at].bot)) return;
+    const old = app.looks[me.index];
+    app.looks[me.index] = wish; app.view.setCar(me.index, wish);
+    if (at >= 0) { app.looks[at] = old; app.view.setCar(at, old); }
+    audio.start(app.people.map(c => c.index), app.race.cars.filter(c => c.bot).map(c => c.index), app.looks.map(engineOf));
+    app.hud.recolor?.();
+  }
+  const engineOf = id => window.SH_RACE_CARS.find(id).engine;
 
   function html(cls, parent, text) {
     const e = document.createElement('div');
@@ -45,31 +65,16 @@
     // The computer's cars start in front: there is somebody to catch from the first corner.
     const race = createRace(track, [...bots.reverse(), ...ids.map(id => ({ id }))], { laps: last.laps, seed: last.seed });
     const people = ids.map(id => race.cars.find(c => c.id === id));
-    const view = createView(THREE, box, race, people);
-    app = { race, view, people, huds: [] };
-    people.forEach((car, i) => {
-      const [l, b, w, h] = view.areas[i], hud = html('rc-hud', box);
-      Object.assign(hud.style, { left: `${l * 100}%`, bottom: `${b * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
-      hud.dataset.small = String(people.length > 2);
-      const top = html('rc-top', hud), low = html('rc-low', hud);
-      app.huds.push({ place: html('rc-place', top), lap: html('rc-lap', top), name: html('rc-name', low, nameOf(car.id)), speed: html('rc-speed', low), call: html('rc-call', hud), until: 0 });
-    });
-    if (people.length === 3) html('rc-spare', box, 'Small Hours Racing');
-    if (people.length > 1) html('rc-split', box);
-    if (people.length > 2) html('rc-split rc-across', box);
+    const looks = dealCars(race.cars), view = createView(THREE, box, race, people, last.map, looks);
+    app = { race, view, people, looks };
+    app.hud = window.SH_RACE_HUD.create({ box, race, people, areas: view.areas, nameOf, colorOf: c => window.SH_RACE_CARS.find(app.looks[c.index]).color });
     app.fps = /[?&]fps=1\b/.test(location.search) ? html('rc-fps', box) : null;
     window.addEventListener('resize', view.resize);
     audio.setMuted(muted);
-    audio.start(people.map(c => c.index), race.cars.filter(c => c.bot).map(c => c.index));
+    audio.start(people.map(c => c.index), race.cars.filter(c => c.bot).map(c => c.index), looks.map(engineOf));
   }
 
-  function call(car, text, seconds, color) {
-    const h = app.huds[app.people.indexOf(car)];
-    if (!h) return;
-    put(h.call, text);
-    h.call.style.color = color || '#fff';
-    h.until = clock + seconds;
-  }
+  function call(car, text, seconds, color) { app.hud.call(car, text, seconds, color); }
 
   function waiting() {
     const missing = app.people.filter(c => !aimed[c.id]);
@@ -79,6 +84,9 @@
 
   function happened(e) {
     const car = app.race.cars.find(c => c.id === e.id), mine = app.people.includes(car);
+    app.view.event(e, car);
+    app.hud.event?.(e, car);
+    audio.event?.(e, car, mine);
     if (e.type === 'go') { audio.beep(880, 0.6); for (const c of app.people) { call(c, 'GO!', 0.9, '#facc15'); tell(c.id, { type: 'go' }); } }
     if (e.type === 'bump') { const other = app.race.cars.find(c => c.id === e.other); for (const c of [car, other]) if (app.people.includes(c)) { app.view.shake(c, e.power); tell(c.id, { type: 'hit', power: e.power }); } if (mine || app.people.includes(other)) audio.thud(e.power); }
     if (!mine) return;
@@ -106,19 +114,11 @@
   }
 
   function hud() {
-    const { race, people, huds } = app;
-    people.forEach((car, i) => {
-      const h = huds[i];
-      put(h.speed, `${Math.round(Math.abs(car.u) * 3.6)}`);
-      if (h.until && clock > h.until) { h.until = 0; put(h.call, ''); }
-      if (car.wrong > 0.8) call(car, 'Wrong way', 0.3, '#fb7185');
-      if (car.away && !car.finished) call(car, 'Computer is driving', 0.3);
-      put(h.place, nth(car.place));
-      put(h.lap, `Lap ${Math.min(race.laps, car.lap + 1)}/${race.laps}`);
-    });
+    const { race, people } = app;
+    app.hud.update();
     if (clock > infoAt) {
       infoAt = clock + INFO_S;
-      for (const c of people) link.send(c.id, { type: 'state', t: performance.now(), place: c.place, of: race.cars.length, lap: Math.min(race.laps, c.lap + 1), laps: race.laps });
+      for (const c of people) link.send(c.id, { type: 'state', car: app.looks[c.index], t: performance.now(), place: c.place, of: race.cars.length, lap: Math.min(race.laps, c.lap + 1), laps: race.laps });
     }
   }
 
@@ -181,6 +181,7 @@
     if (raf !== null) cancelAnimationFrame(raf);
     link.close();
     audio.stop();
+    app?.hud.close?.();
     if (app) { window.removeEventListener('resize', app.view.resize); app.view.renderer.setScissorTest(false); SH.stage3d.dispose(app.view); }
     app = last = raf = report = null;
     window.__race = null;
