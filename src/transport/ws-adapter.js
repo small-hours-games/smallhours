@@ -690,7 +690,7 @@ export function setupWebSocket(server, manager) {
     return { ok: true, code: room.code, playerId, username };
   }
 
-  function closeRoom(code) {
+  function closeRoom(code, reason = 'Table closed by administrator') {
     const roomCode = String(code || '').toUpperCase();
     const room = manager.getRoom(roomCode);
     if (!room) return { ok: false, status: 404, error: 'Table not found' };
@@ -705,7 +705,7 @@ export function setupWebSocket(server, manager) {
 
     autoStart.cancel(room);
     stopRoomGame(room);
-    broadcastToRoom(room.code, { type: 'ERROR', message: 'Table closed by administrator', roomClosed: true });
+    broadcastToRoom(room.code, { type: 'ERROR', message: reason, roomClosed: true });
 
     const sockets = roomSockets.get(room.code);
     if (sockets) {
@@ -713,13 +713,25 @@ export function setupWebSocket(server, manager) {
         const meta = socketMeta.get(ws);
         if (meta) meta.playerId = null;
         try {
-          ws.close(4004, 'Table closed by administrator');
+          ws.close(4004, reason);
         } catch { /* ignore close error */ }
       }
     }
 
     manager.removeRoom(room.code);
     return { ok: true, code: room.code };
+  }
+
+  /** Close every room and disconnect everyone in them. Returns how many were closed. */
+  function closeAllRooms(reason) {
+    const closed = { rooms: 0, players: 0 };
+    for (const [code, room] of [...manager.rooms]) {
+      const players = room.players.size;
+      if (!closeRoom(code, reason).ok) continue;
+      closed.rooms += 1;
+      closed.players += players;
+    }
+    return closed;
   }
 
   // The admin portal changed a room (a pot payment ticked off): tell its screens.
@@ -743,7 +755,7 @@ export function setupWebSocket(server, manager) {
     return sent;
   }
 
-  const wsControls = { getRoomConnections, kickPlayer, closeRoom, broadcastLobby, broadcastHosts };
+  const wsControls = { getRoomConnections, kickPlayer, closeRoom, closeAllRooms, broadcastLobby, broadcastHosts };
   manager.wsControls = wsControls;
 
   return { wss, broadcastToRoom, sendToPlayer, hasActiveSockets, ...wsControls };

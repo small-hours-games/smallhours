@@ -98,7 +98,7 @@ export function setupPotRoutes(app, manager) {
       pot = makePotRoom(room, parsed.config, { createdBy: 'host', host: true });
     } catch (err) {
       if (room) manager.removeRoom(room.code);
-      return res.status(500).json({ error: `Could not open the pot room: ${err.message}` });
+      return res.status(err.status || 500).json({ error: `Could not open the pot room: ${err.message}` });
     }
     notifyRoomCreated(room.code).catch(() => {});
     res.status(201).json({ code: room.code, hostKey: pot.hostKey, hostUrl: `/host/${room.code}`, manageUrl: `/pot/${room.code}#key=${pot.hostKey}` });

@@ -114,7 +114,15 @@ export function createServerUpdater({
     return req;
   }
 
-  return { latest, status, request, channel };
+  /** True when a request will not lead to a restart: the host reported a failure, or never picked it up. */
+  async function gaveUp(req) {
+    const asked = Math.floor(Date.parse(req.requestedAt) / 1000) * 1000;   // the host writes whole seconds
+    const host = await readJson(STATUS_FILE);
+    if (host?.state === 'failed' && Date.parse(host.at) >= asked) return true;
+    return now() - asked > 60 * 1000 && (await readJson(REQUEST_FILE))?.requestedAt === req.requestedAt;
+  }
+
+  return { latest, status, request, gaveUp, channel };
 }
 
 // One shared instance, so /admin and /api/v1 see the same cached GitHub answer.
@@ -130,7 +138,27 @@ export function activityWarning({ rooms = 0, players = 0, games = 0 } = {}) {
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
   const playing = games ? `, ${n(games, 'game', 'games')} in progress` : '';
   return `${n(players, 'player is', 'players are')} on this server (${n(rooms, 'room', 'rooms')}${playing}). `
-    + 'Updating restarts the server: everyone is disconnected and running games end.';
+    + 'Updating closes every room: all players are kicked and running games end.';
+}
+
+// New rooms are refused until the restart, which first has to download the image (5 minutes has
+// been seen). It ends sooner when the host gives up.
+const ROOM_PAUSE_MS = 10 * 60 * 1000;
+
+/** Ask the host to update, then close every room and kick everyone. A failed request closes nothing. */
+export async function updateNow(updater, manager, { by, checkMs = 5000 } = {}) {
+  const pending = await updater.request({ by });
+  manager.pauseNewRooms(ROOM_PAUSE_MS);
+  const until = Date.now() + ROOM_PAUSE_MS;
+  const check = setInterval(async () => {
+    const over = Date.now() > until;
+    if (!over && !await updater.gaveUp(pending)) return;
+    clearInterval(check);
+    if (!over) manager.pauseNewRooms(0);
+  }, checkMs);
+  check.unref?.();
+  const closed = manager.wsControls?.closeAllRooms?.('The server is updating') || { rooms: 0, players: 0 };
+  return { pending, closed };
 }
 
 export function activityFrom(manager) {

@@ -3,7 +3,7 @@
 
 import express from 'express';
 import { requireApiKey, requireScope } from '../auth/api-keys.js';
-import { getServerUpdater, activityFrom } from '../admin/server-update.js';
+import { getServerUpdater, activityFrom, updateNow } from '../admin/server-update.js';
 import { createDeck, deal, shuffle } from '../cards/deck.js';
 import { createGame, processAction, getView, checkEnd } from '../engine/engine.js';
 import {
@@ -42,8 +42,8 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
 
   router.post('/server/update', requireScope('server:update'), async (req, res) => {
     try {
-      const pending = await serverUpdater.request({ by: `API key ${req.apiKey.name} (${req.apiKey.prefix})` });
-      res.status(202).json({ ok: true, pending });
+      const by = `API key ${req.apiKey.name} (${req.apiKey.prefix})`;
+      res.status(202).json({ ok: true, ...await updateNow(serverUpdater, manager, { by }) });
     } catch (err) {
       res.status(500).json({ error: `Could not request the update: ${err.message}` });
     }
@@ -133,7 +133,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
         playerUrl: `/player/${room.code}`,
       });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(err.status || 500).json({ error: err.message });
     }
   });
 

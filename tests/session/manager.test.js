@@ -266,3 +266,16 @@ describe('RoomManager - destroy', () => {
     expect(() => manager.destroy()).not.toThrow();
   });
 });
+
+describe('RoomManager - pauseNewRooms', () => {
+  it('refuses new rooms with a 503, then opens again by itself', () => {
+    const manager = makeManager();
+    manager.pauseNewRooms(60_000);
+    let err;
+    try { manager.createRoom(); } catch (e) { err = e; }
+    expect(err).toMatchObject({ status: 503 });
+    manager.pauseNewRooms(-1);
+    expect(manager.createRoom().code).toHaveLength(4);
+    manager.destroy();
+  });
+});
