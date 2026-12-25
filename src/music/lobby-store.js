@@ -26,7 +26,6 @@ export const DEFAULT_GAME_CONFIG_ROOT_DIR = path.resolve(__dirname, '../../data/
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
 
-const ALLOWED_EXTS = new Set(['.mp3', '.ogg', '.m4a', '.wav']);
 const AUDIO_EXT_RE = /\.(mp3|ogg|m4a|wav)$/i;
 const MAX_FILENAME_LEN = 120;
 const XING_SCAN_BYTES = 8192;
@@ -62,9 +61,6 @@ export function sanitizeAudioFilename(raw) {
     return { ok: false, error: 'Unsupported file type. Allowed: .mp3, .ogg, .m4a, .wav' };
   }
   const ext = extMatch[0].toLowerCase();
-  if (!ALLOWED_EXTS.has(ext)) {
-    return { ok: false, error: 'Unsupported file type' };
-  }
 
   const rawStem = trimmed.slice(0, trimmed.length - extMatch[0].length);
   const cleanStem = rawStem

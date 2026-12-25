@@ -102,9 +102,9 @@ def main():
         mm = (t_f > t - w) & (t_f < t + w)
         return float(env[mm].max()) if mm.any() else 0.0
 
-    def digits(vals):
+    def digits(vals, low=10):
         vals = np.array(vals)
-        lo, hi = np.percentile(vals, 10), np.percentile(vals, 95)
+        lo, hi = np.percentile(vals, low), np.percentile(vals, 95)
         return ''.join(str(int(np.clip((v - lo) / (hi - lo + 1e-9), 0, 0.999) * 10)) for v in vals)
 
     kick_s = digits([peak(flux_f, t) for t in beats])
@@ -118,7 +118,7 @@ def main():
     times = librosa.frames_to_time(np.arange(spec2.shape[1]), sr=sr, hop_length=hop2)
     sub = spec2[freqs < 120].sum(0)
     rms = librosa.feature.rms(y=y, hop_length=hop2)[0]
-    kinds, energy = '', ''
+    kinds = ''
     starts = list(range(first_bar, n, 4))
     levels = []
     for s in starts:
@@ -128,9 +128,7 @@ def main():
         s_level = sub[m].mean() if m.any() else 0
         kinds += 'd' if s_level > 110 else ('g' if s_level > 50 else 'b')
         levels.append(rms[m].mean() if m.any() else 0)
-    levels = np.array(levels)
-    lo, hi = np.percentile(levels, 5), np.percentile(levels, 95)
-    energy = ''.join(str(int(np.clip((v - lo) / (hi - lo + 1e-9), 0, 0.999) * 10)) for v in levels)
+    energy = digits(levels, low=5)
 
     json.dump({
         'title': args.title,

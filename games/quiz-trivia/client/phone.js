@@ -16,7 +16,6 @@
 
     function renderQuizState(msg) {
       const timerContainer = document.getElementById('quizTimerContainer');
-      const timerBar = document.getElementById('quizTimerBar');
       const timerText = document.getElementById('quizTimerText');
       const questionEl = document.getElementById('quizQuestion');
       const grid = document.getElementById('quizAnswers');
