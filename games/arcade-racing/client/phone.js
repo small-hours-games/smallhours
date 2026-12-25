@@ -3,17 +3,25 @@
 (function () {
   'use strict';
 
-  const { createWheel, pageTurn, pedal } = window.SH_RACE_WHEEL;
+  const { createWheel, pageTurn, pedal, RANGES } = window.SH_RACE_WHEEL;
   const WS_MS = 40;              // the server takes 30 messages a second from a phone
-  const SWAP_KEY = 'sh-race-swap';
+  const SWAP_KEY = 'sh-race-swap', RANGE_KEY = 'sh-race-range';
 
-  const rc = { active: false, bound: false, listening: false, wheel: createWheel(), motion: 'on', swap: false, pads: { left: 0, right: 0 }, touch: 0, raf: null, wsAt: 0, turn: 0, told: false, game: {}, info: {} };
+  const rc = { active: false, bound: false, listening: false, wheel: createWheel(), motion: 'on', swap: false, range: RANGES[1], flipped: false, pads: { left: 0, right: 0 }, touch: 0, raf: null, wsAt: 0, turn: 0, told: false, game: {}, info: {} };
   const el = id => document.getElementById(id);
   const text = (id, v) => { const e = el(id); if (e && e.textContent !== v) e.textContent = v; };
   const clock = () => performance.now() / 1000;
   const link = SH.phoneLink({ onState() {}, onMessage: fromTv });
 
-  try { rc.swap = localStorage.getItem(SWAP_KEY) === '1'; } catch { /* private window */ }
+  try {
+    rc.swap = localStorage.getItem(SWAP_KEY) === '1';
+    const saved = Number(localStorage.getItem(RANGE_KEY));
+    if (RANGES.includes(saved)) rc.range = saved;
+  } catch { /* private window */ }
+
+  /** How far the phone is turned for full lock. */
+  function setRange(degrees) { rc.range = degrees; rc.wheel.full = degrees * Math.PI / 180; }
+  setRange(rc.range);
 
   function vibrate(p) { if (navigator.vibrate) { try { navigator.vibrate(p); } catch { /* not allowed */ } } }
   const gas = () => (rc.swap ? rc.pads.left : rc.pads.right);
@@ -52,6 +60,8 @@
     const turn = rc.wheel.hasPose ? pageTurn(screenAngle(), rc.wheel.side) : wide ? 0 : 90;
     const key = `${turn}|${w}|${h}`;
     if (rc.layout === key) return;
+    // An iPhone without rotation lock flips the page when the wheel is turned far.
+    if (rc.layout && rc.told && rc.wheel.hasPose && !rc.flipped && Number(rc.layout.split('|')[0]) !== turn) { rc.flipped = true; show(); }
     rc.layout = key;
     rc.turn = turn;
     const side = Math.abs(turn) === 90;
@@ -105,7 +115,7 @@
       const label = `${Math.round(v * 100)}`;
       if (box.children[1].textContent !== label) box.children[1].textContent = label;
     }
-    el('rcWheel').style.transform = `rotate(${(steer() * 90).toFixed(1)}deg)`;
+    el('rcWheel').style.transform = `rotate(${(rc.motion === 'denied' ? rc.touch * rc.range : rc.wheel.turned() * 180 / Math.PI).toFixed(1)}deg)`;
   }
 
   /** From the TV: { type: 'state' | 'hit' | 'boost' | 'go' } */
@@ -130,7 +140,8 @@
     if (over) { text('rcTitle', mine ? `Place ${mine.place}` : 'Race over'); text('rcHint', ''); }
     else if (rc.motion === 'touch' && !rc.told) { text('rcTitle', 'Touch the screen'); text('rcHint', 'to turn on the steering'); }
     else if (!rc.told) { text('rcTitle', 'Hold the phone sideways'); text('rcHint', 'Like a steering wheel, and still for a second'); }
-    else { text('rcTitle', rc.info.call || ''); text('rcHint', rc.info.call ? '' : rc.motion === 'denied' ? 'Slide here to steer' : 'Brake into a corner to drift'); }
+    else { text('rcTitle', rc.info.call || ''); text('rcHint', rc.info.call ? '' : rc.motion === 'denied' ? 'Slide here to steer' : rc.flipped ? 'Turn on rotation lock on your phone' : 'Brake into a corner to drift'); }
+    text('rcRange', `Turn ${rc.range}°`);
     text('rcPlace', rc.info.place ? `Place ${rc.info.place}/${rc.info.of}` : '');
     text('rcLap', rc.info.lap ? `Lap ${rc.info.lap}/${rc.info.laps}` : '');
   }
@@ -144,6 +155,11 @@
     for (const t of ['pointerup', 'pointercancel']) pad.addEventListener(t, onUp);
     pad.addEventListener('contextmenu', e => e.preventDefault());
     el('rcCentre').addEventListener('click', () => { rc.wheel.centre(); vibrate(15); });
+    el('rcRange').addEventListener('click', () => {
+      setRange(RANGES[(RANGES.indexOf(rc.range) + 1) % RANGES.length]);
+      try { localStorage.setItem(RANGE_KEY, rc.range); } catch { /* private window */ }
+      show();
+    });
     el('rcSwap').addEventListener('click', () => {
       rc.swap = !rc.swap;
       try { localStorage.setItem(SWAP_KEY, rc.swap ? '1' : '0'); } catch { /* private window */ }
@@ -185,7 +201,8 @@
       window.removeEventListener('devicemotion', onMotion);
       letGo();
       link.close();
-      Object.assign(rc, { active: false, listening: false, wheel: createWheel(), motion: 'on', raf: null, told: false, layout: null, game: {}, info: {} });
+      Object.assign(rc, { active: false, listening: false, wheel: createWheel(), motion: 'on', raf: null, told: false, flipped: false, layout: null, game: {}, info: {} });
+      setRange(rc.range);
     },
   });
 })();

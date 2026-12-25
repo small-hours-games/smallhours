@@ -5,16 +5,16 @@
   'use strict';
 
   const RAD = Math.PI / 180;
-  const FULL = 52 * RAD;         // turned this far is full lock
+  const RANGES = [60, 90, 130];  // degrees to full lock; the player chooses, 90 to begin with
   const DEAD = 1.6 * RAD;        // hands are never quite still
   const STILL_S = 0.7;
   const near = a => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
   /** Small turns steer gently, so the car can be placed; the last part comes quickly. */
-  function curve(angle) {
+  function curve(angle, full) {
     const a = Math.abs(angle);
     if (a <= DEAD) return 0;
-    const t = Math.min(1, (a - DEAD) / (FULL - DEAD));
+    const t = Math.min(1, (a - DEAD) / ((full || RANGES[1] * RAD) - DEAD));
     return Math.sign(angle) * (0.62 * t + 0.38 * t * t);
   }
 
@@ -23,8 +23,10 @@
       side: 1,             // which long side is up: 1 the right one, -1 the left one
       angle: 0,            // how far the phone is turned, clockwise, radians
       middle: 0,           // the player's own straight ahead
+      full: RANGES[1] * RAD, // turned this far is full lock
       ready: false, upright: false, flat: false, hasPose: false, still: 0,
     };
+    let turned = 0;
     let at = null, gyroAt = null, last = null, gyro = 0, gyroSign = 1, agree = 0, chosen = false;
 
     /** deviceorientation. now in seconds. */
@@ -67,8 +69,15 @@
     };
 
     w.centre = () => { w.middle = Math.max(-0.4, Math.min(0.4, w.angle)); w.ready = chosen = true; };
+    /** How far the wheel is turned from straight ahead. Past half a turn it stays on its own side. */
+    w.turned = () => {
+      if (!w.ready) return 0;
+      const a = near(w.angle - w.middle);
+      turned = Math.abs(turned) > 1.9 && Math.abs(a) > 1.9 && Math.sign(a) !== Math.sign(turned) ? a - Math.sign(a) * 2 * Math.PI : a;
+      return turned;
+    };
     /** -1 full left .. 1 full right */
-    w.steer = () => (w.ready ? curve(near(w.angle - w.middle)) : 0);
+    w.steer = () => curve(w.turned(), w.full);
     return w;
   }
 
@@ -84,5 +93,5 @@
   /** A pedal: where on its height the thumb is, 0 at the bottom. The outer parts are all or nothing. */
   function pedal(part) { return Math.max(0, Math.min(1, (part - 0.14) / 0.68)); }
 
-  window.SH_RACE_WHEEL = { createWheel, curve, pageTurn, pedal, FULL };
+  window.SH_RACE_WHEEL = { createWheel, curve, pageTurn, pedal, RANGES };
 })();

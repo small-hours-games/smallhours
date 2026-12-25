@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 
 const window = {};
 new Function('window', readFileSync(new URL('./client/lib/4-wheel.js', import.meta.url), 'utf8'))(window);
-const { createWheel, pageTurn, pedal, curve } = window.SH_RACE_WHEEL;
+const { createWheel, pageTurn, pedal, curve, RANGES } = window.SH_RACE_WHEEL;
 const RAD = Math.PI / 180;
 
 /** Sensor angles of a phone whose screen leans back by `lean` and is turned clockwise by `turn` from sideways (right side up). */
@@ -37,9 +37,10 @@ describe('the phone as a wheel', () => {
     hold(w, 2, t => Math.sin(t * 9) * 20, { from: 2 });
     expect(w.ready).toBe(false);
   });
-  it('clockwise is right, further is more, and full lock comes at about 52 degrees', () => {
+  it('clockwise is right, further is more, and full lock comes at a quarter turn', () => {
     for (const side of [1, -1]) for (const gyro of [1, 0]) {
-      const got = [-52, -20, 20, 40, 53].map(to => { const w = createWheel(); hold(w, 1, () => 0, { side, gyro }); hold(w, 1, t => to * Math.min(1, (t - 1) * 4), { side, gyro, from: 1 }); return w.steer(); });
+      const got = [-90, -35, 35, 65, 91].map(to => { const w = createWheel(); hold(w, 1, () => 0, { side, gyro }); hold(w, 1, t => to * Math.min(1, (t - 1) * 4), { side, gyro, from: 1 }); return w.steer(); });
+      expect(got[3]).toBeLessThan(0.75);
       expect(got[0]).toBeCloseTo(-1, 1);
       expect(got[1]).toBeCloseTo(-got[2], 1);
       expect(got[2]).toBeGreaterThan(0.15);
@@ -51,11 +52,28 @@ describe('the phone as a wheel', () => {
     const flat = createWheel();
     hold(flat, 1.2, () => 0, { lean: 62 });
     hold(flat, 0.5, t => (t - 1.2) * 60, { lean: 62, from: 1.2 });
-    expect(flat.steer()).toBeGreaterThan(0.3);
+    expect(flat.steer()).toBeGreaterThan(0.2);
     const odd = createWheel(), wave = t => Math.sin(t * 3) * 40;
     hold(odd, 1, () => 0, { gyro: -1 });
     hold(odd, 4, t => wave(t - 1), { gyro: -1, from: 1 });
     expect(odd.steer()).toBeCloseTo(curve(wave(4) * RAD), 0);
+  });
+  it('can be set to need less or more turning', () => {
+    const at60 = RANGES.map(r => { const w = createWheel(); w.full = r * RAD; hold(w, 1, () => 0); hold(w, 1, t => 60 * Math.min(1, (t - 1) * 2), { from: 1 }); return w.steer(); });
+    expect(at60[0]).toBeCloseTo(1, 1);
+    expect(at60[1]).toBeLessThan(0.7);
+    expect(at60[2]).toBeLessThan(at60[1] - 0.1);
+  });
+  it('stays at full lock when turned past upside down, and comes back', () => {
+    for (const way of [1, -1]) {
+      const w = createWheel(), angle = t => way * 215 * Math.sin(Math.min(1, (t - 1) / 3) * Math.PI);
+      hold(w, 1, () => 0);
+      for (let t = 1; t < 4.3; t += 0.1) {
+        hold(w, 0.1, angle, { from: t });
+        if (Math.abs(angle(t + 0.09)) > 95) expect(w.steer()).toBe(way);
+      }
+      expect(Math.abs(w.steer())).toBeLessThan(0.05);
+    }
   });
   it('follows within a frame when the gyro is there', () => {
     const w = createWheel();
