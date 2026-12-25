@@ -1,12 +1,12 @@
-// The words of a lobby song on the TV: one line at a time in a fixed place, each word lighting
-// up as it is sung. The words and their times are in public/shows/*.lyrics.json, made from a
+// The words of a lobby song on the TV: one line at a time, in a bubble on whoever sings it, each
+// word lighting up as it is sung. The mouth follows the voice itself (scripts/song-mouth.py). The words and their times are in public/shows/*.lyrics.json, made from a
 // word-level transcription of the song's separated vocals.
 // A line: { who, words: [[second, 'word'], ...], end }. who: 'singer', a robot, or 'all'.
 (function () {
   'use strict';
 
   var LEAD = 0.25;   // a line appears just before its first word, so people can read along
-  var NAMES = { nova: 'Nova-7', glitch: 'Glitch', byte: 'Prof. Byte', turbo: 'Turbo', all: 'Everybody' };
+  var NAMES = { all: 'Everybody' };
 
   /** The line to show at song second t, or null. Lines are in order and never overlap. */
   function lineAt(lines, t) {
@@ -23,6 +23,24 @@
     var n = 0;
     while (n < line.words.length && line.words[n][0] <= t) n += 1;
     return n;
+  }
+
+  // Lips move just ahead of the sound, and a picture reaches the screen a few frames after it is drawn.
+  var LIPS = 0.07;
+  function sample(track, rate, t) {
+    var at = Math.max(0, t * rate), i = Math.floor(at), a = Number(track.charAt(i)) || 0, b = Number(track.charAt(i + 1)) || 0;
+    return (a + (b - a) * (at - i)) / 9;
+  }
+  /** The mouth while a line is sung: { open, wide } 0..1, from the voice. Without a voice track, from the words. */
+  function lipsAt(line, t, mouth, out) {
+    var o = out || {};
+    o.open = 0; o.wide = 0.5;
+    if (!line) return o;
+    if (!mouth) { o.open = mouthAt(line, t + LIPS); return o; }
+    if (t + LIPS < line.words[0][0] - 0.2) return o;      // the end of the line before
+    o.open = sample(mouth.open, mouth.rate, t + LIPS);
+    o.wide = sample(mouth.wide, mouth.rate, t + LIPS);
+    return o;
   }
 
   /**
@@ -44,10 +62,14 @@
   function createLyrics(el) {
     var shown = null, lit = -1, spans = [];
     var who = document.createElement('span'), words = document.createElement('span');
+    var tail = document.createElement('span');
+    tail.className = 'lyrics-tail';
     who.className = 'lyrics-who';
     words.className = 'lyrics-words';
-    el.append(who, words);
+    el.append(who, words, tail);
     return {
+      tail: tail, words: words,
+      line: function () { return shown; },
       update: function (line, t) {
         if (line !== shown) {
           shown = line;
@@ -75,7 +97,7 @@
     };
   }
 
-  var api = { lineAt: lineAt, wordsSung: wordsSung, mouthAt: mouthAt, create: createLyrics, NAMES: NAMES, LEAD: LEAD };
+  var api = { lineAt: lineAt, wordsSung: wordsSung, mouthAt: mouthAt, lipsAt: lipsAt, create: createLyrics, NAMES: NAMES, LEAD: LEAD };
   if (typeof SH !== 'undefined') SH.lobbyLyrics = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

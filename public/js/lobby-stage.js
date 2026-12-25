@@ -5,7 +5,7 @@
 //
 // lobbyStage.pose(loc, who, ctx)    how a robot moves at this moment in the song (pure)
 // lobbyStage.crash(u, who, spot)    where a robot is during the Board Crash (pure)
-// lobbyStage.create(THREE, el)      the scene: { render(frame), headOf(who, out), dispose() }
+// lobbyStage.create(THREE, el)      the scene: { render(frame), headOf(who, out), portrait(who, canvas), dispose() }
 (function () {
   'use strict';
 
@@ -22,10 +22,10 @@
   // Where the robots stand: behind the singer, two on each side. The bar is wide and low, so the
   // stage is too: metres from the point under the singer's first landing.
   var CAST = {
-    nova: { x: -2.7, y: 0, z: -1.1, size: 0.86, persona: 'Nova-7' },
-    glitch: { x: -4.3, y: 0, z: -0.8, size: 0.86, persona: 'Glitch' },
-    byte: { x: 2.7, y: 0, z: -1.1, size: 0.86, persona: 'Prof. Byte' },
-    turbo: { x: 4.3, y: 0, z: -0.8, size: 0.86, persona: 'Turbo' },
+    nova: { x: -2.7, y: 0, z: -1.1, size: 0.76, persona: 'Nova-7' },
+    glitch: { x: -4.3, y: 0, z: -0.8, size: 0.76, persona: 'Glitch' },
+    byte: { x: 2.7, y: 0, z: -1.1, size: 0.76, persona: 'Prof. Byte' },
+    turbo: { x: 4.3, y: 0, z: -0.8, size: 0.76, persona: 'Turbo' },
   };
   var CREW = Object.keys(CAST);
 
@@ -138,10 +138,13 @@
   }
 
   // ---- Board Crash: a story of 16.4 seconds, on the song's own words. u: seconds since its cue. ----
-  // The game board is right below the bar: Turbo leaves the picture at the bottom.
-  var CRASH = { pre: 1, len: 16.4, hit: 0.85, cards: 9.2, lastCard: 14 };
-  var FRONT = { nova: { x: -2.4, z: 1.3 }, glitch: { x: -3.9, z: 1.2 }, byte: { x: 3, z: 1.2 }, turbo: { x: 4.4, z: 1.2 } }, HOLE = { x: 2.2, z: 1.7 };
+  // Turbo flies out of the bar and over the page as a picture of itself (rocketAt in lobby-show.js);
+  // the stage is without it from `off` to `home`.
+  var CRASH = { pre: 2.2, off: -1.2, home: 6.3, through: 0.65, len: 16.4, hit: 0.85, cards: 9.2, lastCard: 14 };
+  var FRONT = { nova: { x: -2.4, z: 1.3 }, glitch: { x: -3.9, z: 1.2 }, byte: { x: 3, z: 1.2 } };
 
+  /** Seconds after the cue that Turbo ploughs through game card j of n. */
+  function cardHit(j, n) { return CRASH.hit + CRASH.through * (j + 0.2) / Math.max(1, n); }
   /** Seconds after the cue that game card j of n is back in place. */
   function cardBack(j, n) { return CRASH.cards + (n > 1 ? j / (n - 1) : 0) * (CRASH.lastCard - CRASH.cards); }
 
@@ -156,16 +159,8 @@
     var k, jump = Math.sin(Math.PI * clamp((u - CRASH.hit) / 0.5));
     function goTo(a, b, t, lift) { o.x = mix(a.x, b.x, t); o.z = mix(a.z, b.z, t); o.y = (lift || 0) * Math.sin(Math.PI * t); }
     if (who === 'turbo') {
-      if (u < 0) { k = u + 1; o.squash = 0.28 * k; o.x += 0.05 * k * Math.sin(u * 70); o.boost = k; o.armL = o.armR = 0.5; }
-      else if (u < CRASH.hit) {
-        k = u / CRASH.hit;                                             // up in an arc, then nose first into the board
-        o.x = mix(home.x, HOLE.x, ease(k)); o.z = mix(home.z, HOLE.z, k); o.y = 1.5 * Math.sin(Math.PI * 0.92 * k) - 2 * k * k;
-        o.lean = mix(0, Math.PI * 0.86, ease(k)); o.boost = 1; o.armL = o.armR = 0.1;
-      } else if (u < 2) {
-        k = ease((u - CRASH.hit) / 1.15);
-        o.x = mix(HOLE.x, at.x, k); o.z = mix(HOLE.z, at.z, k); o.y = 1.5 * Math.sin(Math.PI * k) - 1.2 * (1 - k); o.lean = mix(Math.PI * 0.86, TAU + 1.45, k);
-      } else if (u < 5) { o.x = at.x; o.z = at.z; o.y = 0.3; o.lean = 1.45 + 0.05 * Math.sin(u * 6); o.legL = 0.3 * Math.sin(u * 9); o.smoke = 1; }
-      else if (u < 6.4) { k = ease((u - 5) / 1.4); goTo(at, home, k, 0.7); o.y += 0.3 * (1 - k); o.lean = 1.45 * (1 - ease(k * 2)); o.boost = 1 - k; }
+      if (u < CRASH.off) { k = (u + CRASH.pre) / (CRASH.pre + CRASH.off); o.squash = 0.3 * k; o.x += 0.05 * k * Math.sin(u * 70); o.boost = k; o.armL = o.armR = 0.5; }
+      else if (u < CRASH.home) o.show = 0;
       else { o.headX = 0.5; o.tip = 0.18; o.turn = 0.7; if (u > 10 && u < 10.9) { o.y = 0.3 * Math.sin(Math.PI * clamp((u - 10) / 0.5)); o.turn = -0.5; o.headX = 0; } }
       return o;
     }
@@ -210,7 +205,7 @@
   // ---- The scene ----
   var WIDE = 2.4;        // metres from the top to the bottom of the bar when she dances
   var LENS = 6;          // degrees, top to bottom: long, or a bar ten times wider than high bends at the ends
-  var MIDDLE = 0.41;     // where the stage's middle is across the bar: logo to the left, words to the right
+  var MIDDLE = 0.5;      // where the stage's middle is across the bar
   function create(THREE, el) {
     var S = SH.stage3d, T = SH.toon, low = S.lowPower;
     var singer = SH.lobbySinger;
@@ -334,7 +329,7 @@
       'uniform float uHeat;',
       'void main(){ float jet = floor(seed.w * 4.0), side = jet < 2.0 ? -1.0 : 1.0; float inner = mod(jet, 2.0);',
       '  float a = fract(uTime * (0.9 + seed.y * 0.7) + seed.x);',
-      '  vec3 p = vec3((inner > 0.5 ? side * 5.5 : side < 0.0 ? -10.4 : 5.7) + (seed.z - 0.5) * (0.24 + a * 0.4), 0.05 + a * (0.6 + 1.7 * uHeat), -1.8);',
+      '  vec3 p = vec3(side * (inner > 0.5 ? 5.6 : 10.4) + (seed.z - 0.5) * (0.24 + a * 0.4), 0.05 + a * (0.6 + 1.7 * uHeat), -1.8);',
       '  float glow = (1.0 - a) * min(1.0, a * 9.0) * step(0.02, uHeat);',
       '  vC = vec4(mix(vec3(1.0, 0.82, 0.35), vec3(0.95, 0.18, 0.12), a) * glow * 0.75, 1.0);',
       '  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); gl_PointSize = uPx * (30.0 - 17.0 * a) * (0.45 + 0.55 * uHeat); }',
@@ -400,7 +395,6 @@
       if (a.blink < -0.13) a.blink = 1.6 + Math.random() * 3.4;
       b.eyes.scale.y = a.blink < 0 ? 0.12 : 1;
       if (o.boost > 0.2 && frame.no % 2 === 0) sparks.burst(a.holder.position, 0xffa53a, 1, 2, 0.5, 14);
-      if (o.smoke && frame.no % 9 === 0) { a.at.set(x, y + 0.5, z); sparks.burst(a.at, 0x8fa3cf, 1, 0.8, 1.6, -1); }
     }
 
     var wide = 1, high = 1, aspect = 10, ext = WIDE, camY = 1.1, camX = 0, lastFeet = 0; // sizes are read once: asking in every frame makes the page lay itself out again
@@ -429,7 +423,7 @@
     window.addEventListener('resize', fit);
     var sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;    // the bar opens up as the show starts
     if (sizes) sizes.observe(el);
-    var probe = new THREE.Vector3(), tables = {}, live = 0, lastDrop = -1, crashed = false;
+    var probe = new THREE.Vector3(), tables = {}, live = 0, lastDrop = -1;
 
     return {
       renderer: renderer, scene: scene, camera: camera, actors: actors, star: star,
@@ -484,22 +478,47 @@
           else { tables.talk = a.talk; tables.reduced = frame.reduced; tables.out = spare[who]; o = pose(loc, who, tables); o.stage = false; }
           apply(who, o, dt, frame);
         }
-        if (u != null && u >= CRASH.hit && u < CRASH.hit + 0.5) {
-          if (!crashed) { crashed = true; probe.set(HOLE.x, 0.05, HOLE.z); for (n = 0; n < 4; n++) sparks.burst(probe, [0xfacc15, 0xfb7185, 0x38bdf8, 0xffffff][n], low ? 6 : 10, 9, 6, 12); }
-        } else crashed = false;
         sparks.update(dt);
         renderer.render(scene, camera);
       },
-      /** Screen position (CSS px) of the top of a performer's head, for a speech bubble. */
+      /** Where a performer's head is in the bar, in CSS px: { x, y, r (its radius), m (px per metre) }. */
       headOf: function (who, out) {
         var a = actors[who];
-        if (!a) return null;
-        probe.setFromMatrixPosition(a.body.head.matrixWorld);
-        probe.y += 0.62 * a.def.size;
+        if (!a && who !== 'singer') return null;
+        probe.setFromMatrixPosition((a ? a.body.head : star.parts.head).matrixWorld);
+        out.m = high / ext;
+        out.r = (a ? 0.3 * a.holder.scale.x : 0.25) * out.m;
         probe.project(camera);
         out.x = (probe.x * 0.5 + 0.5) * wide;
         out.y = (0.5 - probe.y * 0.5) * high;
         return out;
+      },
+      /** A picture of a robot on its own, standing, on a see-through ground: canvas is 2.1 metres of it high. */
+      portrait: function (who, canvas) {
+        var a = actors[who], w = canvas.width, h = canvas.height, hidden = [], px8 = new Uint8Array(w * h * 4);
+        apply(who, Object.assign(blank(), { stage: true, armL: 0.35, armR: 0.35 }), 0, { no: 1, wordHit: 0 });
+        scene.children.forEach(function (o) { if (o !== a.holder && !o.isLight && o.visible) { o.visible = false; hidden.push(o); } });
+        a.holder.scale.setScalar(1);
+        var eye = new THREE.OrthographicCamera(-1.05 * w / h, 1.05 * w / h, 1.95, -0.15, 0.1, 30);
+        eye.position.set(0, 0, 10);
+        var target = new THREE.WebGLRenderTarget(w, h, { samples: 4 });
+        renderer.setClearColor('#000000', 0);
+        renderer.setRenderTarget(target);
+        renderer.clear();
+        renderer.render(scene, eye);
+        renderer.readRenderTargetPixels(target, 0, 0, w, h, px8);
+        renderer.setRenderTarget(null);
+        renderer.setClearColor('#080e22', 1);
+        target.dispose();
+        hidden.forEach(function (o) { o.visible = true; });
+        var ctx = canvas.getContext('2d'), img = ctx.createImageData(w, h);
+        for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+          var from = ((h - 1 - y) * w + x) * 4, to = (y * w + x) * 4, alpha = px8[from + 3];
+          // Out of the renderer in linear light, and mixed with nothing at the edges.
+          for (var c = 0; c < 3; c++) img.data[to + c] = alpha ? 255 * Math.pow(Math.min(1, px8[from + c] / alpha), 1 / 2.2) : 0;
+          img.data[to + 3] = alpha;
+        }
+        ctx.putImageData(img, 0, 0);
       },
       pixels: function () { return renderer.domElement.width * renderer.domElement.height; },
       dispose: function () {
@@ -511,7 +530,7 @@
     };
   }
 
-  var api = { pose: pose, crash: crash, cardBack: cardBack, stepOf: stepOf, create: create, CAST: CAST, CREW: CREW, CRASH: CRASH, STEPS: STEPS.length };
+  var api = { pose: pose, crash: crash, cardBack: cardBack, cardHit: cardHit, stepOf: stepOf, create: create, CAST: CAST, CREW: CREW, CRASH: CRASH, STEPS: STEPS.length };
   if (typeof SH !== 'undefined') SH.lobbyStage = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

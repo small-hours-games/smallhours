@@ -300,7 +300,7 @@
     var N = B.links.length, now = [], was = [], i;
     for (i = 0; i <= N; i++) { now.push(new THREE.Vector3(0, 2 - i * 0.1, -0.2)); was.push(now[i].clone()); }
     var tie = new THREE.Vector3(), skull = new THREE.Vector3(), front = new THREE.Vector3(), d = new THREE.Vector3();
-    var shown = null, blink = 2, open = 0, shade = 0, fresh = true;
+    var shown = null, blink = 2, open = 0, wide = 0.5, shade = 0, fresh = true;
     // Everything glides into the next pose except what goes full circle.
     var SKIP = { turn: 1, flip: 1, show: 1, shades: 1, x: 1, y: 1, z: 1 };
 
@@ -338,7 +338,7 @@
 
     return {
       group: group, parts: B, at: group.position, hair: now,
-      /** ctx: { mouth 0..1, smile } */
+      /** ctx: { mouth 0..1 open, wide 0 round..1 stretched } */
       apply: function (o, dt, ctx) {
         var on = o.show > 0.5;
         group.visible = on;
@@ -361,9 +361,10 @@
         // Feet flat on the floor, toes pointed in the air
         var toes = clamp(q.y * 4) * 0.7;
         B.legL[2].rotation.set((q.hL - q.kL) * (1 - toes) + toes, 0, q.wL * (1 - toes)); B.legR[2].rotation.set((q.hR - q.kR) * (1 - toes) + toes, 0, -q.wR * (1 - toes));
-        open += ((ctx.mouth || 0) - open) * Math.min(1, dt * 28);
+        open += ((ctx.mouth || 0) - open) * Math.min(1, dt * 60);
+        wide += ((ctx.wide == null ? 0.5 : ctx.wide) - wide) * Math.min(1, dt * 30);
         B.mouth.visible = open > 0.08; B.smile.visible = !B.mouth.visible;
-        B.mouth.scale.set(1.1 - 0.25 * open, 0.3 + 0.95 * open, 1);
+        B.mouth.scale.set(0.72 + 0.62 * wide, 0.22 + 1.15 * open * (1.1 - 0.3 * wide), 1);
         shade += (o.shades - shade) * Math.min(1, dt * 11);
         B.shades.position.set(0, 0.115 * (1 - shade), 0.012 * (1 - shade)); B.shades.rotation.x = -0.5 * (1 - shade);
         blink -= dt;

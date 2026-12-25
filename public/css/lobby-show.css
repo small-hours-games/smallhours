@@ -1,12 +1,12 @@
 /* The live show in the TV's top bar (public/js/lobby-show.js). While body.lobby-live is on, the
    bar opens up to about a sixth of the screen: the logo on the left, the singer and the robots in
-   the middle, the words beside them. The lobby below only gives back the height. */
+   the middle, the words in bubbles on them. The lobby below only gives back the height. */
 
 .lobby-show { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; opacity: 0; contain: strict; }
 .lobby-show-stage, .lobby-show-stage canvas { width: 100%; height: 100%; display: block; }
 body.lobby-live .lobby-show { opacity: 1; transition: opacity 0.5s ease; }
 body.lobby-live.lobby-live-out .lobby-show { opacity: 0; }
-body.in-game .lobby-show, body.in-game .lobby-lyrics { display: none; }
+body.in-game .lobby-show, body.in-game .lobby-lyrics, body.in-game .lobby-flight { display: none; }
 
 /* --- The words: one line in a fixed place, each word lighting up as it is sung --- */
 .lobby-lyrics {
@@ -39,12 +39,36 @@ body.in-game .lobby-show, body.in-game .lobby-lyrics { display: none; }
   body.lobby-live #hostVotes > * { margin: 0; }
   body.lobby-live.host-screen .lobby-game-option { min-height: 0; padding-block: 2px; }
 
+  /* A bubble on whoever sings; lobby-show.js moves it. */
   body.lobby-live .lobby-lyrics {
-    left: 65%; right: 176px; bottom: auto; top: calc(var(--show-bar) / 2); transform: translateY(-50%);
-    width: fit-content; max-width: none; padding: 6px 16px 8px; border-radius: 14px; background: rgba(8, 14, 34, 0.78);
-    font-size: clamp(17px, 3.2dvh, 36px); line-height: 1.16; text-align: left;
+    left: 0; top: 0; bottom: auto; transform: none; width: max-content; max-width: max(300px, 25vw);
+    padding: 6px 14px 7px; border-radius: 16px; background: #f8fafc; text-wrap: balance; text-align: left;
+    font-size: clamp(17px, 2.85dvh, 32px); line-height: 1.12; --lyric: #d3127a;
   }
+  body.lobby-live .lobby-lyrics.over { max-width: max(236px, 19vw); text-align: center; font-size: clamp(16px, 2.6dvh, 29px); }
+  body.lobby-live .lobby-lyrics[data-who="nova"] { --lyric: #0274b8; }
+  body.lobby-live .lobby-lyrics[data-who="glitch"] { --lyric: #6d28d9; }
+  body.lobby-live .lobby-lyrics[data-who="byte"] { --lyric: #047857; }
+  body.lobby-live .lobby-lyrics[data-who="turbo"] { --lyric: #c81e3c; }
+  body.lobby-live .lyrics-words { color: #7683a3; }
+  body.lobby-live .lyrics-words .sung { color: #0b1530; }
+  body.lobby-live .lyrics-words .now { color: var(--lyric); }
+  body.lobby-live .lyrics-tail { position: absolute; left: 0; top: 0; z-index: -1; width: 14px; height: 14px; border-radius: 3px; background: #f8fafc; }
 }
+
+/* --- Turbo's flight out of the bar and into the game board --- */
+.lobby-flight { position: fixed; inset: 0; z-index: 56; overflow: hidden; pointer-events: none; display: none; }
+body.lobby-crash .lobby-flight { display: block; opacity: 0; }
+body.lobby-crash .lobby-flight.on { opacity: 1; }
+.lobby-rocket, .lobby-puff { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+.lobby-rocket { width: 168px; height: 210px; margin: -105px 0 0 -84px; }
+.lobby-rocket-body { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lobby-rocket-flame {
+  position: absolute; left: 50%; top: 88%; width: 56px; height: 120px; margin-left: -28px; transform-origin: 50% 0; will-change: transform;
+  border-radius: 40% 40% 50% 50% / 20% 20% 80% 80%; background: linear-gradient(#fff7c2, #facc15 25%, #fb7c1e 60%, rgba(239, 68, 68, 0));
+}
+.lobby-puff { width: 70px; height: 70px; margin: -35px 0 0 -35px; opacity: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(203, 213, 235, 0.95), rgba(148, 163, 200, 0.6) 60%, rgba(148, 163, 200, 0)); }
+
 @media (max-width: 899px) { body.lobby-live .lobby-show { display: none; } }
 @media (prefers-reduced-motion: reduce) { body.lobby-live .lobby-show, .host-screen .studio-header > .max-w-7xl { transition: none; } }
 
@@ -55,4 +79,4 @@ body.in-game .lobby-show, body.in-game .lobby-lyrics { display: none; }
 body.lobby-live .host-main { overflow: clip; }
 body.lobby-live .vote-panel { position: relative; z-index: 2; overflow: visible; }
 body.lobby-live .lobby-lyrics, body.lobby-live .studio-header, body.lobby-live .studio-header > .max-w-7xl { will-change: transform; }
-body.lobby-crash #hostVotes .lobby-game-option { will-change: transform, opacity; }
+body.lobby-crash .vote-panel, body.lobby-crash #hostVotes .lobby-game-option { will-change: transform, opacity; }

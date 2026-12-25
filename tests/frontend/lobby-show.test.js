@@ -35,7 +35,8 @@ class El {
   prepend(...k) { this.kids.unshift(...k); }
   setAttribute() {}
   addEventListener() {}
-  getBoundingClientRect() { return { top: 800 }; }
+  remove() {}
+  getBoundingClientRect() { return { top: 800, bottom: 1000, left: 0, right: 500, height: 130 }; }
   all(cls) { return this.kids.flatMap(k => (typeof k === 'string' ? [] : [...(k.names.has(cls) ? [k] : []), ...k.all(cls)])); }
 }
 function page() {
@@ -132,14 +133,31 @@ describe('the words of the song', () => {
     expect(most).toBeGreaterThan(0.9);
   });
 
-  it('are drawn as text, a robot by name, and only change when a word does', () => {
+  it('move her lips with the voice: open on what is sung, shut in the pauses', () => {
+    const { mouth } = JSON.parse(read('shows/looks-good-to-me.lyrics.json'));
+    expect(mouth.open.length / mouth.rate).toBeGreaterThan(284);
+    expect(mouth.wide).toHaveLength(mouth.open.length);
+    const lips = t => words.lipsAt(words.lineAt(lines, t), t, mouth).open;
+    const least = (from, to) => { let m = 1; for (let t = from; t < to; t += 0.01) m = Math.min(m, lips(t)); return m; };
+    const most = (from, to) => { let m = 0; for (let t = from; t < to; t += 0.01) m = Math.max(m, lips(t)); return m; };
+    // Nearly every word opens her mouth, close to when it is sung.
+    const all = lines.flatMap(l => l.words.map((w, i) => [w[0], l.words[i + 1]?.[0] ?? l.end]));
+    const mute = all.filter(([from, to]) => most(from - 0.1, Math.min(to, from + 0.35)) < 0.25);
+    expect(mute.length / all.length).toBeLessThan(0.05);
+    // And it closes: a guess per word would never shut within a line.
+    expect(lines.filter(l => l.words.length > 5 && least(l.words[0][0] + 0.1, l.words.at(-1)[0]) < 0.12).length).toBeGreaterThan(20);
+    expect(lips(25.6)).toBe(0);
+    expect(words.lipsAt(words.lineAt(lines, 23), 23, null).open).toBeGreaterThan(0);   // a song without a voice track
+  });
+
+  it('are drawn as text, ‘Everybody’ by name, and only change when a word does', () => {
     kit.document = page();
     const el = new El();
     const lyrics = words.create(el);
     const lit = () => el.all('lyrics-words')[0].kids.filter(k => k instanceof El).map(k => k.className);
-    const line = { who: 'nova', words: [[1, 'We'], [2, '<b>don’t</b>']], end: 3 };
+    const line = { who: 'all', words: [[1, 'We'], [2, '<b>don’t</b>']], end: 3 };
     lyrics.update(line, 1.1);
-    expect(el.textContent).toBe('Nova-7We <b>don’t</b>');
+    expect(el.textContent).toBe('EverybodyWe <b>don’t</b>');
     expect(lit()).toEqual(['now', '']);
     lyrics.update(line, 2.5);
     expect(lit()).toEqual(['sung', 'now']);
@@ -271,6 +289,34 @@ describe('Board Crash', () => {
     }
   });
 
+  it('flies Turbo out of the bar, over the page and through the board, in one unbroken path', () => {
+    const box = { sx: 870, sy: 90, size: 86, w: 1280, h: 720, cx: 625, top: 140, bottom: 690 };
+    const { CRASH } = stage;
+    expect(kit.rocketAt(CRASH.off - 0.01, box, stage)).toBeNull();
+    expect(kit.rocketAt(CRASH.home, box, stage)).toBeNull();
+    let last = null;
+    for (let u = CRASH.off; u < CRASH.home; u += 1 / 60) {
+      const r = kit.rocketAt(u, box, stage);
+      expect(Object.values(r).every(Number.isFinite)).toBe(true);
+      expect(r.x > 0 && r.x < box.w && r.y > 0 && r.y < box.h, `on screen at ${u.toFixed(2)}`).toBe(true);
+      if (last) expect(Math.hypot(r.x - last.x, r.y - last.y), `jump at ${u.toFixed(2)}`).toBeLessThan(60);
+      last = r;
+    }
+    for (const u of [CRASH.off, CRASH.home - 0.001]) {
+      const r = kit.rocketAt(u, box, stage);
+      expect(Math.hypot(r.x - box.sx, r.y - box.sy)).toBeLessThan(2);
+      expect(r.size).toBeCloseTo(box.size, 0);
+      expect(Math.abs(Math.sin(r.rot * Math.PI / 180))).toBeLessThan(0.02);
+    }
+    // Each card goes as he passes it, from the top one down.
+    for (let j = 0; j < 10; j++) {
+      const r = kit.rocketAt(stage.cardHit(j, 10), box, stage), row = box.top + 50 + (j + 0.5) * 44;
+      expect(Math.abs(r.y - row), `card ${j}`).toBeLessThan(120);
+      expect(kit.crashCard(stage.cardHit(j, 10) - 0.01, j, 10, 700, { x: 0, y: 0 }, stage)).toBeNull();
+      expect(stage.crash(stage.cardHit(j, 10), 'turbo').show).toBe(0);
+    }
+  });
+
   it('drops every game out of the screen and has each back in its place before the end', () => {
     for (const n of [1, 4, 10, 14]) {
       for (let j = 0; j < n; j++) {
@@ -315,7 +361,7 @@ describe('the show in the lobby page', () => {
     audio = Object.assign(new EventTarget(), { currentTime: 206, paused: true, playbackRate: 1, currentSrc: 'http://tv/music/lobby/' + SONG, getAttribute: () => null });
     const create = () => {
       if (no3d) throw new Error('no WebGL');
-      const s = { render: vi.fn(), headOf: (who, out) => Object.assign(out, { x: 5, y: 5 }), pixels: () => 1, renderer: { domElement: new EventTarget() } };
+      const s = { render: vi.fn(), headOf: (who, out) => Object.assign(out, { x: 5, y: 5, r: 2, m: 50 }), portrait: vi.fn(), pixels: () => 1, renderer: { domElement: new EventTarget() } };
       // Like the real one: giving the WebGL context back fires the same event as losing it.
       s.dispose = vi.fn(() => { Promise.resolve().then(() => s.renderer.domElement.dispatchEvent(new Event('webglcontextlost'))); });
       made.push(s);
