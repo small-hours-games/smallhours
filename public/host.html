@@ -45,7 +45,7 @@
   <link rel="stylesheet" href="/css/light-lobby.css">
   <link rel="stylesheet" href="/css/pot.css">
   <link rel="stylesheet" href="/css/table-cards.css">
-  <link rel="stylesheet" href="/css/topbar-show.css">
+  <link rel="stylesheet" href="/css/lobby-show.css">
   <!-- game-styles -->
   <link rel="icon" type="image/svg+xml" href="/images/smallhours-icon.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="/images/smallhours-favicon.png">
@@ -103,8 +103,6 @@
           <span class="join-step-pill"><b>2</b> Pick Avatar</span>
           <span class="join-step-pill"><b>3</b> Vote!</span>
         </div>
-        <!-- The lion and the frog dance here while a song with a topbar show plays. -->
-        <div class="tbs-dancers" id="tbsDancers" aria-hidden="true"></div>
         <div class="invite-foot"><p>Good games.<br>Better together.</p></div>
       </section>
 
@@ -208,7 +206,10 @@
   <script src="/js/mascot-duel.js"></script>
   <script src="/js/ai-robots.js"></script>
   <script src="/js/ai-stage.js"></script>
-  <script src="/js/topbar-show.js"></script>
+  <script src="/js/show-robots.js"></script>
+  <script src="/js/lobby-lyrics.js"></script>
+  <script src="/js/lobby-stage.js"></script>
+  <script src="/js/lobby-show.js"></script>
   <script src="/js/branded-qr.js"></script>
   <script>
     // --- State ---
@@ -238,31 +239,26 @@
     const lobbyMusic = createLobbyMusic(lobbyAudio, playing => {
       document.body.classList.toggle('lobby-music-playing', playing);
     });
-    // Songs with a beat map put on a show in the topbar (public/js/topbar-show.js).
-    // If the TV's sound lags the picture, add ?showDelay=150 (ms) to the host URL once.
-    function topbarShowDelay() {
-      const fromUrl = new URLSearchParams(location.search).get('showDelay');
-      try {
-        if (fromUrl != null) localStorage.setItem('sh_show_delay_ms', String(Number(fromUrl) || 0));
-        return Number(localStorage.getItem('sh_show_delay_ms')) || 0;
-      } catch { return Number(fromUrl) || 0; }
+    // Songs with a beat map put on a live show around the lobby (public/js/lobby-show.js).
+    // If the TV's sound lags the picture, set the delay once with ?showDelay=150 (ms), or with
+    // the up and down arrow keys while the show plays; each TV remembers its own.
+    let showDelay = 0;
+    try { showDelay = Number(localStorage.getItem('sh_show_delay_ms')) || 0; } catch { /* storage blocked */ }
+    function setShowDelay(ms) {
+      showDelay = Math.max(-500, Math.min(1000, Math.round(ms) || 0));
+      try { localStorage.setItem('sh_show_delay_ms', String(showDelay)); } catch { /* storage blocked */ }
     }
-    // The show lowers its own detail on a slow TV. ?showQuality=full or lite (once) fixes it
-    // for this TV; ?showQuality=auto goes back to measuring.
-    function topbarShowQuality() {
-      const fromUrl = new URLSearchParams(location.search).get('showQuality');
-      try {
-        if (fromUrl != null) localStorage.setItem('sh_show_quality', fromUrl);
-        return localStorage.getItem('sh_show_quality') || 'auto';
-      } catch { return fromUrl || 'auto'; }
-    }
-    const topbarShow = typeof createTopbarShow === 'function'
-      ? createTopbarShow({
-        header: document.querySelector('.studio-header'), audio: lobbyAudio, latencyMs: topbarShowDelay(),
-        quality: topbarShowQuality(),
-        dancers: document.getElementById('tbsDancers'),
-      })
+    const delayFromUrl = new URLSearchParams(location.search).get('showDelay');
+    if (delayFromUrl != null) setShowDelay(Number(delayFromUrl));
+    const lobbyShow = typeof createLobbyShow === 'function'
+      ? createLobbyShow({ audio: lobbyAudio, delayMs: () => showDelay })
       : null;
+    document.addEventListener('keydown', e => {
+      if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !lobbyShow?.state().stage) return;
+      e.preventDefault();
+      setShowDelay(showDelay + (e.key === 'ArrowUp' ? 20 : -20));
+      showToast('Sound delay: ' + showDelay + ' ms');
+    });
     const mascotDuel = typeof createMascotDuel === 'function' ? createMascotDuel() : null;
     document.addEventListener('pointerdown', () => lobbyMusic.retry());
     document.addEventListener('keydown', () => lobbyMusic.retry());
@@ -294,7 +290,7 @@
       document.getElementById('muteBtn').textContent = isMuted ? '\uD83D\uDD07 Muted' : '\uD83D\uDD0A Sound';
       lobbyMusic.setMuted(isMuted);
       gameMusic.setMuted(isMuted);
-      if (topbarShow) topbarShow.setMuted(isMuted);
+      if (lobbyShow) lobbyShow.setMuted(isMuted);
       SH.eachGame(game => game.onMute?.(isMuted));
       if (isMuted) {
         audio._origPlay = audio._origPlay || audio.play;

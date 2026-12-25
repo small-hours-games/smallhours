@@ -1,0 +1,445 @@
+// The live show in the lobby: the beat map, the words, the moves, the Board Crash and the shell around them.
+import { describe, it, expect, vi } from 'vitest';
+import { readFileSync, existsSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import * as THREE from '../../public/vendor/three/three.module.min.js';
+
+const read = file => readFileSync(new URL('../../public/' + file, import.meta.url), 'utf8');
+const kit = { SH: {} };
+runInNewContext(['avatars.js', 'avatar-3d.js', 'toon-3d.js', 'show-robots.js', 'lobby-lyrics.js', 'lobby-stage.js', 'lobby-show.js'].map(f => read('js/' + f)).join('\n'), kit);
+const stage = kit.SH.lobbyStage;
+const words = kit.SH.lobbyLyrics;
+const map = JSON.parse(read('shows/looks-good-to-me.json'));
+const { lines } = JSON.parse(read('shows/looks-good-to-me.lyrics.json'));
+const SONG = 'Looks-good-to-me-remix.mp3';
+const at = t => kit.songLocate(map, t);
+const text = line => line?.words.map(w => w[1]).join(' ');
+const CAST = Object.keys(stage.CAST);
+
+// As much of a page as the show touches.
+class El {
+  constructor(tag = 'div', cls = '') {
+    Object.assign(this, { tag, kids: [], style: { setProperty() {} }, dataset: {}, names: new Set(cls.split(' ').filter(Boolean)), offsetLeft: 0, offsetWidth: 100, own: '' });
+    const names = this.names;
+    this.classList = {
+      add: (...n) => n.forEach(x => names.add(x)), remove: (...n) => n.forEach(x => names.delete(x)), contains: n => names.has(n),
+      toggle: (n, on = !names.has(n)) => { if (on) names.add(n); else names.delete(n); },
+    };
+  }
+  get className() { return [...this.names].join(' '); }
+  set className(v) { this.names.clear(); v.split(' ').filter(Boolean).forEach(n => this.names.add(n)); }
+  get textContent() { return this.own + this.kids.map(k => (typeof k === 'string' ? k : k.textContent)).join(''); }
+  set textContent(v) { this.kids = []; this.own = v; }
+  append(...k) { this.kids.push(...k); }
+  prepend(...k) { this.kids.unshift(...k); }
+  setAttribute() {}
+  addEventListener() {}
+  getBoundingClientRect() { return { top: 800 }; }
+  all(cls) { return this.kids.flatMap(k => (typeof k === 'string' ? [] : [...(k.names.has(cls) ? [k] : []), ...k.all(cls)])); }
+}
+function page() {
+  const body = new El('body');
+  const last = q => q.split(' ').at(-1).slice(1);
+  return { body, documentElement: new El('html'), createElement: t => new El(t), getElementById: () => null,
+    querySelector: q => body.all(last(q))[0] || null, querySelectorAll: q => body.all(last(q)) };
+}
+
+describe('Looks Good To Me beat map', () => {
+  it('has every beat in order, about half a second apart', () => {
+    const b = map.beats;
+    expect(b.length).toBeGreaterThan(500);
+    for (let i = 1; i < b.length; i++) {
+      expect(b[i] - b[i - 1]).toBeGreaterThan(0.44);
+      expect(b[i] - b[i - 1]).toBeLessThan(0.56);
+    }
+    expect(b[b.length - 1]).toBeLessThan(map.duration);
+  });
+
+  it('drops at 0:20 on a downbeat, with one bar described per four beats', () => {
+    expect(map.dropTime).toBeGreaterThan(19.9);
+    expect(map.dropTime).toBeLessThan(20.2);
+    expect((map.dropBeat - map.firstBar) % 4).toBe(0);
+    expect(Math.abs(map.beats[map.dropBeat] - map.dropTime)).toBeLessThan(0.08);
+    expect(map.bars.length).toBe(map.energy.length);
+    expect(map.bars.length).toBeGreaterThanOrEqual(Math.floor((map.beats.length - map.firstBar) / 4));
+    expect(map.bars).toMatch(/^[dgb]+$/);
+  });
+
+  it('belongs to a song that is in the lobby playlist', () => {
+    for (const [file, url] of Object.entries(kit.LOBBY_SHOWS).map(([f, x]) => [f, x.map])) {
+      expect(existsSync(new URL('../../music/lobby/' + file, import.meta.url))).toBe(true);
+      expect(existsSync(new URL('../../public' + url, import.meta.url))).toBe(true);
+    }
+  });
+});
+
+describe('finding the beat', () => {
+  const beats = [0, 0.5, 1, 1.5, 2];
+  it('returns the beat at or before a time, with or without a hint', () => {
+    expect(kit.songBeatIndex(beats, -0.1)).toBe(-1);
+    expect(kit.songBeatIndex(beats, 0.75)).toBe(1);
+    expect(kit.songBeatIndex(beats, 0.75, 1)).toBe(1);
+    expect(kit.songBeatIndex(beats, 1.2, 1)).toBe(2);
+    expect(kit.songBeatIndex(beats, 1.9, 0)).toBe(3);
+    expect(kit.songBeatIndex(beats, 5)).toBe(4);
+  });
+});
+
+describe('the words of the song', () => {
+  it('are in order, one line at a time, inside the song', () => {
+    lines.forEach((l, i) => {
+      const times = l.words.map(w => w[0]);
+      expect([...times].sort((a, b) => a - b), text(l)).toEqual(times);
+      expect(l.end).toBeGreaterThan(times.at(-1));
+      if (i) expect(times[0], text(l)).toBeGreaterThanOrEqual(lines[i - 1].end);
+      expect(['singer', 'nova', 'glitch', 'byte', 'turbo', 'all']).toContain(l.who);
+    });
+    expect(lines.at(-1).end).toBeLessThan(map.duration);
+  });
+
+  it('start when they are sung: she comes in just after the drop, not six seconds later', () => {
+    const shown = t => text(words.lineAt(lines, t));
+    expect(shown(20.5)).toBe('Hey team');
+    expect(shown(23)).toBe('Quick one before the weekend');
+    expect(shown(25.5)).toBeUndefined();
+    expect(shown(47)).toBe('I guess that makes me second or worse');
+    expect(shown(108)).toBe('And I’m going to sleep');
+    expect(shown(271.9)).toBe('And I’m going to sleep');
+    expect(shown(10)).toBeUndefined();
+  });
+
+  it('sing the three choruses with the same timing', () => {
+    // Seconds from "And nobody … knows" to "Friday": the choruses are the same tune.
+    const start = (word, after) => lines.flatMap(l => l.words).find(w => w[0] > after && w[1] === word)[0];
+    const gap = from => start('Friday', from) - start('nobody', from);
+    expect(gap(166)).toBeCloseTo(gap(91), 0);
+    expect(gap(250)).toBeCloseTo(gap(91), 0);
+  });
+
+  it('light up word by word, and move her mouth only while something is sung', () => {
+    const line = words.lineAt(lines, 23);
+    expect([22.3, 22.5, 23.3, 24].map(t => words.wordsSung(line, t))).toEqual([0, 1, 3, 5]);
+    expect(words.mouthAt(null, 25.5)).toBe(0);
+    expect(words.mouthAt(line, 22.2)).toBe(0);
+    let most = 0;
+    for (let t = 22.4; t < 24.7; t += 0.02) {
+      const m = words.mouthAt(line, t);
+      expect(m).toBeGreaterThan(0);
+      expect(m).toBeLessThanOrEqual(1);
+      most = Math.max(most, m);
+    }
+    expect(most).toBeGreaterThan(0.9);
+  });
+
+  it('are drawn as text, a robot by name, and only change when a word does', () => {
+    kit.document = page();
+    const el = new El();
+    const lyrics = words.create(el);
+    const lit = () => el.all('lyrics-words')[0].kids.filter(k => k instanceof El).map(k => k.className);
+    const line = { who: 'nova', words: [[1, 'We'], [2, '<b>don’t</b>']], end: 3 };
+    lyrics.update(line, 1.1);
+    expect(el.textContent).toBe('Nova-7We <b>don’t</b>');
+    expect(lit()).toEqual(['now', '']);
+    lyrics.update(line, 2.5);
+    expect(lit()).toEqual(['sung', 'now']);
+    lyrics.update(null, 3);
+    expect(el.classList.contains('on')).toBe(false);
+  });
+});
+
+describe('the cast', () => {
+  it('never strikes a broken pose, in the whole song', () => {
+    const bad = [];
+    for (let t = 0; t < 289; t += 0.11) {
+      const loc = at(t);
+      for (const who of CAST) {
+        const o = stage.pose(loc, who, { talk: t % 2 < 1 ? 1 : 0 });
+        if (!Object.values(o).every(Number.isFinite) || o.y < 0 || Math.abs(o.x) > 0.9) bad.push(`${who} at ${t.toFixed(2)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('waits for the drop: the singer is not on stage before it and lands on it', () => {
+    expect(stage.pose(at(10), 'singer').show).toBe(0);
+    expect(stage.pose(at(10), 'nova').show).toBe(1);
+    expect(stage.pose(at(map.dropTime - 0.3), 'singer').y).toBeGreaterThan(1);
+    expect(stage.pose(at(map.dropTime + 0.02), 'singer').y).toBeLessThan(0.15);
+  });
+
+  it('changes steps every two bars, never the same twice in a row, and uses them all', () => {
+    const steps = Array.from({ length: 70 }, (_, k) => stage.stepOf(k * 2));
+    for (let i = 1; i < steps.length; i++) expect(steps[i], `bar ${i * 2}`).not.toBe(steps[i - 1]);
+    expect(new Set(steps).size).toBe(stage.STEPS);
+    expect(stage.stepOf(4)).toBe(stage.stepOf(5));
+  });
+
+  it('stands almost still with reduced motion', () => {
+    for (let t = 21; t < 60; t += 0.3) {
+      const o = stage.pose(at(t), 'turbo', { reduced: true });
+      expect(o.y).toBe(0);
+      expect(Math.abs(o.lean)).toBeLessThanOrEqual(0.05);
+    }
+  });
+
+  it('has a singer with the same parts as every other character, a mouth and a ponytail', () => {
+    const rig = stage.singerRig(THREE);
+    const size = new THREE.Box3().setFromObject(rig.group, true);
+    expect(size.max.y - size.min.y).toBeGreaterThan(1.6);
+    expect(size.max.y - size.min.y).toBeLessThan(1.95);
+    expect(Math.abs(size.min.y)).toBeLessThan(0.03);
+    const body = kit.SH.toon.bake(THREE, rig);
+    let meshes = 0;
+    body.group.traverse(o => { if (o.isMesh) meshes += 1; });
+    expect(meshes).toBeLessThanOrEqual(8);
+    expect(rig.mouth && rig.tail.length).toBeTruthy();
+  });
+});
+
+describe('Board Crash', () => {
+  const home = who => stage.CAST[who];
+  it('takes every robot from its own spot and brings it back, without a jump', () => {
+    for (const who of stage.CREW) {
+      let last = null;
+      for (let u = -1; u < stage.CRASH.len; u += 1 / 60) {
+        const o = stage.crash(u, who) || { x: home(who).x, y: 0, z: home(who).z, show: 1 };
+        // Glitch teleports while it flickers; the others have to travel.
+        if (last && who !== 'glitch') expect(Math.hypot(o.x - last.x, o.y - last.y, o.z - last.z), `${who} at ${u.toFixed(2)}`).toBeLessThan(0.4);
+        last = o;
+      }
+      const end = stage.crash(stage.CRASH.len - 0.01, who);
+      if (end) expect(Math.hypot(end.x - home(who).x, end.z - home(who).z)).toBeLessThan(0.1);
+      expect(stage.crash(stage.CRASH.len, who)).toBeNull();
+    }
+    expect(stage.crash(3, 'singer')).toBeNull();
+  });
+
+  it('drops every game out of the screen and has each back in its place before the end', () => {
+    for (const n of [1, 4, 10, 14]) {
+      for (let j = 0; j < n; j++) {
+        expect(kit.crashCard(0.5, j, n, 700, { x: 0, y: -200 }, stage)).toBeNull();
+        expect(kit.crashCard(4, j, n, 700, { x: 0, y: -200 }, stage)).toMatchObject({ y: 700, op: 0 });
+        expect(kit.crashCard(stage.CRASH.lastCard + 0.6, j, n, 700, { x: 0, y: -200 }, stage)).toBeNull();
+      }
+    }
+  });
+});
+
+describe('the song clock', () => {
+  it('runs smoothly although audio.currentTime moves in steps, and follows a jump', () => {
+    const audio = { currentTime: 0, paused: false, playbackRate: 1 };
+    const clock = kit.createSongClock(audio);
+    let last = null, now = 1000;
+    for (let i = 0; i < 600; i++, now += 1000 / 60) {
+      audio.currentTime = Math.floor((now - 1000) / 200) * 0.2 + 30;
+      const t = clock.now(now, 0);
+      if (last != null && i > 5) { expect(t - last).toBeGreaterThan(0.008); expect(t - last).toBeLessThan(0.03); }
+      expect(Math.abs(t - (30 + (now - 1000) / 1000))).toBeLessThan(0.05);
+      last = t;
+    }
+    audio.currentTime = 100;
+    expect(clock.now(now, 0)).toBeCloseTo(100, 1);
+    expect(clock.now(now + 16, 0.15)).toBeCloseTo(99.87, 1);
+  });
+});
+
+describe('the show in the lobby page', () => {
+  let audio, frames, show, made, now, doc;
+  const step = (n = 1) => { for (let i = 0; i < n; i++) { now += 16; const run = frames; frames = []; run.forEach(f => f(now)); } };
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+
+  // The page's globals for the script, with a stage that only counts what it is asked to do.
+  function boot({ no3d = false } = {}) {
+    frames = []; now = 1000; made = [];
+    doc = page();
+    const board = new El('div', 'vote-panel');
+    board.append(new El('div', 'lobby-game-option'), new El('div', 'lobby-game-option'));
+    doc.body.append(board);
+    audio = Object.assign(new EventTarget(), { currentTime: 206, paused: true, playbackRate: 1, currentSrc: 'http://tv/music/lobby/' + SONG, getAttribute: () => null });
+    const create = () => {
+      if (no3d) throw new Error('no WebGL');
+      const s = { render: vi.fn(), headOf: (who, out) => Object.assign(out, { x: 5, y: 5 }), pixels: () => 1, renderer: { domElement: new EventTarget() } };
+      // Like the real one: giving the WebGL context back fires the same event as losing it.
+      s.dispose = vi.fn(() => { Promise.resolve().then(() => s.renderer.domElement.dispatchEvent(new Event('webglcontextlost'))); });
+      made.push(s);
+      return s;
+    };
+    const ctx = {
+      SH: { loadThree: () => Promise.resolve({}), stage3d: {}, toon: {} }, document: doc,
+      window: { matchMedia: () => ({ matches: false }), addEventListener() {}, innerHeight: 1080, innerWidth: 1920 },
+      performance: { now: () => now }, getComputedStyle: () => ({ getPropertyValue: () => '1' }), console: { warn: vi.fn() },
+      requestAnimationFrame: f => frames.push(f), cancelAnimationFrame: () => { frames = []; },
+    };
+    runInNewContext(['lobby-lyrics.js', 'lobby-stage.js', 'lobby-show.js'].map(f => read('js/' + f)).join('\n'), ctx);
+    ctx.SH.lobbyStage.create = create;
+    show = ctx.createLobbyShow({ audio, fetch: url => Promise.resolve({ ok: true, json: () => Promise.resolve(url.includes('lyrics') ? { lines } : map) }) });
+  }
+  const play = async () => { audio.paused = false; audio.dispatchEvent(new Event('playing')); await settle(); };
+
+  it('opens the lobby around the stage when the song plays, and puts it back when it is muted', async () => {
+    boot();
+    await play();
+    step(3);
+    expect(doc.body.classList.contains('lobby-live')).toBe(true);
+    expect(made[0].render).toHaveBeenCalled();
+    show.setMuted(true);
+    step(60);
+    expect(doc.body.classList.contains('lobby-live')).toBe(false);
+    expect(made[0].dispose).toHaveBeenCalledTimes(1);
+    expect(show.state().running).toBe(false);
+  });
+
+  it('is gone at once when a game starts in the middle of the Board Crash, with the board intact', async () => {
+    boot();
+    audio.currentTime = 211;
+    await play();
+    step(5);
+    const card = doc.querySelector('.lobby-game-option');
+    expect(card.style.opacity).toBe('0.00');
+    doc.body.classList.add('in-game');
+    step(1);
+    expect(made[0].dispose).toHaveBeenCalledTimes(1);
+    expect(card.style.opacity).toBe('');
+    expect(card.style.transform).toBe('');
+    expect(doc.querySelector('.lobby-lyrics').classList.contains('on')).toBe(false);
+  });
+
+  it('comes back when the sound is turned on again', async () => {
+    boot();
+    await play();
+    step(2);
+    show.setMuted(true);
+    step(60);
+    await settle();
+    show.setMuted(false);
+    await settle();
+    step(2);
+    expect(show.state().stage).toBe(true);
+  });
+
+  it('gives up on 3D when the TV takes the graphics away', async () => {
+    boot();
+    await play();
+    made[0].renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+    step(2);
+    expect(doc.body.classList.contains('lobby-live')).toBe(false);
+    expect(show.state()).toMatchObject({ running: true, stage: false });
+  });
+
+  it('starts again after a game, and only ever holds one stage', async () => {
+    boot();
+    await play();
+    step(2);
+    audio.paused = true; audio.dispatchEvent(new Event('pause'));
+    step(5);
+    await play();                       // back before it had faded out
+    step(5);
+    expect(made).toHaveLength(2);
+    expect(made[0].dispose).toHaveBeenCalledTimes(1);
+    expect(show.state()).toMatchObject({ running: true, stage: true, leaving: false });
+  });
+
+  it('keeps the normal lobby, with the words, on a TV without 3D', async () => {
+    boot({ no3d: true });
+    await play();
+    step(3);
+    expect(doc.body.classList.contains('lobby-live')).toBe(false);
+    expect(doc.querySelector('.lobby-lyrics').textContent).toContain('passwords');
+  });
+
+  it('leaves other songs alone', async () => {
+    boot();
+    audio.currentSrc = 'http://tv/music/lobby/other.mp3';
+    await play();
+    expect(show.state().running).toBe(false);
+  });
+});
+
+describe('AI robot rigs', () => {
+  const rk = {};
+  runInNewContext(readFileSync(new URL('../../public/js/ai-robots.js', import.meta.url), 'utf8'), rk);
+  it('has a rig for every entrance style, with the parts that move', () => {
+    const svg = rk.AI_ROBOT_SVG;
+    expect(Object.keys(svg).sort()).toEqual(['boot', 'dizzy', 'glitch', 'zoom']);
+    expect(typeof rk.aiRobot).toBe('function');
+    expect(svg.boot).toContain('data-part="legL"');
+    expect(svg.zoom).toContain('data-part="flame"');
+    expect(svg.dizzy).toContain('data-part="brain"');
+    for (const k of Object.keys(svg)) {
+      expect(svg[k]).toContain('data-part="calm"');
+      expect(svg[k]).toContain('data-part="worried"');
+      expect(svg[k]).toContain('<defs>');
+    }
+  });
+  it('namespaces <defs> gradient IDs uniquely per mounted robot instance', () => {
+    const a = rk._aiRobotsUniqueSvg(rk.AI_ROBOT_SVG.boot);
+    const b = rk._aiRobotsUniqueSvg(rk.AI_ROBOT_SVG.boot);
+    const idsA = [...a.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+    const idsB = [...b.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+    expect(idsA.length).toBeGreaterThan(2);
+    expect(idsA.some(id => idsB.includes(id))).toBe(false);
+    for (const id of idsA) expect(a).toContain(`url(#${id})`);
+  });
+});
+
+describe('the 3D robots', () => {
+  it('maps show poses onto finite 3D limb, head, facing and flame transforms without allocating', () => {
+    const scratch = {};
+    for (const kind of ['boot', 'glitch', 'dizzy', 'zoom']) {
+      const right = kit.tbsBot3dPose(kind, { step: 0.25, wheel: 90, boost: 1, tilt: 12, arm: 0.9, look: 15, jitter: 1, mood: 'worried', flip: 1 }, scratch);
+      expect(right).toBe(scratch);
+      for (const [k, v] of Object.entries(right)) {
+        if (k === 'worried') expect(v).toBe(true);
+        else expect(Number.isFinite(v), `${kind}.${k}`).toBe(true);
+      }
+      expect(right.bodyRy).toBeGreaterThan(0);
+      expect(right.armLRz).toBeLessThan(-1);
+      expect(right.armRRz).toBeGreaterThan(1);
+
+      const left = kit.tbsBot3dPose(kind, { flip: -1, look: -15, mood: 'calm', boost: 0 });
+      expect(left.bodyRy).toBeLessThan(0);
+      expect(left.headRy).toBeLessThan(0);
+      expect(left.worried).toBe(false);
+    }
+
+    const idleZoom = kit.tbsBot3dPose('zoom', { boost: 0 });
+    const fullZoom = kit.tbsBot3dPose('zoom', { boost: 1 });
+    expect(fullZoom.flameScale).toBeGreaterThan(idleZoom.flameScale);
+    expect(fullZoom.bodyY).toBeGreaterThan(idleZoom.bodyY);
+    expect(fullZoom.shadowOp).toBeLessThan(idleZoom.shadowOp);
+  });
+
+  it('builds the detailed 3D PBR models for Nova-7, Glitch, Prof. Byte (with martini, standing), and Turbo', () => {
+    const countMeshes = group => {
+      let meshes = 0;
+      let standardMats = 0;
+      group.traverse(o => {
+        if (o.isMesh) {
+          meshes++;
+          if (o.material && o.material.type === 'MeshStandardMaterial') standardMats++;
+        }
+      });
+      return { meshes, standardMats };
+    };
+
+    const nova = kit.tbsCreateNova7(THREE);
+    const glitch = kit.tbsCreateGlitch(THREE);
+    const byte = kit.tbsCreateProfByte(THREE);
+    const turbo = kit.tbsCreateTurbo(THREE);
+
+    // Every character is a multi-part PBR model with articulated joints and dynamic pose handler.
+    for (const rig of [nova, glitch, byte, turbo]) {
+      const stats = countMeshes(rig.group);
+      expect(stats.meshes).toBeGreaterThan(25);
+      expect(stats.standardMats).toBeGreaterThan(15);
+      expect(rig.head).toBeTruthy();
+      expect(rig.legL).toBeTruthy();
+      expect(rig.legR).toBeTruthy();
+      expect(rig.armL).toBeTruthy();
+      expect(rig.armR).toBeTruthy();
+      expect(typeof rig.applyPose).toBe('function');
+    }
+    expect(turbo.flame).toBeTruthy();
+    expect(turbo.flame.children.length).toBeGreaterThanOrEqual(4); // 3 plasma cones + halo sprite
+  });
+});

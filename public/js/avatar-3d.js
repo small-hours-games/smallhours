@@ -392,7 +392,7 @@
     };
   }
 
-  // The AI cast's own 3D robots from the topbar show (Nova-7, Glitch, Prof. Byte, Turbo), so an
+  // The AI cast's own 3D robots from the lobby show (Nova-7, Glitch, Prof. Byte, Turbo), so an
   // AI opponent on court looks like the robot the lobby shows. Persona name → show robot kind.
   var ROBOT_KIND = { 'Nova-7': 'boot', Glitch: 'glitch', 'Prof. Byte': 'dizzy', Turbo: 'zoom' };
   var ROBOT_RIM = { boot: '#38bdf8', glitch: '#a78bfa', dizzy: '#facc15', zoom: '#fb7185' };
@@ -400,7 +400,7 @@
   /**
    * Builds the persona's show robot in the same shape as avatarRig (stands on y = 0, faces +z,
    * about 1.75 high, same named parts), or returns null when the persona has no show robot or the
-   * topbar show script is not on this page; callers then fall back to avatarRig.
+   * show-robots.js is not on this page; callers then fall back to avatarRig.
    * Materials are always converted to Lambert: the court has no environment map, and the TV chip
    * rules (AGENTS.md) want Lambert or Basic.
    */

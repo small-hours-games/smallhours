@@ -65,11 +65,11 @@ function fakeM4a(size = 64) {
 }
 
 describe('lobby-store helpers', () => {
-  it('keeps LIVE_SHOW_TRACKS keys synced with TBS_SHOWS in public/js/topbar-show.js', () => {
-    const src = readFileSync(new URL('../../public/js/topbar-show.js', import.meta.url), 'utf8');
+  it('keeps LIVE_SHOW_TRACKS keys synced with LOBBY_SHOWS in public/js/lobby-show.js', () => {
+    const src = readFileSync(new URL('../../public/js/lobby-show.js', import.meta.url), 'utf8');
     const ctx = { module: { exports: {} } };
     runInNewContext(src, ctx);
-    const tbsKeys = Object.keys(ctx.TBS_SHOWS || {}).sort();
+    const tbsKeys = Object.keys(ctx.LOBBY_SHOWS || {}).sort();
     expect(Object.keys(LIVE_SHOW_TRACKS).sort()).toEqual(tbsKeys);
   });
 

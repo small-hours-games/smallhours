@@ -282,9 +282,9 @@
 
     function triggerDuel() {
       if (!isLobbyVisible() || isRunning) return false;
-      // The lion and the frog are dancing in the topbar show: the duel stage is hidden then,
+      // The lion and the frog are dancing in the live show: the duel stage is hidden then,
       // so don't spend frames flying cards nobody sees.
-      if (document.body.classList.contains('tbs-lobby-live')) return false;
+      if (document.body.classList.contains('lobby-live')) return false;
       ensureStage();
       if (!stageEl) return false;
 
@@ -440,7 +440,6 @@
   }
 
   root.createMascotDuel = createMascotDuel;
-  // The topbar show borrows the lion and the frog to dance under the QR code.
   root.buildMascotStageHtml = buildMascotStageHtml;
   if (typeof window !== 'undefined') window.createMascotDuel = createMascotDuel;
 })(globalThis);

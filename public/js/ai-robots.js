@@ -438,7 +438,7 @@ function createAiRobot(kind) {
 
 /**
  * The one body of a character: made the first time it is asked for, then the same element
- * wherever the character appears (topbar dancer, Board Crash, game intro), so a robot can
+ * wherever the character appears (the game intro), so a robot can
  * never be on screen twice. key: the persona's name; kind: its rig.
  */
 var AI_ROBOT_CAST = {};

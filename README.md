@@ -149,7 +149,7 @@ To pull a published image from GitHub Container Registry instead, use [`update.s
 cp ~/Music/our-party-song.mp3 music/lobby/
 ```
 
-**Choreograph a topbar light & character show:** Generate a beat map and register it in `TBS_SHOWS` inside `public/js/topbar-show.js`:
+**Give a song its own live show:** Generate a beat map and register it in `LOBBY_SHOWS` inside `public/js/lobby-show.js` (and `LIVE_SHOW_TRACKS` in `src/music/lobby-store.js`):
 
 ```bash
 pip install librosa
