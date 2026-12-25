@@ -1424,10 +1424,9 @@
       }, 3000);
     }
 
+    // Quotes too: the result is also used inside attributes.
     function escapeHtml(text) {
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
+      return String(text ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
     }
   </script>
   <!-- game-scripts -->
