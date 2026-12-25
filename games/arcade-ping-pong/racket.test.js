@@ -196,7 +196,8 @@ describe('trying the racket out', () => {
     const swing = { v: [0, 1, -6], q: UPRIGHT, speed: 6.1 };
     const at = (from, to) => { let done = false; return run(UPRIGHT, 4, p => { if (!done && p.phase === 'feed' && p.ball.vz > 0 && p.ball.z > from && p.ball.z < to) { done = true; p.stroke(swing); } }); };
     expect(at(1.3, 1.6).count('hit')).toBe(1);
-    expect(at(0.75, 0.95).count('hit')).toBe(1);
+    expect(at(1.08, 1.2).count('hit')).toBe(1);
+    expect(at(0.6, 0.8).count('hit')).toBe(0);         // still well out over the table
     expect(at(-1.2, -0.8).count('hit')).toBe(0);
   });
 

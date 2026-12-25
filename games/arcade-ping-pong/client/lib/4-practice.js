@@ -6,8 +6,8 @@
   const { turn, faceOf } = window.SH_PONG_RACKET;
   const { TABLE, R, fly, bounce, overTable, aimAt, shotFrom, tapUp } = window.SH_PONG_BALL;
   const { createHand, BLADE_R, HOME } = window.SH_PONG_HAND;
-  const HIT_FROM = 1.02, HIT_TO = 2.0;  // the ball can be struck between these
-  const EARLY_S = 0.16;             // a swing this much too early still meets the ball
+  const HIT_FROM = 1.22, HIT_TO = 2.0;  // the ball can be struck between these
+  const EARLY_S = 0.08;             // a swing this much too early is still going through when the ball comes
   const HELP = 0.7;
   const TAKEOVER_S = 0.15;          // the real swing may come this soon after a wind-up that touched the ball
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

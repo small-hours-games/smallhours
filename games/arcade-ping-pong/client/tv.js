@@ -34,7 +34,8 @@
     return l > 0.5 ? q.map(v => v / l) : null;
   }
 
-  function fromPhone(id, d) {
+  /** relayed: it came round by the server, because the direct line is down or lost this one. */
+  function fromPhone(id, d, relayed) {
     const end = byId[id];
     if (!end || !d) return;
     if (d.type === 'racket') {
@@ -48,7 +49,7 @@
     if (d.type === 'lift') { if (stage === 'play') match.lift(end.i); } else if (d.type === 'stroke') {
       const q = turnOf(d.q), v = numbers(d.v, 3, 40);
       if (!q || !v || !Number.isFinite(d.speed)) return;
-      const st = { q, v, speed: Math.max(0, Math.min(40, d.speed)) };
+      const st = { q, v, speed: Math.max(0, Math.min(40, d.speed)), relayed: !!relayed };
       if (stage === 'play') match.stroke(end.i, st); else end.play.stroke(st);
     }
   }
@@ -65,7 +66,7 @@
     tell(end, { type: 'step', step: stage === 'play' ? 'play' : 'warmup' });
   }
 
-  const link = SH.tvLink({ label: 'pingpong-input', onMessage: fromPhone });
+  const link = SH.tvLink({ label: 'pingpong-input', onMessage: (id, d) => fromPhone(id, d) });
 
   function tell(end, payload) {
     if (end.bot) return;
@@ -318,6 +319,7 @@
     } else if (e.type === 'table') { audio.table(); app.arena.ring(e.x, e.z, e.live ? SIDES[1 - e.side] : '#94a3b8'); } else if (e.type === 'net' || e.type === 'cord') audio.net();
     else if (e.type === 'floor') audio.floor();
     else if (e.type === 'toss') { audio.toss(); say(ends[e.by], 'Swing!'); } else if (e.type === 'dropped') say(ends[e.by], 'Your serve: lift to toss, then swing');
+    else if (e.type === 'early') { say(ends[e.by], 'Too early'); ends[e.by].sayUntil = clock + 0.9; }
     else if (e.type === 'point') pointWon(e);
     else if (e.type === 'ready') { nextServe = clock + 0.25; for (const end of ends) tell(end, { type: 'rest' }); }
   }
@@ -480,7 +482,7 @@
     onRtcSignal(msg) {
       const id = msg.fromPlayerId, sig = msg.signal;
       if (!id || !sig || (sig.getReady && !wait) || wait?.signal(id, sig)) return;
-      if (sig.ppIn) fromPhone(id, { ...sig.ppIn, iid: sig.iid });
+      if (sig.ppIn) fromPhone(id, { ...sig.ppIn, iid: sig.iid }, true);
       else link.signal(id, sig);
     },
     immersive: true,

@@ -89,20 +89,41 @@ describe('a point', () => {
     expect(of(seen, 'point')[0].winner).toBe(hits.at(-1).by);
   });
 
-  it('learns how late a player always is, because TV and Wi-Fi are never quite in time', () => {
-    const clean = late => {
+  it('learns how late a player always is, and forgives more when swings come round by the server', () => {
+    const clean = (late, relayed) => {
       const m = createMatch({ bots: [false, true], random: seeded(21) }), seen = [];
       let done = null;
       const act = () => {
         const g = m.meeting();
-        if (m.phase === 'rally' && g && m.ball.vz > 0 && g.at !== done && m.clock >= g.at + late) { done = g.at; m.stroke(0, STROKE); }
+        if (m.phase === 'rally' && g && m.ball.vz > 0 && g.at !== done && m.clock >= g.at + late) { done = g.at; m.stroke(0, { ...STROKE, relayed }); }
       };
       for (let k = 0; k < 12; k++) { m.serve(1); seen.push(...run(m, 25, { act, until: (_, ev) => ev.some(e => e.type === 'ready') })); }
       const mine = of(seen, 'hit').filter(e => e.by === 0 && e.kind !== 'block').slice(8);
       return mine.reduce((a, e) => a + e.clean, 0) / mine.length;
     };
-    expect(clean(0.1)).toBeGreaterThan(0.6);
-    expect(clean(0.1)).toBeGreaterThan(clean(0) - 0.25);
+    expect(clean(0.1, true)).toBeGreaterThan(0.6);
+    expect(clean(0.1, true)).toBeGreaterThan(clean(0, true) - 0.25);
+    expect(clean(0.04, false)).toBeGreaterThan(0.6);
+    expect(clean(0.1, false)).toBeLessThan(clean(0.1, true) - 0.2);
+  });
+
+  it('strikes the ball at the racket, and misses when the swing comes before it', () => {
+    const swingAt = off => {
+      const m = createMatch({ random: seeded(9) });
+      m.serve(0);
+      run(m, 1);
+      m.stroke(0, STROKE);
+      let swung = false, z = null;
+      const act = () => { const g = m.meeting(); if (!swung && g && m.clock >= g.at + off) { swung = true; m.stroke(1, STROKE); } };
+      const seen = run(m, 3, { act, live: false, until: (_, ev) => { if (z === null && ev.some(e => e.type === 'hit' && e.by === 1)) z = -m.ball.z; return ev.some(e => e.type === 'point'); } });
+      return { z, early: of(seen, 'early').length };
+    };
+    for (const off of [-0.34, -0.25, -0.17]) expect(swingAt(off)).toEqual({ z: null, early: 1 });
+    for (const off of [-0.08, 0, 0.08]) {
+      const s = swingAt(off);
+      expect(s.early).toBe(0);
+      expect(s.z).toBeGreaterThan(1.1);          // the end of the table is at 1.37; one step has passed since
+    }
   });
 
   it('is not won by swinging far too early', () => {
