@@ -36,6 +36,9 @@
 
   // --- The texture: where each picture is, in pixels of 512 x 512. The corner at 0,0 stays empty.
   const LOGO = [8, 8, 368, 92], MARK = [384, 8, 120, 120], GRILLE = [8, 108, 176, 56], BOARD = [8, 172, 368, 64];
+  // The logo with nothing behind it, so that the paint shows through: white for dark paint, navy for light.
+  const WORD = [8, 378, 280, 64], WORD_NAVY = [8, 446, 280, 64], WORD_H = 64 / 280, LIGHT_LOGO = '/images/smallhours-logo-light.svg';
+  const wordOn = p => (0.2126 * (p.c >> 16 & 255) + 0.7152 * (p.c >> 8 & 255) + 0.0722 * (p.c & 255) > 105 ? WORD_NAVY : WORD);
   const plateOf = i => [8 + (i % 3) * 166, 256 + Math.floor(i / 3) * 60, 156, 50];
 
   // --- Shapes -------------------------------------------------------------------------------------------
@@ -230,6 +233,10 @@
       },
       both(fn) { fn(1); fn(-1); },
       sides(...a) { s.stick('left', ...a); s.stick('right', ...a); },
+      /** The logo along both sides, `w` long, painted straight on the body. */
+      word(z, y, w, body, more) { s.sides(z, y, w, w * WORD_H, wordOn(body), { nx: 3, ny: 1, ...more }); },
+      /** The logo on top, read from behind the car. */
+      wordTop(z, w, body, more) { s.stick('top', 0, z, w, w * WORD_H, wordOn(body), { nx: 2, ny: 1, ...more }); },
     };
     return s;
   }
@@ -254,7 +261,7 @@
       s.stick('back', -0.43, 0.27, 0.3, 0.097, plate, { nx: 1 });
       s.both(k => { s.bar(k * 0.62, 0.56, 1.8, 0.3, 0.13, 0.3, HEAD, { b: 0.03, tilt: -0.3 }); s.stick('top', k * 0.13, -0.38, 0.1, 0.5, WHITE, { nx: 1 }); s.stick('top', k * 0.13, 1.3, 0.1, 1.1, WHITE, { nx: 1, ny: 4 }); });
       s.stick('front', 0, 0.36, 0.9, 0.12, BLACK, { nx: 3 });
-      s.sides(0.14, 0.59, 0.3, 0.3, MARK, { ny: 3 });
+      s.word(0.24, 0.59, 1.05, body, { ny: 2 }); s.wordTop(-1.88, 1.5, body);
       return [[0.15, 0.29, -2.16], [-0.15, 0.29, -2.16]];
     },
     /** Tall and square with soft corners, an open bed, a roll bar with four lamps, a tailgate with the logo. */
@@ -273,7 +280,7 @@
       s.stick('back', 0, 0.815, 1.3, 0.325, LOGO, { nx: 1 });
       s.stick('back', 0, 0.48, 0.52, 0.166, plate, { nx: 1 });
       s.stick('front', 0, 0.78, 0.94, 0.26, GRILLE, { nx: 2 });
-      s.sides(0.28, 0.72, 0.4, 0.4, MARK, { ny: 2 });
+      s.word(0.2, 0.68, 1.1, body); s.wordTop(0.05, 1.1, body);
       return [[0.6, 0.3, -2.02], [-0.6, 0.3, -2.02]].map(e => { s.round(e[0], e[1], -1.92, 0.07, 2, -0.12, CHROME, BLACK, 7); return e; });
     },
     /** Small and round, two round tail lights, four lamps on the roof, mud flaps. */
@@ -295,7 +302,7 @@
       s.stick('back', 0, 0.56, 0.5, 0.16, plate, { nx: 1 });
       s.stick('back', 0, 0.83, 0.8, 0.2, LOGO, { nx: 4, ny: 2, off: 0.014 });
       s.stick('top', 0, 1.35, 0.42, 0.42, MARK, { ny: 2 });
-      s.sides(-0.05, 0.6, 0.42, 0.42, MARK, { ny: 2 });
+      s.word(-0.05, 0.6, 1.3, body); s.wordTop(-0.7, 1.1, body);
       return [[0.3, 0.24, -2.02], [-0.3, 0.24, -2.02]].map(e => { s.round(e[0], e[1], -1.9, 0.07, 2, -0.14, CHROME, BLACK, 7); return e; });
     },
     /** Long bonnet with a scoop, wide hips, two white stripes over everything, three lights on each side. */
@@ -312,7 +319,7 @@
       s.bar(0, 0.42, -2.03, 1.76, 0.17, 0.16, CHROME, { b: 0.05 }); s.bar(0, 0.4, 2.0, 1.72, 0.15, 0.16, CHROME, { b: 0.05 });
       s.both(k => { s.stick('top', k * 0.2, 1.36, 0.2, 1.24, WHITE, { nx: 1, ny: 5 }); s.stick('top', k * 0.2, -0.41, 0.2, 0.62, WHITE, { nx: 1, ny: 2 }); s.stick('top', k * 0.2, -1.92, 0.2, 0.26, WHITE, { nx: 1 }); s.pipe([[k * 0.93, 0.2, 0.6], [k * 0.95, 0.2, -0.72]], 0.06, CHROME, [0, 1, 0]); });
       s.stick('back', 0, 0.73, 1, 0.25, LOGO, { nx: 1 }); s.stick('back', 0, 0.55, 0.44, 0.14, plate, { nx: 1 });
-      s.sides(0.1, 0.56, 0.38, 0.38, MARK, { ny: 2 });
+      s.word(0.1, 0.56, 1.3, body);
       return [[0.62, 0.27, -2.12], [-0.62, 0.27, -2.12]].map(e => { s.round(e[0], e[1], -1.95, 0.085, 2, -0.17, CHROME, BLACK, 8); return e; });
     },
     /** One seat, wheels out in the open, a fin behind the helmet and a tall wing. */
@@ -333,7 +340,7 @@
       s.bar(0, 0.3, -1.95, 0.92, 0.2, 0.22, DARK, { b: 0.04 });
       s.bar(0, 0.71, -1.98, 0.34, 0.12, 0.12, TAIL, { b: 0.03 }); s.both(k => { s.bar(k * 0.8, 0.92, -2.1, 0.07, 0.5, 0.05, TAIL, { b: 0 }); s.round(k * 0.24, 0.46, 1.3, 0.07, 2, 0.12, DARK, HEAD, 7); s.stick('top', k * 0.12, 1.05, 0.09, 0.8, WHITE, { nx: 1, ny: 2 }); });
       s.stick('back', 0, 0.3, 0.46, 0.15, plate, { nx: 1 }); s.stick('back', 0, 0.93, 0.94, 0.235, LOGO, { nx: 1 });
-      s.stick('left', -1.2, 0.98, 0.3, 0.3, MARK, { nx: 1 }); s.stick('right', -1.2, 0.98, 0.3, 0.3, MARK, { nx: 1 });
+      s.word(-1.02, 0.92, 1.0, body, { nx: 1 }); s.wordTop(-1.84, 1.4, body);
       return [[0.17, 0.5, -2.1], [-0.17, 0.5, -2.1]].map(e => { s.round(e[0], e[1], -1.88, 0.09, 2, -0.2, CHROME, BLACK, 8); return e; });
     },
     /** Tall and round in two colours, a surfboard on the roof, a big rear window, small round lights. */
@@ -356,7 +363,7 @@
       s.stick('top', 0.12, -0.3, 0.09, 2.2, WHITE, { nx: 1, ny: 5 });
       s.stick('back', 0, 0.76, 0.88, 0.22, LOGO, { nx: 1 });
       s.stick('back', 0, 0.54, 0.46, 0.145, plate, { nx: 1 });
-      s.stick('front', 0, 0.74, 0.34, 0.34, MARK); s.sides(-0.05, 0.6, 0.44, 0.44, MARK, { ny: 2 });
+      s.stick('front', 0, 0.74, 0.34, 0.34, MARK); s.word(-0.05, 0.62, 1.3, body);
       return [[0.45, 0.24, -2.12], [-0.45, 0.24, -2.12]].map(e => { s.round(e[0], e[1], -1.96, 0.065, 2, -0.15, CHROME, BLACK, 7); return e; });
     },
   };
@@ -519,6 +526,8 @@
     ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(mx + mw / 2, my + mw / 2, mw / 2, 0, 7); ctx.fill();
     ctx.fillStyle = '#13234a'; ctx.beginPath(); ctx.arc(mx + mw / 2, my + mw / 2, mw / 2 - 7, 0, 7); ctx.fill();
     if (art.mark) ctx.drawImage(art.mark, mx + 18, my + 18, mw - 36, mw - 36);
+    if (art.logo) ctx.drawImage(art.logo, ...WORD);
+    if (navyLogo) ctx.drawImage(navyLogo, ...WORD_NAVY);
     box(GRILLE, 12, '#0e1526');
     ctx.fillStyle = '#94a3b8';
     for (let i = 0; i < 4; i++) ctx.fillRect(GRILLE[0] + 8, GRILLE[1] + 8 + i * 12, GRILLE[2] - 16, 4);
@@ -533,7 +542,7 @@
   }
 
   // --- Into the scene -----------------------------------------------------------------------------------------
-  let pictures = null, rack = null;      // the texture of all cars; the wheels made last
+  let pictures = null, rack = null, navyLogo = null;      // the texture of all cars; the wheels made last
 
   const made = new Map();
   /** A car's numbers for the mesh, kept: trying cars on in the lobby must not make the picture stop. */
@@ -558,7 +567,12 @@
     for (const [name, list, n] of [['position', a.position, 3], ['normal', a.normal, 3], ['tint', tint, 3], ['kind', a.kind, 3], ['uv', a.uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
     g.computeBoundingSphere();
     g.setDrawRange(0, a.near);
-    if (!pictures) { pictures = SH.stage3d.canvasTexture(THREE, 512, 512, paintPictures); pictures.premultiplyAlpha = true; pictures.anisotropy = 2; }
+    if (!pictures) {
+      const made = pictures = SH.stage3d.canvasTexture(THREE, 512, 512, paintPictures);
+      pictures.premultiplyAlpha = true; pictures.anisotropy = 2;
+      // The navy logo comes by itself: painted in when it is there, if these are still the pictures in use.
+      SH.stage3d.image?.(LIGHT_LOGO).then(img => { navyLogo = img; if (img && pictures === made) { made.image.getContext('2d').drawImage(img, ...WORD_NAVY); made.needsUpdate = true; } });
+    }
     const m = shader(THREE, CAR_VERT, CAR_FRAG), brake = { value: 0 };
     m.uniforms.uPic = { value: pictures }; m.uniforms.uBrake = brake;
     m.map = pictures;                    // so that SH.stage3d.dispose frees it

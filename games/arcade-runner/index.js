@@ -7,7 +7,7 @@ export default function defineGame() {
     aliases: ['arcade-runner'],
     category: 'arcade',
     order: 10,
-    label: 'After Hours Runner',
+    label: 'Midnight Runner',
     icon: '⚡',
     theme: { color: '#f472b6' },
     min: 1,

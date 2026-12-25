@@ -91,7 +91,7 @@
 .lobby-live .cabinet-bulbs::before, .lobby-live .cabinet-bulbs::after, .lobby-small-ready .cabinet-bulbs::before, .lobby-small-ready .cabinet-bulbs::after { animation: none; }
 .cabinet-games { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: calc(7 * var(--u)); }
 
-/* --- Game tiles: chunky arcade buttons in the game's colour --- */
+/* --- Game tiles: chunky arcade buttons in the game's colour (topics, and games without a picture) --- */
 :is(.host-screen:not(.in-game) #hostVotes, .phone-lobby) .lobby-game-option {
   position: relative; display: grid; grid-template-columns: calc(80 * var(--u)) minmax(0, 1fr) auto; align-items: center;
   gap: 0 calc(10 * var(--u)); min-width: 0; min-height: 0; margin: 0; padding: 0 calc(12 * var(--u)) calc(4 * var(--u)) calc(10 * var(--u));
@@ -151,6 +151,40 @@
 /* Four sections: the count alone, so the names keep their width. */
 .has-4 .tile-voter { display: none; }
 :is(.host-screen:not(.in-game) #hostVotes, .phone-lobby).has-4 .is-roomy .lobby-game-option { grid-template-columns: calc(72 * var(--u)) minmax(0, 1fr) auto; }
+
+/* --- Picture tiles: a game's action picture (client/tile.svg, 400x200, the action right of the
+   middle) with its name beside it, or under it on a poster. The game's colour runs along the foot. --- */
+.host-screen:not(.in-game) #hostVotes .cabinet .lobby-game-option.has-picture {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto; align-items: center; isolation: isolate;
+  padding: calc(6 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u)) calc(14 * var(--u));
+  background: var(--night); color: #fff; box-shadow: none;
+}
+.host-screen:not(.in-game) #hostVotes .cabinet .lobby-game-option.has-picture.is-selected { box-shadow: 0 0 0 calc(4 * var(--u)) #fff; }
+.cabinet .lobby-game-option.has-picture .tile-art { grid-area: auto; position: absolute; inset: 0; z-index: -1; contain: none; border-radius: inherit; overflow: hidden; }
+.cabinet .has-picture .tile-art img { position: absolute; top: 0; right: 0; width: 66%; height: 100%; max-width: none; object-fit: cover; object-position: center; }
+.cabinet .has-picture .tile-art::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(0deg, var(--game-color, var(--game-quiz)) calc(5 * var(--u)), transparent 0),
+    linear-gradient(90deg, var(--night) 34%, rgba(11, 21, 48, 0.55) 52%, rgba(11, 21, 48, 0) 72%);
+}
+.cabinet .has-picture .tile-text { max-width: 62%; text-shadow: 0 calc(2 * var(--u)) calc(3 * var(--u)) var(--night); }
+:is(.host-screen #hostVotes, .phone-lobby) .cabinet .has-picture .lobby-game-name { font-size: calc(24 * var(--u)); }
+:is(.host-screen #hostVotes, .phone-lobby) .cabinet .has-picture .lobby-game-description { color: #dce3f2; font-weight: 600; }
+.cabinet .has-picture .tile-votes { align-self: start; margin-top: calc(4 * var(--u)); }
+:is(.host-screen #hostVotes, .phone-lobby).has-4 .cabinet .has-picture .lobby-game-name { font-size: calc(19 * var(--u)); -webkit-line-clamp: 1; }
+:is(.host-screen #hostVotes, .phone-lobby).has-4 .cabinet .has-picture .lobby-game-description { font-size: calc(13 * var(--u)); }
+/* Posters: the picture on top, the words under it. */
+.host-screen:not(.in-game) #hostVotes .cabinet:is(.is-big, .is-roomy) .lobby-game-option.has-picture { align-items: end; padding: calc(12 * var(--u)) calc(14 * var(--u)) calc(15 * var(--u)) calc(16 * var(--u)); }
+.cabinet:is(.is-big, .is-roomy) .has-picture .tile-art img { width: 100%; height: 68%; max-height: calc(210 * var(--u)); object-position: 62% center; }
+.cabinet:is(.is-big, .is-roomy) .has-picture .tile-art::after {
+  background: linear-gradient(0deg, var(--game-color, var(--game-quiz)) calc(5 * var(--u)), transparent 0),
+    linear-gradient(0deg, var(--night) 32%, rgba(11, 21, 48, 0.6) 48%, rgba(11, 21, 48, 0) 68%);
+}
+.cabinet:is(.is-big, .is-roomy) .has-picture .tile-text { max-width: none; }
+:is(.host-screen #hostVotes, .phone-lobby) .cabinet.is-big .has-picture .lobby-game-name { font-size: calc(32 * var(--u)); }
+:is(.host-screen #hostVotes, .phone-lobby):not(.has-4) .cabinet.is-roomy .has-picture .lobby-game-name { font-size: calc(26 * var(--u)); }
+:is(.host-screen #hostVotes, .phone-lobby) .cabinet.is-dense .has-picture .lobby-game-name { font-size: calc(20 * var(--u)); }
+.cabinet.is-double .has-picture .tile-art { display: block; }
 
 /* --- Quiz topics --- */
 #hostVotes.is-topics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: calc(14 * var(--u)); }
@@ -281,6 +315,21 @@
 .phone-lobby .is-big .tile-text, .phone-lobby.is-topics .tile-text { grid-area: 2 / 1 / 3 / 3; align-self: end; }
 .phone-screen :is(#voteList, #categoryList).phone-lobby .is-big .lobby-game-name { font-size: 21px; }
 .phone-lobby .is-big .tile-voter { display: none; }
+
+/* Picture tiles on a phone: taller, so more of the picture shows. */
+.phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet .lobby-game-option.has-picture {
+  min-height: 84px; grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto; align-items: center; isolation: isolate;
+  padding: 8px 10px 12px 13px; background: var(--night); color: #fff; box-shadow: none;
+}
+.phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet .lobby-game-option.has-picture.is-selected { box-shadow: 0 0 0 3px #fff; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet:is(.is-big, .is-roomy) .lobby-game-option.has-picture { min-height: 178px; align-items: end; padding: 12px 10px 15px 12px; }
+.phone-lobby .cabinet:is(.is-big, .is-roomy) .has-picture .tile-art img { height: 58%; }
+.phone-lobby .cabinet:is(.is-big, .is-roomy) .has-picture :is(.tile-text, .tile-votes) { grid-area: auto; }
+.phone-lobby .cabinet:is(.is-big, .is-roomy) .has-picture .tile-votes { align-self: start; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet .has-picture .lobby-game-name { font-size: 21px; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet.is-big .has-picture .lobby-game-name { font-size: 23px; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby .cabinet .lobby-game-option.has-picture:disabled { background: var(--night-raised); color: var(--night-muted); }
+.phone-lobby .cabinet .lobby-game-option.has-picture:disabled .tile-art { opacity: 0.3; filter: grayscale(1); }
 
 .phone-lobby.is-topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
 .phone-screen :is(#voteList, #categoryList).phone-lobby.is-topics .lobby-game-option { min-height: 104px; grid-template-rows: 44px 1fr; gap: 6px; padding: 10px 10px 13px 12px; }

@@ -77,13 +77,13 @@ All eleven lobby games below are built in and discovered automatically at startu
 | 🃏 **Blackjack** | 1–8 | — | Place bets, hit, stand, split, or double down against the dealer to 21. |
 | 🤠 **Texas Hold'em** | 1–8 | Up to 5 | No-Limit Hold'em with community cards on the TV and private hole cards on your phone. |
 | 🔮 **Tilt-Ball Arena** | 1–8 | Up to 5 | Tilt your phone (gyro or touch stick) to knock opponents off a shrinking 60 FPS TV arena. |
-| 🎾 **Small Hours Tennis** | 1–2 | 1 | Swing your phone like a racket to rally and smash in a 1v1 match on the TV. |
-| ⚡ **After Hours Runner** | 1–4 | Up to 3 | Race the night road: dodge walls and barrels, run on truck roofs, bump your rivals, and collect H-O-U-R-S letters. Tap or raise the phone to jump. |
-| 🏓 **Small Hours Ping Pong** | 1–2 | 1 | Your phone is the racket: turn it, brush the ball for spin, and feel every hit. First to 11, split screen for two or the whole TV against the AI. |
+| 🎾 **Tennis** | 1–2 | 1 | Swing your phone like a racket to rally and smash in a 1v1 match on the TV. |
+| ⚡ **Midnight Runner** | 1–4 | Up to 3 | Race the night road: dodge walls and barrels, run on truck roofs, bump your rivals, and collect H-O-U-R-S letters. Tap or raise the phone to jump. |
+| 🏓 **Ping Pong** | 1–2 | 1 | Your phone is the racket: turn it, brush the ball for spin, and feel every hit. First to 11, split screen for two or the whole TV against the AI. |
 
 Solo players automatically get AI seats from the robot cast (**Nova-7**, **Glitch**, **Prof. Byte**, **Turbo**, and **Echo**), complete with animated TV vector rigs and in-game quips. Bots fill empty seats cleanly and never earn session points.
 
-Experimental / hidden games included in `games/` (`Small Hours Racing`, `Secret Agent`, `Bluff Quiz`, `Freeze!`, `Högt/Lågt`, `Uno`, the `Sensor Lab` telemetry tool, and the `Stroke Lab` recorder for table tennis strokes) stay out of the public lobby unless toggled in `/admin`.
+Experimental / hidden games included in `games/` (`Racing`, `Secret Agent`, `Bluff Quiz`, `Freeze!`, `Högt/Lågt`, `Uno`, the `Sensor Lab` telemetry tool, and the `Stroke Lab` recorder for table tennis strokes) stay out of the public lobby unless toggled in `/admin`.
 
 ---
 

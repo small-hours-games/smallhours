@@ -7,7 +7,7 @@ export default function defineGame() {
     aliases: ['arcade-ping-pong'],
     category: 'arcade',
     order: 11,
-    label: 'Small Hours Ping Pong',
+    label: 'Ping Pong',
     icon: '🏓',
     theme: { color: '#ff5c4d' },
     min: 2,

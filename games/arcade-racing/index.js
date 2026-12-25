@@ -6,7 +6,7 @@ export default function defineGame() {
     id: 'arcade-racing',
     category: 'arcade',
     order: 7,
-    label: 'Small Hours Racing',
+    label: 'Racing',
     icon: '🏎️',
     theme: { color: '#facc15' },
     hidden: true, // until the driving has been approved on real phones and the TV

@@ -10,9 +10,9 @@ function shGame(type) {
 // (dev tools, for example) goes in "More games", so it always shows somewhere.
 var SH_SECTIONS = [
   { id: 'quiz', title: 'Quiz games', hint: 'Answer on your phone', color: '#38bdf8' },
-  { id: 'card', title: 'Card games', hint: 'Your hand is on your phone', color: '#fb7185' },
   { id: 'arcade', title: 'Action games', hint: 'Your phone is the controller', color: '#c084fc' },
   { id: 'party', title: 'Party games', hint: 'Talk, bluff and laugh', color: '#4ade80' },
+  { id: 'card', title: 'Card games', hint: 'Your hand is on your phone', color: '#fb7185' },
   { id: 'more', title: 'More games', hint: '', color: '#facc15' },
 ];
 
@@ -55,13 +55,13 @@ function shCategoryLabel(name) {
 
 var SH_TOPIC_COLORS = ['#38bdf8', '#a78bfa', '#fb7185', '#facc15', '#34d399', '#fb923c', '#2dd4bf', '#f472b6'];
 
-/** One game or topic. t: type, tile or art, label, text, color, count, leading, faces, and on a
+/** One game or topic. t: type, tile (the game's action picture, which fills it) or art, label, text, color, count, leading, faces, and on a
     phone attrs (makes it a button) and mine. */
 function shLobbyTile(t) {
   const color = /^#[0-9a-f]{6}$/i.test(t.color || '') ? ' style="--game-color:' + t.color + '"' : '';
   const tag = t.attrs ? 'button' : 'div';
   const flag = t.mine ? '✓ Your vote' : t.leading ? 'Most picked' : '';
-  return '<' + tag + ' class="lobby-game-option' + ((t.attrs ? t.mine : t.leading) ? ' is-selected' : '') + '" data-game="' + escapeHtml(t.type) + '"' +
+  return '<' + tag + ' class="lobby-game-option' + (t.tile ? ' has-picture' : '') + ((t.attrs ? t.mine : t.leading) ? ' is-selected' : '') + '" data-game="' + escapeHtml(t.type) + '"' +
     (t.attrs ? ' aria-pressed="' + !!t.mine + '" ' + t.attrs : '') + color + '>' +
     '<span class="tile-art" aria-hidden="true">' + (t.tile ? '<img src="' + escapeHtml(t.tile) + '" alt="">' : escapeHtml(t.art)) + '</span>' +
     '<span class="tile-text"><span class="lobby-game-name">' + escapeHtml(t.label) + '</span>' +

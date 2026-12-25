@@ -24,14 +24,17 @@ const seatsOf = html => html.split('<li class="lobby-seat').slice(1);
 const player = i => ({ playerId: 'p' + i, username: 'Player ' + i, avatar: '🦊' });
 
 describe('Arcade lobby on the TV', () => {
-  it('groups the games in quiz, card and action cabinets, and loses none', () => {
+  it('groups the games in quiz, action and card cabinets, cards last, and loses none', () => {
     const { elements, context } = tvLobby({ players: [], lobby: {} });
     context.renderHostVotes();
     const cabinets = elements.hostVotes.innerHTML.split('<section class="cabinet').slice(1);
-    expect(cabinets.map(c => c.match(/<h3>(.*?)<\/h3>/)[1])).toEqual(['Quiz games', 'Card games', 'Action games']);
+    expect(cabinets.map(c => c.match(/<h3>(.*?)<\/h3>/)[1])).toEqual(['Quiz games', 'Action games', 'Card games']);
     expect(cabinets[0]).toContain('data-game="music-quiz"');
-    expect(cabinets[1]).toContain('data-game="card-palace"');
-    expect(cabinets[2]).toContain('data-game="tilt-ball"');
+    expect(cabinets[1]).toContain('data-game="tilt-ball"');
+    expect(cabinets[2]).toContain('data-game="card-palace"');
+    // A game with a picture gets a picture tile, named without the brand.
+    expect(cabinets[1]).toContain('class="lobby-game-option has-picture" data-game="tennis"');
+    expect(elements.hostVotes.innerHTML).not.toMatch(/lobby-game-name">Small ?hours/i);
     const shown = publicGames().filter(g => g.hasUi);
     expect(elements.hostVotes.innerHTML.match(/data-game="/g)).toHaveLength(shown.length);
   });

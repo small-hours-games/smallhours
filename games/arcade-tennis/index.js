@@ -7,7 +7,7 @@ export default function defineGame() {
     aliases: ['arcade-tennis'],
     category: 'arcade',
     order: 9,
-    label: 'Small Hours Tennis',
+    label: 'Tennis',
     icon: '🎾',
     theme: { color: '#a3e635' },
     min: 2,
