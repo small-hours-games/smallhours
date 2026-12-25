@@ -170,6 +170,7 @@
       end.ballShade = app.arena.spot(0.12, 0.55);
       // The player: their lobby avatar behind the table. You see your rival, not yourself.
       const rig = (end.bot && SH.aiRobotRig && SH.aiRobotRig(THREE, nameOf(id))) || SH.avatarRig(THREE, avatarOf(id), { smooth: true });
+      if (rig.robotKind === 'boot') window.SH_PONG_SWEATER.wearSweater(THREE, rig);
       if (rig.armR) rig.armR.visible = false;
       end.body = SH.toon.bake(THREE, rig, { material: SH.toon.material(THREE, { rim: SIDES[i] }) });
       end.body.group.scale.setScalar(1.02);
@@ -392,8 +393,9 @@
       const hand = stage === 'play' ? match.ends[v.i].hand : v.play.hand;
       v.lookX += (Math.max(-0.5, Math.min(0.5, hand.blade[0])) * 0.34 - v.lookX) * (1 - Math.exp(-dt * 4));
       v.punch = Math.max(0, v.punch - dt * 3);
-      v.camera.position.set(v.lookX, 1.72 + Math.sin(v.punch * 9) * 0.012 * v.punch, 3.12 - v.punch * 0.07);
-      v.camera.rotation.set(views.length > 1 ? -0.235 : -0.23, v.lookX * 0.16, 0);
+      const split = views.length > 1;                // half a screen: not as far back, or the ball gets small
+      v.camera.position.set(v.lookX, (split ? 1.79 : 1.84) + Math.sin(v.punch * 9) * 0.012 * v.punch, (split ? 3.45 : 3.72) - v.punch * 0.07);
+      v.camera.rotation.set(split ? -0.235 : -0.23, v.lookX * 0.16, 0);
       v.camera.updateWorldMatrix(true, false);
       app.arena.faceTrail(app.spark.setFromMatrixPosition(v.camera.matrixWorld));
       renderer.setViewport(i * w, 0, w, tall);
