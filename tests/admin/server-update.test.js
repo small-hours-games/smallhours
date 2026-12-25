@@ -43,7 +43,7 @@ describe('server updater', () => {
       running: { version: '1.0.0', commit: RUNNING },
       latest: { sha: NEWER, version: '9.9.9', title: 'feat: shiny' },
     });
-    expect(gh.calls[0]).toContain('/workflows/docker-dev.yml/runs?branch=dev&status=success');
+    expect(gh.calls[0]).toContain('/workflows/docker-dev.yml/runs?status=success');
     await u.status();
     expect(gh.calls).toHaveLength(2);
     t = 6 * 60 * 1000;
@@ -51,6 +51,23 @@ describe('server updater', () => {
     expect(gh.calls).toHaveLength(4);
     await u.status({ refresh: true });
     expect(gh.calls).toHaveLength(6);
+  });
+
+  it('never offers an older version as an update', async () => {
+    const offers = async (running, newest) => (await createServerUpdater({ dir, buildInfo: { version: running, commit: RUNNING }, fetchImpl: fakeGithub({ version: newest }).fetchImpl }).status()).updateAvailable;
+    expect(await offers('2.62.0', '2.61.0')).toBe(false);
+    expect(await offers('2.9.0', '2.10.0')).toBe(true);
+    expect(await offers('2.62.0', '2.62.0')).toBe(true);   // same version, another commit
+  });
+
+  it('looks at main builds only for production, and both images know which one they are', async () => {
+    const gh = fakeGithub();
+    await createServerUpdater({ dir, channel: 'main', buildInfo: { version: '1.0.0', commit: RUNNING }, fetchImpl: gh.fetchImpl }).status();
+    expect(gh.calls[0]).toContain('/workflows/docker.yml/runs?branch=main&status=success');
+    for (const [file, channel] of [['Dockerfile', 'main'], ['Dockerfile.dev', 'dev']]) {
+      const text = await fs.readFile(new URL(`../../${file}`, import.meta.url), 'utf8');
+      expect(text).toMatch(new RegExp(`^ARG BUILD_CHANNEL=${channel}\\nENV BUILD_CHANNEL=\\$BUILD_CHANNEL$`, 'm'));
+    }
   });
 
   it('is up to date when GitHub has the same commit, and survives GitHub failing', async () => {

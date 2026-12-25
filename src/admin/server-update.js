@@ -13,7 +13,16 @@ export const DEFAULT_ADMIN_DIR = fileURLToPath(new URL('../../data/admin/', impo
 export const REQUEST_FILE = 'update-request.json';
 export const STATUS_FILE = 'update-status.json';
 const REPO = 'small-hours-games/smallhours';
-const WORKFLOWS = { main: 'docker.yml', dev: 'docker-dev.yml' };
+// The :dev image is built from pushes to dev and to main, so its newest build counts whatever the branch.
+const BUILDS = { main: 'docker.yml/runs?branch=main&', dev: 'docker-dev.yml/runs?' };
+
+/** True when version a is lower than b. False when either is not a plain x.y.z. */
+function isOlder(a, b) {
+  const [x, y] = [a, b].map(v => /^(\d+)\.(\d+)\.(\d+)$/.exec(v || '')?.slice(1).map(Number));
+  if (!x || !y) return false;
+  const i = x.findIndex((n, k) => n !== y[k]);
+  return i >= 0 && x[i] < y[i];
+}
 
 export function updateChannel(env = process.env) {
   const c = String(env.UPDATE_CHANNEL || env.BUILD_CHANNEL || 'main').trim();
@@ -50,7 +59,7 @@ export function createServerUpdater({
     if (!refresh && cache && now() - cache.at < cacheMs) return cache.value;
     let value;
     try {
-      const runs = await getJson(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOWS[channel]}/runs?branch=${channel}&status=success&per_page=1`);
+      const runs = await getJson(`https://api.github.com/repos/${REPO}/actions/workflows/${BUILDS[channel]}status=success&per_page=1`);
       const run = runs.workflow_runs?.[0];
       if (!run) throw new Error('no successful image build found');
       let version = null;
@@ -80,7 +89,7 @@ export function createServerUpdater({
   async function status({ rooms = 0, players = 0, games = 0, refresh = false } = {}) {
     const newest = await latest({ refresh });
     const running = { version: buildInfo.version, commit: buildInfo.commit, builtAt: buildInfo.builtAt };
-    const updateAvailable = Boolean(newest.sha && running.commit && newest.sha !== running.commit);
+    const updateAvailable = Boolean(newest.sha && running.commit && newest.sha !== running.commit && !isOlder(newest.version, running.version));
     return {
       channel,
       running,
