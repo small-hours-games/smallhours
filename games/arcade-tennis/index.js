@@ -12,12 +12,12 @@ export default function defineGame() {
     theme: { color: '#a3e635' },
     min: 2,
     max: 2,
-    blurb: '1v1 • Swing your phone like a racket to rally and smash!',
-    tagline: 'swing your phone like a racket',
-    soloBlurb: 'Solo vs AI • Swing your phone like a racket!',
+    blurb: '1v1 • Your phone is the racket. Split screen: rally, lob and smash!',
+    tagline: 'your phone is the racket',
+    soloBlurb: 'Solo vs AI • Your phone is the racket!',
     music: true,
     roundCountdown: false,
-    // TV physics drives bot_1 at 60 FPS; engine bot hook stays idle.
+    // The TV plays the AI player; the engine's bot hook stays idle.
     ai: { default: 1, max: 1, choose: () => null },
   };
 }

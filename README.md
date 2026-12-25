@@ -77,7 +77,7 @@ All eleven lobby games below are built in and discovered automatically at startu
 | 🃏 **Blackjack** | 1–8 | — | Place bets, hit, stand, split, or double down against the dealer to 21. |
 | 🤠 **Texas Hold'em** | 1–8 | Up to 5 | No-Limit Hold'em with community cards on the TV and private hole cards on your phone. |
 | 🔮 **Tilt-Ball Arena** | 1–8 | Up to 5 | Tilt your phone (gyro or touch stick) to knock opponents off a shrinking 60 FPS TV arena. |
-| 🎾 **Tennis** | 1–2 | 1 | Swing your phone like a racket to rally and smash in a 1v1 match on the TV. |
+| 🎾 **Tennis** | 1–2 | 1 | Your phone is the racket: glass is forehand, the back is backhand. Time the ball to place it, shape the swing for topspin, slice or a lob. Night stadium, clay by the sea or a city square; split screen for two or the whole TV against the AI. |
 | ⚡ **Midnight Runner** | 1–4 | Up to 3 | Race the night road: dodge walls and barrels, run on truck roofs, bump your rivals, and collect H-O-U-R-S letters. Tap or raise the phone to jump. |
 | 🏓 **Ping Pong** | 1–2 | 1 | Your phone is the racket: turn it, brush the ball for spin, and feel every hit. First to 11, split screen for two or the whole TV against the AI. |
 

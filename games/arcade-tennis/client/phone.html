@@ -1,54 +1,31 @@
 <div class="section" id="tennisSection">
-  <div class="tn-phone-wrap">
-    <div class="tn-phone-brand-bar">
-      <img src="/images/smallhours-logo.svg" alt="Smallhours" class="tn-brand-logo" /><span>Tennis</span>
+  <div id="tnPad" class="tn-pad" data-step="aim">
+    <svg class="tn-handle" viewBox="0 0 390 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M96 6C128 66 156 92 163 138M294 6C262 66 234 92 227 138" fill="none" stroke="#0b1530" stroke-width="26" />
+      <path d="M96 6C128 66 156 92 163 138M294 6C262 66 234 92 227 138" fill="none" stroke="#facc15" stroke-width="5" />
+      <path d="M140 126q55-18 110 0v104H140z" fill="#0b1530" />
+      <path d="M140 143h27.5v11H140z" fill="#38bdf8" /><path d="M167.5 143H195v11h-27.5z" fill="#a78bfa" /><path d="M195 143h27.5v11H195z" fill="#fb7185" /><path d="M222.5 143H250v11h-27.5z" fill="#facc15" />
+      <path d="M140 160h110v70H140z" fill="#f1f5f9" />
+      <path d="M140 188l110-22M140 212l110-22M140 236l110-22" stroke="#b6c2d6" stroke-width="3" />
+    </svg>
+    <div class="tn-head" aria-hidden="true"><i></i></div>
+    <div id="tnFlash" class="tn-flash" aria-hidden="true"></div>
+    <div class="tn-tools">
+      <button type="button" id="tnSkip" class="tn-tool tn-skip" hidden>Skip</button>
+      <button type="button" id="tnCentre" class="tn-tool" hidden>Centre again</button>
     </div>
-    <div class="tn-phone-header">
-      <div class="tn-phone-me">
-        <span id="tnMyAvatar" class="tn-avatar"></span>
-        <div class="min-w-0">
-          <div id="tnMyName" class="font-bold text-white text-sm truncate">Player</div>
-          <div id="tnStatusText" class="text-xs text-sky-300 truncate">Swing your phone to hit!</div>
+    <div class="tn-copy">
+      <div id="tnScore" class="tn-score" hidden>
+        <div id="tnGames" class="tn-games"></div>
+        <div class="tn-tallies">
+          <div id="tnMine" class="tn-tally tn-mine"><b id="tnMyPoints">0</b><span>You</span></div>
+          <div id="tnTheirs" class="tn-tally"><b id="tnRivalPoints">0</b><span id="tnRivalName"></span></div>
         </div>
       </div>
-      <div class="text-right shrink-0">
-        <div id="tnScorePill" class="text-lg font-black text-yellow-400">0 – 0</div>
-        <div class="flex items-center justify-end gap-1.5">
-          <span id="tnLinkPill" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">WS</span>
-          <span id="tnGamesPill" class="text-[11px] text-slate-400">Games: 0 – 0</span>
-        </div>
+      <div class="tn-words" role="status">
+        <div id="tnTitle" class="tn-title">Get ready</div>
+        <div id="tnHint" class="tn-hint"></div>
       </div>
     </div>
-
-    <div class="tn-action-grid">
-      <button id="tnTossBtn" type="button" class="py-2.5 px-4 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-xs">
-        🎾 Toss / Serve
-      </button>
-      <button id="tnCentreBtn" type="button" class="py-2.5 px-4 rounded-xl bg-slate-800 text-slate-100 font-bold text-xs">Centre again</button>
-    </div>
-
-    <div id="tnRacketPad" class="tn-racket-pad">
-      <div class="tn-phone-court-bg" aria-hidden="true"></div>
-      <div class="tn-pad-copy">
-        <div class="tn-phone-ball-stage" aria-hidden="true">
-          <div class="tn-css-ball-shadow"></div>
-          <div class="tn-css-ball"></div>
-        </div>
-        <div class="font-extrabold text-sm">Swing Phone 1:1 or Swipe!</div>
-        <div id="tnSensorReadout" class="text-xs text-slate-300 mt-1">Swing your phone like a racket</div>
-      </div>
-    </div>
-
-    <div class="tn-shot-row">
-      <button type="button" class="tn-shot-btn active" data-tn-shot="auto">Auto</button>
-      <button type="button" class="tn-shot-btn" data-tn-shot="topspin">Topspin</button>
-      <button type="button" class="tn-shot-btn" data-tn-shot="slice">Slice</button>
-      <button type="button" class="tn-shot-btn" data-tn-shot="lob">Lob</button>
-      <button type="button" class="tn-shot-btn" data-tn-shot="smash">Smash</button>
-    </div>
-    <p class="tn-swing-help text-xs text-slate-300 text-center mt-3 leading-relaxed">
-      Screen up = forehand · screen down = backhand<br>
-      Swing up to lob · chop down to slice · hit down hard to smash
-    </p>
   </div>
 </div>

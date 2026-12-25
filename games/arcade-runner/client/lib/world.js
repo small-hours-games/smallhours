@@ -4,7 +4,7 @@
 //
 // Scenery that repeats is one mesh per kind and is scrolled in the vertex shader with uScroll:
 // nothing is moved from JavaScript. Large areas are coloured per vertex; on a TV chip it is the
-// pixels that cost (see lib/arena.js in Tennis).
+// pixels that cost (see tv-lib/arena.js in Tennis).
 (function () {
   'use strict';
 

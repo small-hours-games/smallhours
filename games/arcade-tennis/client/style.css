@@ -1,207 +1,111 @@
-/* Small Hours Tennis — Responsive Grid Layout & CSS Court/Ball Animations */
-
-@keyframes tnBallBounce {
-  0%, 100% { transform: translate(-50%, 0) scale(1, 1); }
-  45% { transform: translate(-50%, -26px) scale(0.95, 1.06); }
-  50% { transform: translate(-50%, -28px) scale(1, 1); }
-  92% { transform: translate(-50%, 2px) scale(1.12, 0.88); }
-}
-
-@keyframes tnBallShadow {
-  0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.48; }
-  50% { transform: translateX(-50%) scale(0.55); opacity: 0.2; }
-}
-
-@keyframes tnSwingPulse {
-  0% { box-shadow: 0 0 0 0 rgba(223, 255, 0, 0.65); }
-  100% { box-shadow: 0 0 0 24px rgba(223, 255, 0, 0); }
-}
-
-/* TV: the stadium fills the screen; score and calls are part of it (client/lib/arena.js). */
-.tn-tv,
-.tn-stage {
-  width: 100%;
-  height: 100%;
-}
-
-.tn-tv { background: #0b1530; }
-
-.tn-stage { position: relative; }
-
-/* Phone Racket Responsive Grid UI */
-.tn-phone-brand-bar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 6px 16px;
-  border-radius: 999px;
-  background: #0b1530;
-  border-bottom: 3px solid #facc15;
-  color: #facc15;
-  font-family: 'Fredoka', sans-serif;
-  font-size: 1.05rem;
-  font-weight: 700;
-  justify-self: center;
-}
-
-.tn-phone-wrap {
-  display: grid;
-  grid-template-rows: auto auto auto minmax(190px, 1fr) auto;
-  gap: 8px;
-  padding: 4px 0;
-}
-
-.tn-phone-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: #13234a;
-  border: 2px solid #34467a;
-}
-
-.tn-phone-me {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.tn-action-grid {
-  display: grid;
-  gap: 8px;
-}
-
-.tn-racket-pad {
-  position: relative;
-  min-height: 210px;
-  border-radius: 22px;
+/* Small Hours Tennis. The phone is a racket: the glass is its red string bed, for everybody, a grip below,
+   lying on a blue court. Nothing on it moves by itself: the sensors come first. */
+.tn-pad {
+  --tn-ink: #0b1530;
+  --tn-sun: #facc15;
+  position: fixed;
+  inset: 64px 0 0;
+  z-index: 20;
   overflow: hidden;
-  background: linear-gradient(180deg, #4338a8 0%, #0b1530 100%);
-  border: 2px solid #38bdf8;
-  display: grid;
-  place-items: center;
+  contain: strict;
+  background: linear-gradient(90deg, transparent 0 14%, #fff 14% 15.6%, transparent 15.6%), #2c68cc;
+  color: #fff;
+  font-family: 'Fredoka', sans-serif;
+  text-align: center;
   touch-action: none;
   user-select: none;
-  color: #e2e8f0;
-  text-align: center;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.tn-racket-pad.swinging {
-  animation: tnSwingPulse 0.35s ease-out;
-}
+.tn-handle { position: absolute; left: 0; bottom: 0; width: 100%; height: 32%; }
 
-/* CSS Perspective Court inside Phone Pad */
-.tn-phone-court-bg {
+/* The head: frame, a yellow line in it, and red glass with strings. The strings are clear at the rim and
+   step back in the middle, where the words are. One still picture. */
+.tn-head {
   position: absolute;
-  inset: 14px 20px;
-  border: 2px solid rgba(255, 255, 255, 0.45);
-  border-radius: 8px;
-  background: #1d86dd;
-  transform: perspective(360px) rotateX(26deg);
-  pointer-events: none;
+  inset: 40px 6px 21%;
+  border: 13px solid var(--tn-ink);
+  border-radius: 50% / 47% 47% 53% 53%;
+  background: radial-gradient(ellipse at 50% 42%, #e23142, #bd1626 78%);
+  box-shadow: inset 0 0 0 4px var(--tn-sun);
 }
-
-.tn-phone-court-bg::before {
-  content: '';
+.tn-head i {
   position: absolute;
-  left: -4px;
-  right: -4px;
-  top: 50%;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+  inset: 4px;
+  border-radius: inherit;
+  background: radial-gradient(ellipse 50% 42% at 50% 50%, #d92a3b 68%, rgba(217, 42, 59, 0) 100%),
+    repeating-linear-gradient(90deg, rgba(255, 240, 225, 0.62) 0 2px, transparent 2px 20px) 50% 0,
+    repeating-linear-gradient(0deg, rgba(255, 240, 225, 0.62) 0 2px, transparent 2px 20px);
 }
 
-.tn-phone-court-bg::after {
-  content: '';
+/* As high as the head, so the words sit in the middle of the strings */
+.tn-copy { position: absolute; inset: 53px 34px calc(21% + 13px); display: flex; flex-direction: column; justify-content: center; }
+
+.tn-score[hidden] { display: none; }
+.tn-games { min-height: 1.6rem; margin-bottom: 4px; font-size: 1.1rem; font-weight: 600; }
+.tn-tallies { display: flex; justify-content: center; align-items: flex-end; gap: 6vw; }
+.tn-tally { min-width: 0; max-width: 47%; }
+.tn-tally b { display: block; font-size: min(17vw, 10vh); font-weight: 700; line-height: 0.95; font-variant-numeric: tabular-nums; }
+.tn-mine b { font-size: min(33vw, 19vh); }
+.tn-tally span { display: inline-block; max-width: 100%; margin-top: 6px; padding: 3px 12px; overflow: hidden; border-radius: 99px; font-size: 1.1rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* Who serves */
+.tn-tally[data-serving="true"] span { background: var(--tn-sun); color: var(--tn-ink); }
+
+/* Always the same height, so the score never jumps */
+.tn-words { height: 7.4rem; margin-top: 12px; }
+.tn-title { font-size: 2.2rem; font-weight: 700; line-height: 1.1; text-wrap: balance; }
+.tn-pad[data-tone="sun"] .tn-title { color: #ffe45c; }
+.tn-hint { margin: 6px auto 0; max-width: 17rem; font-size: 1.2rem; font-weight: 500; line-height: 1.25; text-wrap: balance; }
+
+/* Out of the thumb's way, in the corners beside the tip */
+.tn-tools { position: absolute; z-index: 1; inset: 12px 12px auto; display: flex; justify-content: flex-end; gap: 10px; }
+.tn-tool { min-height: 48px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--tn-ink); color: #fff; font: inherit; font-size: 1.05rem; font-weight: 600; touch-action: manipulation; }
+.tn-tool[hidden] { display: none; }
+.tn-tools #tnCentre { box-shadow: 0 0 0 2px #fff; }
+.tn-skip { margin-right: auto; background: #fff; color: var(--tn-ink); }
+.tn-skip:disabled { opacity: 0.6; }
+.tn-tool:focus-visible { outline: 3px solid var(--tn-sun); outline-offset: 2px; }
+
+/* The ball on the strings, where it met them */
+.tn-flash {
   position: absolute;
-  left: 50%;
-  top: 22%;
-  bottom: 22%;
-  width: 2px;
-  background: rgba(255, 255, 255, 0.45);
-  transform: translateX(-50%);
+  left: 0;
+  top: 0;
+  width: 150px;
+  height: 150px;
+  margin: -75px 0 0 -75px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #f6ff8a 0 30%, #d9f22e 52%, rgba(217, 242, 46, 0.45) 62%, transparent 70%);
+  opacity: 0;
+  will-change: transform, opacity;
 }
 
-.tn-phone-ball-stage {
-  position: relative;
-  height: 54px;
-  width: 64px;
-  margin: 0 auto 4px;
-  pointer-events: none;
+/* A small phone */
+@media (max-height: 640px) {
+  .tn-words { height: 6.2rem; margin-top: 6px; }
+  .tn-title { font-size: 1.75rem; }
+  .tn-hint { font-size: 1.05rem; }
+  .tn-games, .tn-tally span { font-size: 0.95rem; }
 }
 
-.tn-css-ball {
-  position: absolute;
-  left: 50%;
-  bottom: 10px;
-  width: 30px;
-  height: 30px;
-  border-radius: 999px;
-  background: radial-gradient(circle at 32% 30%, #fef9c3, #dfff00 58%, #65a30d 100%);
-  box-shadow: inset -4px -4px 8px rgba(0, 0, 0, 0.25), 0 4px 14px rgba(223, 255, 0, 0.45);
-  animation: tnBallBounce 1.15s cubic-bezier(0.38, 0.04, 0.68, 0.96) infinite;
+/* Held sideways there is no room for a racket: score and words side by side on its strings. */
+@media (max-height: 460px) and (orientation: landscape) {
+  .tn-handle { display: none; }
+  .tn-head { inset: -30% -8%; border-radius: 0; border-width: 0; box-shadow: none; }
+  .tn-copy { inset: 64px 5vw 10px; flex-direction: row; align-items: center; justify-content: space-evenly; }
+  .tn-games { margin: 0; }
+  .tn-tallies { gap: 5vw; }
+  .tn-tally { max-width: 24vw; }
+  .tn-tally b { font-size: 17vh; }
+  .tn-mine b { font-size: 28vh; }
+  .tn-words { display: flex; flex-direction: column; justify-content: center; width: 42vw; height: auto; margin: 0; }
 }
 
-.tn-css-ball::after {
-  content: '';
-  position: absolute;
-  inset: 3px;
-  border-radius: 999px;
-  border: 2px dashed rgba(255, 255, 255, 0.65);
-}
+/* TV */
+.tn-tv, .tn-stage { position: relative; width: 100%; height: 100%; }
+.tn-tv { background: #080b1c; overflow: hidden; font-family: 'Fredoka', sans-serif; color: #fff; }
 
-.tn-css-ball-shadow {
-  position: absolute;
-  left: 50%;
-  bottom: 4px;
-  width: 28px;
-  height: 7px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.55);
-  animation: tnBallShadow 1.15s cubic-bezier(0.38, 0.04, 0.68, 0.96) infinite;
-}
-
-.tn-pad-copy {
-  position: relative;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.tn-shot-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-}
-
-@media (max-width: 360px) {
-  .tn-shot-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.tn-shot-btn {
-  padding: 10px 6px;
-  border-radius: 12px;
-  background: #13234a;
-  color: #dbe4ff;
-  font-family: 'Fredoka', sans-serif;
-  font-weight: 600;
-  font-size: 0.9rem;
-  border: 2px solid #34467a;
-  transition: transform 0.12s ease, background-color 0.15s ease;
-}
-
-.tn-shot-btn:active {
-  transform: scale(0.96);
-}
-
-.tn-shot-btn.active {
-  background: #facc15;
-  color: #0b1530;
-  border-color: #facc15;
-}
+/* Only until the 3D picture is there: words over it would cost it frames. */
+.tn-loading { position: absolute; inset: 0; display: grid; place-content: center; gap: 1rem; text-align: center; font-size: clamp(1.4rem, 2.4vw, 2.6rem); font-weight: 500; color: #c9d2f5; }
+.tn-loading b { font-size: clamp(2rem, 4vw, 4.4rem); font-weight: 700; color: #fff; }

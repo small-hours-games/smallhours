@@ -1,176 +1,131 @@
-// Tennis shot physics on the TV and swing reading on the phone, tested as plain functions:
-// tv.js exposes SH_TENNIS_PHYSICS and phone.js SH_TENNIS_SENSOR when they load.
-import { describe, it, expect, vi } from 'vitest';
+// The ball of Small Hours Tennis (client/lib/2-ball.js): every kind of shot, the serve and the bounce.
+// How a phone's swing is read is in games/arcade-tennis/racket.test.js, the match in match.test.js.
+import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 
-const tvJs = readFileSync(new URL('../../games/arcade-tennis/client/tv.js', import.meta.url), 'utf8');
-const phoneJs = readFileSync(new URL('../../games/arcade-tennis/client/phone.js', import.meta.url), 'utf8');
+const window = {};
+const lib = new URL('../../games/arcade-tennis/client/lib/', import.meta.url);
+const load = url => new Function('window', readFileSync(url, 'utf8'))(window);
+load(new URL('1-racket.js', lib));
+load(new URL('2-ball.js', lib));
+const { COURT, R, netAt, fly, bounce, shotFrom, serveFrom } = window.SH_TENNIS_BALL;
+const { about } = window.SH_TENNIS_RACKET;
 
-function load(src) {
-  const window = {};
-  runInNewContext(src, {
-    window, Math, Number, JSON, String, performance: { now: () => 0 },
-    SH: { registerGame: vi.fn(), phoneLink: vi.fn(), getReady: () => ({}), motionAccess: vi.fn(), tvLink: vi.fn() }, document: { getElementById: () => null, querySelectorAll: () => [] },
-  });
-  return window;
+/** A plain stroke: how fast, how much of it goes up, the glass or the back to the ball. */
+function swing(speed, rise, side = 'fh', across = 0.5) {
+  const wing = side === 'fh' ? 1 : -1, level = Math.sqrt(Math.max(0, 1 - rise * rise)), x = -wing * across * level;
+  return { side, speed, v: [x * speed, rise * speed, -Math.sqrt(Math.max(0, level * level - x * x)) * speed], q: about([0, 1, 0], side === 'fh' ? Math.PI + 0.5 : -0.5) };
 }
-
-const P = load(tvJs).SH_TENNIS_PHYSICS;
-const S = load(phoneJs).SH_TENNIS_SENSOR;
-
-/** Fly a shot from the near baseline until its first bounce; reports net clearance, peak and landing. */
-function fly(shot, { y = 1.0, x = 0, isSweet = true, wingOk = true } = {}) {
-  const start = { x, y, z: P.HALF_L - 0.4 };
-  const v = P.shotVelocity({ shot: { aimX: 0, ...shot }, ballPos: start, isNear: true, isSweet, wingOk });
-  const ball = { pos: { ...start }, vel: { x: v.vx, y: v.vy, z: v.vz }, spin: v.spin };
-  let peak = ball.pos.y;
-  let netY = null;
-  for (let i = 0; i < 2000; i++) {
-    const prevZ = ball.pos.z;
-    P.stepBall(ball, 1 / 120);
-    peak = Math.max(peak, ball.pos.y);
-    if (prevZ > 0 && ball.pos.z <= 0) netY = ball.pos.y;
-    if (ball.pos.y <= 0.18) break;
+/** Flies until the first bounce: how high over the net, how high at most, where it lands, how it jumps off. */
+function flight(shot, from, { dt = 1 / 240, surface = 'hard' } = {}) {
+  const b = { ...from, vx: shot.vx, vy: shot.vy, vz: shot.vz, spin: shot.spin }, from0 = Math.sign(from.z);
+  let peak = b.y, over = null;
+  for (let i = 0; i < 4000 && (b.y > R || b.vy > 0); i++) {
+    const was = b.z, y = b.y;
+    fly(b, dt);
+    peak = Math.max(peak, b.y);
+    if (was * from0 > 0 && b.z * from0 <= 0) over = Math.min(y, b.y) - R - netAt(b.x);
   }
-  const landZ = ball.pos.z;
-  const before = { ...ball.vel };
-  P.bounceBall(ball);
-  return { v, peak, netY, landZ, landX: ball.pos.x, bounceVy: ball.vel.y, inVy: -before.y };
+  const x = b.x, z = b.z, down = -b.vy, along = Math.hypot(b.vx, b.vz);
+  bounce(b, surface);
+  return { over, peak, x, z, up: b.vy / down, on: Math.hypot(b.vx, b.vz) / along };
 }
+const FROM = { x: 0.6, y: 1, z: 12.4 };
+const KINDS = { flat: 0.05, topspin: 0.5, slice: -0.5 };
 
-const inCourt = r => r.landZ < 0 && r.landZ > -P.HALF_L && Math.abs(r.landX) <= P.HALF_W;
-
-describe('Tennis TV shot physics', () => {
-  it('every shot type from a normal contact clears the net and lands in the court', () => {
-    for (const shotType of ['topspin', 'flat', 'slice', 'lob']) {
-      for (const speed of [0.8, 1.2, 1.6]) {
-        const r = fly({ shotType, speed });
-        expect(r.netY, `${shotType} ${speed}x clears the net`).toBeGreaterThan(0.94 + 0.12);
-        expect(inCourt(r), `${shotType} ${speed}x lands in (z=${r.landZ.toFixed(1)})`).toBe(true);
-      }
+describe('a tennis shot', () => {
+  it('of every kind clears the net and lands in, soft or hard, from both ends and both wings', () => {
+    for (const [kind, rise] of Object.entries(KINDS)) for (const speed of [7.5, 10, 13, 17]) for (const side of ['fh', 'bh']) for (const end of [0, 1]) for (const x of [-3.5, 0, 3.5]) for (const y of [0.5, 1, 1.5]) {
+      const from = { x, y, z: end ? -12.4 : 12.4 }, shot = shotFrom(swing(speed, rise, side), from, { end }), f = flight(shot, from), what = `${kind} ${speed} ${side} end ${end}, from ${x}, ${y}`;
+      expect(shot.kind, what).toBe(kind);
+      expect(f.over, what).toBeGreaterThan(0.05);
+      expect(f.z * (end ? 1 : -1), what).toBeGreaterThan(5);
+      expect(Math.abs(f.z), what).toBeLessThan(COURT.halfL);
+      expect(Math.abs(f.x), what).toBeLessThan(COURT.halfW);
+      expect(f.x, what).toBeCloseTo(shot.x, 0);
     }
   });
 
-  it('a lob climbs far higher than a flat drive', () => {
-    expect(fly({ shotType: 'lob', speed: 1.1 }).peak).toBeGreaterThan(fly({ shotType: 'flat', speed: 1.1 }).peak + 2);
+  it('a lob climbs far higher than a drive and still lands in, a soft cut under the ball is a drop shot', () => {
+    const lob = shotFrom(swing(7, 0.9), FROM), drop = shotFrom(swing(5, -0.5), { ...FROM, z: 9 }), flat = flight(shotFrom(swing(12, 0.05), FROM), FROM);
+    expect([lob.kind, drop.kind]).toEqual(['lob', 'drop']);
+    const high = flight(lob, FROM), short = flight(drop, { ...FROM, z: 9 });
+    expect(high.peak).toBeGreaterThan(flat.peak + 3);
+    expect(high.z).toBeGreaterThan(-COURT.halfL);
+    expect(short.over).toBeGreaterThan(0);
+    expect(short.z).toBeGreaterThan(-5);
   });
 
-  it('topspin dips in shorter than a flat shot at the same pace and kicks up higher', () => {
-    const top = fly({ shotType: 'topspin', speed: 1.3, spin: 0.8 });
-    const flat = fly({ shotType: 'flat', speed: 1.3 });
-    const slice = fly({ shotType: 'slice', speed: 1.3, spin: -0.8 });
-    expect(top.v.spin).toBeGreaterThan(0);
-    expect(slice.v.spin).toBeLessThan(0);
-    expect(top.bounceVy / top.inVy).toBeGreaterThan(flat.bounceVy / flat.inVy);
-    expect(slice.bounceVy / slice.inVy).toBeLessThan(flat.bounceVy / flat.inVy);
+  it('hit down on a high ball is a smash, on a low one it is a slice', () => {
+    const down = swing(15, -0.7), high = { x: 0, y: 2.3, z: 8 }, smash = shotFrom(down, high);
+    expect(smash.kind).toBe('smash');
+    expect(smash.vz).toBeLessThan(-26);
+    expect(flight(smash, high).over).toBeGreaterThan(0);
+    expect(shotFrom(down, FROM).kind).toBe('slice');
   });
 
-  it('the wrong wing costs pace and pulls the aim to the middle', () => {
-    const good = P.shotVelocity({ shot: { shotType: 'flat', speed: 1.5, aimX: 1 }, ballPos: { x: 0, y: 1, z: 11 }, isNear: true, isSweet: true, wingOk: true });
-    const bad = P.shotVelocity({ shot: { shotType: 'flat', speed: 1.5, aimX: 1 }, ballPos: { x: 0, y: 1, z: 11 }, isNear: true, isSweet: true, wingOk: false });
-    expect(Math.abs(bad.vz)).toBeLessThan(Math.abs(good.vz) * 0.75);
-    expect(Math.abs(bad.vx)).toBeLessThan(Math.abs(good.vx));
+  it('is faster the faster the swing', () => {
+    const pace = [5, 9, 13, 17].map(s => -shotFrom(swing(s, 0.05), FROM).vz);
+    expect(pace).toEqual([...pace].sort((a, b) => a - b));
+    expect(pace[3]).toBeGreaterThan(pace[0] + 7);
   });
 
-  it('a smash needs a high ball; a low one becomes a flat drive', () => {
-    expect(P.shotVelocity({ shot: { shotType: 'smash', speed: 1.6 }, ballPos: { x: 0, y: 2.2, z: 11 }, isNear: true, isSweet: true }).type).toBe('smash');
-    expect(P.shotVelocity({ shot: { shotType: 'smash', speed: 1.6 }, ballPos: { x: 0, y: 1.0, z: 11 }, isNear: true, isSweet: true }).type).toBe('flat');
+  it('topspin kicks up, slice stays low and skids, clay is slow and high, the city court fast and low', () => {
+    const jump = (rise, surface) => flight(shotFrom(swing(13, rise), FROM), FROM, { surface });
+    const [top, flat, slice] = [0.6, 0.05, -0.6].map(r => jump(r, 'hard'));
+    expect(top.up).toBeGreaterThan(flat.up);
+    expect(slice.up).toBeLessThan(flat.up - 0.1);
+    expect(slice.on).toBeGreaterThan(flat.on);
+    const [clay, hard, fast] = ['clay', 'hard', 'fast'].map(s => jump(0.05, s));
+    expect(clay.up).toBeGreaterThan(hard.up);
+    expect(hard.up).toBeGreaterThan(fast.up);
+    expect(clay.on).toBeLessThan(hard.on);
+    expect(hard.on).toBeLessThan(fast.on);
   });
 
-  it('a clean serve clears the net and lands in the diagonal service box at any swing speed', () => {
-    for (const speed of [0.7, 1.0, 1.4, 1.85]) {
-      for (const h of [2.0, 2.5, 2.95]) {
-        const start = { x: 1.5, y: h, z: P.HALF_L + 0.2 };
-        const v = P.serveVelocity({ shot: { speed, aimX: 0 }, ballPos: start, isNear: true, serverX: 1.5, isSweet: true });
-        const b = { pos: { ...start }, vel: { x: v.vx, y: v.vy, z: v.vz }, spin: v.spin };
-        let netY = null;
-        for (let i = 0; i < 4000 && b.pos.y > 0.18; i++) {
-          const pz = b.pos.z;
-          P.stepBall(b, 1 / 240);
-          if (pz > 0 && b.pos.z <= 0) netY = b.pos.y;
-        }
-        expect(netY, `serve ${speed}x from ${h} m`).toBeGreaterThan(1.06);
-        expect(b.pos.z).toBeLessThan(0);
-        expect(b.pos.z).toBeGreaterThan(-6.4); // inside the service line
-        expect(b.pos.x).toBeLessThan(0); // diagonal box
-        expect(b.pos.x).toBeGreaterThan(-P.HALF_W);
-      }
+  it('goes across when it is early and down the line when it is late, for both wings and both hands', () => {
+    for (const side of ['fh', 'bh']) for (const hand of [1, -1]) {
+      const st = swing(12, 0.05, side), mine = hand === 1 ? st : { ...st, v: [-st.v[0], st.v[1], st.v[2]], q: about([0, 1, 0], side === 'fh' ? Math.PI - 0.5 : 0.5) };
+      const x = [-0.4, 0, 0.4].map(timing => shotFrom(mine, { ...FROM, x: 0 }, { timing, hand }).x * (side === 'fh' ? -1 : 1) * hand);
+      expect(x[0]).toBeGreaterThan(x[1] + 0.8);
+      expect(x[1]).toBeGreaterThan(x[2] + 0.8);
     }
   });
 
-  it('the serve toss stays hittable for a human toss-then-swing (measured ~0.8 s)', () => {
-    // Swing Lab: toss motion fired at 0.80 s, the serve swing at 1.58 s → 0.78 s plus network.
-    for (let t = 0.3; t <= 1.05; t += 0.05) {
-      const h = P.tossHeight(t);
-      expect(h, `height ${t.toFixed(2)} s after the toss`).toBeGreaterThanOrEqual(P.SERVE_MIN_Y);
-      expect(h).toBeLessThanOrEqual(P.SERVE_MAX_Y);
-    }
-    for (const t of [0.75, 0.8, 0.85]) {
-      expect(P.tossHeight(t)).toBeGreaterThanOrEqual(P.SERVE_SWEET[0]);
-      expect(P.tossHeight(t)).toBeLessThanOrEqual(P.SERVE_SWEET[1]);
-    }
-  });
-
-  it('the AI misses fast, spun balls more often than easy ones', () => {
-    const easy = P.botMissChance({ vel: { z: 15 }, spin: 0 });
-    const hard = P.botMissChance({ vel: { z: 42 }, spin: 0.9 });
-    expect(easy).toBeCloseTo(0.08, 2);
-    expect(hard).toBeGreaterThan(0.4);
-    expect(hard).toBeLessThan(0.5);
-  });
-
-  it('forehand is the right-hand side for both ends of the court', () => {
-    expect(P.wingFor({ pos: { x: 0 }, isNear: true }, 1.2)).toBe('forehand');
-    expect(P.wingFor({ pos: { x: 0 }, isNear: true }, -1.2)).toBe('backhand');
-    expect(P.wingFor({ pos: { x: 0 }, isNear: false }, -1.2)).toBe('forehand');
-    expect(P.wingFor({ pos: { x: 0 }, isNear: false }, 1.2)).toBe('backhand');
-    // A left-hander's forehand is on the other side.
-    expect(P.wingFor({ pos: { x: 0 }, isNear: true, left: true }, 1.2)).toBe('backhand');
-    expect(P.wingFor({ pos: { x: 0 }, isNear: false, left: true }, 1.2)).toBe('forehand');
+  it('fails in a way one can understand when the timing is bad: early wide or long, late short or into the net', () => {
+    const at = (speed, timing, help) => flight(shotFrom(swing(speed, 0.05), FROM, { timing, help }), FROM);
+    const early = at(16, -1, 0.3), late = at(8, 1, 0.3);
+    expect(Math.abs(early.x) > COURT.halfW || early.z < -COURT.halfL).toBe(true);
+    expect(late.over).toBeLessThan(0);
+    // A little off is only another direction, and what happens is no accident.
+    for (const t of [-0.45, 0.45]) expect(at(12, t, 0.5).over).toBeGreaterThan(0);
+    expect(at(16, -1, 0.3)).toEqual(early);
   });
 });
 
-describe('Tennis phone swing reading', () => {
-  it('screen up is forehand and screen down is backhand, whatever the phone pitch', () => {
-    // flat, screen up / held at 40 deg / screen down (beta past 90) / flipped over the long axis
-    expect(S.sideFromFace(S.upVector(0, 0).z)).toBe('forehand');
-    expect(S.sideFromFace(S.upVector(40, 20).z)).toBe('forehand');
-    expect(S.sideFromFace(S.upVector(160, 0).z)).toBe('backhand');
-    expect(S.sideFromFace(S.upVector(10, 170).z)).toBe('backhand');
-    // on its edge the screen does not face the sky, so it counts as a backhand
-    expect(S.sideFromFace(S.upVector(0, 88).z)).toBe('backhand');
+describe('a tennis serve', () => {
+  const inBox = (f, box) => f.z < 0 && f.z > -COURT.service && f.x * (box === 'right' ? -1 : 1) > 0 && Math.abs(f.x) < COURT.halfW;
+
+  it('hit cleanly lands in the box across at any speed, from both sides, first and second', () => {
+    for (const speed of [4, 8, 12, 17]) for (const y of [1.75, 2.4, 2.95]) for (const box of ['right', 'left']) for (const second of [false, true]) for (const across of [0, 0.5, 0.9]) for (const side of ['fh', 'bh']) {
+      const from = { x: box === 'right' ? 1.1 : -1.1, y, z: 11.8 }, f = flight(serveFrom(swing(speed, 0.1, side, across), from, { box, second }), from), what = `${speed} from ${y}, ${box}`;
+      expect(f.over, what).toBeGreaterThan(0.04);
+      expect(inBox(f, box), what).toBe(true);
+    }
   });
 
-  it('reads lob, topspin, flat, slice and smash from the swing direction', () => {
-    expect(S.classifySwing({ speed: 1.1, vertRatio: 1.4 }).shotType).toBe('lob');
-    expect(S.classifySwing({ speed: 1.2, vertRatio: 0.5 }).shotType).toBe('topspin');
-    expect(S.classifySwing({ speed: 1.2, vertRatio: 0.05 }).shotType).toBe('flat');
-    expect(S.classifySwing({ speed: 1.1, vertRatio: -0.5 }).shotType).toBe('slice');
-    expect(S.classifySwing({ speed: 1.6, vertRatio: -1.3 }).shotType).toBe('smash');
-    // a hard upward swing is a topspin drive, not a lob
-    expect(S.classifySwing({ speed: 1.7, vertRatio: 1.4 }).shotType).toBe('topspin');
-    expect(S.classifySwing({ speed: 1.2, vertRatio: 0.5 }).spin).toBeGreaterThan(0);
-    expect(S.classifySwing({ speed: 1.1, vertRatio: -0.5 }).spin).toBeLessThan(0);
+  it('is a fault when it is hit hard and badly timed, and the second one is safer', () => {
+    const from = { x: 1.1, y: 2.4, z: 11.8 }, st = swing(17, 0.05), good = o => { const f = flight(serveFrom(st, from, { help: 0.5, ...o }), from); return f.over > 0 && inBox(f, 'right'); };
+    expect(good({ timing: 0 })).toBe(true);
+    expect(good({ timing: 0.95 })).toBe(false);
+    const safe = second => [-1, -0.9, -0.8, -0.7, 0.7, 0.8, 0.9, 1].filter(timing => good({ timing, second })).length;
+    expect(safe(true)).toBeGreaterThan(safe(false));
   });
 });
 
-describe('Tennis physics on slow and fast TVs', () => {
-  it('splits long frames so a 20 or 30 fps TV plays the same shot as a 60 fps one', () => {
-    expect([1 / 144, 1 / 60, 0.0175, 1 / 30, 1 / 20].map(P.physicsSteps)).toEqual([1, 1, 1, 2, 3]);
-    const land = fps => {
-      const pos = { x: 0, y: 1, z: 11.4 };
-      const v = P.shotVelocity({ shot: { aimX: 0, speed: 1.2, shotType: 'topspin', spin: 0.5 }, ballPos: pos, isNear: true, isSweet: true });
-      const ball = { pos: { ...pos }, vel: { x: v.vx, y: v.vy, z: v.vz }, spin: v.spin };
-      for (;;) {
-        const n = P.physicsSteps(1 / fps);
-        for (let i = 0; i < n; i++) {
-          P.stepBall(ball, 1 / fps / n);
-          if (ball.pos.y <= 0.18) return ball.pos.z;
-        }
-      }
-    };
-    expect(land(30)).toBeCloseTo(land(60), 5);
-    expect(land(20)).toBeCloseTo(land(60), 5);
+describe('slow and fast TVs', () => {
+  it('fly the same ball', () => {
+    const shot = shotFrom(swing(13, 0.5), FROM), at = fps => { const b = { ...FROM, ...shot, x: FROM.x, z: FROM.z }; for (let i = 0; i < fps; i++) fly(b, 1 / fps); return [b.x, b.y, b.z]; };
+    for (const fps of [20, 30, 144]) at(fps).forEach((v, i) => expect(v).toBeCloseTo(at(60)[i], 6));
   });
 });

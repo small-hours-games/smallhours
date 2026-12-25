@@ -1,647 +1,371 @@
-// Small Hours Tennis — Phone 1:1 Racket Sensor & Touch Controller
+// Small Hours Tennis on the phone: the phone is the racket. It sends how it is held some 60 times a
+// second, tells when it strokes the ball, and is the place where the hit is heard and felt.
+//
+// From the TV: { type: 'hit', kind, power, wing?, clean?, spin?, off?, volley?, x?, y?, again? }, 'rest', 'net' (its ball went into it),
+//   { type: 'step', step: 'warmup' | 'play' | 'replay', lesson?: 'fh' | 'bh' | 'serve' } (sent again now and then),
+//   { type: 'point', won, why?, sound? } (sound: the TV cannot take sides, so the phone does), { type: 'fault' } (the first one, to both),
+//   { type: 'toss' } (this player's ball is in the air), { type: 'tip', text }, { type: 'rally', n }.
+// To the TV: 'racket' (a stream), and once each 'stroke' (side is missing for a swipe), 'lift', { type: 'skip' } (warm-up or replay),
+//   { type: 'touch', on } (it has no motion: swipes play). Over the server: tnIn from here, tnOut and tnPoint from the TV.
 (function () {
   'use strict';
 
-  // Tuned on real swings recorded with Swing Lab (Android phone, ~60 Hz): a human swing lasts
-  // 230-550 ms with several acceleration peaks, and peaks reach 70 (soft) to 230 (hard) m/s².
-  const SWING_COOLDOWN_MS = 190;
-  const POSE_INTERVAL_MS = 25;
-  const SWING_ONSET_A = 25;      // m/s² of racket acceleration that starts a swing
-  const SWING_MIN_PEAK_A = 40;   // a capture whose peak stays below this is not a swing
-  const SWING_SOFT_A = 60;       // peak of a gentle swing → slowest shot
-  const SWING_HARD_A = 220;      // peak of a full-power swing → fastest shot
-  const SWING_MAX_MS = 500;      // fire anyway if the swing never drops off its peak
-  const CALM_A = 15;             // below this the racket is at rest again …
-  const CALM_MS = 150;           // … for this long before the next swing can start
-  // Fire once the racket has slowed to this share of its peak. Higher is sooner, but from 0.85 up a
-  // noisy swing starts to fire on a bump before its real peak, and comes out weaker.
-  const FIRE_BELOW_PEAK = 0.8;
-  const REST_A = 4;              // a racket held this still …
-  const REST_MS = 500;           // … for this long, once per point, becomes the new straight ahead
-  const RELOCK_MAX_MS = 700;     // never stay locked longer than this after a swing
-  const MIN_SWING_SPEED = 0.60;
-  const MAX_SWING_SPEED = 1.85;
-  // Screen facing at the moment of the hit: towards the sky is the forehand. Real forehands
-  // read +0.49…+0.88 and backhands +0.22…-0.97, so the line sits at 0.35.
-  const FACE_SIDE_THRESHOLD = 0.35;
-
-  const tn = {
-    active: false,
-    listening: false,
-    recenterDue: false,
-    restSince: 0,
-    isMyServe: false,
-    canToss: false,
-    shotType: 'auto',
-    hasOrient: false,
-    up: { x: 0, y: 0, z: 1 },
-    faceUp: 0,
-    aim: 0,
-    pitch: 0,
-    roll: 0,
-    yaw: 0,
-    calibrated: false,
-    left: false,
-    rawOrient: { alpha: 0, beta: 0, gamma: 0 },
-    zeroOrient: { alpha: 0, beta: 0, gamma: 0 },
-    gravity: { x: 0, y: 0, z: 9.81, init: false },
-    swingCapture: null,
-    swingFlushTimer: null,
-    swingLockUntilCalm: false,
-    swingLockedAt: 0,
-    calmSince: 0,
-    lastMotionAt: 0,
-    lastSwingAt: -1000,
-    lastPoseSentAt: -1000,
-    bound: false,
-    padStart: null,
-    padPeakV: 0,
-    padLast: null,
-    padFired: false,
+  const { createRacket, about } = window.SH_TENNIS_RACKET;
+  const audio = window.SH_TENNIS_AUDIO;
+  const WS_POSE_MS = 90;         // without a direct line the racket still follows, less smoothly
+  const SWING = 2.5;             // m/s: faster than this the page is left alone, the sensors come first
+  const SERVES = 4;              // m/s: a swipe cannot toss, and without a toss the match takes no slower serve
+  const SAID_MS = 1500, TIP_MS = 7000, SKIP_MS = 2500;
+  // Felt with the eyes on the TV, so each has its own rhythm. Never long: a buzz also shakes the sensors.
+  const BUZZ = {
+    tap: 12, toss: 10, edge: [13, 15, 13, 15, 13], smash: 44, net: [34, 40, 14], fault: [16, 70, 16],
+    won: [22, 55, 22, 55, 36], lost: 48, game: [24, 50, 24, 50, 24, 130, 60], matchPoint: [18, 90, 18, 280, 18, 90, 18], win: [28, 60, 28, 60, 28, 60, 60],
+  };
+  const LESSON = {
+    fh: ['Forehand', 'Swing with the glass towards the ball'], bh: ['Backhand', 'Swing with the back towards the ball'],
+    serve: ['Serve', 'Lift to toss, then swing'],
   };
 
-  function clamp(v, min, max) {
-    return Math.max(min, Math.min(max, v));
+  const fresh = () => ({ step: 'warmup', game: {}, rally: 0, said: null, tip: null, lesson: '', second: false, skipAt: -1e9, called: null, games: null, rivalName: '' });
+  const tn = { active: false, bound: false, aimed: false, motion: 'on', left: false, listening: false, racket: createRacket(), wsPoseAt: 0, down: null, size: [0, 0], ...fresh() };
+  const timers = {};
+  const el = id => document.getElementById(id);
+  const text = (id, value) => { const e = el(id); if (e && e.textContent !== String(value)) e.textContent = value; };
+  const hide = (id, on) => { const e = el(id); if (e && e.hidden !== on) e.hidden = on; };
+  const mark = (e, key, value) => { if (e && e.dataset[key] !== value) e.dataset[key] = value; };
+  const ms = () => performance.now();
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const clock = () => ms() / 1000;
+  const short = list => list.map(v => Math.round(v * 1000) / 1000);
+  function after(name, wait, fn) { clearTimeout(timers[name]); timers[name] = setTimeout(fn, wait); }
+
+  function vibrate(p) { if (navigator.vibrate) { try { navigator.vibrate(p); } catch { /* not allowed */ } } }
+
+  const link = SH.phoneLink({ onState() {}, onMessage: fromTv });
+
+  function sendPose(now) {
+    const r = tn.racket, pose = { type: 'racket', q: short(r.q), p: short(r.p), v: short(r.v), t: Math.round(now * 1000) / 1000, a: tn.aimed && !ready.isOpen() ? 1 : 0 };
+    if (link.isOpen()) link.stream(pose);
+    else if (now * 1000 - tn.wsPoseAt > WS_POSE_MS) { tn.wsPoseAt = now * 1000; send({ type: 'RTC_SIGNAL', signal: { tnIn: pose } }); }
   }
 
-  function normAngle(deg) {
-    let a = deg % 360;
-    if (a > 180) a -= 360;
-    if (a < -180) a += 360;
-    return a;
-  }
+  /** Something that must arrive exactly once. */
+  function tell(payload) { link.input(payload, { tnIn: payload }); }
 
-  function mapSwingSpeed(peakAccel) {
-    const norm = clamp((peakAccel - SWING_SOFT_A) / (SWING_HARD_A - SWING_SOFT_A), 0, 1);
-    return Number((MIN_SWING_SPEED + norm * (MAX_SWING_SPEED - MIN_SWING_SPEED)).toFixed(2));
-  }
-
-  /** Device-frame vector to world frame (x east, y north, z up) for W3C alpha/beta/gamma. */
-  function toWorld(v, o) {
-    const a = (Number(o.alpha) || 0) * Math.PI / 180;
-    const b = (Number(o.beta) || 0) * Math.PI / 180;
-    const g = (Number(o.gamma) || 0) * Math.PI / 180;
-    const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
-    return {
-      x: (ca * cg - sa * sb * sg) * v.x - cb * sa * v.y + (ca * sg + cg * sa * sb) * v.z,
-      y: (cg * sa + ca * sb * sg) * v.x + ca * cb * v.y + (sa * sg - ca * cg * sb) * v.z,
-      z: -cb * sg * v.x + sb * v.y + cb * cg * v.z,
-    };
-  }
-
-  /**
-   * World "up" in the phone's own frame (W3C deviceorientation, R = Rz(a)·Rx(b)·Ry(g)).
-   * z is the screen facing: +1 screen to the sky, -1 screen to the ground.
-   */
-  function upVector(beta, gamma) {
-    const b = (Number(beta) || 0) * Math.PI / 180;
-    const g = (Number(gamma) || 0) * Math.PI / 180;
-    return { x: -Math.cos(b) * Math.sin(g), y: Math.sin(b), z: Math.cos(b) * Math.cos(g) };
-  }
-
-  function sideFromFace(faceUp) {
-    return faceUp >= FACE_SIDE_THRESHOLD ? 'forehand' : 'backhand';
-  }
-
-  /** Forehand or backhand from a push to the right (+) or left (-), for the hand that plays. */
-  function sideFromPush(x, least) {
-    if (Math.abs(x) <= least) return null;
-    return (x > 0) === tn.left ? 'forehand' : 'backhand';
-  }
-
-  /**
-   * Reads the shot from the swing. lift is the racket's world-vertical over horizontal speed
-   * when it moves fastest (+ low-to-high, - high-to-low). With sensor data, peakAccel (m/s²) and
-   * vmax (m/s, integrated) separate a slow lob from a topspin drive and a smash from a slice;
-   * without them (touch pad) the shot speed does that job.
-   */
-  function classifySwing({ speed = 1, lift, vertRatio = 0, peakAccel, vmax = 0, rollRate = 0 } = {}) {
-    const vr = clamp(Number(lift ?? vertRatio) || 0, -3, 3);
-    const roll = Math.min(Math.abs(Number(rollRate) || 0) / 600, 0.3);
-    const sensed = Number.isFinite(peakAccel);
-    let shotType = 'flat';
-    if (sensed) {
-      if (vr < -0.3) shotType = peakAccel >= 190 || vmax >= 10.5 ? 'smash' : 'slice';
-      else if (vr > 0.5 && peakAccel < 120) shotType = 'lob';
-      else if (vr > 0.3) shotType = 'topspin';
-    } else if (vr < -0.8 && speed >= 1.3) shotType = 'smash';
-    else if (vr > 0.9 && speed <= 1.35) shotType = 'lob';
-    else if (vr < -0.25) shotType = 'slice';
-    else if (vr > 0.2) shotType = 'topspin';
-    const liftOut = clamp(vr, -1, 1);
-    let spin = 0;
-    if (shotType === 'topspin' || shotType === 'lob') spin = clamp(0.35 + vr * 0.4 + roll, 0, 1);
-    else if (shotType === 'slice') spin = -clamp(0.35 + Math.abs(vr) * 0.4 + roll, 0, 1);
-    return {
-      shotType,
-      lift: Number(liftOut.toFixed(2)),
-      spin: Number(spin.toFixed(2)),
-    };
-  }
-
-  if (typeof window !== 'undefined') {
-    window.SH_TENNIS_SENSOR = { upVector, toWorld, sideFromFace, classifySwing, mapSwingSpeed, FACE_SIDE_THRESHOLD };
-  }
-
-  function setLinkBadge(isP2p) {
-    const pill = document.getElementById('tnLinkPill');
-    if (!pill) return;
-    pill.textContent = isP2p ? 'P2P' : 'WS';
-    pill.classList.toggle('is-p2p', !!isP2p);
-  }
-
-  function vibrate(pattern) {
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(pattern); } catch { /* ignore */ }
-    }
-  }
-
-  const link = SH.phoneLink({
-    onState: setLinkBadge,
-    onMessage(d) {
-      if (d.type !== 'haptic') return;
-      if (d.kind === 'perfect') vibrate([40, 25, 65]);
-      else if (d.kind === 'hit') vibrate(30);
-      else if (d.kind === 'fault') vibrate([20, 40, 20]);
-    },
-  });
-
-  function sendInput(payload) {
-    link.input(payload, payload.type === 'swing' ? { tnSwing: payload } : { tnToss: true });
-  }
-
-  function emitSwing(opts) {
-    const now = performance.now();
-    if (now - tn.lastSwingAt < SWING_COOLDOWN_MS) return;
-    tn.lastSwingAt = now;
-    tn.canToss = false;
-    const speed = clamp(Number(opts.speed) || 1.1, MIN_SWING_SPEED, MAX_SWING_SPEED);
-    const picked = tn.shotType === 'auto' ? null : tn.shotType;
-    const shotType = picked || opts.shotType || 'topspin';
-    const side = opts.side || null;
-    const dirX = clamp(opts.dirX != null ? opts.dirX : tn.aim, -1, 1);
-    const lift = clamp(Number(opts.lift) || 0, -1, 1);
-    const spin = clamp(Number(opts.spin) || 0, -1, 1);
-
-    sendInput({
-      type: 'swing',
-      shotType,
-      speed,
-      side,
-      dirX,
-      lift,
-      spin,
-      faceUp: Number((opts.faceUp != null ? opts.faceUp : tn.faceUp).toFixed(2)),
-    });
-
-    const ro = document.getElementById('tnSensorReadout');
-    if (ro) {
-      const sideLabel = side ? ` · ${side}` : '';
-      const liftLabel = lift ? ` · lift ${lift > 0 ? '+' : ''}${lift.toFixed(1)}` : '';
-      ro.textContent = `Swing! ${shotType.toUpperCase()}${sideLabel} · ${speed.toFixed(2)}x${liftLabel}`;
-    }
-
-    // Feedback now, not a frame or two later.
-    vibrate(25);
-    const pad = document.getElementById('tnRacketPad');
-    if (pad) {
-      pad.classList.remove('swinging');
-      void pad.offsetWidth; // restart the CSS animation
-      pad.classList.add('swinging');
-    }
-  }
-
-  function recenterRacket() {
-    tn.zeroOrient = { ...tn.rawOrient };
-    tn.calibrated = true;
-    tn.aim = 0;
-    tn.pitch = 0;
-    tn.roll = 0;
-    tn.yaw = 0;
-  }
-
-  /** A phone's compass drifts and players turn, so each point starts from where the racket rests. */
-  function recenterAtRest(linMag, now) {
-    if (!tn.recenterDue || !tn.hasOrient || ready.isOpen()) return;
-    if (linMag >= REST_A) { tn.restSince = 0; return; }
-    if (!tn.restSince) tn.restSince = now;
-    if (now - tn.restSince < REST_MS) return;
-    tn.recenterDue = false;
-    recenterRacket();
-  }
-
-  function onDeviceOrientation(e) {
+  function onOrient(e) {
     if (!tn.active) return;
-    const alpha = Number(e.alpha);
-    const beta = Number(e.beta);
-    const gamma = Number(e.gamma);
-    if (!Number.isFinite(beta) && !Number.isFinite(gamma)) return;
-
-    tn.rawOrient = {
-      alpha: Number.isFinite(alpha) ? alpha : tn.rawOrient.alpha,
-      beta: Number.isFinite(beta) ? beta : tn.rawOrient.beta,
-      gamma: Number.isFinite(gamma) ? gamma : tn.rawOrient.gamma,
-    };
-
-    // Screen facing comes from the absolute pose, not the recentered one.
-    tn.up = upVector(tn.rawOrient.beta, tn.rawOrient.gamma);
-    tn.faceUp = tn.up.z;
-    tn.hasOrient = true;
-
-    if (!tn.calibrated) {
-      tn.zeroOrient = { ...tn.rawOrient };
-      tn.calibrated = true;
-    }
-
-    const dAlpha = normAngle(tn.rawOrient.alpha - tn.zeroOrient.alpha);
-    const dBeta = normAngle(tn.rawOrient.beta - tn.zeroOrient.beta);
-    const dGamma = normAngle(tn.rawOrient.gamma - tn.zeroOrient.gamma);
-
-    tn.yaw = clamp(dAlpha / 45, -1, 1);
-    tn.pitch = clamp(dBeta / 45, -1, 1);
-    tn.roll = clamp(dGamma / 38, -1, 1);
-    tn.aim = clamp(tn.roll - tn.yaw * 0.35, -1, 1);
-
-    const now = performance.now();
-    if (now - tn.lastPoseSentAt >= POSE_INTERVAL_MS) {
-      tn.lastPoseSentAt = now;
-      link.stream({
-        type: 'racket',
-        yaw: Number(tn.yaw.toFixed(3)),
-        pitch: Number(tn.pitch.toFixed(3)),
-        roll: Number(tn.roll.toFixed(3)),
-        aim: Number(tn.aim.toFixed(3)),
-        faceUp: Number(tn.faceUp.toFixed(3)),
-      });
-    }
+    const now = clock(), stroke = tn.racket.orient(e, now);
+    if (!tn.racket.hasPose) return;                // a computer or a phone without the sensor
+    if (tn.motion === 'denied') { tn.motion = 'on'; show(); }
+    sendPose(now);
+    if (stroke && tn.aimed && !ready.isOpen()) tell({ type: 'stroke', v: short(stroke.v), q: short(stroke.q), side: stroke.side, speed: Math.round(stroke.speed * 100) / 100 });
   }
 
-  function extractLinearAccel(e) {
-    const lin = e.acceleration;
-    if (lin && (lin.x != null || lin.y != null || lin.z != null)) {
-      const lx = Number(lin.x) || 0;
-      const ly = Number(lin.y) || 0;
-      const lz = Number(lin.z) || 0;
-      if (Math.abs(lx) > 0.001 || Math.abs(ly) > 0.001 || Math.abs(lz) > 0.001) {
-        return { lx, ly, lz };
-      }
-    }
-    const accG = e.accelerationIncludingGravity;
-    if (!accG) return null;
-    const gx = Number(accG.x) || 0;
-    const gy = Number(accG.y) || 0;
-    const gz = Number(accG.z) || 0;
-    if (!tn.gravity.init) {
-      tn.gravity.x = gx;
-      tn.gravity.y = gy;
-      tn.gravity.z = gz;
-      tn.gravity.init = true;
-      return { lx: 0, ly: 0, lz: 0 };
-    }
-    const alpha = 0.86;
-    tn.gravity.x = alpha * tn.gravity.x + (1 - alpha) * gx;
-    tn.gravity.y = alpha * tn.gravity.y + (1 - alpha) * gy;
-    tn.gravity.z = alpha * tn.gravity.z + (1 - alpha) * gz;
-    return {
-      lx: gx - tn.gravity.x,
-      ly: gy - tn.gravity.y,
-      lz: gz - tn.gravity.z,
-    };
-  }
-
-  function finalizeCapturedSwing() {
-    if (tn.swingFlushTimer) {
-      clearTimeout(tn.swingFlushTimer);
-      tn.swingFlushTimer = null;
-    }
-    const cap = tn.swingCapture;
-    tn.swingCapture = null;
-    if (!cap) return;
-    // One swing per movement: stay locked through the follow-through until the racket is calm.
-    tn.swingLockUntilCalm = true;
-    tn.swingLockedAt = performance.now();
-    tn.calmSince = 0;
-    if (cap.peakA < SWING_MIN_PEAK_A) return;
-
-    const speed = mapSwingSpeed(cap.peakA);
-    // Screen facing at the hit decides the wing (the wrist turns the phone during the swing).
-    // Without an orientation sensor, fall back to the sideways push.
-    // The screen faces the sky on both hands' forehand; only the sideways push is mirrored.
-    const lateralSide = sideFromPush(-cap.peakLateral, 1.8);
-    const side = cap.hasFace ? sideFromFace(cap.faceAtPeak) : lateralSide;
-    const swingDirX = clamp(-cap.peakLateral / 60, -0.75, 0.75);
-    const dirX = clamp(tn.aim * 0.65 + swingDirX * 0.55, -1, 1);
-
-    const v = cap.vAtMax;
-    const lift = cap.hasFace
-      ? v.z / Math.max(0.3, Math.hypot(v.x, v.y))
-      : cap.peakVert / Math.max(cap.peakHoriz, 1);
-    const shot = classifySwing({ speed, lift, peakAccel: cap.peakA, vmax: cap.vmax, rollRate: cap.peakRoll });
-
-    emitSwing({ speed, side, dirX, shotType: shot.shotType, lift: shot.lift, spin: shot.spin, faceUp: cap.hasFace ? cap.faceAtPeak : null });
-  }
-
-  function onDeviceMotion(e) {
-    if (!tn.active) return;
-    const now = performance.now();
-    const dt = clamp(tn.lastMotionAt ? (now - tn.lastMotionAt) / 1000 : 0.016, 0.001, 0.05);
-    tn.lastMotionAt = now;
-
-    const lin = extractLinearAccel(e);
-    if (!lin) return;
-    const { lx, ly, lz } = lin;
-    const linMag = Math.hypot(lx, ly, lz);
-    recenterAtRest(linMag, now);
-    if (ready.isOpen()) return;                 // lifting the phone to read it is not a swing
-
-    const rot = e.rotationRate || {};
-    const rAlpha = Number(rot.alpha) || 0;
-    const rBeta = Number(rot.beta) || 0;
-    const rGamma = Number(rot.gamma) || 0;
-    const rotMag = Math.hypot(rAlpha, rBeta, rGamma);
-
-    if (tn.swingLockUntilCalm) {
-      if (linMag < CALM_A) {
-        if (!tn.calmSince) tn.calmSince = now;
-        if (now - tn.calmSince >= CALM_MS) tn.swingLockUntilCalm = false;
-      } else {
-        tn.calmSince = 0;
-      }
-      if (now - tn.swingLockedAt > RELOCK_MAX_MS) tn.swingLockUntilCalm = false;
-      if (tn.swingLockUntilCalm) return;
-    }
-    if (now - tn.lastSwingAt < SWING_COOLDOWN_MS) return;
-
-    // Gentle upward toss gesture is ONLY recognized when waiting to serve, never mid-rally
-    if (!tn.swingCapture && tn.isMyServe && tn.canToss && ly > 10.5 && linMag < SWING_ONSET_A && Math.abs(lx) < 6 && Math.abs(lz) < 7 && rotMag < 210) {
-      tn.canToss = false;
-      tn.lastSwingAt = now - SWING_COOLDOWN_MS * 0.5;
-      sendInput({ type: 'toss' });
-      vibrate(18);
-      return;
-    }
-
-    const lateralScore = -lx + (-rGamma - rAlpha * 0.55) * 0.035;
-    // Racket movement along world vertical: from the orientation sensor when there is one,
-    // else from the slow gravity estimate (accelerationIncludingGravity points up at rest).
-    let up = tn.hasOrient ? tn.up : null;
-    if (!up && tn.gravity.init) {
-      const gm = Math.hypot(tn.gravity.x, tn.gravity.y, tn.gravity.z);
-      if (gm > 4) up = { x: tn.gravity.x / gm, y: tn.gravity.y / gm, z: tn.gravity.z / gm };
-    }
-    const vertScore = up ? lx * up.x + ly * up.y + lz * up.z : ly + rBeta * 0.035;
-    const horizScore = Math.sqrt(Math.max(0, linMag * linMag - vertScore * vertScore));
-
-    if (!tn.swingCapture) {
-      if (linMag < SWING_ONSET_A) return;
-      tn.swingCapture = {
-        startedAt: now,
-        armedAt: 0,
-        peakA: 0,
-        peakAt: now,
-        peakLateral: lateralScore,
-        peakVert: vertScore,
-        peakHoriz: horizScore,
-        peakRoll: rGamma,
-        hasFace: tn.hasOrient,
-        faceAtPeak: tn.faceUp,
-        v: { x: 0, y: 0, z: 0 },
-        vmax: 0,
-        vAtMax: { x: 0, y: 0, z: 0 },
-      };
-      // Safety net when the motion events stop mid-swing (tab hidden, sensor hiccup).
-      tn.swingFlushTimer = setTimeout(finalizeCapturedSwing, SWING_MAX_MS * 2);
-    }
-
-    const cap = tn.swingCapture;
-    // Integrate the racket's world velocity over the swing; its direction at top speed is the
-    // swing path (up for a lob or topspin, down for a slice or smash).
-    if (cap.hasFace) {
-      const w = toWorld({ x: lx, y: ly, z: lz }, tn.rawOrient);
-      cap.v.x += w.x * dt; cap.v.y += w.y * dt; cap.v.z += w.z * dt;
-      const sp = Math.hypot(cap.v.x, cap.v.y, cap.v.z);
-      if (sp > cap.vmax) { cap.vmax = sp; cap.vAtMax = { ...cap.v }; }
-    }
-    if (linMag > cap.peakA) {
-      cap.peakA = linMag;
-      cap.peakAt = now;
-      cap.faceAtPeak = tn.faceUp;
-    }
-    if (!cap.armedAt && cap.peakA >= SWING_MIN_PEAK_A) cap.armedAt = now;
-    // A slow wind-up that never becomes a swing: drop it quietly, no lock.
-    if (!cap.armedAt && linMag < SWING_ONSET_A * 0.8) {
-      if (tn.swingFlushTimer) { clearTimeout(tn.swingFlushTimer); tn.swingFlushTimer = null; }
-      tn.swingCapture = null;
-      return;
-    }
-    if (Math.abs(lateralScore) > Math.abs(cap.peakLateral)) cap.peakLateral = lateralScore;
-    if (Math.abs(vertScore) > Math.abs(cap.peakVert)) cap.peakVert = vertScore;
-    if (horizScore > cap.peakHoriz) cap.peakHoriz = horizScore;
-    if (Math.abs(rGamma) > Math.abs(cap.peakRoll)) cap.peakRoll = rGamma;
-
-    // Fire just after the main peak: that is the moment of contact, so the TV gets it in time.
-    const pastPeak = cap.peakA >= SWING_MIN_PEAK_A && now - cap.peakAt >= 20 && linMag < cap.peakA * FIRE_BELOW_PEAK;
-    if (pastPeak || (cap.armedAt && now - cap.armedAt >= SWING_MAX_MS)) finalizeCapturedSwing();
+  function onMove(e) {
+    if (tn.active && tn.racket.move(e, clock()) && tn.aimed && !ready.isOpen()) tell({ type: 'lift' });
   }
 
   const motion = SH.motionAccess({
-    onReady: attachSensors,
-    onState(state) {
-      ready.motion(state);
-      const ro = document.getElementById('tnSensorReadout');
-      if (ro) ro.textContent = { on: 'Swing your phone like a racket', touch: 'Touch the screen once to turn on the racket', denied: 'Motion is blocked: swipe here to swing' }[state];
+    onReady() {
+      if (tn.listening) return;
+      tn.listening = true;
+      window.addEventListener('deviceorientation', onOrient);
+      window.addEventListener('devicemotion', onMove);
     },
+    onState(state) { tn.motion = state; ready.motion(state); show(); },
   });
 
   const ready = SH.getReady({
     hand: true,
     onReady(r) {
+      if (r.how === 'none') tn.motion = 'denied';    // no motion to read: a swipe swings the racket
+      else tn.racket.aim();
+      tn.aimed = true;
       tn.left = r.left;
-      tn.swingCapture = null;
-      if (!r.orient) return;                       // no motion: the pad swings the racket
-      tn.rawOrient = { ...r.orient };
-      recenterRacket();
+      tn.racket.setLeft(r.left);
+      audio.tock(0.2, 'tap');
+      awake();
+      tellTouch();
+      show();
     },
   });
 
-  function attachSensors() {
-    if (tn.listening) return;
-    tn.listening = true;
-    tn.calibrated = false;
-    tn.gravity.init = false;
-    window.addEventListener('deviceorientation', onDeviceOrientation);
-    window.addEventListener('devicemotion', onDeviceMotion);
+  /** The TV has other words for somebody who swipes. */
+  function tellTouch() { tell({ type: 'touch', on: tn.motion === 'denied' }); }
+
+  /** The page's own lock may be gone, and during a match nobody touches the glass to get it back. */
+  function awake() { if (typeof keepAwake === 'function') keepAwake(); }
+
+  // --- What the TV says
+  function fromTv(d) {
+    if (!d) return;
+    if (d.type === 'hit') struck(d);
+    else if (d.type === 'rest') { tn.racket.straighten(); tn.rally = 0; soon(); }
+    else if (d.type === 'step') {
+      const lesson = LESSON[d.lesson] ? d.lesson : '';
+      if (d.step === tn.step && lesson === tn.lesson) return;      // said again, for a phone that missed it
+      tn.lesson = lesson;
+      if (tn.aimed && tn.motion === 'denied') tellTouch();      // the TV may have been loaded again
+      tn.step = d.step; tn.tip = null; tn.rally = 0; tn.skipAt = -1e9; soon();
+    }
+    else if (d.type === 'net') vibrate(BUZZ.net);        // felt here, heard over there
+    else if (d.type === 'toss') vibrate(BUZZ.toss);
+    else if (d.type === 'fault') { tn.racket.straighten(); tn.rally = 0; tn.second = true; say('Fault', 'Second serve'); vibrate(BUZZ.fault); }
+    else if (d.type === 'tip') { tn.tip = d.text ? { text: String(d.text).slice(0, 90), until: ms() + TIP_MS } : null; after('tip', TIP_MS + 20, soon); soon(); }
+    else if (d.type === 'rally') { tn.rally = Number(d.n) || 0; tn.second = false; soon(); }
+    else if (d.type === 'point') scored(d);
   }
 
-  function bindUi() {
-    if (tn.bound) return;
+  function struck(d) {
+    const power = clamp(Number(d.power) || 0, 0, 1), frame = audio.isFrame(d);
+    // The same ball again, a little harder: it has been heard already.
+    if (!d.again) audio.hit(d);
+    // A clean hit is one soft push that grows with the stroke; the frame rattles.
+    vibrate(frame ? BUZZ.edge : d.kind === 'smash' ? BUZZ.smash : Math.round((15 + power * 21) * (d.clean < 0.6 ? 0.7 : 1)));
+    // Early is far in front, near the tip; late is close to the hand.
+    flash(d.x || 0, d.y != null ? d.y : frame ? (d.off > 0 ? -1 : 1) : clamp(-(d.off || 0) * 5, -0.6, 0.6), power);
+    tn.second = false;
+    if (tn.step === 'play' && !tn.rally) { tn.rally = 1; soon(); }
+  }
+
+  function say(title, hint, tone = '') {
+    tn.said = { title, hint, tone };
+    after('said', SAID_MS, () => { tn.said = null; soon(); });
+    soon();
+  }
+
+  const WON = { ace: 'Ace!', double: 'Double fault' }, LOST = { net: 'Net', out: 'Out', double: 'Double fault', ace: 'Ace', missed: 'Missed it', winner: 'Too good' };
+  function scored(d) {
+    tn.racket.straighten();
+    tn.rally = 0;
+    tn.second = false;
+    tn.tip = null;
+    say(d.won ? WON[d.why] || 'Your point!' : LOST[d.why] || 'Lost that one', '', d.won ? 'sun' : '');
+    tn.said.at = tn.game.pointSerial || 0;              // the score that follows is called out below it
+    if (d.sound) audio.mine(!!d.won);
+    vibrate(d.won ? BUZZ.won : BUZZ.lost);
+    awake();
+  }
+
+  /** x, y: where on the strings, -1..1 from their middle. Runs beside the page's own drawing. */
+  function flash(x, y, power) {
+    const f = el('tnFlash');
+    if (!f || !f.animate) return;
+    const at = `translate(${Math.round(tn.size[0] * (0.5 + x * 0.32))}px, ${Math.round(tn.size[1] * (0.43 - y * 0.3))}px)`;
+    f.animate([{ transform: `${at} scale(0.4)`, opacity: 0.65 + power * 0.35 }, { transform: `${at} scale(${(0.95 + power * 0.7).toFixed(2)})`, opacity: 0 }], { duration: 240, easing: 'ease-out' });
+  }
+
+  // --- What the glass says
+  /** Words wait until the racket is slow: a swing must not share its time with drawing. At most 0.8 s. */
+  function soon(tries = 0) {
+    const v = tn.racket.v;
+    if (tries < 8 && tn.aimed && Math.hypot(v[0], v[1], v[2]) > SWING) after('show', 100, () => soon(tries + 1));
+    else { clearTimeout(timers.show); show(); }
+  }
+
+  function rivalOf() {
+    const id = (tn.game.players || []).find(p => p !== state.playerId);
+    if (String(id).startsWith('bot_')) return { id, name: tn.game.rival || (SH.aiPersona && SH.aiPersona(id) || {}).name || 'Computer' };
+    // One who left is no longer in the list, and still has a name here.
+    const name = (state.playerNames || {})[id];
+    if (name) tn.rivalName = name;
+    return { id, name: tn.rivalName || 'Rival' };
+  }
+
+  const count = (of, id) => (tn.game[of] || {})[id] || 0;
+
+  /** What the next point can decide: { deuce } or { mine, match, broken }, or null. */
+  function stakeOf(a, b, rivalId) {
+    if (a >= 3 && a === b) return { deuce: true };
+    if (Math.max(a, b) < 3) return null;
+    const mine = a > b, id = mine ? state.playerId : rivalId;
+    return { mine, match: count('games', id) + 1 >= (tn.game.gamesToWin || 1), broken: tn.game.serverId !== id };
+  }
+
+  /** The score as an umpire says it: the server's first. */
+  const SPOKEN = ['Love', 'Fifteen', 'Thirty', 'Forty'];
+  function callOf(a, b, rival) {
+    if (a >= 3 && b >= 3) return a === b ? 'Deuce' : `Advantage ${a > b ? 'you' : rival.name}`;
+    if (a === b) return `${SPOKEN[a]} all`;
+    const [s, r] = tn.game.serverId === state.playerId ? [a, b] : [b, a];
+    return `${SPOKEN[s]} ${SPOKEN[r].toLowerCase()}`;
+  }
+
+  /** [title, hint, tone] for this moment: one short thing at a time. */
+  function words(rival, a, b) {
+    const { phase, winner, serverId, surrenderedBy, leftBy, pointSerial } = tn.game, touch = tn.motion === 'denied', stake = stakeOf(a, b, rival.id);
+    if (phase === 'finished') return winner === state.playerId ? ['You win!', surrenderedBy ? `${rival.name} gave up` : leftBy ? `${rival.name} left` : 'What a match', 'sun'] : [`${rival.name} wins`, 'Good match!'];
+    if (!tn.aimed) return ['Get ready', ''];
+    if (tn.step === 'replay') return ['Replay', 'Look at the TV'];
+    if (tn.step !== 'play') return touch ? ['Swipe to swing', 'Up for topspin, down for slice'] : LESSON[tn.lesson] || ['Warm up!', 'Glass side is forehand, back is backhand'];
+    if (tn.said) return [tn.said.title, tn.said.hint || (tn.said.at < pointSerial ? callOf(a, b, rival) : ''), tn.said.tone];
+    if (tn.rally) return [tn.rally >= 5 ? `Rally ${tn.rally}` : '', ''];
+    const mine = serverId === state.playerId, how = !mine ? '' : touch ? 'Swipe up to serve' : 'Lift to toss, then swing';
+    if (tn.second) return ['Second serve', how];
+    if (stake) {
+      const title = stake.deuce ? 'Deuce' : stake.match ? (stake.mine ? 'Match point!' : 'Save this one!') : stake.broken ? 'Break point!' : 'Game point!';
+      return [title, mine ? `Your serve. ${how}` : stake.deuce ? 'Win two points in a row' : '', stake.mine || stake.deuce ? 'sun' : ''];
+    }
+    return mine ? ['Your serve', how] : [`${rival.name} serves`, ''];
+  }
+
+  function show() {
+    const pad = el('tnPad');
+    if (!pad) return;
+    const { phase, serverId, pointLabels = {}, gamesToWin = 1 } = tn.game, over = phase === 'finished', rival = rivalOf(), me = state.playerId;
+    const a = count('points', me), b = count('points', rival.id), counting = over || (tn.aimed && tn.step !== 'warmup');
+    const games = id => count('games', id), label = id => (over ? games(id) : pointLabels[id] === 'AD' ? 'Ad' : pointLabels[id] || '0');
+    let [title, hint, tone = ''] = words(rival, a, b);
+    if (tn.tip && !over && ms() < tn.tip.until) hint = tn.tip.text;
+    mark(pad, 'step', tn.aimed ? tn.step : 'aim');
+    mark(pad, 'tone', tone);
+    text('tnTitle', title);
+    text('tnHint', hint);
+    text('tnMyPoints', label(me));
+    text('tnRivalPoints', label(rival.id));
+    text('tnGames', over ? 'Games' : gamesToWin > 1 ? `Games ${games(me)} \u2013 ${games(rival.id)}` : '');
+    text('tnRivalName', rival.name);
+    mark(el('tnMine'), 'serving', String(!over && serverId === state.playerId));
+    mark(el('tnTheirs'), 'serving', String(!over && serverId === rival.id));
+    hide('tnScore', !counting);
+    hide('tnCentre', !tn.aimed || tn.motion === 'denied' || over);
+    hide('tnSkip', !tn.aimed || over || (tn.step !== 'warmup' && tn.step !== 'replay'));
+    const skip = el('tnSkip'), waiting = ms() - tn.skipAt < SKIP_MS;
+    if (skip && skip.disabled !== waiting) { skip.disabled = waiting; text('tnSkip', waiting ? 'Skipping' : 'Skip'); }
+  }
+
+  /** A game is won, the last point may be next, or the match is over: felt once, after the point itself. */
+  function moments(msg) {
+    const me = state.playerId, rival = rivalOf().id, over = msg.phase === 'finished', stake = stakeOf(count('points', me), count('points', rival), rival);
+    const sum = count('games', me) + count('games', rival), before = tn.games;
+    tn.games = { sum, mine: count('games', me) };
+    if (!over && before && sum === before.sum + 1) {
+      const mine = tn.games.mine > before.mine;
+      say(mine ? 'Your game!' : `Game, ${rivalOf().name}`, `Games ${count('games', me)} \u2013 ${count('games', rival)}`, mine ? 'sun' : '');
+      if (mine) after('moment', 350, () => vibrate(BUZZ.game));
+    }
+    const now = over ? 'over' : stake && stake.match ? `point ${msg.pointSerial}` : '';
+    if (now === tn.called) return;
+    const first = tn.called === null;                 // a phone that has just loaded says nothing
+    tn.called = now;
+    if (!now || first) return;
+    after('moment', over ? 350 : 900, () => {
+      if (over) { if (msg.winner === me) vibrate(BUZZ.win); return; }
+      vibrate(BUZZ.matchPoint);
+      if (!navigator.vibrate) audio.matchPoint();     // an iPhone cannot be felt, so it is heard
+    });
+  }
+
+  function measure() { const pad = el('tnPad'); if (pad) tn.size = [pad.clientWidth, pad.clientHeight]; }
+
+  function bind() {
+    const pad = el('tnPad');
+    if (tn.bound || !pad) return;
     tn.bound = true;
-
-    document.getElementById('tnTossBtn')?.addEventListener('pointerdown', e => {
+    // Measured here and not when a ball is hit: that would make the page lay itself out during a swing.
+    if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(pad); else window.addEventListener('resize', measure);
+    pad.addEventListener('contextmenu', e => e.preventDefault());
+    pad.addEventListener('pointerdown', e => {
+      audio.wake();
+      if (e.target.closest('button')) return;          // its own touch: not a swipe
       e.preventDefault();
-      sendInput({ type: 'toss' });
-      vibrate(15);
+      tn.down = { x: e.clientX, y: e.clientY, at: ms() };
     });
-
-    document.getElementById('tnCentreBtn')?.addEventListener('click', () => ready.again());
-
-    document.querySelectorAll('[data-tn-shot]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        tn.shotType = btn.dataset.tnShot || 'auto';
-        document.querySelectorAll('[data-tn-shot]').forEach(b => b.classList.toggle('active', b === btn));
-      });
+    pad.addEventListener('pointercancel', () => { tn.down = null; });
+    pad.addEventListener('pointerup', e => {
+      const d = tn.down;
+      tn.down = null;
+      if (!d) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (tn.motion === 'denied' && Math.hypot(dx, dy) > 30) swipe(dx, dy, ms() - d.at);
     });
-
-    const pad = document.getElementById('tnRacketPad');
-    if (pad) {
-      pad.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        pad.setPointerCapture?.(e.pointerId);
-        const now = performance.now();
-        tn.padStart = { x: e.clientX, y: e.clientY, t: now };
-        tn.padLast = { x: e.clientX, y: e.clientY, t: now };
-        tn.padPeakV = 0;
-        tn.padFired = false;
-      });
-      pad.addEventListener('pointermove', e => {
-        if (!tn.padStart || tn.padFired) return;
-        const now = performance.now();
-        const stepDt = Math.max(4, now - tn.padLast.t);
-        const stepDist = Math.hypot(e.clientX - tn.padLast.x, e.clientY - tn.padLast.y);
-        const instV = stepDist / stepDt;
-        if (instV > tn.padPeakV) tn.padPeakV = instV;
-        tn.padLast = { x: e.clientX, y: e.clientY, t: now };
-
-        const dx = e.clientX - tn.padStart.x;
-        const dy = e.clientY - tn.padStart.y;
-        const dist = Math.hypot(dx, dy);
-        const totalDt = now - tn.padStart.t;
-        if (dist < 42 || (totalDt < 36 && dist < 85)) return;
-
-        tn.padFired = true;
-        if (tn.isMyServe && tn.canToss && dy < -48 && Math.abs(dy) > Math.abs(dx) * 1.5) {
-          tn.canToss = false;
-          sendInput({ type: 'toss' });
-          vibrate(15);
-          return;
-        }
-        const avgV = dist / Math.max(14, totalDt);
-        const effV = Math.max(avgV, tn.padPeakV * 0.75);
-        const speed = clamp(0.6 + effV * 0.36, MIN_SWING_SPEED, MAX_SWING_SPEED);
-        const side = sideFromPush(dx, 18);
-        const dirX = clamp(dx / 130, -1, 1);
-        // Drag up to lob, down to slice, hard down to smash (screen y grows downwards).
-        const shot = classifySwing({ speed, vertRatio: -dy / Math.max(Math.abs(dx), 30) });
-        emitSwing({ speed: Number(speed.toFixed(2)), side, dirX, shotType: shot.shotType, lift: shot.lift, spin: shot.spin });
-      });
-      const finishPad = e => {
-        if (!tn.padStart) return;
-        if (!tn.padFired) {
-          const dx = (e?.clientX ?? tn.padLast.x) - tn.padStart.x;
-          const dy = (e?.clientY ?? tn.padLast.y) - tn.padStart.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist >= 16) {
-            const dt = Math.max(14, performance.now() - tn.padStart.t);
-            const effV = Math.max(dist / dt, tn.padPeakV * 0.75);
-            const speed = clamp(0.6 + effV * 0.36, MIN_SWING_SPEED, MAX_SWING_SPEED);
-            const side = sideFromPush(dx, 14);
-            const dirX = clamp(dx / 130, -1, 1);
-            emitSwing({ speed: Number(speed.toFixed(2)), side, dirX });
-          } else {
-            emitSwing({ speed: 1.0 });
-          }
-        }
-        tn.padStart = null;
-        tn.padLast = null;
-        tn.padPeakV = 0;
-        tn.padFired = false;
-      };
-      pad.addEventListener('pointerup', finishPad);
-      pad.addEventListener('pointercancel', () => {
-        tn.padStart = null;
-        tn.padLast = null;
-        tn.padPeakV = 0;
-        tn.padFired = false;
-      });
-    }
+    el('tnCentre').addEventListener('click', () => ready.again());
+    el('tnSkip').addEventListener('click', () => {
+      if (ms() - tn.skipAt < SKIP_MS) return;
+      tn.skipAt = ms();
+      tell({ type: 'skip' });
+      vibrate(BUZZ.tap);
+      after('skip', SKIP_MS + 20, show);
+      show();
+    });
   }
 
-  function renderTennisPhone(msg) {
-    bindUi();
+  /**
+   * For a phone without motion: the swipe is the stroke, and its slant is where the ball goes. Slowly up is a lob,
+   * slowly down a drop shot. It has no side: the player takes the ball with the one it needs, and the TV turns the racket.
+   */
+  function swipe(dx, dy, took) {
+    const far = Math.hypot(dx, dy), serving = tn.game.serverId === state.playerId && !tn.rally;
+    const pace = clamp(2.2 + far / Math.max(40, took) * 4, serving ? SERVES : 0, 14), steep = 0.5 + 0.7 * clamp((6 - pace) / 2.5, 0, 1);
+    const q = about([0, 1, 0], Math.PI - clamp(dx / 140, -1.1, 1.1)), v = [dx / far * 0.9, -dy / far * steep, -0.8], long = Math.hypot(...v);
+    tell({ type: 'stroke', v: short(v.map(c => c / long * pace)), q: short(q), speed: Math.round(pace * 100) / 100 });
+  }
+
+  function render(msg) {
+    bind();
+    // When somebody gave up, the game's own view still says 'playing'.
+    if (msg.winner && msg.phase === 'playing') msg = { ...msg, phase: 'finished' };
     tn.active = msg.phase === 'playing';
-    if (tn.active) link.start();
+    tn.game = msg;
+    // Points are played: the word that the warm-up is over was lost on the way.
+    if (msg.pointSerial > 0 && tn.step === 'warmup') tn.step = 'play';
+    // The seat is the platform's, the character the game's own: the page's result list should say the same.
+    const seat = msg.rival && msg.players.find(id => String(id).startsWith('bot_'));
+    if (seat && msg.playerNames) msg.playerNames[seat] = msg.rival;
+    if (msg.phase === 'finished') { tn.said = null; tn.second = false; }
+    if (tn.active) { audio.wake(); link.start(); ready.start(); motion.start(); } else { motion.stop(); ready.stop(); }
+    moments(msg);
+    soon();
+  }
 
-    const myId = state.playerId;
-    const nextServe = msg.serverId === myId;
-    if (nextServe && (!tn.isMyServe || msg.pointSerial !== tn.lastPointSerial)) {
-      tn.canToss = true;
-    }
-    if (tn.lastPointSerial !== undefined && msg.pointSerial !== tn.lastPointSerial) {
-      tn.recenterDue = true;
-      tn.restSince = 0;
-    }
-    tn.isMyServe = nextServe;
-    tn.lastPointSerial = msg.pointSerial;
+  // --- The lobby
+  /** The court as its player sees it, in the colours of the place. */
+  const scene = (sky, more, ground, court) => `<svg viewBox="0 0 80 50" class="block w-full rounded-lg" aria-hidden="true"><path fill="${sky}" d="M0 0h80v50H0z"/>${more}<path fill="${ground}" d="M0 21h80v29H0z"/><path d="M29 23h22l19 24H10z" fill="${court}" stroke="#fff" stroke-width="1.3"/><path d="M40 26v21" stroke="#fff" stroke-width="1.1"/><path d="M13 28h54v6H13z" fill="#0b1530" opacity=".6"/><path d="M12 28h56" stroke="#fff" stroke-width="1.5"/><circle cx="40" cy="17" r="3" fill="#dcf52c"/></svg>`;
+  const PLACES = [
+    ['surprise', 'Surprise', 'Any place', () => '<svg viewBox="0 0 80 50" class="block w-full rounded-lg" aria-hidden="true"><path fill="#38bdf8" d="M0 0h20v50H0z"/><path fill="#a78bfa" d="M20 0h20v50H20z"/><path fill="#fb7185" d="M40 0h20v50H40z"/><path fill="#facc15" d="M60 0h20v50H60z"/><circle cx="40" cy="25" r="15" fill="#0b1530"/><text x="40" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#fff">?</text></svg>'],
+    ['stadium', 'Stadium', 'At night', () => scene('#11183c', '<path d="M0 10l14 6h52l14-6v14H0z" fill="#33438a"/><path d="M0 15l14 4h52l14-4v2l-14 4H14L0 17z" fill="#5b6cc0"/><path d="M8 2h9v4H8zM63 2h9v4h-9z" fill="#fef3c7"/><path d="M12 6v7M68 6v7" stroke="#94a3b8"/>', '#234a9e', '#6141cc')],
+    ['seaside', 'Seaside', 'On clay', () => scene('#fdba74', '<circle cx="60" cy="10" r="6" fill="#fff3c4"/><path fill="#1f9fb4" d="M0 15h80v9H0z"/><path d="M6 24V11M6 11l-5 2M6 11l5 2M6 11l-3-3M6 11l4-3" stroke="#14532d" stroke-width="1.8"/>', '#a8523a', '#c4643f')],
+    ['city', 'City', 'Fast balls', () => scene('#a5d8ff', '<path d="M0 8h12v16H0zM14 4h11v20H14zM56 6h10v18H56zM68 10h12v14H68z" fill="#d97757"/><path d="M0 8l6-4 6 4zM56 6l5-4 5 4z" fill="#7c2d12"/><path d="M17 8h2v3h-2zM21 8h2v3h-2zM17 14h2v3h-2zM59 10h2v3h-2zM72 14h2v3h-2zM4 12h2v3H4z" fill="#fef3c7"/><circle cx="33" cy="17" r="6" fill="#2f9e60"/><circle cx="48" cy="18" r="5" fill="#2f9e60"/>', '#3d3c92', '#2c68cc')],
+  ];
+  const LEVELS = [['easy', 'Easy', 'Slow and kind'], ['normal', 'Normal', 'A fair fight'], ['hard', 'Hard', 'Fast and wide']];
+  const LENGTHS = [['short', 'Short', '1 game'], ['normal', 'Normal', 'First to 2 games'], ['long', 'Long', 'First to 3 games']];
 
-    if (tn.active) { ready.start(); motion.start(); } else ready.stop();
-
-    const p1 = msg.players?.[0];
-    const p2 = msg.players?.[1];
-    const myAvatar = (state.players || []).find(p => p.playerId === myId)?.avatar || '\u{1F3BE}';
-
-    const avEl = document.getElementById('tnMyAvatar');
-    if (avEl && SH.avatarSvg) avEl.innerHTML = SH.avatarSvg(myAvatar, { size: 40 });
-    const nameEl = document.getElementById('tnMyName');
-    if (nameEl) nameEl.textContent = state.name || 'Player';
-
-    const scoreEl = document.getElementById('tnScorePill');
-    if (scoreEl && p1 && p2) {
-      scoreEl.textContent = `${msg.pointLabels?.[p1] || '0'} – ${msg.pointLabels?.[p2] || '0'}`;
-    }
-    const gamesEl = document.getElementById('tnGamesPill');
-    if (gamesEl && p1 && p2) {
-      gamesEl.textContent = `Games: ${msg.games?.[p1] || 0} – ${msg.games?.[p2] || 0}`;
-    }
-    const statusEl = document.getElementById('tnStatusText');
-    if (statusEl) {
-      if (msg.phase === 'finished') {
-        statusEl.textContent = msg.winner === myId ? '🏆 You won the match!' : 'Match finished!';
-      } else {
-        statusEl.textContent = msg.serverId === myId ? 'Your serve — toss, then swing (or one hard swing)' : 'Return the rally — swing 1:1!';
-      }
-    }
+  function lobbyOptions(config) {
+    const chosen = (list, value, other) => (list.some(o => o[0] === value) ? value : other);
+    const place = chosen(PLACES, config.place, 'surprise'), level = chosen(LEVELS, config.level, 'normal'), length = chosen(LENGTHS, config.length, 'normal');
+    const button = (patch, on, body, cls) => `<button onclick="setGameOption(${patch})" aria-pressed="${on}" class="${cls} rounded-xl border-2 text-xs font-extrabold transition ${
+      on ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${body}</button>`;
+    const both = (name, more) => `<span class="block text-sm">${name}</span><span class="block font-semibold text-slate-600 leading-tight">${more}</span>`;
+    const row = (title, key, list, now) => `<div class="mt-3 mb-1 text-xs font-extrabold text-slate-700">${title}</div><div class="grid grid-cols-3 gap-2">${list.map(([id, name, more]) => button(`{ ${key}: '${id}' }`, now === id, both(name, more), 'px-1 py-2 min-h-[48px]')).join('')}</div>`;
+    const places = PLACES.map(([id, name, more, picture]) => button(`{ place: '${id}' }`, place === id, `${picture()}<span class="block pt-1">${both(name, more)}</span>`, 'p-1')).join('');
+    // Two people play each other: the level is the computer's.
+    const pair = typeof connectedCount === 'function' && connectedCount() > 1;
+    return `<div class="grid grid-cols-4 gap-2">${places}</div>${pair ? '' : row('Computer', 'level', LEVELS, level)}${row('Match', 'length', LENGTHS, length)}`;
   }
 
   SH.registerGame('tennis', {
     section: 'tennisSection',
-    render: renderTennisPhone,
+    render,
+    lobbyOptions,
     onRtcSignal(msg) {
       const sig = msg.signal;
       if (!sig || ready.signal(sig)) return;
-      if (sig.tnPoint) {
-        send({ type: 'GAME_ACTION', action: { type: 'reportPoint', ...sig.tnPoint } });
-        return;
-      }
-      link.signal(sig);
+      if (sig.tnPoint) send({ type: 'GAME_ACTION', action: { type: 'reportPoint', ...sig.tnPoint } });
+      else if (sig.tnOut) fromTv(sig.tnOut);
+      else link.signal(sig);
     },
     reset() {
-      tn.active = false;
-      tn.calibrated = false;
-      tn.gravity.init = false;
-      tn.recenterDue = false;
+      Object.values(timers).forEach(clearTimeout);
+      tn.active = tn.aimed = false;
+      Object.assign(tn, fresh());
+      tn.racket = createRacket({ left: tn.left });
       motion.stop();
       ready.stop();
-      if (tn.swingFlushTimer) {
-        clearTimeout(tn.swingFlushTimer);
-        tn.swingFlushTimer = null;
-      }
-      tn.swingCapture = null;
-      if (tn.listening) {
-        window.removeEventListener('deviceorientation', onDeviceOrientation);
-        window.removeEventListener('devicemotion', onDeviceMotion);
-        tn.listening = false;
-      }
+      window.removeEventListener('deviceorientation', onOrient);
+      window.removeEventListener('devicemotion', onMove);
+      tn.listening = false;
       link.close();
+      audio.stop();
     },
   });
 })();
