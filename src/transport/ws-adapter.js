@@ -19,6 +19,8 @@ const RATE_LIMIT_WINDOW_MS = 1_000;
 const CHAT_RATE_MAX = 3;            // chat messages per window
 const CHAT_RATE_WINDOW_MS = 5_000;
 const DISCONNECT_GRACE_MS = 30_000;
+const TV_GONE_MS = 20_000;          // a refresh or a short Wi-Fi drop on the TV fits in this
+const TV_GONE_WARN_MS = 5_000;      // a quick refresh must not alarm the phones
 const BOT_MOVE_DELAY_MS = 1_100;    // AI pause per move, so the table can be followed
 const BOT_SWAP_DELAY_MS = 400;
 const BOT_FAST_DELAY_MS = 450;      // every person is out; bots finish the game
@@ -50,6 +52,8 @@ export function setupWebSocket(server, manager) {
   const botTimers = new Map();
   // roomCode -> pending 3-2-1 round countdown timer
   const roundCountdowns = new Map();
+  // roomCode -> { warned, timer }: the room closes when the timer ends, after its last TV left
+  const tvGoneTimers = new Map();
   const ROUND_COUNTDOWN_MS = 3000;
 
   const autoStart = createAutoStart({
@@ -327,6 +331,8 @@ export function setupWebSocket(server, manager) {
     botTimers.clear();
     for (const timer of roundCountdowns.values()) clearTimeout(timer);
     roundCountdowns.clear();
+    for (const wait of tvGoneTimers.values()) clearTimeout(wait.timer);
+    tvGoneTimers.clear();
     autoStart.stop();
   });
 
@@ -388,6 +394,7 @@ export function setupWebSocket(server, manager) {
 
     // Send appropriate welcome message
     if (role === 'host') {
+      tvIsBack(code);
       send(ws, { type: 'DISPLAY_OK', roomCode: code, state: room.getState() });
     }
     send(ws, { type: 'LOBBY_UPDATE', state: room.getState() });
@@ -439,6 +446,7 @@ export function setupWebSocket(server, manager) {
         sockets.delete(ws);
         if (sockets.size === 0) roomSockets.delete(code);
       }
+      if (role === 'host') tvLeft(room);
     });
 
     ws.on('error', () => {
@@ -616,6 +624,38 @@ export function setupWebSocket(server, manager) {
     graceTimers.set(playerId, timer);
   }
 
+  // --- The TV closes the room ---
+
+  function hasTv(code) {
+    return [...(roomSockets.get(code) || [])].some(ws => socketMeta.get(ws)?.role === 'host');
+  }
+
+  /** The last TV closed: nobody can see the game, so the room closes unless a TV comes back soon. */
+  function tvLeft(room) {
+    const { code } = room;
+    // A pot room has people's money in it, so it waits for a new screen.
+    if (room.pot || manager.getRoom(code) !== room || hasTv(code) || tvGoneTimers.has(code)) return;
+    const wait = { warned: false, timer: null };
+    const later = (fn, ms) => { wait.timer = setTimeout(fn, ms); wait.timer.unref?.(); };
+    later(() => {
+      wait.warned = true;
+      broadcastToRoom(code, { type: 'TV_GONE', closesIn: (TV_GONE_MS - TV_GONE_WARN_MS) / 1000 });
+      later(() => {
+        tvGoneTimers.delete(code);
+        if (manager.getRoom(code) === room && !hasTv(code)) closeRoom(code, 'The TV closed the room');
+      }, TV_GONE_MS - TV_GONE_WARN_MS);
+    }, TV_GONE_WARN_MS);
+    tvGoneTimers.set(code, wait);
+  }
+
+  function tvIsBack(code) {
+    const wait = tvGoneTimers.get(code);
+    if (!wait) return;
+    clearTimeout(wait.timer);
+    tvGoneTimers.delete(code);
+    if (wait.warned) broadcastToRoom(code, { type: 'TV_BACK' });
+  }
+
   function hasActiveSockets(code) {
     const sockets = roomSockets.get(code);
     return sockets ? sockets.size > 0 : false;
@@ -703,6 +743,8 @@ export function setupWebSocket(server, manager) {
       playerSockets.delete(playerId);
     }
 
+    clearTimeout(tvGoneTimers.get(room.code)?.timer);
+    tvGoneTimers.delete(room.code);
     autoStart.cancel(room);
     stopRoomGame(room);
     broadcastToRoom(room.code, { type: 'ERROR', message: reason, roomClosed: true });

@@ -84,6 +84,7 @@ export default {
 - Keep game scores, session scores, and the shared scoreboard consistent. Inspect the scoreboard tests when changing result shapes.
 - No player has a special role. A vote means "ready": the winner starts 5 s after every connected player has voted, or 30 s after more than half have (`src/transport/auto-start.js`); ties are drawn at random. Pot rooms have no majority rule: every paid player (at least 4) taps Ready. After anything that changes players or votes, call `updateLobby(room, ctx)` instead of broadcasting `LOBBY_UPDATE` yourself.
 - A game's lobby options are shared: `lobbyOptions(config)` draws them, `setGameOption({ ... })` sends them, and `setup` gets them in `config`.
+- The TV owns the room's life: 20 s after its last TV/host socket closes (`tvLeft` in `ws-adapter.js`) the room closes and every phone goes to the front page. A refresh or a short Wi-Fi drop fits in that time. Pot rooms, and rooms that never had a TV, stay open. In TV mode the page leaves the room after 60 s hidden (Home on the remote).
 - Preserve reconnect, disconnect grace, identity reclaim, and timer cancellation behavior when changing lifecycle code.
 
 ## Adding or changing a game

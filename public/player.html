@@ -556,7 +556,7 @@
 
       ws.onclose = (e) => {
         if (state.roomNotFound || (e && (e.code === 4004 || e.code === 4003))) {
-          leaveDeadRoom();
+          leaveDeadRoom(e && e.reason);
           return;
         }
         setConnectionStatus('disconnected', 'Disconnected');
@@ -568,13 +568,16 @@
       };
     }
 
-    function leaveDeadRoom() {
+    function leaveDeadRoom(reason) {
+      if (state.roomNotFound) return;
       state.roomNotFound = true;
       clearTimeout(state.reconnectTimer);
       clearTimeout(probeTimer);
       probeTimer = null;
       try { localStorage.removeItem('sh_reconnect_' + state.code); } catch { /* ignore */ }
       setConnectionStatus('disconnected', 'Room not found');
+      // The front page tells why (see index.html).
+      try { sessionStorage.setItem('sh_left_reason', reason || 'That room is closed'); } catch { /* ignore */ }
       window.location.replace('/');
     }
 
@@ -838,6 +841,14 @@
 
         case 'RTC_SIGNAL':
           SH.game(state.gameType)?.onRtcSignal?.(msg);
+          break;
+
+        case 'TV_GONE':
+          showToast('The TV is gone. The room closes soon.', 'error');
+          break;
+
+        case 'TV_BACK':
+          showToast('The TV is back', 'success');
           break;
 
         case 'ERROR':
