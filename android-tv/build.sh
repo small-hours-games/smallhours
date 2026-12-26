@@ -28,14 +28,14 @@ AAB=$OUT.aab
 # Only the dev app carries the WiFi permission and the SHRadar bridge (issue #163).
 if [ "$FLAVOR" = dev ]; then RADAR=true; DEBUG=true; else RADAR=false; DEBUG=false; fi
 # Google Play refuses a version code it has seen before: raise it for every release.
-DEF_CODE=20
-DEF_NAME=2.0
+DEF_CODE=21
+DEF_NAME=2.0.1
 VERSION_CODE=${VERSION_CODE:-$DEF_CODE}
 VERSION_NAME=${VERSION_NAME:-$DEF_NAME}
 BUILD_TOOLS_VERSION=36.0.0
 PLATFORM_VERSION=android-36
 TARGET_SDK=36
-MIN_SDK=23   # Android 5 and older have no web engine that can show the lobby
+MIN_SDK=24   # Google Play's automatic protection needs 24; older web engines can't show the lobby anyway
 BUNDLETOOL_VERSION=1.18.3
 BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
 

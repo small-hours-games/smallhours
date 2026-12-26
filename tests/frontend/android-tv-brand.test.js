@@ -88,6 +88,7 @@ describe('Android TV Night-Navy rebrand & art generation', () => {
     expect(manifest).toMatch(/touchscreen" android:required="false"/);
     const buildSh = readRepoFile('android-tv/build.sh');
     expect(Number(/^TARGET_SDK=(\d+)/m.exec(buildSh)[1])).toBeGreaterThanOrEqual(34);
+    expect(Number(/^MIN_SDK=(\d+)/m.exec(buildSh)[1])).toBe(24);   // Play's automatic protection refuses less
     expect(buildSh).toContain('build-bundle');
   });
 

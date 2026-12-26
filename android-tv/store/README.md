@@ -8,10 +8,9 @@ An Android app can only be updated by a version signed with the same key.
 
 - The download on smallhours.se is signed with **our key**: SHA-256
   `35:79:16:F0:25:4E:95:98:EE:77:2A:B9:17:2C:C7:FD:D3:28:8C:5C:88:B5:56:A2:20:8C:EF:B5:45:2D:A2:EC`
-- In December 2026 Google Play made **its own key** for the app: SHA-256
-  `2D:FC:59:1D:49:FE:D4:CA:9E:11:39:EB:77:B4:C2:0D:17:AE:CC:F7:71:E2:15:86:99:0F:8E:18:B3:79:04:5F`
+- Unless told otherwise, Google Play makes **its own key** for a new app and signs with that.
 
-As it is, a TV with the download cannot switch to the Google Play version (or back) without uninstalling
+Then a TV with the download cannot switch to the Google Play version (or back) without uninstalling
 first. Two ways out:
 
 1. **Give Google Play our key** (recommended while both ways to install exist). In Play Console:
