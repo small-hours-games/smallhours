@@ -34,6 +34,7 @@ const GAMES = {
   sjuan: { from: 2, to: 8, ...ask('card-sjuan', 'SJ_TABLE') },
   blackjack: { from: 1, to: 8, ...ask('card-blackjack', 'BJ_TABLE') },
   holdem: { from: 2, to: 8, ...ask('card-texas-holdem', 'TH_TABLE') },
+  hearts: { from: 4, to: 4, ...ask('card-hearts', 'HT_TABLE') },
 };
 const SCREENS = [[1600, 900], [1600, 1200], [2100, 900]];
 const touch = (a, b) => a.x - a.w / 2 < b.x + b.w / 2 - 0.1 && b.x - b.w / 2 < a.x + a.w / 2 - 0.1 && a.y - a.h / 2 < b.y + b.h / 2 - 0.1 && b.y - b.h / 2 < a.y + a.h / 2 - 0.1;

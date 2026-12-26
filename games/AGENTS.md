@@ -22,7 +22,7 @@ Every game lives in a category-prefixed folder:
 
 | Prefix | Category | Examples |
 | --- | --- | --- |
-| `card-<name>` | Card games | `card-palace`, `card-gin-rummy`, `card-sjuan`, `card-blackjack`, `card-texas-holdem`, `card-hilow`, `card-uno` |
+| `card-<name>` | Card games | `card-palace`, `card-gin-rummy`, `card-sjuan`, `card-hearts`, `card-blackjack`, `card-texas-holdem`, `card-hilow`, `card-uno` |
 | `quiz-<name>` | Quiz & trivia | `quiz-trivia` (`id: 'quiz'`), `quiz-music` (`id: 'music-quiz'`), `quiz-bluff` |
 | `party-<name>` | Talking & bluffing games for the whole room | `party-secret-agent` |
 | `arcade-<name>` | 3D / motion arcade | `arcade-tennis` (`id: 'tennis'`), `arcade-runner` (`id: 'runner'`), `arcade-tilt-ball` (`id: 'tilt-ball'`), `arcade-ping-pong` (`id: 'pingpong'`), `arcade-racing` |

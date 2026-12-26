@@ -1,0 +1,21 @@
+    <!-- HEARTS: the shared card phone (public/css/card-phone.css, tcPhone* in public/js/table-cards-phone.js) -->
+    <div class="section tc-screen cp-screen" id="heartsSection" style="--cp-game:#f43f5e">
+      <div class="cp-status" id="htStatus" role="status"></div>
+      <div class="cp-table" id="htTable">
+        <div class="cp-seats" id="htSeats"></div>
+        <div class="cp-middle cp-board" id="htTrick"></div>
+        <div class="cp-end" id="htEnd" hidden></div>
+        <div class="cp-say"><div class="cp-rule" id="htRule"></div></div>
+      </div>
+      <div class="cp-mine">
+        <div class="cp-tools">
+          <button type="button" class="cp-tool" id="htSortBtn" onclick="htCycleSort()"></button>
+          <button type="button" class="cp-tool" id="htLayoutBtn" onclick="htToggleLayout()"></button>
+          <button type="button" class="cp-tool" id="htColoursBtn" onclick="tcToggleFourColour()"></button>
+        </div>
+        <div></div>
+        <div class="cp-note" id="htScore"></div>
+      </div>
+      <div class="cp-hand" id="htHand"></div>
+      <button type="button" class="tc-cta tc-cta-big cp-cta" id="htCta" onclick="htCtaAction()">Hearts</button>
+    </div>
