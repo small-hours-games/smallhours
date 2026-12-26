@@ -1,0 +1,19 @@
+    <div class="section tc-screen dd-phone" id="doodleDashSection">
+      <div class="tc-topbar">
+        <div class="tc-status"><span class="tc-dot tc-dot-live"></span><span id="ddRound">Doodle Dash</span></div>
+        <div class="dd-pills">
+          <span class="tc-pill tc-mono" id="ddTime">—</span>
+          <span class="tc-pill tc-mono" id="ddScore">0 pts</span>
+        </div>
+      </div>
+      <div class="dd-ask"><span id="ddAskLabel">Draw</span><b id="ddWord">…</b></div>
+      <div class="dd-paper" id="ddPaper">
+        <canvas id="ddCanvas" aria-label="Your drawing"></canvas>
+        <div class="dd-cover" id="ddCover"></div>
+      </div>
+      <div class="dd-ai"><span class="dd-ai-who">AI</span><span class="dd-ai-says" id="ddSays">…</span></div>
+      <div class="dd-tools">
+        <button type="button" class="dd-tool" id="ddUndo" onclick="ddUndo()">Undo</button>
+        <button type="button" class="dd-tool" id="ddClear" onclick="ddClear()">Start over</button>
+      </div>
+    </div>

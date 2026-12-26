@@ -30,4 +30,6 @@ The screens register themselves with `SH.registerGame`; `public/js/game-api.js` 
 
 Fields in a view named `my*`, plus `isMyTurn` and the manifest's `privateKeys`, never reach the TV.
 
+Doodle Dash's recogniser was trained on [the Quick, Draw! dataset](https://quickdraw.withgoogle.com/data), which Google shares under CC BY 4.0. Only the trained weights and a few hundred test drawings are in this repo.
+
 To refuse a move, return `{ state, events: [{ type: 'error', message }] }`. The player who made it sees the message as a toast.

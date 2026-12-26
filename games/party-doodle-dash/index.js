@@ -1,0 +1,25 @@
+import rules from './rules.js';
+
+// Doodle Dash: draw the word before the AI's time runs out. The recogniser is trained
+// on the Quick, Draw! dataset (CC BY 4.0), see words.js and scripts/doodle-train.py.
+// Hidden until it has been tried on real phones on dev.smallhours.se.
+export default function defineGame() {
+  return {
+    ...rules,
+    id: 'doodle-dash',
+    aliases: ['party-doodle-dash'],
+    category: 'party',
+    order: 13,
+    label: 'Doodle Dash',
+    icon: '✏️',
+    theme: { color: '#fb923c' },
+    hidden: true, // toggle on in /admin -> Lobby Visibility once tried on real phones
+    min: 1,
+    max: 8,
+    blurb: '1–8 players • Draw the word before the AI runs out of patience',
+    tagline: 'draw it so the AI gets it',
+    music: true,
+    roundCountdown: false,
+  };
+}
+Object.assign(defineGame, defineGame());
