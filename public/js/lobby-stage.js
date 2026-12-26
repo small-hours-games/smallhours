@@ -256,7 +256,7 @@
     var dance = (opts && opts.dance) || null, crew = dance ? SH.robotDance.LINE : CREW;
     var S = SH.stage3d, T = SH.toon, low = S.lowPower;
     var singer = SH.lobbySinger;
-    var renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    var renderer = new THREE.WebGLRenderer({ antialias: !low, powerPreference: 'high-performance' });
     renderer.setClearColor('#080e22');
     el.appendChild(renderer.domElement);
     var scene = new THREE.Scene();
@@ -489,8 +489,8 @@
     var wide = 1, high = 1, aspect = 10, ext = dance ? SMALL : WIDE, camY = dance ? 1.02 : 1.1, camX = 0, lastFeet = 0; // sizes are read once: asking in every frame makes the page lay itself out again
     function fit() {
       wide = el.clientWidth || 1280; high = el.clientHeight || 130; aspect = wide / high;
-      // The bar is small, so it can be drawn at twice its size, which keeps her edges clean.
-      renderer.setPixelRatio(Math.min(2, Math.max(1.5, Math.sqrt(1.6e6 / (wide * high)))));
+      // On TVs, draw one pixel per CSS pixel. Supersampling the bar can stall the entire lobby.
+      renderer.setPixelRatio(low ? 1 : Math.min(2, Math.max(1.5, Math.sqrt(1.6e6 / (wide * high)))));
       renderer.setSize(wide, high);
       camera.aspect = aspect;
       camera.updateProjectionMatrix();

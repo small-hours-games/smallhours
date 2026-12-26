@@ -17,6 +17,35 @@ const at = t => kit.songLocate(map, t);
 const text = line => line?.words.map(w => w[1]).join(' ');
 const CAST = Object.keys(stage.CAST);
 
+describe('lobby stage rendering', () => {
+  it.each([
+    ['TV', '?tv=1', '', 1, false],
+    ['Android WebView', '', 'Android', 1, false],
+    ['desktop', '', '', 2, true],
+  ])('sets the pixel ratio and antialiasing for %s', (_, search, userAgent, ratio, antialias) => {
+    let resize;
+    const ctx = {
+      SH: { ...kit.SH }, location: { search }, navigator: { userAgent },
+      window: { addEventListener: (name, fn) => { if (name === 'resize') resize = fn; } },
+    };
+    runInNewContext(read('js/stage-3d.js') + '\n' + read('js/lobby-stage.js'), ctx);
+    class WebGLRenderer {
+      constructor(options) { this.options = options; this.domElement = {}; }
+      setClearColor() {}
+      setPixelRatio(value) { this.ratio = value; }
+      setSize(w, h) { this.domElement = { width: w * this.ratio, height: h * this.ratio }; }
+    }
+    const bar = { clientWidth: 1280, clientHeight: 130, appendChild() {} };
+    const show = ctx.SH.lobbyStage.create({ ...THREE, WebGLRenderer }, bar, { map });
+    expect(show.renderer.options.antialias).toBe(antialias);
+    expect(show.pixels()).toBe(1280 * 130 * ratio ** 2);
+    bar.clientWidth = 1920;
+    bar.clientHeight = 194;
+    resize();
+    expect(show.pixels()).toBe(1920 * 194 * ratio ** 2);
+  });
+});
+
 // As much of a page as the show touches.
 class El {
   constructor(tag = 'div', cls = '') {
