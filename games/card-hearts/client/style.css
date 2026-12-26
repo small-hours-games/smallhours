@@ -1,0 +1,12 @@
+/* Hearts on the TV (tv.js): the two teams' totals beside the trick, and the team on each seat. */
+.ht-team { width: calc(196 * var(--h)); padding: calc(16 * var(--h)) calc(10 * var(--h)); border-radius: calc(20 * var(--h)); background: #0b1737; border: calc(3 * var(--h)) solid var(--ht-team); color: #fff; text-align: center; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+.ht-team-0 { --ht-team: #facc15; }
+.ht-team-1 { --ht-team: #38bdf8; }
+.ht-team b { display: block; color: var(--ht-team); font: 700 calc(26 * var(--h)) / 1.15 'Fredoka', system-ui, sans-serif; }
+.ht-team strong { display: block; font: 700 calc(70 * var(--h)) / 1.1 'Fredoka', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.ht-team span { display: block; font-size: calc(21 * var(--h)); font-weight: 700; color: #dbe6ff; }
+.ct-mark.is-ht0 { background: #facc15; color: #0b1530; }
+.ct-mark.is-ht1 { background: #38bdf8; color: #0b1530; }
+
+/* Hearts on the phone (phone.js): the last trick while it is my turn to lead. */
+#htTrick.ht-old .tc-card { filter: brightness(0.55); }
