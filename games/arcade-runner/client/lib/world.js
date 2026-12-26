@@ -391,7 +391,7 @@
       call(`${name} wins!`, '#facc15');
       callLeft = 60;
       callSize = Math.min(0.62, 4.6 / Math.max(1, lights.width));
-      lights.mesh.position.set(x, 3.35, 0);
+      lights.mesh.position.set(x, 3.5, 0);
     }
 
     // --- Air rushing past at speed
@@ -481,6 +481,7 @@
       return m;
     }
     function give(kind, m) { m.visible = false; pools[kind].push(m); }
+    give('truck', take('truck')); give('gem', take('gem'));          // one of each material lies ready, so that its shader is made before the race and not in it
 
     // --- What floats above a runner: hearts, a gem with its count, and the letters collected.
     const badgeTex = S.canvasTexture(THREE, 192, 64, ctx => {

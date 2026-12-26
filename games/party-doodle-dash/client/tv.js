@@ -87,6 +87,7 @@
   }
 
   SH.registerGame('doodle-dash', {
+    figures: 'portraits',
     render,
     onLeave() {
       if (dd) clearInterval(dd.clock);

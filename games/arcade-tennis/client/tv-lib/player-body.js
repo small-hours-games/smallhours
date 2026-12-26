@@ -1,11 +1,12 @@
 // Small Hours Tennis: the body of a player as ONE mesh with bones, so a figure costs one draw call
 // (and one more for the strings). The avatars of SH.avatarRig have stubs for arms and legs, too short to
 // swing or to run with: they get new ones here, in their own colours, with elbows, knees and tennis shoes.
-// The robots of SH.aiRobotRig keep theirs.
+// The robots of SH.aiRobotRig keep theirs. Only for who has no sculpted character (player-figure.js).
 //
 //   const body = buildBody(THREE, { avatar, robot, look, coarse })
 //     .mesh, .material   the figure; .material.uniforms.uBones are the bones' matrices in the mesh's own space
 //     .loose[bone]       Object3D for see-through parts (or undefined); the caller copies the bone's matrix
+//     .bones             the same matrices, one per name in BONES (player-figure.js has them without a picture)
 //     .size              where shoulders, hips and joints are, how long the limbs, how thick the body
 // The space is the player's own: feet on y = 0, looking at the net (-z), x to the right.
 (function () {
@@ -237,7 +238,7 @@
     out.setAttribute('bone', new THREE.BufferAttribute(number, 1));
     out.setIndex(new THREE.BufferAttribute(idx, 1));
     out.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.1);      // it moves: big enough for every stroke
-    return { mesh: new THREE.Mesh(out, material), material, loose, kept, triangles: ni / 3 };
+    return { mesh: new THREE.Mesh(out, material), material, bones: material.uniforms.uBones.value, loose, kept, triangles: ni / 3 };
   }
 
   window.SH_TENNIS_BODY = { BONES, B, buildBody };

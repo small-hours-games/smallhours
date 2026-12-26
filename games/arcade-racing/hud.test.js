@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 
 const window = {};
@@ -110,6 +110,22 @@ describe('on the page', () => {
     hud.event({ type: 'slipstream', id: 'a' }, car);
     expect(call.textContent).toBe('Last lap!');
     hud.close();
+  });
+  it('says the place large, and then lets the winner be seen: below for at least 2.5 seconds before the board', () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const box = fake(), race = window.SH_RACE.createRace(track, [{ id: 'a' }]), [a] = race.cars;
+      const hud = create({ box, race, people: [a], areas: [[0, 0, 1, 1]], nameOf: id => id, colorOf: () => 0 }), call = find(box, 'rc-call');
+      race.phase = 'race'; race.countdown = 0;
+      Object.assign(a, { place: 1, finished: 90 });
+      hud.event({ type: 'finish', id: 'a' }, a); hud.call(a, '1st place', 999);
+      let clear = 0;
+      for (let i = 0; i < 100 && !find(box, 'rc-board'); i++) { vi.advanceTimersByTime(50); hud.update(); if (call.dataset.rest === 'true' && !find(box, 'rc-board')) clear += 0.05; else if (i < 10) expect(call.dataset.rest).toBeUndefined(); }
+      expect(call.textContent).toBe('1st place');
+      expect(find(box, 'rc-board')).toBeTruthy();
+      expect(clear).toBeGreaterThan(2.4); expect(clear).toBeLessThan(3);
+      hud.close();
+    } finally { vi.useRealTimers(); }
   });
   it('opens the board once and leaves it there, with no time for those the race did not wait for', () => {
     const box = fake(), race = window.SH_RACE.createRace(track, [{ id: 'a' }, { id: 'b' }]), [a, b] = race.cars;

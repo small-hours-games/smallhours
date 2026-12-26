@@ -181,6 +181,10 @@
   <script src="/js/avatar-3d.js"></script>
   <script src="/js/stage-3d.js"></script>
   <script src="/js/toon-3d.js"></script>
+  <script src="/js/character-skin.js"></script>
+  <script src="/js/character-moves.js"></script>
+  <script src="/js/character-3d.js"></script>
+  <script src="/js/character-arms.js"></script>
   <!-- game-catalog -->
   <script src="/js/games.js"></script>
   <script src="/js/build-info.js"></script>
@@ -682,6 +686,7 @@
       }
       const countdown = lobby.countdown;
       if (!countdown) return;
+      SH.fetchFigures(type, state.players.map(p => p.avatar));   // on their way before the game opens
       const endsAt = performance.now() + countdown.secondsLeft * 1000;
       title.innerHTML = escapeHtml(name) + ' starts in <b class="start-countdown"></b>';
       const num = title.querySelector('.start-countdown');

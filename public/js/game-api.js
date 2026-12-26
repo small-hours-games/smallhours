@@ -12,7 +12,9 @@
 //        immersive (the game fills the whole TV: no top bar, side scoreboard or chat;
 //        it must show scores, winner and calls inside its own picture, and it keeps
 //        running for the 4 seconds after the end before onLeave is called),
-//        endMs (another time than those 4 seconds before the lobby comes back).
+//        endMs (another time than those 4 seconds before the lobby comes back),
+//        figures ('3d': it plays with the players' characters, 'portraits': it shows their faces with SH.avatarSvg;
+//        the TV fetches those files while the lobby counts down).
 // Phone:  ownEnding (the game shows its own places and a way back to the lobby, so the page's
 //        "Match Complete" sheet stays away).
 var SH_PLUGINS = {};
@@ -37,6 +39,11 @@ var SH = {
     return null;
   },
   eachGame: function (fn) { Object.keys(SH_PLUGINS).forEach(function (id) { fn(SH_PLUGINS[id], id); }); },
+  fetchFigures: function (id, avatars) {
+    var game = SH.game(id), want = game && game.figures;
+    if (want === '3d' && SH.character) avatars.forEach(function (a) { SH.character.load(null, a); });
+    if (want === 'portraits' && SH.avatarPortraits) SH.avatarPortraits(avatars);
+  },
   // Set by the TV page: lower the game music while a voice speaks.
   duckMusic: function () {},
   // The character behind an AI seat (bot_1 …) from SH_AI (src/engine/bots/personas.js), or null.

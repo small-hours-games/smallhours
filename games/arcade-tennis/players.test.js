@@ -1,20 +1,23 @@
 // The figures on court: the strings meet the ball, the racket never cuts through the body or hangs upside
 // down, feet stand still while they stand, and it all fits what the TV can draw.
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import * as THREE from '../../public/vendor/three/three.module.min.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
-const window = { SH: {} };
+const PUBLIC = new URL('../../public/', import.meta.url);
+// Chance is always the same here: two players start with the same clock and blink together.
+const fair = Object.create(Math, { ...Object.getOwnPropertyDescriptors(Math), random: { value: () => 0.5 } });
+const window = { SH: {}, Math: fair, Blob, Response, DecompressionStream, setTimeout, clearTimeout, TextDecoder, fetch: async path => { const f = new URL('.' + path, PUBLIC); return existsSync(f) ? new Response(readFileSync(f)) : new Response('', { status: 404 }); } };
 window.window = window;
 const files = readdirSync(new URL('./client/tv-lib/', import.meta.url)).filter(f => /^players?\b/.test(f)).sort();     // in the order a page loads them
-runInNewContext([...['avatars', 'toon-3d', 'show-robots', 'avatar-3d'].map(f => read(`../../public/js/${f}.js`)), ...[...files, 'place-kit.js'].map(f => read(`./client/tv-lib/${f}`))].join('\n;'), window);
+runInNewContext([...['avatars', 'toon-3d', 'show-robots', 'avatar-3d', 'character-skin', 'character-moves', 'character-3d', 'character-arms'].map(f => read(`../../public/js/${f}.js`)), ...[...files, 'place-kit.js'].map(f => read(`./client/tv-lib/${f}`))].join('\n;'), window);
 const { createPlayer, lookFor, LOOKS, HIT, DURATION } = window.SH_TENNIS_PLAYERS;
 const { HEAD_Y, RX, TIP_Y } = window.SH_TENNIS_RACKET3D, { B } = window.SH_TENNIS_BODY;
 const AVATARS = ['🦊', '🐸', '🐼', '🦋', '🐧', '🐙', '🦀', '🦩', '🦔', '🐳', '🤖'], ROBOTS = ['Nova-7', 'Glitch', 'Prof. Byte', 'Turbo'];
 const F = 1 / 60, v = new THREE.Vector3(), e = new THREE.Vector3();
-const boneOf = (p, name) => p.body.material.uniforms.uBones.value[B[name]];
+const boneOf = (p, name) => p.body.bones[B[name]];
 
 const hold = (tip, glass) => {
   const y = new THREE.Vector3(...tip).normalize(), z = new THREE.Vector3(...glass);
@@ -169,7 +172,7 @@ describe('Tennis players', () => {
       if (i % 90 === 0) p.setLeft(i % 180 === 0);
       if (i % 70 === 0) p.cut();
       p.update(i % 7 ? F : 0, { x: Math.sin(i / 9) * 3 + (i % 50 ? 0 : 4), z: 10, mood, ballAt: i % 3 ? { x: 0, y: 1, z: Math.sin(i) * 12 } : null, swing: i % 60 > 45 ? { wing: i % 2 ? 'fh' : 'bh', kind: 'smash', t: (i % 60 - 45) / 15, power: 1 } : null });
-      for (const m of p.body.material.uniforms.uBones.value) for (const n of m.elements) expect(Number.isFinite(n)).toBe(true);
+      for (const m of p.body.bones) for (const n of m.elements) expect(Number.isFinite(n)).toBe(true);
     }
   }, 20000);
 
@@ -179,6 +182,111 @@ describe('Tennis players', () => {
       expect(lookFor(`p${i}`)).toBe(a);
       expect(b.kin).not.toBe(a.kin);
     }
+  });
+});
+
+// The sculpted characters play the same strokes: the racket goes where the old figure's went.
+describe('Tennis characters', () => {
+  const RIVALS = { 'Nova-7': '🤖', Glitch: '👾', 'Prof. Byte': '🧠', Turbo: '🚀', Echo: '🛰️' };
+  const POOL = ['🦊', '🐸', '🐼', '🦁', '🐯', '🦋', '🐨', '🐧', '🦄', '🐙', '🦖', '🐻', '🦀', '🦩', '🐬', '🧝', '🦔', '🦦', '🦜', '🐳'], ALL = [...POOL, ...Object.keys(RIVALS)];
+  const makeOf = name => (RIVALS[name] ? { avatar: RIVALS[name], robot: name } : { avatar: name });
+  const kindOf = name => window.SH.character.load(THREE, name);
+
+  it.each(ALL)('%s: racket and ball hand go exactly where they went, and the hand is on the grip', async name => {
+    const kind = await kindOf(name), at = new THREE.Vector3(), hand = new THREE.Vector3();
+    expect(kind.fallback).toBe(false);
+    for (const far of [false, true]) {
+      const make = { ...makeOf(name), far }, old = createPlayer(THREE, make), p = createPlayer(THREE, { ...make, kind }), s = far ? -1 : 1;
+      for (const key of Object.keys(old.state.size)) if (typeof old.state.size[key] === 'number' && key in p.state.size) expect(p.state.size[key], key).toBeCloseTo(old.state.size[key], 4);
+      const same = o => {
+        old.update(F, o); p.update(F, o);
+        const a = old.racket.matrix.elements, b = p.racket.matrix.elements;
+        for (let i = 0; i < 16; i++) worst = Math.max(worst, Math.abs(a[i] - b[i]));
+        ball = Math.max(ball, old.tossHand(at).distanceTo(p.tossHand(hand)));
+        short = Math.max(short, p.body.short); long = Math.max(long, p.body.long);
+        for (const n of p.body.material.uniforms.uBones.value) if (!Number.isFinite(n)) broken++;
+      };
+      let worst = 0, ball = 0, short = 0, long = 0, broken = 0;
+      for (const left of [false, true]) {
+        old.setLeft(left); p.setLeft(left);
+        for (const { wing, kind: how = 'flat', ball: b } of [STROKES['a forehand'], STROKES['a backhand slice'], STROKES['a stretched forehand'], STROKES['a smash'], STROKES['a serve']]) {
+          for (let t = -0.4; t < 1.2; t += F / DURATION) {
+            const near = (t - HIT) * DURATION, x = Math.sin(t * 2);
+            same({ x: x * s, z: 11 * s, pose: { q: READING }, swing: t >= 0 && t <= 1 ? { wing, kind: how, t, power: 0.8 } : null, ballAt: { x: (x + b[0] * (left ? -1 : 1)) * s, y: b[1] + Math.max(0, near) * 2, z: (11 + b[2] + (near < 0 ? near * 18 : -near * 24)) * s }, mood: '', side: wing === 'bh' ? 'bh' : 'fh' });
+          }
+        }
+        for (const mood of ['serve', 'toss', '']) for (let i = 0; i < 25; i++) same({ x: 0, z: 11 * s, pose: { q: READING }, mood });
+      }
+      expect(worst).toBeLessThan(0.0005);
+      expect(ball).toBeLessThan(0.0005);
+      expect(short).toBeLessThan(0.005);
+      expect(long).toBeLessThan(1.75);                // arms do not become rubber: the body goes along
+      expect(broken).toBe(0);
+      p.dispose();
+    }
+  }, 30000);
+
+  it.each(['🐳', 'Turbo', '🦀', '🐼'])('%s: the arm goes round a wide body on a backhand, and no elbow jumps', async name => {
+    const bot = ROBOTS.includes(name), kind = await window.SH.character.load(THREE, name), m = new THREE.Matrix4(), el = new THREE.Vector3(), ha = new THREE.Vector3(), was = [new THREE.Vector3(), new THREE.Vector3()], at = new THREE.Vector3();
+    for (const [stroke, ball] of [['flat', [-0.75, 0.95, -0.5]], ['slice', [-0.7, 0.8, -0.5]]]) {
+      const p = createPlayer(THREE, { avatar: bot ? '🤖' : name, robot: bot ? name : null, kind }), c = p.body.character, solid = window.SH.characterArm(THREE, c);
+      let deep = 0, n = 0, jumps = 0, k = 0;
+      for (let t = -1.2; t < 1.3; t += F / DURATION) {
+        const near = (t - HIT) * DURATION;
+        p.update(F, { x: 0, z: 12, pose: null, side: 'bh', swing: t >= 0 && t <= 1 ? { wing: 'bh', kind: stroke, t, power: 0.8 } : null, ballAt: { x: ball[0], y: ball[1], z: 12 + ball[2] + near * (near < 0 ? 18 : -24) }, mood: '' });
+        solid.look();
+        el.setFromMatrixPosition(c.where('elbowL', m)); ha.setFromMatrixPosition(c.where('handL', m));       // it looks the other way: its left is the player's right
+        if (t > -0.3) { n++; if ([0.4, 0.7, 1].some(q => solid.depth(at.lerpVectors(el, ha, q)) > 0.05)) deep++; }
+        if (k++ > 5 && el.distanceTo(was[0]) - ha.distanceTo(was[1]) > 0.12) jumps++;
+        was[0].copy(el); was[1].copy(ha);
+      }
+      expect(deep / n, `${stroke}: forearm in the body`).toBeLessThan(0.3);
+      expect(jumps, `${stroke}: elbow jumps`).toBeLessThan(3);
+    }
+  });
+
+  it('is light enough, and one mesh with racket, sweatbands and shoes', async () => {
+    for (const name of ALL) {
+      const kind = await kindOf(name), p = createPlayer(THREE, { ...makeOf(name), kind }), far = createPlayer(THREE, { ...makeOf(name), kind, far: true });
+      expect(p.triangles, name).toBeLessThan(9700);
+      expect(far.triangles, name).toBeLessThan(4000);
+      let meshes = 0;
+      p.figure.traverse(o => { if (o.isMesh) meshes++; });
+      expect(meshes).toBe(2);                          // the figure and the strings
+    }
+  });
+
+  it('is drawn with fewer triangles where it is small', async () => {
+    const p = createPlayer(THREE, { avatar: '🦊', kind: await kindOf('🦊') }), camera = new THREE.PerspectiveCamera(43, 1.78, 0.1, 160), count = () => p.body.mesh.geometry.index.count;
+    p.update(F, { x: 0, z: 12 });
+    camera.position.set(0, 4, 18.6); camera.updateMatrixWorld(); p.detail(camera);
+    const near = count();
+    camera.position.set(0, 4, -18.6); camera.updateMatrixWorld(); p.detail(camera);
+    expect(count()).toBeLessThan(near / 2);
+  });
+
+  it('is glad and sad with the racket in its hand', async () => {
+    for (const name of ['🦊', '🦀', 'Turbo']) {
+      const p = createPlayer(THREE, { ...makeOf(name), kind: await kindOf(name) }), fist = new THREE.Vector3();
+      for (const mood of ['win', '', 'lose', '']) for (let i = 0; i < 60; i++) {
+        p.update(F, { x: 0, z: 10, mood });
+        expect(p.body.short).toBeLessThan(0.02);
+        expect(p.body.long).toBeLessThan(1.6);
+        expect(fist.setFromMatrixPosition(p.racket.matrix).length()).toBeLessThan(3);
+      }
+    }
+  });
+
+  it('falls back to the old figure when the script for the arms did not load', async () => {
+    const SH = window.SH, kind = await SH.character.load(THREE, '🐳'), arm = SH.characterArm;
+    delete SH.characterArm;
+    try { expect(createPlayer(THREE, { avatar: '🐳', kind }).body.character).toBeUndefined(); } finally { SH.characterArm = arm; }
+  });
+
+  it('falls back to the old figure when there is no file', async () => {
+    const kind = await kindOf('🎾');
+    expect(kind.fallback).toBe(true);
+    expect(createPlayer(THREE, { avatar: '🎾', kind }).body.follow).toBeUndefined();
   });
 });
 

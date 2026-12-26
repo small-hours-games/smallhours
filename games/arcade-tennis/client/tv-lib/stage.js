@@ -29,6 +29,10 @@
     const stage = { cameras: [], bodies: [], place, governor: null }, app = { renderer: null, scene: null, camera: null };
     let balls = [], shades = [], eyes = [], whole = null, closed = false, building = false, spot = null;
 
+    // The characters are on their way while the court is built; without a file it is the figure of before.
+    const kindOf = (THREE, p) => (SH.character ? SH.character.load(THREE, p.robot || p.avatar) : Promise.resolve(null));
+    for (const p of players) kindOf(null, p);
+
     /** Lets the page breathe between two parts of the work. false: the game was left meanwhile. */
     const pause = () => new Promise(done => requestAnimationFrame(() => setTimeout(() => done(!closed), 0)));
 
@@ -54,7 +58,9 @@
       for (const [i, p] of players.entries()) {
         const look = window.SH_TENNIS_PLAYERS.lookFor(p.id, looks), far = split || !seats.includes(i);       // a picture drawn twice has to be lighter
         looks.push(look);
-        const body = window.SH_TENNIS_PLAYERS.createPlayer(THREE, { avatar: p.avatar, robot: p.robot, look, far, end: i, left: p.left, size: split ? 1.1 : far ? 1.35 : 1 });
+        const kind = await kindOf(THREE, p);
+        if (closed) return false;
+        const body = window.SH_TENNIS_PLAYERS.createPlayer(THREE, { avatar: p.avatar, robot: p.robot, look, far, end: i, left: p.left, size: split ? 1.1 : far ? 1.35 : 1, kind });
         scene.add(body.root);
         stage.bodies.push(body);
         shades.push(arena.spot(1.5, 0.6));
@@ -104,7 +110,11 @@
       for (const map of maps) { renderer.initTexture(map); if (++n % 4 === 0 && !await pause()) return false; }
       stage.board.warm(renderer);
       if (!await pause()) return false;
-      stage.render();                                        // the arena draws all it has in its first picture
+      for (const b of stage.bodies) b.warm(true);
+      stage.render(false, true);                             // the arena draws all it has in its first picture
+      if (!await pause()) return false;
+      for (const b of stage.bodies) b.warm(false);
+      stage.render(false, true);
       balls.forEach((_, i) => stage.ball(i, null, false));
       stage.cut();
       if (!await pause()) return false;
@@ -136,6 +146,7 @@
     function free() {
       window.removeEventListener('resize', resize);
       stage.board?.dispose();
+      for (const b of stage.bodies) b.dispose();
       if (!app.renderer) return;
       const { domElement: el } = app.renderer;
       app.renderer.setScissorTest(false);
@@ -191,7 +202,8 @@
 
       cut() { for (const p of stage.bodies) p.cut(); for (const e of eyes) e.set = false; stage.fx.trail(false); },
 
-      render(wide) {
+      /** warm: the figures' meshes stay as they were put, so that both have been on the chip before play. */
+      render(wide, warm) {
         const { renderer, scene } = app, w = box.clientWidth, h = box.clientHeight;
         if (wide && split) {
           // Both cameras stand in the same place then. One picture costs half of what two halves do.
@@ -200,6 +212,8 @@
           c.matrixWorld.decompose(whole.position, whole.quaternion, whole.scale);
           whole.fov = c.fov;
           whole.updateProjectionMatrix();
+          whole.updateMatrixWorld();
+          for (const b of stage.bodies) b.detail(whole);
           renderer.setScissorTest(false);
           renderer.setViewport(0, 0, w, h);
           renderer.render(scene, whole);
@@ -210,6 +224,7 @@
         const part = w / seats.length;
         renderer.setScissorTest(split);
         stage.cameras.forEach((c, k) => {
+          if (!warm) { c.updateWorldMatrix(true, false); for (const b of stage.bodies) b.detail(c); }
           renderer.setViewport(k * part, 0, part, h);
           renderer.setScissor(k * part, 0, part, h);
           renderer.render(scene, c);

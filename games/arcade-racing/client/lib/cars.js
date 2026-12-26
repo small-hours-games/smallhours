@@ -29,9 +29,9 @@
   /** Of one car's wheels: { radius, width } in metres. */
   const size = id => WHEELS[find(id).id];
 
-  // --- Paint: c colour, k how much it mirrors (0 rubber, 0.5 paint, 1 glass), lamp 1 tail light, 2 headlight.
+  // --- Paint: c colour, k how much it mirrors (0 rubber, 0.5 paint, 1 glass one can see through, 0.97 glass with a wall behind it), lamp 1 tail light, 2 headlight.
   const paint = (c, k = 0.5, lamp = 0) => ({ c, k, lamp });
-  const DARK = paint(0x1c2740, 0.12), BLACK = paint(0x0e1526, 0), GLASS = paint(0x28508a, 1), CHROME = paint(0xc4cfde, 0.85);
+  const DARK = paint(0x1c2740, 0.12), BLACK = paint(0x0e1526, 0), GLASS = paint(0x28508a, 1), PANE = paint(0x28508a, 0.97), CHROME = paint(0xc4cfde, 0.85);
   const TAIL = paint(0xe11d2e, 0.3, 1), HEAD = paint(0xfff6d8, 0.3, 2), WHITE = paint(0xf8fafc);
 
   // --- The texture: where each picture is, in pixels of 512 x 512. The corner at 0,0 stays empty.
@@ -74,7 +74,7 @@
     function tri(a, b, c, p, uv) {
       const n = cross(sub(b, a), sub(c, a)), area = Math.hypot(...n);
       if (p.none || (n[1] < -0.7 * area && Math.max(a[1], b[1], c[1]) < 0.6)) return;       // nobody sees a car from below
-      if (area > 1e-7) tris.push({ v: [a, b, c], n, paint: p, uv, part: part.id });
+      if (area > 1e-7) tris.push({ v: [a, b, c], n, paint: p, uv, part: part.id, last: s.helmet ? 2 : p === GLASS ? 1 : 0 });
     }
     function quad(a, b, c, d, p, uv) {
       tri(a, b, c, p, uv && [uv[0], uv[1], uv[2]]); tri(a, c, d, p, uv && [uv[0], uv[2], uv[3]]);
@@ -328,7 +328,9 @@
       s.bar(0, 0.16, -0.1, 1.42, 0.08, 2.0, DARK, { b: 0.03 });
       // Cockpit, driver and the fin
       s.ball(0, 0.76, 0.05, 0.3, 0.12, 0.55, () => BLACK, 8, 4);
+      s.helmet = true;                       // somebody without a face: only there when the driver is not (tv-lib/drivers.js)
       s.ball(0, 0.95, -0.08, 0.2, 0.21, 0.23, (i, j) => (j === 1 && (i === 0 || i === 7) ? GLASS : j === 0 ? WHITE : paint(0xfacc15)), 8, 5);
+      s.helmet = false;
       s.pipe([[0.32, 0.8, -0.3], [0.3, 1.0, 0.1], [0, 1.04, 0.42], [-0.3, 1.0, 0.1], [-0.32, 0.8, -0.3]], 0.035, DARK, [0, 1, 0], 4);
       s.plate(0, [[-1.86, 0.62], [-0.35, 0.8], [-0.45, 1.16], [-0.8, 1.26], [-1.7, 1.06]], 0.06, body);
       s.bar(0, 1.05, -0.48, 0.28, 0.26, 0.34, body, { b: 0.07 }); s.stick('front', 0, 1.06, 0.18, 0.14, BLACK, { nx: 1, reach: -0.2 });
@@ -351,7 +353,7 @@
       const p = 'pppp', g = 'gppp';
       s.cabin([[-2.0, 0.78, 0.66, 0.92, 1.5], [-1.9, 0.86, 0.72, 0.92, 1.68], [-1.66, 0.87, 0.75, 0.92, 1.76], [-0.92, 0.88, 0.76, 0.92, 1.79], [-0.78, 0.88, 0.76, 0.92, 1.79], [-0.02, 0.88, 0.76, 0.92, 1.79], [0.12, 0.88, 0.76, 0.92, 1.79], [0.84, 0.88, 0.75, 0.92, 1.76], [0.94, 0.87, 0.74, 0.92, 1.74], [1.3, 0.84, 0.71, 0.92, 1.62], [1.84, 0.74, 0.66, 0.92, 1.0]], [p, p, g, p, g, p, g, p, g, 'gpgg'], CREAM, 0.2, 0.05);
       s.plate(0, [[-1.99, 0.94], [-1.9, 0.94], [-1.9, 1.6], [-1.99, 1.48]], 1.34, CREAM);
-      s.stick('back', 0, 1.25, 1.02, 0.4, GLASS, { nx: 1 });
+      s.stick('back', 0, 1.25, 1.02, 0.4, PANE, { nx: 1 });
       s.pipe([[0.8, 0.95, -1.9], [0.62, 0.95, -2.04], [-0.62, 0.95, -2.04], [-0.8, 0.95, -1.9]], 0.035, CHROME, [0, 1, 0], 4);
       s.both(k => { s.round(k * 0.62, 0.72, -1.96, 0.13, 2, -0.1, DARK, TAIL, 10, 0.17); s.round(k * 0.5, 0.66, 1.94, 0.18, 2, 0.13, CHROME, HEAD, 9); s.pipe([[k * 0.52, 1.8, -1.2], [k * 0.52, 1.92, -1.18], [k * 0.52, 1.92, 0.42], [k * 0.52, 1.8, 0.44]], 0.03, CHROME, [1, 0, 0], 4); });
       s.bar(0, 0.36, -2.0, 1.72, 0.17, 0.18, CREAM, { b: 0.05 }); s.bar(0, 0.36, 2.0, 1.6, 0.17, 0.2, CREAM, { b: 0.05 });
@@ -441,7 +443,7 @@
     }`;
   const CAR_FRAG = `
     precision mediump float;
-    uniform sampler2D uPic; uniform float uBrake;
+    uniform sampler2D uPic; uniform float uBrake; uniform float uOpen;
     varying vec3 vTint; varying vec3 vKind; varying vec3 vN; varying vec3 vV; varying vec2 vPic;
     #include <fog_pars_fragment>
     ${LIGHT}
@@ -471,7 +473,7 @@
       hot += uBrake * vec3(0.3, 0.75, 0.55) * smoothstep(1.24, 1.4, vKind.y);
       c = mix(c, hot + seen * 0.04 * (1.0 - uBrake), tail);
       c = mix(c, base * (0.95 + 0.3 * facing), head);
-      gl_FragColor = vec4(c, 1.0);
+      gl_FragColor = vec4(c, 1.0 - uOpen * step(0.985, vKind.x) * (0.66 - 0.5 * much));      // somebody sits behind the glass
       #include <fog_fragment>
       #include <colorspace_fragment>
     }`;
@@ -548,9 +550,14 @@
   /** A car's numbers for the mesh, kept: trying cars on in the lobby must not make the picture stop. */
   function model(id, color) {
     const key = `${id}|${color}`;
-    if (!made.has(key)) { const { tris, exhausts } = draw(id, color); made.set(key, { ...both(corners(tris), corners(draw(id, color, true).tris)), exhausts }); }
+    if (!made.has(key)) {
+      const { tris, exhausts } = draw(id, color), far = draw(id, color, true).tris, head = list => list.filter(t => t.last === 2).length * 3;
+      made.set(key, { ...both(corners(inOrder(tris)), corners(inOrder(far))), exhausts, heads: [head(tris), head(far)] });
+    }
     return made.get(key);
   }
+  /** Windows after the rest, so that one sees through them what is in the car; the empty helmet last, so that it can be left out. */
+  const inOrder = tris => [0, 1, 2].flatMap(k => tris.filter(t => t.last === k));
   /** The car and its simple twin in one list: `near` says how many of the corners in index belong to the first. */
   function both(a, b) {
     const n = a.position.length / 3, out = { near: a.index.length };
@@ -573,16 +580,19 @@
       // The navy logo comes by itself: painted in when it is there, if these are still the pictures in use.
       SH.stage3d.image?.(LIGHT_LOGO).then(img => { navyLogo = img; if (img && pictures === made) { made.image.getContext('2d').drawImage(img, ...WORD_NAVY); made.needsUpdate = true; } });
     }
-    const m = shader(THREE, CAR_VERT, CAR_FRAG), brake = { value: 0 };
-    m.uniforms.uPic = { value: pictures }; m.uniforms.uBrake = brake;
+    const m = shader(THREE, CAR_VERT, CAR_FRAG), brake = { value: 0 }, open = { value: 0 };
+    m.uniforms.uPic = { value: pictures }; m.uniforms.uBrake = brake; m.uniforms.uOpen = open;
+    // Mixed with what is behind, but among the solid things: it must hide the smoke behind the car.
+    m.blending = THREE.CustomBlending; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor;
     m.map = pictures;                    // so that SH.stage3d.dispose frees it
     const mine = WHEELS[find(id).id], wheel = rack;
     let dressed = false;
     c.set(mine.rim);
     const rim = [c.r, c.g, c.b];
-    return {
-      body: new THREE.Mesh(g, m), exhausts, near: a.near, all: a.index.length,
+    const look = {
+      body: new THREE.Mesh(g, m), exhausts, near: a.near, all: a.index.length, heads: a.heads, open, driver: false, drive: null, view: null,
       update(dt, now) {
+        look.drive?.(dt, now);
         brake.value += (Math.min(1, now.reverse ? 0 : now.brake * 1.3) - brake.value) * Math.min(1, dt * 18);
         const at = (now.index ?? car?.index ?? 0) * 4;
         if (!wheel || at + 4 > wheel.count) return;
@@ -596,8 +606,11 @@
         rims.needsUpdate = true;
       },
     };
+    window.SH_RACE_DRIVERS?.seat(THREE, car, find(id).id, look);
+    return look;
   }
 
+  const NO_HEADS = [0, 0];
   const FAR = 35;       // metres from the camera to where the simple car will do
 
   /** Just before one player's picture is drawn: cars far from that camera get the simple shape. */
@@ -606,13 +619,16 @@
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i], look = b.look;
       if (!look) continue;
-      const dx = b.x - eye.x, dy = b.y - eye.y, dz = b.z - eye.z, geometry = look.body.geometry;
-      if (dx * dx + dy * dy + dz * dz > FAR * FAR) geometry.setDrawRange(look.near, look.all - look.near); else geometry.setDrawRange(0, look.near);
+      const dx = b.x - eye.x, dy = b.y - eye.y, dz = b.z - eye.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz), geometry = look.body.geometry, head = look.driver ? look.heads : NO_HEADS;
+      if (far > FAR) geometry.setDrawRange(look.near, look.all - look.near - head[1]); else geometry.setDrawRange(0, look.near - head[0]);
+      if (!look.view) continue;
+      look.open.value = look.view(far);
+      look.body.renderOrder = 6 - far * 1e-3;         // after the sky (5 and a bit), the farthest first: all of it can be behind a window
     }
   }
 
   /** After the race: lets go of the last wheels, which hold on to the whole scene. */
-  function close() { rack = null; }
+  function close() { rack = null; window.SH_RACE_DRIVERS?.close(); }
 
   /** The wheels of all cars: one draw call. Radius 1, width 1 along x; view.js scales them to `size`. */
   function wheels(THREE, count) {

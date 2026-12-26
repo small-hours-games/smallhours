@@ -13,7 +13,7 @@
   // opts.smooth: rounder shapes, for close cameras; use it with SH.toon.bake, which merges the parts.
   function avatarRig(THREE, avatar, opts) {
     var smooth = !!(opts && opts.smooth);
-    var m = SH.avatarMeta(avatar);
+    var m = SH.avatarMeta(/^echo$/i.test(avatar) ? '\u{1F6F0}\u{FE0F}' : avatar);   // Echo has no robot in the lobby show: its satellite
     var id = m.id;
 
     var mats = {};
@@ -394,7 +394,7 @@
 
   // The AI cast's own 3D robots from the lobby show (Nova-7, Glitch, Prof. Byte, Turbo), so an
   // AI opponent on court looks like the robot the lobby shows. Persona name → show robot kind.
-  var ROBOT_KIND = { 'Nova-7': 'boot', Glitch: 'glitch', 'Prof. Byte': 'dizzy', Turbo: 'zoom' };
+  var ROBOT_KIND = { 'Nova-7': 'boot', Glitch: 'glitch', 'Prof. Byte': 'dizzy', Turbo: 'zoom', 'nova-7-knit': 'boot', 'turbo-blue': 'zoom' };
   var ROBOT_RIM = { boot: '#38bdf8', glitch: '#a78bfa', dizzy: '#facc15', zoom: '#fb7185' };
 
   /**

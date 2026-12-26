@@ -1,7 +1,7 @@
 // Small Hours Tennis: the racket, and the ribbon a fast one draws in the air.
 //
 //   racketParts(THREE, look, skin)      Group of opaque parts for the figure's one mesh: origin in the fist,
-//                                       tip along +y, glass side +z. The fist that holds it is part of it.
+//                                       tip along +y, glass side +z. The fist that holds it is part of it; skin null: no fist.
 //   const s = createStrings(THREE)      one see-through mesh, in the same space
 //   const swing = createSwing(THREE, parent); swing(dt, pos, quat, scale, 'fh'|'bh', slow); swing.reset()
 //                                       slow: metres a second that are no stroke yet
@@ -58,6 +58,7 @@
     put(new THREE.CylinderGeometry(0.0235, 0.027, 0.27, n), look.grip, 0, 0.035).scale.z = 0.88;
     put(new THREE.CylinderGeometry(0.0275, 0.0255, 0.03, n), look.accent, 0, 0.165);
     put(new THREE.CylinderGeometry(0.029, 0.033, 0.03, n), look.accent, 0, -0.105);
+    if (!skin) return g;
     // The fist: a palm on one side of the handle, fingers around it, the thumb across them
     const ball = (r, color, x, y, z, sx, sy, sz) => put(new THREE.SphereGeometry(r, coarse ? 8 : 14, coarse ? 6 : 10), color, x, y, z).scale.set(sx, sy, sz);
     ball(0.074, skin, 0.012, -0.005, 0, 0.92, 1.06, 0.95);

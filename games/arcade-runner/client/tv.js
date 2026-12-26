@@ -1,10 +1,10 @@
 // After Hours Runner on the TV: the runners, the camera, the calls and the way to the phones.
-// The race itself (road, obstacles, lives, AI) is in lib/race.js; the road and city in lib/world.js.
+// The race itself (road, obstacles, lives, AI) is in lib/race.js; the road and city in lib/world.js;
+// the runners' bodies and how they move in tv-lib/figures.js.
 (function () {
   'use strict';
 
   const { createRace, tick, command, zOf, LANE_W } = window.SH_RUNNER_RACE;
-  const RUNNER_SIZE = 1.32;
   const CAMERA = { y: 7.1, z: 10.6, fov: 58, lookY: 1.5, lookZ: -24 };
 
   let sim = null;
@@ -49,32 +49,28 @@
 
   // The runner is the avatar the player picked, seen from behind: tails, wings, ears and spikes
   // are what tell the runners apart. AI runners are their own show robot, as in Tennis.
-  function buildRunner(THREE, scene, id, msg) {
-    const avatar = avatarFor(id, msg);
-    const persona = String(id).startsWith('bot_') ? nameFor(id, msg) : null;
-    const rig = (persona && SH.aiRobotRig && SH.aiRobotRig(THREE, persona)) || SH.avatarRig(THREE, avatar, { smooth: true });
-    const color = SH.avatarMeta(avatar).rim;
-    const body = SH.toon.bake(THREE, rig, { material: SH.toon.material(THREE, { rim: color }) });
-    const group = new THREE.Group();
-    const turn = new THREE.Group();
-    turn.rotation.y = Math.PI; // rigs face +z, the race goes toward -z
-    turn.scale.setScalar(RUNNER_SIZE);
-    turn.add(body.group);
-    group.add(turn);
+  const castOf = msg => (msg.players || []).map(id => ({
+    avatar: avatarFor(id, msg),
+    persona: String(id).startsWith('bot_') ? nameFor(id, msg) : null,
+  }));
+
+  function buildRunner(THREE, scene, who, kind) {
+    const color = SH.avatarMeta(who.avatar).rim;
+    const body = window.SH_RUNNER_FIGURES.create(THREE, who, kind, color);
     const mark = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2), SH.toon.groundMark(THREE, color));
     mark.position.y = 0.05;
     mark.scale.set(0.8, 1, 0.8);
     mark.renderOrder = 5.5;
     const badge = threeApp.world.createBadge();
-    scene.add(group, mark, badge.group);
-    return { group, turn, body, mark, badge, color };
+    scene.add(body.group, mark, badge.group);
+    return { body, mark, badge, color, at: { x: 0, y: 0, z: 0, up: 0, vx: 0, pace: 0, rate: 1, mood: '', jumping: false } };
   }
 
   function spawnRunnerSparks(x, y, z, colorHex) {
     threeApp?.sparks.burst({ x, y, z }, colorHex, 12, 8, 5, 12);
   }
 
-  function initThreeScene(THREE, container, msg) {
+  function initThreeScene(THREE, container, msg, cast, kinds) {
     const S = SH.stage3d;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(CAMERA.fov, 16 / 9, 0.5, 260);
@@ -96,15 +92,21 @@
     // Build Runners
     const players = msg.players || [];
     const race = createRace(players, { on: onRace });
-    for (const r of Object.values(race.runners)) {
-      Object.assign(r, { rig: buildRunner(THREE, scene, r.id, msg), fall: 0, sideX: 0, backZ: 0, stack: 0 });
-      r.rig.group.position.set(r.x, 0, 0);
-    }
-    sim = { race, runners: race.runners, finished: msg.phase === 'finished', hudTimer: 0, dz: 0 };
+    players.forEach((id, i) => {
+      const r = race.runners[id];
+      Object.assign(r, { rig: buildRunner(THREE, scene, cast[i], kinds[i]), fall: 0, sideX: 0, backZ: 0, stack: 0 });
+      r.rig.body.group.position.set(r.x, 0, 0);
+    });
+    sim = { race, runners: race.runners, finished: msg.phase === 'finished', hudTimer: 0, dz: 0, lastDz: 1 };
     if (!sim.finished) world.call('Jump when you are ready!', '#38bdf8', 60);
     updateSigns();
     // Compile every shader now: the first gem must not make the race stutter.
+    // And one picture with the winner's fine meshes in it: they are on the chip before they are needed.
+    const bodies = Object.values(race.runners).map(r => r.rig.body);
+    bodies.forEach(b => b.showAll(true));
     renderer.compile(scene, camera);
+    renderer.render(scene, camera);
+    bodies.forEach(b => b.showAll(false));
 
     resizeHandler = () => {
       if (threeApp) S.fit(threeApp.renderer, threeApp.camera, container, threeApp.governor.pixels());
@@ -142,8 +144,9 @@
         break;
       case 'jump': audio?.jump(); break;
       case 'lane': audio?.lane(); break;
-      case 'blocked': audio?.bump(); buzz('bump'); break;
+      case 'blocked': r.rig.body.jolt(0.3, Math.sign(r.lane * LANE_W - r.x)); audio?.bump(); buzz('bump'); break;
       case 'bump':
+        r.rig.body.jolt(0.55, Math.sign(r.x - it.x) || 1);
         audio?.bump();
         spawnRunnerSparks((r.x + it.x) / 2, r.y + 1.4, 0, 0xffffff);
         buzz('bump');
@@ -155,6 +158,7 @@
         break;
       case 'hit':
         if (!r.isBot) threeApp.shake = 1;
+        r.rig.body.jolt(1, 0);
         spawnRunnerSparks(r.x, r.y + 0.9, 0, 0xfb7185);
         audio?.hit();
         buzz('hit');
@@ -193,10 +197,12 @@
   }
 
   const RESULT_RETRY_S = 1.5;
+  const REELS = 1.0;            // of the 1.4 s that nothing can hurt a runner
 
   function finishRace() {
     if (!sim || sim.finished || !lastMsg) return;
     sim.finished = true;
+    sim.lastDz = sim.race.dz || 1;
     const scores = {};
     const stats = {};
     for (const r of Object.values(sim.runners)) {
@@ -286,42 +292,37 @@
   }
 
   function animateRunner(r, dt) {
-    const rig = r.rig;
-    const won = sim.won === r.id;
+    const { body, mark, badge, at } = r.rig;
+    const won = sim.won === r.id, over = !!sim.won;
     r.flash = Math.max(0, r.flash - dt * 4);
-    rig.body.material.uniforms.uFlash.value = r.flash * 0.7;
+    body.flash(r.flash * 0.7);
     if (!r.alive && !won) {
-      // Tumbles and falls behind the race.
       r.fall += dt;
-      const gone = r.fall > 0.9;
-      rig.group.visible = !gone;
-      rig.mark.visible = rig.badge.group.visible = false;
-      if (gone) return;
-      rig.group.position.set(r.x, Math.max(0, r.y) + Math.sin(Math.min(1, r.fall / 0.5) * Math.PI) * 1.1, r.fall * r.fall * 13);
-      rig.group.rotation.set(r.fall * 8, 0, 0);
+      mark.visible = badge.group.visible = false;
+      body.fall(dt, r.fall, r.x, r.y, !!sim.won);
       return;
     }
-    const over = !!sim.won;
-    rig.group.visible = (!over || won) && (r.invuln <= 0 || over || Math.floor(r.invuln * 14) % 2 === 0);
-    rig.mark.visible = !over || won;
-    rig.badge.group.visible = !over;
-    const pace = over ? 0 : 1;
-    SH.toon.animate(rig.body, {
-      dt, side: 0, ahead: pace, rate: 0.75 + sim.race.speed * 0.022 * (racing() ? 1 : 0.4), mood: won ? 'win' : '',
-      air: r.jumping && !over ? Math.min(1, (r.y - r.floor) * 1.6) : 0,
-    });
-    const px = won ? r.x : r.x + r.sideX, pz = won ? 0 : r.backZ;
-    rig.group.position.set(px, won ? 0 : r.y, pz);
-    rig.group.rotation.set(0, 0, won ? 0 : Math.max(-0.34, Math.min(0.34, -r.vx * 0.3)));
-    // Turns into the lane change; the winner turns to the camera.
-    const face = won ? 0 : Math.PI - Math.max(-0.5, Math.min(0.5, r.vx * 0.5));
-    rig.turn.rotation.y += (face - rig.turn.rotation.y) * Math.min(1, dt * (won ? 5 : 18));
-    rig.mark.position.x = px;
-    rig.mark.position.z = pz;
-    rig.mark.position.y = (won ? 0 : r.floor) + 0.05;
-    rig.mark.material.uniforms.uLift.value = Math.max(0, r.y - r.floor);
-    rig.badge.group.position.set(px, r.y + 2.95 + r.stack, pz + 0.2);
-    rig.badge.set(r.lives, r.gems, r.letters);
+    // Whoever was hit is seen reeling first, and blinks after that for as long as nothing can hurt it.
+    body.group.visible = (!over || won) && (r.invuln <= 0 || over || r.invuln > REELS || Math.floor(r.invuln * 14) % 2 === 0);
+    mark.visible = !over || won;
+    badge.group.visible = !over;
+    if (over) {                                   // the winner steps to the middle of the lane
+      r.sideX -= r.sideX * Math.min(1, dt * 5);
+      r.backZ -= r.backZ * Math.min(1, dt * 5);
+    }
+    const phase = sim.race.phase, px = r.x + r.sideX, pz = r.backZ;
+    at.x = px; at.y = won ? 0 : r.y; at.z = pz;
+    at.up = Math.max(0, r.y - r.floor);
+    at.vx = r.vx;
+    at.jumping = r.jumping && !over;
+    at.pace = over || !racing() ? 0 : sim.finished ? Math.min(1, sim.dz / sim.lastDz) : 1;
+    at.rate = 0.75 + sim.race.speed * 0.022 * (racing() ? 1 : 0.4);
+    at.mood = won ? 'win' : phase === 'count' || (phase === 'ready' && r.ready) ? 'ready' : '';
+    body.move(dt, at);
+    mark.position.set(px, (won ? 0 : r.floor) + 0.05, pz);
+    mark.material.uniforms.uLift.value = at.up;
+    badge.group.position.set(px, r.y + 2.95 + r.stack, pz + 0.2);
+    badge.set(r.lives, r.gems, r.letters);
   }
 
   /** Behind the runners, drifting with the people in the race; wider at speed; round to the winner. */
@@ -401,9 +402,12 @@
       const loadThree = (typeof SH !== 'undefined' && SH.loadThree)
         ? SH.loadThree
         : () => (window.THREE ? Promise.resolve(window.THREE) : import('/vendor/three/three.module.min.js').then(m => (window.THREE = m)));
-      loadThree().then(THREE => {
-        if (!document.getElementById('rnStage')) return;
-        initThreeScene(THREE, stage, msg);
+      const figures = window.SH_RUNNER_FIGURES, cast = castOf(msg);
+      figures.preload(cast);
+      loadThree().then(async THREE => {
+        const kinds = await figures.load(THREE, cast);
+        if (document.getElementById('rnStage') !== stage || !lastMsg) return;     // everybody left while it loaded
+        initThreeScene(THREE, stage, lastMsg, cast, kinds);
         startLoop();
         (msg.players || []).forEach(link.connect);
       }).catch(err => {
@@ -421,6 +425,7 @@
     sim.won = winnerId;
     best.y = best.floor = 0;
     best.flash = 0;
+    best.rig.body.win();
     for (const it of sim.race.items) threeApp.world.give(it.type, it.mesh);
     sim.race.items = [];
     threeApp.world.champion(nameFor(winnerId, lastMsg), best.x);
@@ -433,12 +438,14 @@
     link.close();
     SH.stage3d.dispose(threeApp);
     threeApp?.world.dispose();
+    for (const r of Object.values(sim?.runners || {})) r.rig.body.dispose();
     threeApp = null;
     sim = null;
     lastMsg = null;
   }
 
   SH.registerGame('runner', {
+    figures: '3d',
     render: renderRunnerTv,
     onLeave: cleanupRunner,
     onMute(muted) { window.SH_RUNNER_AUDIO?.setMuted(muted); },

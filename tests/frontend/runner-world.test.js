@@ -40,6 +40,14 @@ describe('Runner world', () => {
     }
   });
 
+  it('has every material in the scene before the race, so that no shader is made during it', () => {
+    const { scene, w } = world(), before = new Set();
+    scene.traverse(o => o.material && before.add(o.material));
+    for (const kind of ['barrier', 'truck', 'ramp', 'wall', 'slider', 'barrel', 'trampoline', 'gem', 'letter']) {
+      w.take(kind, 0).traverse(o => { if (o.material) expect(before.has(o.material), kind).toBe(true); });
+    }
+  });
+
   it('shows lives, gems and letters above a runner, and hides an empty letter row', () => {
     const badge = world().w.createBadge();
     const red = i => badge.group.children[0].geometry.attributes.tint.getX(i * 4);

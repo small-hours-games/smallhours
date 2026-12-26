@@ -1,9 +1,10 @@
-// Small Hours Tennis: the players. What they do and when; the body is in player-body.js, how limbs reach and
+// Small Hours Tennis: the players. What they do and when; the body is in player-figure.js (or player-body.js), how limbs reach and
 // feet step in player-limbs.js, the racket in player-racket.js and the strokes as numbers in player-moves.js.
 //
-//   const p = SH_TENNIS_PLAYERS.createPlayer(THREE, { avatar, robot, look, far, end, left, size })
+//   const p = SH_TENNIS_PLAYERS.createPlayer(THREE, { avatar, robot, look, far, end, left, size, kind })
 //     robot   a name for SH.aiRobotRig, or null; look: from lookFor(id, [looks others have])
 //     far     fewer triangles; end: 0 near, 1 far (default: far ? 1 : 0); size: scale of the figure
+//     kind    from SH.character.load: the sculpted character; without it, or with a fallback, the figure of player-body.js
 //   scene.add(p.root)                     root stays at the origin; the figure moves inside it
 //   p.update(dt, { x, z, pose, swing, ballAt, mood, side })      once a frame, everything from the match as it is:
 //     x, z, ballAt {x,y,z}|null           metres on the court. The speed is measured from x and z.
@@ -18,6 +19,7 @@
 //   p.racket        Object3D: origin in the fist, tip +y, glass side +z
 //   p.sweet(v)      the middle of the strings in the world; p.tossHand(v): where the ball is held before a serve
 //   p.setLeft(on)   p.split()  a split step now (it comes by itself when the ball turns)   p.cut()  the picture jumps
+//   p.detail(camera) before each picture: the light mesh where the figure is small; p.warm(near); p.dispose()
 //   p.height        of the figure, for name tags and shadows; p.lift: how high it is off the ground now
 (function () {
   'use strict';
@@ -38,16 +40,16 @@
   const OFF_SAD = [-0.62, -0.98, -0.30], OFF_REST = [-0.62, -0.42, -0.62];
   const LOSE = [[0.72, -0.98, -0.34], [0.30, -0.14, -0.94], [-0.5, 0.86, -0.1]];
 
-  function createPlayer(THREE, { avatar, robot, look, far = false, end = far ? 1 : 0, left = false, size: scale = far ? 1.35 : 1 } = {}) {
+  function createPlayer(THREE, { avatar, robot, look, far = false, end = far ? 1 : 0, left = false, size: scale = far ? 1.35 : 1, kind = null } = {}) {
     const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
     const wear = (typeof look === 'string' ? LOOKS.find(l => l.id === look) : look) || LOOKS[0];
-    const body = buildBody(THREE, { avatar, robot, look: wear, coarse: far }), S = body.size, bones = body.material.uniforms.uBones.value;
+    const body = kind && !kind.fallback && window.SH.characterArm ? window.SH_TENNIS_FIGURE.createFigure(THREE, kind, { look: wear, far }) : buildBody(THREE, { avatar, robot, look: wear, coarse: far }), S = body.size, bones = body.bones;
     const root = new THREE.Group(), figure = new THREE.Group(), racket = new THREE.Group(), strings = createStrings(THREE);
     if (end === 1) root.rotation.y = Math.PI;
     figure.scale.setScalar(scale);
     racket.matrixAutoUpdate = false;
     racket.add(strings);
-    figure.add(body.mesh, racket);
+    figure.add(body.group || body.mesh, racket);
     body.loose.forEach(o => o && figure.add(o));
     root.add(figure);
     const ribbon = createSwing(THREE, root);
@@ -253,6 +255,8 @@
         }
       }
 
+      wants.turn = turn; wants.lean = lean - 0.1; wants.tilt = tilt; wants.sink = sink - 0.05; wants.prep = prep;
+
       // --- Running: hips into the run, shoulders less, the free arm pumps
       const heading = me.vz < 0.5 ? Math.atan2(me.vx, Math.max(0.6, -me.vz)) : Math.atan2(me.vx, 0.6 + me.vz * 0.4), into = smooth(v, 1.6, 4.5) * (swing ? 0.35 : 1);
       hips = turn * 0.5 * (1 - into) + heading * 0.8 * into;
@@ -368,13 +372,20 @@
       racket.matrix.copy(bones[B.racket]);
       racket.matrixWorldNeedsUpdate = true;
       for (let i = 0; i < body.loose.length; i++) if (body.loose[i]) { body.loose[i].matrix.copy(bones[i]); body.loose[i].matrixWorldNeedsUpdate = true; }
+      if (body.follow) {
+        seen.ball = ball.on ? ball.w : null; seen.mood = mood; seen.swing = swing; seen.hand = hand;
+        seen.off.copy(handL); seen.shoulder.copy(shoulderL);
+        if (hand < 0) { seen.off.x = -seen.off.x; seen.shoulder.x = -seen.shoulder.x; }
+        body.follow(dt, seen);
+      }
       a.setFromMatrixPosition(racket.matrix).multiplyScalar(scale).add(figure.position);
       ribbon(dt, a, q1.setFromRotationMatrix(racket.matrix), scale, swing ? swing.wing : 'fh', swing ? 3.5 : 8);
       if (!swing && from.k >= 1) ribbon.mesh.visible = false;
-      player.lift = air * scale;
+      player.lift = (body.follow ? body.lift : air) * scale;
       begun = true;
     }
     const g = { shiftX: 0, shiftZ: 0, lunge: 0, tilt: 0, sink: 0, w: 0 }, gripAt = V(), pole = V(), other = V(), handL = V(), hip = V(), ankle = V(), turned = new THREE.Matrix4();
+    const wants = { turn: 0, lean: 0, tilt: 0, sink: 0, prep: 0 }, seen = { me, racket, wants, off: V(), shoulder: V(), ball: null, mood: '', swing: null, hand: 1 };       // for a sculpted character
     const rotOnly = t => turned.copy(t).setPosition(0, 0, 0);
 
     /** The own player never hides the ball: where the ball is behind the body, the body opens around it. */
@@ -397,9 +408,12 @@
       height: (S.hipY + S.head.y + S.headR) * scale,
       triangles: body.triangles,
       update,
-      setLeft(on) { const h = on ? -1 : 1; if (h !== hand) { hand = h; begun = false; source = ''; } },
+      setLeft(on) { const h = on ? -1 : 1; if (h !== hand) { hand = h; begun = false; source = ''; if (body.cut) body.cut(); } },
       split() { splitAt = clock; },
-      cut() { begun = false; ribbon.reset(); },
+      cut() { begun = false; ribbon.reset(); if (body.cut) body.cut(); },
+      detail(camera) { if (body.detail) body.detail(camera); },
+      warm(near) { if (body.warm) body.warm(near); },
+      dispose() { if (body.dispose) body.dispose(); },
       sweet: out => { figure.updateWorldMatrix(true, true); return out.set(0, HEAD_Y, 0).applyMatrix4(racket.matrixWorld); },
       tossHand: out => { figure.updateWorldMatrix(true, false); return out.set(handL.x * hand, handL.y + 0.09, handL.z).applyMatrix4(figure.matrixWorld); },
       state: { me, feet, pelvis, chest, headAt, size: S },    // for tests

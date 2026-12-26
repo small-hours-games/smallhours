@@ -709,6 +709,7 @@
   }
 
   SH.registerGame('tennis', {
+    figures: '3d',
     render,
     onLeave: leave,
     onMute(m) { muted = m; audio.setMuted(m); },

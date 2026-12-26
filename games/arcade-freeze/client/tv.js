@@ -71,6 +71,7 @@
   }
 
   SH.registerGame('freeze', {
+    figures: 'portraits',
     render,
     onLeave() {
       SH.duckMusic?.(false);

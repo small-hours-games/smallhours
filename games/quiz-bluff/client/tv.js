@@ -65,6 +65,7 @@
   }
 
   SH.registerGame('quiz-bluff', {
+    figures: 'portraits',
     render,
     onLeave() {
       if (bq) clearInterval(bq.clock);

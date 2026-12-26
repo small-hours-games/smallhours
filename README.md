@@ -94,6 +94,7 @@ Experimental / hidden games included in `games/` (`Racing`, `Secret Agent`, `Blu
 - **Talking Game-Show Host:** Quiz questions and reveals are narrated aloud on the TV using ElevenLabs or Gemini TTS (when configured) or the browser's built-in speech synthesis.
 - **Beat-Synced Lobby Show:** Music in `music/lobby/` pairs with beat maps (`public/shows/`) to animate the top bar — complete with an upgraded dancing singer, animated flame effects, and reacting AI robots.
 - **Upgraded AI Robot Cast:** Distinct animated vector robot characters with per-game strategies and personality quips for solo or small-group card and arena play.
+- **Sculpted 3D Characters:** The avatar you pick is the character you play in Runner, Ping Pong, Tennis and Racing: 20 animals and other creatures plus five robots, each with its own skeleton, skin and way of moving (`scripts/characters/`).
 - **Votes, Chat & Live Scoreboard:** Lobby voting for next game and category, party chat on the TV, answer breakdown reveals, and persistent session scores across rounds.
 - **Graceful Reconnect:** Reloading a phone within the disconnect grace window seamlessly reclaims the same player seat and hand.
 - **Optional Admin Portal (`/admin`):** OIDC-protected dashboard to toggle lobby game visibility, register external API games, and manage `api/v1` keys.

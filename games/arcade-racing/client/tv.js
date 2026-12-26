@@ -111,7 +111,7 @@
     if (report || !app || last.phase !== 'playing') return;
     const { race, people } = app;
     if (!race.over) return;
-    app.hud.results?.();
+    if (!people.every(c => c.finished)) app.hud.results?.();   // otherwise the HUD opens the board by itself, once the winner has been seen
     report = {
       places: Object.fromEntries(people.map(c => [c.id, c.place])),
       times: Object.fromEntries(people.filter(c => c.finished).map(c => [c.id, c.finished])),
@@ -183,6 +183,7 @@
     content.innerHTML = '<div class="rc-tv" id="rcStage"></div>';
     const box = document.getElementById('rcStage');
     audio.load();
+    window.SH_RACE_DRIVERS?.preload(last.players);
     const loading = window.SH_RACE_HUD.loading?.(box, MAPS[last.map]?.name || '') || { step() {}, done() {} };
     for (const id of last.players) link.connect(id);          // the phones can be set up while the TV builds the map
     SH.loadThree().then(async THREE => {
@@ -211,6 +212,7 @@
   }
 
   SH.registerGame('arcade-racing', {
+    figures: '3d',
     render,
     onLeave: leave,
     onMute(m) { muted = m; audio.setMuted(m); },

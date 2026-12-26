@@ -1,6 +1,10 @@
-// Small Hours Ping Pong: what the white robots wear. Nova-7 has a sweater. The robot is white and so is the ball, so on court it
-// wears a dark knit that the ball can be seen against. Put on before the figure is baked, so it
-// costs no extra draw call.
+// Small Hours Ping Pong: what the white robots wear, because the ball is white too. Nova-7 has a dark knitted sweater,
+// Turbo flies in blue.
+//
+//   SH_PONG_SWEATER.dressed('Nova-7')   the sculpted character to load for a robot: 'nova-7-knit', 'turbo-blue', or the
+//                                       name itself. SH.character.load(THREE, SH_PONG_SWEATER.dressed(p.robot))
+//   wearSweater(THREE, rig), flyBlue(THREE, rig)   the same for the old figures of SH.aiRobotRig (kind.fallback). Put on
+//                                       before the figure is baked, so it costs no extra draw call.
 (function () {
   'use strict';
 
@@ -59,5 +63,9 @@
     });
   }
 
-  window.SH_PONG_SWEATER = { wearSweater, flyBlue };
+  // Sculpted with their clothes on (scripts/characters/robots/nova.mjs and turbo.mjs)
+  const DRESSED = { 'Nova-7': 'nova-7-knit', Turbo: 'turbo-blue' };
+  const dressed = robot => DRESSED[robot] || robot;
+
+  window.SH_PONG_SWEATER = { dressed, wearSweater, flyBlue };
 })();

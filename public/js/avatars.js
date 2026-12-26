@@ -1,36 +1,40 @@
 // Small Hours — Unified SVG Character & Avatar System
 // Maps every lobby avatar (AVATAR_POOL) and AI persona to a vibrant, expressive
-// vector character badge, color palette, and 3D CanvasTexture for TV & phone games.
+// vector character badge and color palette for TV & phone games.
+//
+// SH.avatarSvg shows the sculpted character's portrait (public/characters/portraits/<id>.webp, made by
+// scripts/characters/portraits.mjs) on a disc in a colour it stands out from (`disc` below). The page loads only the
+// portraits it shows, once each; SH.avatarPortraits(avatars) loads them ahead. Without the file: the drawn badge.
 (function () {
   'use strict';
 
   var AVATAR_SPECS = {
-    '\u{1F98A}': { id: 'fox',       name: 'Fox',       bg: '#ea580c', accent: '#fed7aa', rim: '#fb923c', ear: 'pointed', face: 'snout',   cheek: '#fdba74' },
-    '\u{1F438}': { id: 'frog',      name: 'Frog',      bg: '#16a34a', accent: '#bbf7d0', rim: '#4ade80', ear: 'dome',    face: 'wide',    cheek: '#86efac' },
-    '\u{1F43C}': { id: 'panda',     name: 'Panda',     bg: '#1e293b', accent: '#f8fafc', rim: '#94a3b8', ear: 'round',   face: 'panda',   cheek: '#fda4af' },
-    '\u{1F981}': { id: 'lion',      name: 'Lion',      bg: '#d97706', accent: '#fef08a', rim: '#fbbf24', ear: 'mane',    face: 'snout',   cheek: '#fde047' },
-    '\u{1F42F}': { id: 'tiger',     name: 'Tiger',     bg: '#f97316', accent: '#ffedd5', rim: '#fdba74', ear: 'round',   face: 'striped', cheek: '#fed7aa' },
-    '\u{1F98B}': { id: 'butterfly', name: 'Butterfly', bg: '#7c3aed', accent: '#ddd6fe', rim: '#a78bfa', ear: 'antennae',face: 'cute',    cheek: '#f0abfc' },
-    '\u{1F428}': { id: 'koala',     name: 'Koala',     bg: '#64748b', accent: '#e2e8f0', rim: '#94a3b8', ear: 'fluffy',  face: 'koala',   cheek: '#fda4af' },
-    '\u{1F427}': { id: 'penguin',   name: 'Penguin',   bg: '#0f172a', accent: '#f8fafc', rim: '#38bdf8', ear: 'none',    face: 'beak',    cheek: '#7dd3fc' },
-    '\u{1F984}': { id: 'unicorn',   name: 'Unicorn',   bg: '#db2777', accent: '#fce7f3', rim: '#f472b6', ear: 'horn',    face: 'cute',    cheek: '#f9a8d4' },
-    '\u{1F419}': { id: 'octopus',   name: 'Octopus',   bg: '#e11d48', accent: '#fecdd3', rim: '#fb7185', ear: 'tentacle',face: 'cute',    cheek: '#fda4af' },
-    '\u{1F996}': { id: 'dino',      name: 'Dino',      bg: '#059669', accent: '#a7f3d0', rim: '#34d399', ear: 'spikes',  face: 'wide',    cheek: '#6ee7b7' },
-    '\u{1F43B}': { id: 'bear',      name: 'Bear',      bg: '#92400e', accent: '#fde68a', rim: '#d97706', ear: 'round',   face: 'snout',   cheek: '#fca5a5' },
-    '\u{1F980}': { id: 'crab',      name: 'Crab',      bg: '#dc2626', accent: '#fecaca', rim: '#f87171', ear: 'claws',   face: 'wide',    cheek: '#fca5a5' },
-    '\u{1F9A9}': { id: 'flamingo',  name: 'Flamingo',  bg: '#ec4899', accent: '#fbcfe8', rim: '#f472b6', ear: 'plume',   face: 'beak',    cheek: '#f9a8d4' },
-    '\u{1F42C}': { id: 'dolphin',   name: 'Dolphin',   bg: '#0284c7', accent: '#bae6fd', rim: '#38bdf8', ear: 'fin',     face: 'cute',    cheek: '#7dd3fc' },
-    '\u{1F9DD}': { id: 'elf',       name: 'Elf',       bg: '#0d9488', accent: '#ccfbf1', rim: '#2dd4bf', ear: 'elf',     face: 'cute',    cheek: '#99f6e4' },
-    '\u{1F994}': { id: 'hedgehog',  name: 'Hedgehog',  bg: '#78350f', accent: '#fef3c7', rim: '#b45309', ear: 'spikes',  face: 'snout',   cheek: '#fda4af' },
-    '\u{1F9A6}': { id: 'otter',     name: 'Otter',     bg: '#b45309', accent: '#fde68a', rim: '#f59e0b', ear: 'round',   face: 'snout',   cheek: '#fcd34d' },
-    '\u{1F99C}': { id: 'parrot',    name: 'Parrot',    bg: '#15803d', accent: '#fef08a', rim: '#22c55e', ear: 'plume',   face: 'beak',    cheek: '#f87171' },
-    '\u{1F433}': { id: 'whale',     name: 'Whale',     bg: '#1d4ed8', accent: '#dbeafe', rim: '#60a5fa', ear: 'spout',   face: 'wide',    cheek: '#93c5fd' },
+    '\u{1F98A}': { id: 'fox',       name: 'Fox',       bg: '#ea580c', accent: '#fed7aa', rim: '#fb923c', ear: 'pointed', face: 'snout',   cheek: '#fdba74', disc: '#7cc7e8' },
+    '\u{1F438}': { id: 'frog',      name: 'Frog',      bg: '#16a34a', accent: '#bbf7d0', rim: '#4ade80', ear: 'dome',    face: 'wide',    cheek: '#86efac', disc: '#ffd56b' },
+    '\u{1F43C}': { id: 'panda',     name: 'Panda',     bg: '#1e293b', accent: '#f8fafc', rim: '#94a3b8', ear: 'round',   face: 'panda',   cheek: '#fda4af', disc: '#86d68f' },
+    '\u{1F981}': { id: 'lion',      name: 'Lion',      bg: '#d97706', accent: '#fef08a', rim: '#fbbf24', ear: 'mane',    face: 'snout',   cheek: '#fde047', disc: '#8b9cf7' },
+    '\u{1F42F}': { id: 'tiger',     name: 'Tiger',     bg: '#f97316', accent: '#ffedd5', rim: '#fdba74', ear: 'round',   face: 'striped', cheek: '#fed7aa', disc: '#6fb1f5' },
+    '\u{1F98B}': { id: 'butterfly', name: 'Butterfly', bg: '#7c3aed', accent: '#ddd6fe', rim: '#a78bfa', ear: 'antennae',face: 'cute',    cheek: '#f0abfc', disc: '#ffd1e8' },
+    '\u{1F428}': { id: 'koala',     name: 'Koala',     bg: '#64748b', accent: '#e2e8f0', rim: '#94a3b8', ear: 'fluffy',  face: 'koala',   cheek: '#fda4af', disc: '#ffcf70' },
+    '\u{1F427}': { id: 'penguin',   name: 'Penguin',   bg: '#0f172a', accent: '#f8fafc', rim: '#38bdf8', ear: 'none',    face: 'beak',    cheek: '#7dd3fc', disc: '#ff9a8b' },
+    '\u{1F984}': { id: 'unicorn',   name: 'Unicorn',   bg: '#db2777', accent: '#fce7f3', rim: '#f472b6', ear: 'horn',    face: 'cute',    cheek: '#f9a8d4', disc: '#8fe0f0' },
+    '\u{1F419}': { id: 'octopus',   name: 'Octopus',   bg: '#e11d48', accent: '#fecdd3', rim: '#fb7185', ear: 'tentacle',face: 'cute',    cheek: '#fda4af', disc: '#7fe0d0' },
+    '\u{1F996}': { id: 'dino',      name: 'Dino',      bg: '#059669', accent: '#a7f3d0', rim: '#34d399', ear: 'spikes',  face: 'wide',    cheek: '#6ee7b7', disc: '#ffc46b' },
+    '\u{1F43B}': { id: 'bear',      name: 'Bear',      bg: '#92400e', accent: '#fde68a', rim: '#d97706', ear: 'round',   face: 'snout',   cheek: '#fca5a5', disc: '#9fd8a0' },
+    '\u{1F980}': { id: 'crab',      name: 'Crab',      bg: '#dc2626', accent: '#fecaca', rim: '#f87171', ear: 'claws',   face: 'wide',    cheek: '#fca5a5', disc: '#8fd8f2' },
+    '\u{1F9A9}': { id: 'flamingo',  name: 'Flamingo',  bg: '#ec4899', accent: '#fbcfe8', rim: '#f472b6', ear: 'plume',   face: 'beak',    cheek: '#f9a8d4', disc: '#8ee6cf' },
+    '\u{1F42C}': { id: 'dolphin',   name: 'Dolphin',   bg: '#0284c7', accent: '#bae6fd', rim: '#38bdf8', ear: 'fin',     face: 'cute',    cheek: '#7dd3fc', disc: '#ffd98a' },
+    '\u{1F9DD}': { id: 'elf',       name: 'Elf',       bg: '#0d9488', accent: '#ccfbf1', rim: '#2dd4bf', ear: 'elf',     face: 'cute',    cheek: '#99f6e4', disc: '#ffe08a' },
+    '\u{1F994}': { id: 'hedgehog',  name: 'Hedgehog',  bg: '#78350f', accent: '#fef3c7', rim: '#b45309', ear: 'spikes',  face: 'snout',   cheek: '#fda4af', disc: '#a9dc8c' },
+    '\u{1F9A6}': { id: 'otter',     name: 'Otter',     bg: '#b45309', accent: '#fde68a', rim: '#f59e0b', ear: 'round',   face: 'snout',   cheek: '#fcd34d', disc: '#86cdf0' },
+    '\u{1F99C}': { id: 'parrot',    name: 'Parrot',    bg: '#15803d', accent: '#fef08a', rim: '#22c55e', ear: 'plume',   face: 'beak',    cheek: '#f87171', disc: '#ffb3c7' },
+    '\u{1F433}': { id: 'whale',     name: 'Whale',     bg: '#1d4ed8', accent: '#dbeafe', rim: '#60a5fa', ear: 'spout',   face: 'wide',    cheek: '#93c5fd', disc: '#ffc9b0' },
     // AI Personas
-    '\u{1F916}': { id: 'bot-nova',  name: 'Nova-7',    bg: '#334155', accent: '#38bdf8', rim: '#0ea5e9', ear: 'antennae',face: 'visor',   cheek: '#38bdf8' },
-    '\u{1F47E}': { id: 'bot-glitch',name: 'Glitch',    bg: '#6d28d9', accent: '#e879f9', rim: '#c084fc', ear: 'antennae',face: 'pixel',   cheek: '#f472b6' },
-    '\u{1F9E0}': { id: 'bot-brain', name: 'Cortex',    bg: '#be185d', accent: '#fbcfe8', rim: '#f472b6', ear: 'none',    face: 'visor',   cheek: '#f9a8d4' },
-    '\u{1F680}': { id: 'bot-rocket',name: 'Boost',     bg: '#b91c1c', accent: '#fef08a', rim: '#f97316', ear: 'fin',     face: 'visor',   cheek: '#fbbf24' },
-    '\u{1F6F0}\u{FE0F}': { id: 'bot-sat', name: 'Orbiter', bg: '#0f766e', accent: '#99f6e4', rim: '#14b8a6', ear: 'antennae', face: 'visor', cheek: '#2dd4bf' },
+    '\u{1F916}': { id: 'bot-nova',  name: 'Nova-7',    bg: '#334155', accent: '#38bdf8', rim: '#0ea5e9', ear: 'antennae',face: 'visor',   cheek: '#38bdf8', disc: '#ffb454' },
+    '\u{1F47E}': { id: 'bot-glitch',name: 'Glitch',    bg: '#6d28d9', accent: '#e879f9', rim: '#c084fc', ear: 'antennae',face: 'pixel',   cheek: '#f472b6', disc: '#c6ea8a' },
+    '\u{1F9E0}': { id: 'bot-brain', name: 'Cortex',    bg: '#be185d', accent: '#fbcfe8', rim: '#f472b6', ear: 'none',    face: 'visor',   cheek: '#f9a8d4', disc: '#ffd27a' },
+    '\u{1F680}': { id: 'bot-rocket',name: 'Boost',     bg: '#b91c1c', accent: '#fef08a', rim: '#f97316', ear: 'fin',     face: 'visor',   cheek: '#fbbf24', disc: '#7fd0ff' },
+    '\u{1F6F0}\u{FE0F}': { id: 'bot-sat', name: 'Orbiter', bg: '#0f766e', accent: '#99f6e4', rim: '#14b8a6', ear: 'antennae', face: 'visor', cheek: '#2dd4bf', disc: '#ffa9c6' },
   };
 
   var DEFAULT_SPEC = { id: 'guest', name: 'Player', bg: '#4f46e5', accent: '#e0e7ff', rim: '#818cf8', ear: 'round', face: 'cute', cheek: '#a5b4fc' };
@@ -171,61 +175,84 @@
 
   var svgCache = {};
   var urlCache = {};
-  var texCache = {};
 
-  function avatarSvg(avatar, opts) {
-    opts = opts || {};
-    var key = normalizeAvatarKey(avatar);
-    var size = opts.size || 48;
-    var cls = opts.className ? ' class="' + opts.className + '"' : '';
-    var cacheKey = key;
-    if (!svgCache[cacheKey]) {
-      var s = avatarMeta(key);
-      svgCache[cacheKey] =
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="' + s.name + '">' +
+  /** The drawn badge, without the <svg> round it. */
+  function drawn(s) {
+    if (!svgCache[s.id]) {
+      svgCache[s.id] =
           '<defs><radialGradient id="shg-' + s.id + '" cx="35%" cy="30%" r="70%">' +
             '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>' +
             '<stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>' +
           '</radialGradient></defs>' +
           renderEars(s) +
           renderFace(s) +
-          '<circle cx="64" cy="66" r="38" fill="url(#shg-' + s.id + ')" pointer-events="none"/>' +
-        '</svg>';
+          '<circle cx="64" cy="66" r="38" fill="url(#shg-' + s.id + ')" pointer-events="none"/>';
     }
-    return svgCache[cacheKey].replace('<svg ', '<svg width="' + size + '" height="' + size + '"' + cls + ' ');
+    return svgCache[s.id];
   }
 
+  // --- Portraits
+  var PORTRAITS = '/characters/portraits/', PATIENCE = 700, RETRY = 30000;
+  var portraits = {};                                        // id -> { url: data URL when it is here, drawn: true when we stopped waiting, again: when to retry }
+
+  /** The portrait's place, and the start of its journey here the first time (and now and then after a failure). */
+  function portrait(s) {
+    var p = portraits[s.id];
+    if (p && (p.url || p.busy || Date.now() < p.again)) return p;
+    if (!p) p = portraits[s.id] = { url: '', drawn: !s.disc || typeof fetch !== 'function' || typeof FileReader !== 'function' || typeof Image !== 'function', busy: false, again: Infinity };
+    if (p.drawn && p.again === Infinity) return p;           // nothing to fetch, or nothing to fetch it with
+    p.busy = true;
+    var late = setTimeout(function () { p.drawn = true; repaint(s); }, PATIENCE);
+    function failed() { clearTimeout(late); p.busy = false; p.drawn = true; p.again = Date.now() + RETRY; repaint(s); }
+    fetch(PORTRAITS + s.id + '.webp').then(function (r) {
+      if (!r.ok) throw new Error('no portrait of ' + s.id);
+      return r.blob();
+    }).then(function (blob) {
+      // As a data URL: the games write their tiles anew all the time, and only this is there again in the same frame.
+      return new Promise(function (done, no) { var f = new FileReader(); f.onload = function () { done(f.result); }; f.onerror = no; f.readAsDataURL(blob); });
+    }).then(function (url) {
+      var img = new Image();
+      img.onload = function () {
+        clearTimeout(late); p.busy = false; p.url = url; p.drawn = false;
+        repaint(s);
+      };
+      img.onerror = failed;
+      img.src = url;
+    }).catch(failed);
+    return p;
+  }
+
+  /** What is inside the <svg> now: the portrait, only its disc for the first moment, or the drawn badge. */
+  function inside(s) {
+    var p = portrait(s);
+    if (p.drawn) return drawn(s);
+    return '<circle cx="64" cy="69" r="58" fill="' + s.disc + '"/>' + (p.url ? '<image href="' + p.url + '" width="128" height="128"/>' : '');
+  }
+
+  function repaint(s) {
+    document.querySelectorAll('svg[data-avatar="' + s.id + '"]').forEach(function (el) { el.innerHTML = inside(s); });
+  }
+
+  /** Loads portraits before they are needed. */
+  function avatarPortraits(avatars) {
+    avatars.forEach(function (a) { portrait(avatarMeta(a)); });
+  }
+
+  function svg(s, content, size, cls) {
+    return '<svg width="' + size + '" height="' + size + '"' + (cls ? ' class="' + cls + '"' : '') +
+      ' xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="' + s.name + '" data-avatar="' + s.id + '">' + content + '</svg>';
+  }
+
+  function avatarSvg(avatar, opts) {
+    var s = avatarMeta(avatar);
+    return svg(s, inside(s), opts && opts.size || 48, opts && opts.className);
+  }
+
+  /** Always the drawn badge: it can be used at once. */
   function avatarDataUrl(avatar) {
-    var key = normalizeAvatarKey(avatar);
-    if (!urlCache[key]) {
-      urlCache[key] = 'data:image/svg+xml;utf8,' + encodeURIComponent(avatarSvg(key, { size: 128 }));
-    }
-    return urlCache[key];
-  }
-
-  function avatarTexture(THREE, avatar) {
-    var key = normalizeAvatarKey(avatar);
-    if (texCache[key]) return texCache[key];
-    var canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
-    var ctx = canvas.getContext('2d');
-    var s = avatarMeta(key);
-    ctx.fillStyle = s.bg;
-    ctx.fillRect(0, 0, 256, 256);
-    var tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    var img = new Image();
-    img.onload = function () {
-      ctx.clearRect(0, 0, 256, 256);
-      ctx.fillStyle = s.bg;
-      ctx.fillRect(0, 0, 256, 256);
-      ctx.drawImage(img, 0, 0, 256, 256);
-      tex.needsUpdate = true;
-    };
-    img.src = avatarDataUrl(key);
-    texCache[key] = tex;
-    return tex;
+    var s = avatarMeta(avatar);
+    if (!urlCache[s.id]) urlCache[s.id] = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg(s, drawn(s), 128));
+    return urlCache[s.id];
   }
 
   var threePromise = null;
@@ -244,8 +271,8 @@
     SH.avatarKeys = Object.keys(AVATAR_SPECS);
     SH.avatarMeta = avatarMeta;
     SH.avatarSvg = avatarSvg;
+    SH.avatarPortraits = avatarPortraits;
     SH.avatarDataUrl = avatarDataUrl;
-    SH.avatarTexture = avatarTexture;
     SH.loadThree = loadThree;
   }
 })();

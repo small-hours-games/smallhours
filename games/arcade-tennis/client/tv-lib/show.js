@@ -322,7 +322,7 @@
         clockIn = 0;
         take(cameras);
         last.jump = last.cut = true;
-        props.trophy.position.set(-z * 1.15, 0, z * (PODIUM - 0.35));          // on the side of the free arm
+        props.trophy.position.set(-z * 1.4, 0, z * (PODIUM - 0.35));           // on the side of the free arm, clear of a wide one
       }
       props.wipe(clockIn < OPEN_S ? 0.5 + clockIn / OPEN_S / 2 : 0);
       if (apply) {

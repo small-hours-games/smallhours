@@ -132,6 +132,8 @@ body.rc-on *, body.rc-on *::before, body.rc-on *::after { animation: none !impor
 .rc-call[data-kind="side"] { font-size: calc(8 * var(--u)); }
 .rc-call[data-kind="soft"] { font-size: calc(5.6 * var(--u)); }
 .rc-hud[data-n="2"] .rc-call { top: 31%; }
+/* The place, once it has been said: down by the wheels, for the driver dances on the car. */
+.rc-hud .rc-call[data-rest="true"] { top: auto; bottom: 4%; font-size: calc(11 * var(--u)); }
 .rc-note { position: absolute; left: 50%; bottom: 34%; width: calc(44 * var(--u)); margin-left: calc(-22 * var(--u)); padding: calc(1.2 * var(--u)) 0; border-radius: calc(1.6 * var(--u)); text-align: center; font-size: calc(4.2 * var(--u)); line-height: 1; background: #0b1530; opacity: 0; }
 .rc-note[data-bad="true"] { background: #fb7185; color: #0b1530; }
 

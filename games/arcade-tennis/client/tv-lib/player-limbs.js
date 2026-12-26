@@ -50,7 +50,7 @@
 
   function createReach(THREE, body) {
     const { HEAD_Y, TIP_Y, RX } = window.SH_TENNIS_RACKET3D, { B } = window.SH_TENNIS_BODY;     // not at load: files come in name order
-    const S = body.size, bones = body.material.uniforms.uBones.value, RISE = S.shoulderY - S.hipY;
+    const S = body.size, bones = body.bones, RISE = S.shoulderY - S.hipY;
     const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), d = V(), e = V(), f = V(), x = V(), y = V(), z = V(), elbow = V();
     const pelvis = V(), chest = V(), headAt = V();
     /** Two bones from p to t, bending towards pole; writes both and returns where they end. */

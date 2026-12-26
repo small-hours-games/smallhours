@@ -64,6 +64,7 @@
   }
 
   SH.registerGame('party-secret-agent', {
+    figures: 'portraits',
     render,
     onLeave() {
       if (sa) clearInterval(sa.clock);

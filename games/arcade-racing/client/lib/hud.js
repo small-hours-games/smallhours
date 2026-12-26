@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  const TOP_KMH = 240, OVERTAKE_S = 2.5, SLIP_S = 8, CELLS = 5, DOT_GAP = 10.4, BOARD_S = 1.4, LOGO = '/images/smallhours-logo.svg';
+  const TOP_KMH = 240, OVERTAKE_S = 2.5, SLIP_S = 8, CELLS = 5, DOT_GAP = 10.4, BOARD_S = 3.3, MOVE_S = 0.8, LOGO = '/images/smallhours-logo.svg';
   /** The colours of the drift sparks (fx.js), a little lighter: they are read against the road. */
   const TIER = ['#cbe7ff', '#38a0ff', '#ffb02e', '#ff5c8d'];
   const LOUD = {
@@ -239,8 +239,8 @@
           return;
         }
         if (h.final) return;                                   // its place stays on the screen
-        if (seconds > 100) h.final = true;
         say(h, text, seconds, color);
+        if (seconds > 100) h.final = now() + MOVE_S;
       },
 
       update() {
@@ -250,6 +250,7 @@
         for (const h of huds) {
           const { car } = h, going = race.phase !== 'grid' && !car.finished;
           if (h.until && t > h.until) hush(h);
+          if (h.final && t > h.final && h.call.dataset.rest !== 'true') { mark(h.call, 'rest', 'true'); play(h.call, 'pop'); }      // said: now the winner's face is seen
           mark(h.el, 'done', String(!!car.finished));
 
           if (car.place !== h.place) {
