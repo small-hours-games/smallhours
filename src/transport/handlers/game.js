@@ -276,6 +276,22 @@ export function finishGame(room, endResult, ctx) {
 }
 
 /**
+ * Handle END_GAME — somebody ended the game with the TV's remote control: back to the lobby,
+ * no winner, no points. The remote belongs to the room, not to a player with a special role.
+ * A pot game has people's money in it, so it is played to its end.
+ */
+export function handleEndGame(ws, meta, room, _msg, ctx) {
+  if (meta.role !== 'host' || room.pot) {
+    ctx.send(ws, { type: 'ERROR', message: room.pot ? 'A pot game is played to its end' : 'Only the TV can end the game' });
+    return;
+  }
+  if (!room.game) return;
+  stopRoomGame(room, ctx);
+  ctx.broadcastToRoom(room.code, { type: 'SURRENDER_LOBBY', byTv: true, username: 'The TV' });
+  updateLobby(room, ctx);
+}
+
+/**
  * Handle SURRENDER message — player forfeits the active game.
  * If no other human players remain (only AI bots or solo), returns everyone to lobby.
  */

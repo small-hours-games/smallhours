@@ -820,7 +820,7 @@
           break;
 
         case 'SURRENDER_LOBBY':
-          returnToLobby((msg.username || 'Player') + ' surrendered — returned to lobby');
+          returnToLobby(msg.byTv ? 'The game was ended from the TV' : (msg.username || 'Player') + ' surrendered — returned to lobby');
           break;
 
         case 'PLAYER_SURRENDERED':

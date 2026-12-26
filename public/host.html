@@ -49,6 +49,7 @@
   <link rel="stylesheet" href="/css/get-ready.css">
   <link rel="stylesheet" href="/css/lobby-show.css">
   <link rel="stylesheet" href="/css/arcade-lobby.css">
+  <link rel="stylesheet" href="/css/tv-app.css">
   <!-- game-styles -->
   <link rel="icon" type="image/svg+xml" href="/images/smallhours-icon.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="/images/smallhours-favicon.png">
@@ -207,6 +208,7 @@
   <script src="/js/lobby-stage.js"></script>
   <script src="/js/lobby-show.js"></script>
   <script src="/js/branded-qr.js"></script>
+  <script src="/js/tv-app.js"></script>
   <script>
     // --- State ---
     const AVATARS = ['&#128056;', '&#128049;', '&#129412;', '&#128029;', '&#128025;', '&#129418;', '&#128039;', '&#129409;',
@@ -282,14 +284,22 @@
     document.addEventListener('pointerdown', () => gameMusic.retry());
     document.addEventListener('keydown', () => gameMusic.retry());
     SH.duckMusic = speaking => gameMusic.setDucked(speaking);
+    let isQuiet = false;   // the TV app is in the background: silent, whatever the button says
     function toggleMute() {
       isMuted = !isMuted;
       document.getElementById('muteBtn').textContent = isMuted ? '\uD83D\uDD07 Muted' : '\uD83D\uDD0A Sound';
-      lobbyMusic.setMuted(isMuted);
-      gameMusic.setMuted(isMuted);
-      if (lobbyShow) lobbyShow.setMuted(isMuted);
-      SH.eachGame(game => game.onMute?.(isMuted));
-      if (isMuted) {
+      applySound();
+    }
+    function syncLobbyMusic() {
+      lobbyMusic.setActive(!!state.lobby && !state.lobby.game && !state.gameType && !isQuiet);
+    }
+    function applySound() {
+      const off = isMuted || isQuiet;
+      lobbyMusic.setMuted(off);
+      gameMusic.setMuted(off);
+      if (lobbyShow) lobbyShow.setMuted(off);
+      SH.eachGame(game => game.onMute?.(off));
+      if (off) {
         audio._origPlay = audio._origPlay || audio.play;
         audio.play = () => {};
       } else if (audio._origPlay) {
@@ -329,6 +339,21 @@
     document.addEventListener('fullscreenchange', syncHostFullscreenBtn);
     document.addEventListener('webkitfullscreenchange', syncHostFullscreenBtn);
     syncHostFullscreenBtn();
+
+    // The remote control, sleep, and the Android TV app (public/js/tv-app.js)
+    const tvApp = TV_MODE ? SH.createTvApp({
+      muted: () => isMuted,
+      toggleMute,
+      setQuiet(on) { isQuiet = on; applySound(); syncLobbyMusic(); },
+      playing: () => !!state.gameType || !!state.lobby?.game,
+      canEndGame: () => !!state.lobby?.game || (!!state.gameType && state.gameState?.phase !== 'finished'),
+      endGame: () => { if (state.ws?.readyState === 1) state.ws.send(JSON.stringify({ type: 'END_GAME' })); },
+      arrowsBusy: () => !!lobbyShow?.state().stage,
+    }) : null;
+    if (tvApp) {
+      SH.tvBack = () => tvApp.back();   // the app asks on Back: did that close something?
+      tvApp.start();
+    }
 
     // Init audio on first user interaction (required by browser autoplay policy)
     function unlockTvAudio() {
@@ -481,7 +506,7 @@
 
     // --- Message handling ---
     function handleMessage(msg) {
-      if (!IDLE_IGNORED.has(msg.type)) lobbyIdle.activity();
+      if (!IDLE_IGNORED.has(msg.type)) { lobbyIdle.activity(); tvApp?.life(); }
       switch (msg.type) {
         case 'DISPLAY_OK':
           showToast('Connected as host', 'success');
@@ -516,9 +541,12 @@
         case 'LOBBY_UPDATE':
           hideRoundCountdownUI();
           state.lobby = msg.state || msg;
-          lobbyMusic.setActive(!state.lobby.game && !state.gameType);
+          syncLobbyMusic();
           if (!state.lobby.game) gameMusic.setActive(false);
           state.players = state.lobby.players || [];
+          // Rooms with money in them stay out of the app: app stores have their own rules for that.
+          if (state.lobby.pot && tvApp?.isApp) { location.replace('/tv'); return; }
+          tvApp?.life(state.players.filter(p => p.connected !== false).length);
           state.playerAvatars = state.playerAvatars || {};
           state.playerNames = state.playerNames || {};
           state.players.forEach(p => {
@@ -563,7 +591,7 @@
           hideRoundCountdownUI();
           state.gameState = null;
           returnToLobby({ phase: 'lobby' });
-          showToast((msg.username || 'Player') + ' surrendered — returned to lobby', 'info');
+          showToast(msg.byTv ? 'Game ended from the TV' : (msg.username || 'Player') + ' surrendered — returned to lobby', 'info');
           break;
 
         case 'PLAYER_SURRENDERED':

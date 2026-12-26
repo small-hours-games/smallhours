@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Build the Smallhours TV APK with the plain Android SDK tools (no Gradle).
 #
-#   ./build.sh                       -> dist/smallhours-tv.apk
+#   ./build.sh                       -> dist/smallhours-tv.apk, and dist/smallhours-tv.aab for Google Play
 #   TV_URL=https://host/tv ./build.sh   point the app at another server
 #   VERSION_CODE=3 VERSION_NAME=1.2 ./build.sh   bump the version for an update
-#   PUBLISH=1 ./build.sh             also copy the APK to ../public/download/ (served by the web app)
+#   PUBLISH=1 ./build.sh             also copy the APK and its version (smallhours-tv.json) to
+#                                    ../public/download/ (served by the web app)
 #   REQUIRE_KEYSTORE=1 ./build.sh    fail instead of creating a new signing key (CI)
 #   FLAVOR=dev ./build.sh            separate "Smallhours TV Dev" app for dev.smallhours.se:
 #                                    own package, DEV logo, own key -> dist/smallhours-tv-dev.apk
@@ -17,18 +18,26 @@ cd "$(dirname "$0")"
 TOOLS=${SMALLHOURS_ANDROID_TOOLS:-$HOME/.cache/smallhours-android}
 FLAVOR=${FLAVOR:-prod}
 case "$FLAVOR" in
-  prod) DEFAULT_URL=https://smallhours.se/tv; APP_ID=se.aldervall.smallhours.tv; KEY=smallhours-tv; APK=smallhours-tv.apk ;;
-  dev)  DEFAULT_URL=https://dev.smallhours.se/tv; APP_ID=se.aldervall.smallhours.tv.dev; KEY=smallhours-tv-dev; APK=smallhours-tv-dev.apk ;;
+  prod) DEFAULT_URL=https://smallhours.se/tv; APP_ID=se.aldervall.smallhours.tv; KEY=smallhours-tv; OUT=smallhours-tv ;;
+  dev)  DEFAULT_URL=https://dev.smallhours.se/tv; APP_ID=se.aldervall.smallhours.tv.dev; KEY=smallhours-tv-dev; OUT=smallhours-tv-dev ;;
   *) echo "FLAVOR must be prod or dev" >&2; exit 1 ;;
 esac
 TV_URL=${TV_URL:-$DEFAULT_URL}
-# Production stays on 1.3 until the Radar Lab TV test passes; only the dev app carries the
-# WiFi permission and the SHRadar bridge (issue #163).
-if [ "$FLAVOR" = dev ]; then DEF_CODE=6; DEF_NAME=1.5; RADAR=true; DEBUG=true; else DEF_CODE=4; DEF_NAME=1.3; RADAR=false; DEBUG=false; fi
+APK=$OUT.apk
+AAB=$OUT.aab
+# Only the dev app carries the WiFi permission and the SHRadar bridge (issue #163).
+if [ "$FLAVOR" = dev ]; then RADAR=true; DEBUG=true; else RADAR=false; DEBUG=false; fi
+# Google Play refuses a version code it has seen before: raise it for every release.
+DEF_CODE=20
+DEF_NAME=2.0
 VERSION_CODE=${VERSION_CODE:-$DEF_CODE}
 VERSION_NAME=${VERSION_NAME:-$DEF_NAME}
-BUILD_TOOLS_VERSION=34.0.0
-PLATFORM_VERSION=android-34
+BUILD_TOOLS_VERSION=36.0.0
+PLATFORM_VERSION=android-36
+TARGET_SDK=36
+MIN_SDK=23   # Android 5 and older have no web engine that can show the lobby
+BUNDLETOOL_VERSION=1.18.3
+BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
 
 # --- Toolchain (downloaded once) ---
 mkdir -p "$TOOLS"
@@ -57,6 +66,13 @@ if [ ! -x "$BT/aapt2" ] || [ ! -f "$ANDROID_JAR" ]; then
   yes | "$SDKMANAGER" --sdk_root="$TOOLS/sdk" --licenses >/dev/null || true
   "$SDKMANAGER" --sdk_root="$TOOLS/sdk" "platforms;$PLATFORM_VERSION" "build-tools;$BUILD_TOOLS_VERSION" >/dev/null
 fi
+BUNDLETOOL="$TOOLS/bundletool-$BUNDLETOOL_VERSION.jar"
+if [ ! -f "$BUNDLETOOL" ]; then
+  echo "Downloading bundletool..."
+  curl -fsSL -o "$BUNDLETOOL.part" "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+  echo "$BUNDLETOOL_SHA256  $BUNDLETOOL.part" | sha256sum -c - >/dev/null
+  mv "$BUNDLETOOL.part" "$BUNDLETOOL"
+fi
 
 # --- Build ---
 rm -rf build && mkdir -p build/res build/gen build/classes build/art dist
@@ -73,6 +89,8 @@ cp AndroidManifest.xml build/AndroidManifest.xml
 if [ "$RADAR" != true ]; then
   sed -i '/Radar Lab:/d; /ACCESS_WIFI_STATE/d' build/AndroidManifest.xml
 fi
+# Testing against a server on the local network (TV_URL=http://…): the dev app only.
+case "$FLAVOR:$TV_URL" in dev:http://*) sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' build/AndroidManifest.xml ;; esac
 if [ "$FLAVOR" = dev ]; then
   sed -i 's#<string name="app_name">Smallhours TV</string>#<string name="app_name">Smallhours TV Dev</string>#' build/res/values/strings.xml
 fi
@@ -83,23 +101,35 @@ java -Djava.awt.headless=true -cp build/art GenArt build/res ../public/images "$
 
 echo "Linking resources..."
 "$BT/aapt2" compile --dir build/res -o build/res.zip
-"$BT/aapt2" link -o build/app.unsigned.apk -I "$ANDROID_JAR" \
-  --manifest build/AndroidManifest.xml --java build/gen \
-  --min-sdk-version 21 --target-sdk-version 34 \
-  --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
-  --rename-manifest-package "$APP_ID" --custom-package se.aldervall.smallhours.tv \
-  build/res.zip
+link() { # the same app twice: binary resources for the APK, protobuf ones for the bundle
+  "$BT/aapt2" link -I "$ANDROID_JAR" \
+    --manifest build/AndroidManifest.xml --java build/gen \
+    --min-sdk-version "$MIN_SDK" --target-sdk-version "$TARGET_SDK" \
+    --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
+    --rename-manifest-package "$APP_ID" --custom-package se.aldervall.smallhours.tv \
+    "$@" build/res.zip
+}
+link -o build/app.unsigned.apk
+link --proto-format -o build/app.proto.apk
 
 echo "Compiling..."
 javac -Xlint:all -Xlint:-options -Werror --release 8 -classpath "$ANDROID_JAR" -d build/classes \
   $(find src build/gen -name '*.java')
-"$BT/d8" --release --min-api 21 --lib "$ANDROID_JAR" --output build $(find build/classes -name '*.class')
+"$BT/d8" --release --min-api "$MIN_SDK" --lib "$ANDROID_JAR" --output build $(find build/classes -name '*.class')
 
 python3 - <<'EOF'
 import zipfile
 with zipfile.ZipFile('build/app.unsigned.apk', 'a', zipfile.ZIP_DEFLATED) as apk:
     apk.write('build/classes.dex', 'classes.dex')
+# A bundle's base module: the same files in the folders bundletool expects.
+with zipfile.ZipFile('build/app.proto.apk') as src, \
+     zipfile.ZipFile('build/base.zip', 'w', zipfile.ZIP_DEFLATED) as base:
+    for name in src.namelist():
+        base.writestr('manifest/' + name if name == 'AndroidManifest.xml' else name, src.read(name))
+    base.write('build/classes.dex', 'dex/classes.dex')
 EOF
+rm -f "dist/$AAB"
+java -jar "$BUNDLETOOL" build-bundle --modules=build/base.zip --output="dist/$AAB"
 "$BT/zipalign" -p -f 4 build/app.unsigned.apk build/app.aligned.apk
 
 # --- Sign (key is created once; keep keystore/ safe — updates must use the same key) ---
@@ -123,11 +153,18 @@ fi
   --out "dist/$APK" build/app.aligned.apk
 "$BT/apksigner" verify "dist/$APK"
 rm -f "dist/$APK.idsig"
+# Google Play takes a bundle signed with the same key (jarsigner: apksigner only does APKs).
+jarsigner -keystore "keystore/$KEY.jks" -storepass:file "$PASS" -keypass:file "$PASS" \
+  "dist/$AAB" smallhours >/dev/null
+jarsigner -verify "dist/$AAB" >/dev/null
 
 if [ "${PUBLISH:-0}" = "1" ] && [ "$FLAVOR" = prod ]; then
   mkdir -p ../public/download
   cp dist/smallhours-tv.apk ../public/download/smallhours-tv.apk
+  # The TV page compares this with the installed app (public/js/tv-app.js).
+  printf '{"versionCode":%d,"versionName":"%s"}\n' "$VERSION_CODE" "$VERSION_NAME" > ../public/download/smallhours-tv.json
   echo "Published to public/download/smallhours-tv.apk"
 fi
 
+echo "Built dist/$AAB ($(du -h "dist/$AAB" | cut -f1)) for Google Play"
 echo "Built dist/$APK ($(du -h "dist/$APK" | cut -f1), $APP_ID) -> $TV_URL"

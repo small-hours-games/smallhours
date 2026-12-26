@@ -234,6 +234,7 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
     if (req.path.startsWith('/host/')) file = 'host.html';
     else if (req.path.startsWith('/player/')) file = 'player.html';
     else if (req.path === '/tv' || req.path === '/tv/') file = 'tv.html'; // Android TV app entry
+    else if (/^\/privacy\/?$/.test(req.path)) file = 'privacy.html'; // linked from the front page and Google Play
     else if (/^\/pot\/[A-Z0-9]{4}\/?$/i.test(req.path)) file = 'pot-host.html'; // a pot room's host controls
 
     if (file === 'host.html' || file === 'player.html') {

@@ -70,6 +70,16 @@ jobs:
           rm -rf android-tv/keystore
           test -s public/download/smallhours-tv.apk
 
+      # The same app as a bundle: what Google Play takes. Download it from the run's page.
+      - name: Keep the Google Play bundle
+        if: steps.apk.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: smallhours-tv-aab
+          path: android-tv/dist/smallhours-tv.aab
+          if-no-files-found: error
+          retention-days: 90
+
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3

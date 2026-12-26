@@ -35,6 +35,14 @@ describe('/tv entry page', () => {
     }
   });
 
+  it('serves the privacy page that Google Play links to', async () => {
+    for (const path of ['/privacy', '/privacy/']) {
+      const html = await (await fetch(base + path)).text();
+      expect(html).toContain('<h1>Privacy policy</h1>');
+      expect(html).toContain('Smallhours TV app');
+    }
+  });
+
   it('leaves other pages alone and returns 404 for missing downloads', async () => {
     expect(await (await fetch(base + '/host/ABCD')).text()).toContain('Smallhours - TV Screen');
     expect(await (await fetch(base + '/tvx')).text()).toContain('Smallhours - Social Party Game Platform');

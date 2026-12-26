@@ -548,6 +548,9 @@ export function setupWebSocket(server, manager) {
       case 'SURRENDER':
         gameHandlers.handleSurrender(ws, meta, room, msg, ctx);
         break;
+      case 'END_GAME':
+        gameHandlers.handleEndGame(ws, meta, room, msg, ctx);
+        break;
       case 'CHAT_MESSAGE':
         chatHandlers.handleChatMessage(ws, meta, room, msg, ctx);
         break;

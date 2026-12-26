@@ -69,6 +69,28 @@ describe('Android TV Night-Navy rebrand & art generation', () => {
     }
   });
 
+  it('survives a web engine crash, a server that answers with an error, and an engine that is too old', () => {
+    const activity = readRepoFile('android-tv/src/se/aldervall/smallhours/tv/MainActivity.java');
+    for (const part of ['onRenderProcessGone', 'onReceivedHttpError', 'onReceivedSslError', 'MIN_CHROMIUM', 'onSaveInstanceState']) {
+      expect(activity).toContain(part);
+    }
+    expect(activity).not.toContain('ssl.proceed');
+    const strings = readRepoFile('android-tv/res/values/strings.xml');
+    for (const [, name] of activity.matchAll(/R\.string\.(\w+)/g)) {
+      if (name !== 'tv_url') expect(strings).toContain(`name="${name}"`);
+    }
+  });
+
+  it('meets what Google Play asks of a TV game', () => {
+    const manifest = readRepoFile('android-tv/AndroidManifest.xml');
+    expect(manifest).toContain('android:isGame="true"');
+    expect(manifest).toContain('android.intent.category.LEANBACK_LAUNCHER');
+    expect(manifest).toMatch(/touchscreen" android:required="false"/);
+    const buildSh = readRepoFile('android-tv/build.sh');
+    expect(Number(/^TARGET_SDK=(\d+)/m.exec(buildSh)[1])).toBeGreaterThanOrEqual(34);
+    expect(buildSh).toContain('build-bundle');
+  });
+
   it('aligns MainActivity splash & offline view to Night-Navy branding', () => {
     const activity = readRepoFile('android-tv/src/se/aldervall/smallhours/tv/MainActivity.java');
     expect(activity).toContain('Color.rgb(11, 21, 48)');
@@ -80,8 +102,10 @@ describe('Android TV Night-Navy rebrand & art generation', () => {
 
   it('bumps Android TV and package versions cleanly', () => {
     const buildSh = readRepoFile('android-tv/build.sh');
-    // Production stays 1.3 (code 4); the dev app is 1.5 (code 6) with the Radar Lab bridge and WebView debugging.
-    expect(buildSh).toContain('DEF_CODE=6; DEF_NAME=1.5; RADAR=true; DEBUG=true; else DEF_CODE=4; DEF_NAME=1.3; RADAR=false; DEBUG=false');
+    // Only the dev app has the Radar Lab bridge and WebView debugging.
+    expect(buildSh).toContain('if [ "$FLAVOR" = dev ]; then RADAR=true; DEBUG=true; else RADAR=false; DEBUG=false; fi');
+    // Installed apps have code 4 (1.3) and 6 (dev 1.5): anything lower cannot replace them.
+    expect(Number(/^DEF_CODE=(\d+)$/m.exec(buildSh)[1])).toBeGreaterThan(6);
     expect(buildSh).toContain('VERSION_CODE=${VERSION_CODE:-$DEF_CODE}');
 
     const pkg = JSON.parse(readRepoFile('package.json'));

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { handleSurrender, handleGameAction } from '../../src/transport/handlers/game.js';
+import { handleSurrender, handleGameAction, handleEndGame } from '../../src/transport/handlers/game.js';
 import shithead from '../../games/card-palace/rules.js';
 import blackjack from '../../games/card-blackjack/rules.js';
 import { createGame } from '../../src/engine/engine.js';
@@ -139,5 +139,26 @@ describe('handleSurrender', () => {
 
     handleGameAction({}, { playerId: 'p1' }, room, { action: { type: 'readyNextRound' } }, ctx);
     expect(room.game.state.round).toBe(2);
+  });
+});
+
+describe('handleEndGame (the TV remote)', () => {
+  const start = () => ({ ctx: makeMockCtx(), room: makeRoom([{ id: 'p1', username: 'Alice' }, { id: 'p2', username: 'Bo' }]) });
+
+  it('sends everyone back to the lobby without points', () => {
+    const { ctx, room } = start();
+    handleEndGame({}, { role: 'host' }, room, {}, ctx);
+    expect(room.endGame).toHaveBeenCalledTimes(1);
+    expect(room.awardScores).not.toHaveBeenCalled();
+    expect(ctx.broadcasts.some(m => m.type === 'SURRENDER_LOBBY' && m.byTv)).toBe(true);
+  });
+
+  it('is refused from a phone, and in a pot room', () => {
+    const { ctx, room } = start();
+    handleEndGame({}, { role: 'player', playerId: 'p1' }, room, {}, ctx);
+    room.pot = { gameType: 'quiz' };
+    handleEndGame({}, { role: 'host' }, room, {}, ctx);
+    expect(room.endGame).not.toHaveBeenCalled();
+    expect(ctx.sent.filter(m => m.type === 'ERROR')).toHaveLength(2);
   });
 });
