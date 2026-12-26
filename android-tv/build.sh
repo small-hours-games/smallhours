@@ -28,8 +28,8 @@ AAB=$OUT.aab
 # Only the dev app carries the WiFi permission and the SHRadar bridge (issue #163).
 if [ "$FLAVOR" = dev ]; then RADAR=true; DEBUG=true; else RADAR=false; DEBUG=false; fi
 # Google Play refuses a version code it has seen before: raise it for every release.
-DEF_CODE=21
-DEF_NAME=2.0.1
+DEF_CODE=22
+DEF_NAME=2.0.2
 VERSION_CODE=${VERSION_CODE:-$DEF_CODE}
 VERSION_NAME=${VERSION_NAME:-$DEF_NAME}
 BUILD_TOOLS_VERSION=36.0.0

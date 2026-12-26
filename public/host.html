@@ -358,6 +358,7 @@
     }) : null;
     if (tvApp) {
       SH.tvBack = () => tvApp.back();   // the app asks on Back: did that close something?
+      SH.tvMenu = () => tvApp.menu();   // the remote's Menu button, which web pages never see
       tvApp.start();
     }
 
@@ -439,6 +440,7 @@
       ws.onopen = () => {
         state.reconnectAttempts = 0;
         setConnectionStatus('connected', 'Connected');
+        if (TV_MODE && document.visibilityState === 'hidden') tellHidden();
         shLoadBuildInfo(info => {
           shFillBuildBadge(document.getElementById('buildBadge'), info);
           noteBuild(info);
@@ -463,7 +465,8 @@
           return;
         }
         setConnectionStatus('disconnected', 'Disconnected');
-        if (!state.away) scheduleReconnect();
+        if (e?.code === 4005 && document.visibilityState === 'hidden') state.away = true;
+        else scheduleReconnect();
       };
 
       ws.onerror = () => {
@@ -471,21 +474,16 @@
       };
     }
 
-    // Home on the TV remote only hides the app. After a minute this screen leaves the room, and the
-    // server closes it unless someone comes back: connect() then finds it, or /tv makes a new one.
-    const AWAY_MS = 60 * 1000;
-    let awayTimer = null;
+    // Home on the TV remote only hides the app. The server is told, and after a minute it closes this
+    // screen's connection (4005), then the room unless someone comes back: connect() then finds it, or
+    // /tv makes a new one. It counts there because Android freezes a hidden app, timers and all.
+    const tellHidden = () => send({ type: 'TV_HIDDEN', hidden: document.visibilityState === 'hidden' });
     if (TV_MODE) document.addEventListener('visibilitychange', () => {
-      clearTimeout(awayTimer);
-      if (document.visibilityState === 'hidden') {
-        awayTimer = setTimeout(() => {
-          state.away = true;
-          clearTimeout(state.reconnectTimer);
-          state.ws?.close();
-        }, AWAY_MS);
-      } else if (state.away) {
+      if (document.visibilityState !== 'hidden' && state.away) {
         state.away = false;
         connect();
+      } else {
+        tellHidden();
       }
     });
 

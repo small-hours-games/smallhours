@@ -1070,6 +1070,43 @@ describe('ws-adapter - the last TV leaving closes the room', () => {
     expect(types(phone)).not.toContain('TV_BACK');
   });
 
+  it('leaves for a TV that went Home, even when its app is frozen and never answers', async () => {
+    const env = makeEnv();
+    const phone = connectPlayer(env, 'Ada');
+    const tv = connectTv(env);
+    const hide = hidden => tv.emit('message', JSON.stringify({ type: 'TV_HIDDEN', hidden }));
+    hide(true);
+    await vi.advanceTimersByTimeAsync(50_000);
+    hide(false);
+    tv.emit('pong');
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(isOpen(env)).toBe(true);
+    expect(tv.close).not.toHaveBeenCalled();
+
+    hide(true);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(tv.close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(tv.close).toHaveBeenCalledWith(4005, expect.any(String));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(isOpen(env)).toBe(false);
+    expect(phone.close).toHaveBeenCalledWith(4004, 'The TV closed the room');
+  });
+
+  it('keeps the room for a TV that comes back from Home late, and ignores a phone that says it is hidden', async () => {
+    const env = makeEnv();
+    const phone = connectPlayer(env, 'Ada');
+    const tv = connectTv(env);
+    phone.emit('message', JSON.stringify({ type: 'TV_HIDDEN', hidden: true }));
+    tv.emit('message', JSON.stringify({ type: 'TV_HIDDEN', hidden: true }));
+    await vi.advanceTimersByTimeAsync(70_000);
+    connectTv(env);
+    tv.emit('close');   // the old connection ends only now
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(isOpen(env)).toBe(true);
+    expect(phone.close).not.toHaveBeenCalled();
+  });
+
   it('keeps a room with a second TV, a pot room, and a room that never had a TV', async () => {
     const second = makeEnv();
     const tv = connectTv(second);

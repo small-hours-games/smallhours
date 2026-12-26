@@ -20,6 +20,8 @@ const CHAT_RATE_MAX = 3;            // chat messages per window
 const CHAT_RATE_WINDOW_MS = 5_000;
 const DISCONNECT_GRACE_MS = 30_000;
 const TV_GONE_MS = 20_000;          // a refresh or a short Wi-Fi drop on the TV fits in this
+const TV_AWAY_MS = 60_000;          // Home on the remote: the screen may be hidden this long
+const TV_AWAY_CODE = 4005;          // tells that screen to reconnect only when it is shown again
 const TV_GONE_WARN_MS = 5_000;      // a quick refresh must not alarm the phones
 const BOT_MOVE_DELAY_MS = 1_100;    // AI pause per move, so the table can be followed
 const BOT_SWAP_DELAY_MS = 400;
@@ -439,6 +441,7 @@ export function setupWebSocket(server, manager) {
     });
 
     ws.on('close', () => {
+      clearTimeout(meta.awayTimer);
       handleDisconnect(ws, meta, room);
       socketMeta.delete(ws);
       const sockets = roomSockets.get(code);
@@ -551,6 +554,9 @@ export function setupWebSocket(server, manager) {
       case 'END_GAME':
         gameHandlers.handleEndGame(ws, meta, room, msg, ctx);
         break;
+      case 'TV_HIDDEN':
+        tvHidden(ws, meta, room, !!msg.hidden);
+        break;
       case 'CHAT_MESSAGE':
         chatHandlers.handleChatMessage(ws, meta, room, msg, ctx);
         break;
@@ -630,7 +636,26 @@ export function setupWebSocket(server, manager) {
   // --- The TV closes the room ---
 
   function hasTv(code) {
-    return [...(roomSockets.get(code) || [])].some(ws => socketMeta.get(ws)?.role === 'host');
+    return [...(roomSockets.get(code) || [])].some(ws => {
+      const meta = socketMeta.get(ws);
+      return meta?.role === 'host' && !meta.away;
+    });
+  }
+
+  /**
+   * Home on the remote hides the screen, and Android soon freezes the app: its own timers stop and
+   * its socket stays open without an answer. So the server counts, and leaves for it.
+   */
+  function tvHidden(ws, meta, room, hidden) {
+    if (meta.role !== 'host' || meta.away) return;
+    clearTimeout(meta.awayTimer);
+    if (!hidden) return;
+    meta.awayTimer = setTimeout(() => {
+      meta.away = true;
+      ws.close(TV_AWAY_CODE, 'The TV is showing something else');
+      tvLeft(room);   // a frozen app answers the close much later
+    }, TV_AWAY_MS);
+    meta.awayTimer.unref?.();
   }
 
   /** The last TV closed: nobody can see the game, so the room closes unless a TV comes back soon. */

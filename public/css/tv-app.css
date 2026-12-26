@@ -15,11 +15,7 @@
 .tv-menu button:focus { background: #facc15; color: #0b1530; outline-color: #fff; }
 .tv-menu button.is-sure:focus { background: #ef4444; color: #fff; }
 .tv-menu p { margin: 12px 0 0; font: 500 15px 'Plus Jakarta Sans', system-ui, sans-serif; color: #a9b6d3; }
-.tv-update {
-  position: fixed; left: 24px; bottom: 14px; z-index: 40; margin: 0; padding: 8px 16px; border-radius: 12px;
-  background: #0b1530; color: #fff; font: 600 16px 'Plus Jakarta Sans', system-ui, sans-serif;
-}
-.in-game .tv-update { display: none; }
+#tvUpdate { max-width: 100%; line-height: 1.3; overflow-wrap: anywhere; }
 .tv-policy {
   position: fixed; inset: 0; z-index: 2001; overflow: auto; padding: 48px 10vw 80px;
   background: #0b1530; color: #dbe4f7; font: 500 21px/1.5 'Plus Jakarta Sans', system-ui, sans-serif;

@@ -101,6 +101,14 @@ describe('TV remote menu', () => {
     expect(app.isOpen).toBe(false);
   });
 
+  it('the Menu button, which only the app hears, opens and closes the menu', () => {
+    const { app } = setup();
+    app.menu();
+    expect(app.isOpen).toBe(true);
+    app.menu();
+    expect(app.isOpen).toBe(false);
+  });
+
   it('leaves up and down to the sound delay while the lobby show plays', () => {
     const { app, key } = setup({ arrowsBusy: () => true });
     expect(key('ArrowUp').defaultPrevented).toBe(false);
@@ -150,5 +158,18 @@ describe('TV app version', () => {
     expect(tvNeedsUpdate(at(20, 'play'), { versionCode: 21 })).toBe(false);
     expect(tvNeedsUpdate(at(20, 'download'), null)).toBe(false);
     expect(tvNeedsUpdate(null, { versionCode: 21 })).toBe(false);
+  });
+
+  it('says so in the join panel, where it covers nothing', async () => {
+    document = fakeDocument();
+    const foot = { textContent: 'Good games. Better together.' };
+    document.getElementById = () => null;
+    document.querySelector = q => (q === '.invite-foot' ? foot : null);
+    const { app } = setup({}, { bridge: { info: () => '{"versionCode":21,"versionName":"2.0.1","source":"download"}' } });
+    await app.checkUpdate(async () => ({ versionCode: 21, versionName: '2.0.1' }));
+    expect(foot.textContent).toBe('Good games. Better together.');
+    await app.checkUpdate(async () => ({ versionCode: 22, versionName: '2.0.2' }));
+    expect(foot.textContent).toContain('2.0.2');
+    expect(document.body.children).toHaveLength(0);
   });
 });

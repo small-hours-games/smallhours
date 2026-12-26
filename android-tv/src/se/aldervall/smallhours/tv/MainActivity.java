@@ -519,6 +519,13 @@ public class MainActivity extends Activity {
             if (event.getRepeatCount() == 0) onBack();
             return true;
         }
+        // The web engine keeps this key to itself, so the page is told
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            if (event.getRepeatCount() == 0 && web != null && overlay.getVisibility() != View.VISIBLE) {
+                web.evaluateJavascript("window.SH && SH.tvMenu && SH.tvMenu()", null);
+            }
+            return true;
+        }
         return super.onKeyDown(keyCode, event);
     }
 

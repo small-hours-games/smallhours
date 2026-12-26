@@ -154,6 +154,12 @@
       stayOpen();
     }
 
+    /** The remote's Menu button: opens the menu, or closes what is open. */
+    function menu() {
+      life();
+      if (!closePolicy() && !close()) open();
+    }
+
     function onKey(e) {
       life();
       if (e.key === 'MediaPlayPause' || e.key === 'MediaPlay' || e.key === 'MediaPause') {
@@ -194,11 +200,11 @@
       let latest = null;
       try { latest = await fetchJson(); } catch { return; }
       if (!tvNeedsUpdate(info, latest) || doc.getElementById('tvUpdate')) return;
-      const note = doc.createElement('p');
+      // In the join panel, in place of its last line: the only spot where it covers nothing.
+      const note = doc.querySelector('.invite-foot');
+      if (!note) return;
       note.id = 'tvUpdate';
-      note.className = 'tv-update';
-      note.textContent = 'New version of the TV app (' + latest.versionName + '): open ' + DOWNLOAD + ' in Downloader';
-      doc.body.appendChild(note);
+      note.textContent = 'New TV app ' + latest.versionName + ': open ' + DOWNLOAD + ' in Downloader';
     }
 
     function start() {
@@ -213,7 +219,7 @@
       checkUpdate(() => fetch('/download/smallhours-tv.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)));
     }
 
-    return { start, life, checkAwake, checkUpdate, onKey, close, back: () => closePolicy() || close(), isApp: !!info, get isOpen() { return !!bar; } };
+    return { start, life, checkAwake, checkUpdate, onKey, close, menu, back: () => closePolicy() || close(), isApp: !!info, get isOpen() { return !!bar; } };
   }
 
   SH.createTvApp = createTvApp;

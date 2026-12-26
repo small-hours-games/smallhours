@@ -12,14 +12,14 @@ the room code, QR and live game screens. Players join from their phones as usual
 - If the TV's web engine crashes, the app starts it again and goes back to the room. An engine that is
   missing or older than Chromium 105 gets a screen that points to its Google Play page.
 - A wrong certificate is never accepted; the message asks for the TV's date and time.
-- The remote: arrows or OK open a small menu (sound, end the game), play/pause switches the sound,
+- The remote: arrows, OK or **Menu** open a small menu (sound, end the game), play/pause switches the sound,
   **Back** closes the menu, and **Back** twice exits. The menu is part of the page: `public/js/tv-app.js`.
 - The screen stays on during games. An empty lobby lets the TV sleep after 10 minutes, one with players
   after 30 quiet minutes.
 - Rooms with Swish stakes never open in the app.
 
 The page talks to the app through `window.SHTv` (`info()`, `keepAwake(on)`) and the app asks the page
-`SH.tvBack()` on Back. Installed apps are updated later than the page, so the page must work without
+`SH.tvBack()` on Back and tells it `SH.tvMenu()` on Menu (a web page never hears that key). Installed apps are updated later than the page, so the page must work without
 any of it.
 
 ## Install on the TV
