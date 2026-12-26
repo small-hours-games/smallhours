@@ -344,7 +344,13 @@
     const tvApp = TV_MODE ? SH.createTvApp({
       muted: () => isMuted,
       toggleMute,
-      setQuiet(on) { isQuiet = on; applySound(); syncLobbyMusic(); },
+      setQuiet(on) {
+        isQuiet = on;
+        applySound();
+        syncLobbyMusic();
+        // The effects' sound stream stays open, silent, unless it is put to sleep.
+        if (audio.ctx) (on ? audio.ctx.suspend() : audio.ctx.resume()).catch(() => {});
+      },
       playing: () => !!state.gameType || !!state.lobby?.game,
       canEndGame: () => !!state.lobby?.game || (!!state.gameType && state.gameState?.phase !== 'finished'),
       endGame: () => { if (state.ws?.readyState === 1) state.ws.send(JSON.stringify({ type: 'END_GAME' })); },
