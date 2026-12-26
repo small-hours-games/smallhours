@@ -1,274 +1,242 @@
-// Palace on the TV.
+// Palace on the TV: the shared card table (SH.cardTable, public/js/card-table.js) with a deck,
+// the pile and the last moves in the middle, and at every seat a hand and three face-up cards
+// lying on three face-down ones.
 
-    var lastShState = {}; // so re-renders do not repeat a sound
-    var shLog = [];
+    var SH_TABLE = {
+      color: '#facc15',
+      // Two players get bigger cards, with the hand in a row of its own.
+      seat: n => (n === 2 ? { w: 312, h: 372, rows: 2, max: 1.5, min: 0.7 } : { w: 372, h: 238, max: 1.24, min: 0.7 }),
+      mid: n => ({ w: n === 2 ? 572 : n === 3 ? 660 : 610, h: 328, min: n === 2 ? 1 : n === 4 ? 0.92 : 0.84, max: 1.3, core: 480, at: n === 2 ? 0.54 : 0.5 }),
+      centre: 'pile',
+      places: {
+        deck: { size: 124, lay: 'deck' },
+        pile: { size: 224, lay: 'pile' },
+        history: { w: 166 },
+      },
+    };
+
+    var shLast = null;       // the last view we drew, to know where a played card came from
     var shSeenSeq = null;
+    var shLog = [];
+    var shSpots = {};        // player -> { card id: place 0-2 }, so a card never changes place
+    var shOver = false;
+    var shResumed = false;   // the TV came back in the middle of a game: nothing is dealt again
+    var shOut = [];
 
     function shitheadRuleHintText(pileTopRank, pileCount) {
       if (!pileCount) return 'Empty pile: play anything';
       const top = pileTopRank == null ? null : Number(pileTopRank);
-      if (top == null || isNaN(top)) return 'A 2 reset the pile: play anything';
-      const rankLbl = tcRankLabel(top);
-      if (top === 7) return '7 on top: play 7 or lower, or a 2 or 10';
-      return 'Play ' + rankLbl + ' or higher, or a 2 or 10';
+      if (top == null || isNaN(top)) return 'A 2 is on top: play anything';
+      if (top === 7) return 'Play 7 or lower, or a 10';
+      if (top === 14) return 'Play an ace, or a 2 or 10';
+      return 'Play ' + tcRankLabel(top) + ' or higher, or a 2 or 10';
     }
 
-    // --- The AI characters (SH_AI, src/engine/bots/personas.js) ---
-    // When a game starts they boot up on their seats, each in its own way and a little lost,
-    // and later they say something when a move goes their way (or doesn't).
-    var shAiIntroDone = false;
-    var shAiBubbles = {};
-    var shAiFinished = [];
-
-    function shAiSeatRect(id) {
-      const content = document.getElementById('gameContent');
-      const seat = content && content.querySelector('.tc-seat[data-player-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
-      return seat ? seat.getBoundingClientRect() : null;
+    function shName(id) {
+      return (state.playerNames || {})[id] || (SH.aiPersona(id) || {}).name || 'Player';
     }
 
-    /** A speech bubble above an AI seat; a newer line replaces the last one. */
-    function shAiSay(id, text, ms) {
-      const r = shAiSeatRect(id);
-      if (!r || !text) return;
-      if (shAiBubbles[id]) shAiBubbles[id].remove();
-      const b = document.createElement('div');
-      b.className = 'ai-bubble';
-      b.textContent = text;
-      b.style.left = (r.left + r.width / 2).toFixed(0) + 'px';
-      b.style.top = (r.top + 6).toFixed(0) + 'px';
-      document.body.appendChild(b);
-      shAiBubbles[id] = b;
-      setTimeout(() => {
-        b.classList.add('ai-bubble-out');
-        setTimeout(() => b.remove(), 400);
-        if (shAiBubbles[id] === b) delete shAiBubbles[id];
-      }, ms || 2600);
+    /** Three places on the cloth: a face-down card with a face-up one on it. */
+    function shTableCards(p) {
+      const was = shSpots[p.playerId] || {};
+      const now = {};
+      const up = p.faceUp || [];
+      up.forEach(c => { if (was[c.id] != null) now[c.id] = was[c.id]; });
+      up.forEach(c => {
+        if (now[c.id] == null) now[c.id] = [0, 1, 2].find(i => !Object.values(now).includes(i)) ?? 0;
+      });
+      shSpots[p.playerId] = now;
+      const down = Array.from({ length: Math.min(3, tcNum(p.faceDownCount)) }, (_, i) => ({ key: 'down' + i, card: null, spot: i }));
+      return down.concat(up.map(c => ({ key: String(c.id), card: c, spot: now[c.id], over: true })));
     }
 
-    /** One AI character arrives on its seat: its own entrance, then a confused look around. */
-    function shAiEntrance(id, i) {
-      const p = SH.aiPersona(id);
-      const r = shAiSeatRect(id);
-      if (!p || !r) return;
-      const el = document.createElement('div');
-      el.className = 'ai-intro ai-intro-' + (p.entrance || 'boot');
-      el.style.left = (r.left + r.width / 2).toFixed(0) + 'px';
-      el.style.top = (r.top + r.height / 2).toFixed(0) + 'px';
-      el.setAttribute('aria-hidden', 'true');
-      el.innerHTML = '<div class="ai-intro-face">' + escapeHtml(p.avatar) + '<span class="ai-intro-lost">' +
-        (p.entrance === 'dizzy' ? '💫' : '❓') + '</span></div><div class="ai-intro-name">' + escapeHtml(p.name) + '</div>';
-      // The drawn robot (ai-robots.js) instead of the emoji, when the page has the rigs.
-      if (typeof createAiRobot === 'function') {
-        const face = el.querySelector('.ai-intro-face');
-        const lost = face.querySelector('.ai-intro-lost');
-        face.textContent = '';
-        face.classList.add('ai-intro-rig');
-        // The character's own body (the same one that dances in the lobby show), not a copy.
-        const rig = typeof aiRobot === 'function' ? aiRobot(p.name, p.entrance || 'boot') : createAiRobot(p.entrance || 'boot');
-        rig.pose({ mood: 'calm' });
-        face.appendChild(rig.el);
-        face.appendChild(lost);
-      }
-      document.body.appendChild(el);
-      setTimeout(() => shAiSay(id, p.hello[i % p.hello.length], 3200), 900);
-      setTimeout(() => el.remove(), 4300);
-    }
-
-    function shAiIntro(msg) {
-      const bots = (msg.players || []).map(pl => pl.playerId).filter(id => SH.aiPersona(id));
-      bots.forEach((id, i) => setTimeout(() => shAiEntrance(id, i), 300 + i * 850));
-    }
-
-    /** A line for what just happened to an AI seat (burn, pick-up, blind miss, going out). */
-    function shAiReact(ev, msg) {
+    function shSeat(msg, p, n, who) {
+      const id = p.playerId;
       const finish = msg.finishOrder || [];
-      const newlyOut = finish.filter(id => !shAiFinished.includes(id) && SH.aiPersona(id));
-      shAiFinished = finish.slice();
-      newlyOut.forEach(id => { const p = SH.aiPersona(id); shAiSay(id, p.quips.out[finish.length % p.quips.out.length]); });
-      if (!ev || !SH.aiPersona(ev.by) || newlyOut.includes(ev.by)) return;
-      const kind = ev.kind === 'burn' ? 'burn' : ev.kind === 'pickup' ? 'pickup' : ev.kind === 'blind-miss' ? 'blind' : null;
-      if (!kind) return;
-      const lines = SH.aiPersona(ev.by).quips[kind] || [];
-      if (lines.length) setTimeout(() => shAiSay(ev.by, lines[(ev.seq || 0) % lines.length]), kind === 'burn' ? 500 : 250);
+      const place = finish.indexOf(id);
+      const out = p.isOut || place >= 0;
+      const left = tcNum(p.handCount) + (p.faceUp || []).length + tcNum(p.faceDownCount);
+      const turn = id === who;
+      const ready = msg.phase === 'swap' && (msg.swapConfirmed || {})[id];
+      const seat = { id, turn, value: left + (left === 1 ? ' card' : ' cards'), marks: [], groups: [] };
+      if (out) {
+        seat.out = true;
+        seat.gone = place < 0;
+        seat.value = place < 0 ? 'left the table' : 'safe';
+        seat.note = place < 0 ? { text: 'Gone', kind: 'calm' } : { text: ['1st', '2nd', '3rd'][place] || (place + 1) + 'th', sub: 'out of cards' };
+        seat.pose = { mood: 'calm', arm: 1, boost: 0.8 };
+        return seat;
+      }
+      if (ready) seat.value = 'Ready \u2713';
+      if (msg.phase === 'play' && left === 1) seat.marks.push({ text: 'Last card!', kind: 'hot' });
+      seat.pose = { mood: tcNum(p.handCount) > 9 ? 'worried' : 'calm', arm: turn ? 0.35 : 0 };
+      const hand = Math.min(12, tcNum(p.handCount));
+      if (n === 2) seat.groups.push({ id: 'hand', where: 'table', lay: 'fan', size: 88, cards: hand, max: 3.2, step: 0.5 });
+      else seat.groups.push({ id: 'hand', where: 'plate', lay: 'fan', size: 62, cards: hand, max: 1.95, step: 0.4 });
+      seat.groups.push({ id: 'table', where: 'table', lay: 'spots', size: 94, cards: shTableCards(p) });
+      return seat;
+    }
+
+    /** Where each played card lay before the move, and whether it was a blind one. Read before the seats are drawn again. */
+    function shFrom(t, ev) {
+      const seat = t.seat(ev.by);
+      if (!seat) return { rects: [], blind: false };
+      const table = seat.groups.table && seat.groups.table._ct || {};
+      const before = ((shLast && shLast.players) || []).find(p => p.playerId === ev.by) || {};
+      const downs = Object.keys(table).filter(k => k.startsWith('down'));
+      const blind = !tcNum(before.handCount) && !(before.faceUp || []).length && downs.length > 0;
+      const rects = (ev.cards || []).map(c => {
+        const el = table[c.id] || (blind ? table[downs[downs.length - 1]] : null);
+        return el ? el.getBoundingClientRect() : t.rect('seat:' + ev.by + ':hand') || t.rect('seat:' + ev.by);
+      });
+      return { rects, blind };
+    }
+
+    function shMoveLine(ev) {
+      if (ev.kind === 'burn') return { key: ev.seq, id: ev.by, cards: ev.cards, note: '\u{1F525}' };
+      if (ev.kind === 'pickup') return { key: ev.seq, id: ev.by, note: 'took ' + tcNum(ev.count) };
+      if (ev.kind === 'blind-miss') return { key: ev.seq, id: ev.by, cards: ev.cards, note: '+' + tcNum(ev.count) };
+      return { key: ev.seq, id: ev.by, cards: ev.cards };
+    }
+
+    /** Moves that take the pile away: words and light stay with them until the pile is gone. */
+    const SH_BIG = ['burn', 'pickup', 'blind-miss'];
+
+    /** Show one move on its way. The seats are already drawn as they are after the move. Returns the ms it takes. */
+    function shShowMove(t, ev, msg, from, made, pile) {
+      const mine = made[ev.by] || {};
+      const hand = mine.hand;
+      if (ev.kind === 'pickup' || ev.kind === 'blind-miss') {
+        let wait = 0;
+        if (ev.kind === 'blind-miss') {
+          wait = t.toss('pile', ev.cards, from.rects, { flick: ev.flick, flip: true }) + 420;
+          t.shout('Oops!', 'bad', 'pile');
+        }
+        const free = t.hold('pile');
+        t.place('pile', pile);
+        const sweep = () => {
+          audio.play('draw');
+          t.later(t.sweep('pile', 'seat:' + ev.by), free);
+        };
+        if (hand) t.appear(hand.fresh, wait + TC_DRAW_MS);
+        if (wait) t.later(wait, sweep); else sweep();
+        t.tell(shName(ev.by) + ' took ' + tcNum(ev.count) + (tcNum(ev.count) === 1 ? ' card' : ' cards'));
+        return wait + TC_DRAW_MS;
+      }
+      const land = t.toss('pile', ev.cards || [], from.rects, { flick: ev.flick, flip: from.blind, max: ev.kind === 'burn' ? 7 : 5 });
+      const drew = Math.max(0, tcNum(shLast && shLast.drawPileCount) - tcNum(msg.drawPileCount));
+      if (drew && hand) {
+        hand.all.slice(-drew).forEach((el, i) => t.fly(el, 'deck', { delay: land * 0.6 + i * 110 }));
+        t.later(land + 120, () => audio.play('draw'));
+      }
+      // The pile gets its new count when the card lies there, not while it is in the air.
+      const free = t.hold('pile');
+      t.place('pile', pile);
+      if (ev.kind !== 'burn') {
+        t.due(land, free);
+        t.later(land, () => audio.play('place'));
+        return land;
+      }
+      t.later(land + 60, () => {
+        audio.play('deck_redraw');
+        t.shout('Burned!', 'burn', 'pile');
+        t.later(t.burn('pile'), free);
+      });
+      t.tell(shName(ev.by) + ' burned the pile');
+      return land + 740;
+    }
+
+    function shFinish(t, msg) {
+      const order = msg.finishOrder || [];
+      // When everybody else has left, the one still sitting there has won.
+      const winner = order[0] || msg.winner || msg.loser;
+      const nth = i => ['Winner', '2nd', '3rd'][i] || (i + 1) + 'th';
+      t.finish({
+        id: winner,
+        title: winner ? shName(winner) + ' wins!' : 'Game over',
+        places: order.slice(1).map((id, i) => ({ id, label: nth(i + 1) })),
+        last: msg.loser && msg.loser !== winner ? { id: msg.loser, label: 'Palace keeper' } : null,
+      });
+      audio.play('win');
+    }
+
+    function shReact(t, ev, msg) {
+      const finish = msg.finishOrder || [];
+      const newlyOut = finish.filter(id => !shOut.includes(id));
+      shOut = finish.slice();
+      newlyOut.forEach(id => t.quip(id, 'out', finish.length));
+      if (!ev || newlyOut.includes(ev.by)) return;
+      const kind = { burn: 'burn', pickup: 'pickup', 'blind-miss': 'blind' }[ev.kind];
+      if (kind) setTimeout(() => { if (shLast && !shOver) t.quip(ev.by, kind, ev.seq); }, kind === 'burn' ? 900 : 350);
     }
 
     function renderShithead(msg) {
-      const content = document.getElementById('gameContent');
-      const names = state.playerNames || msg.playerNames || {};
+      const t = SH.cardTable(document.getElementById('gameContent'), SH_TABLE);
+      const first = t.game !== 'palace';
+      if (first) { t.game = 'palace'; shLast = null; shSeenSeq = null; shLog = []; shSpots = {}; shOver = false; shOut = msg.finishOrder || []; }
       const ev = msg.lastEvent || null;
-      const freshEvent = !!ev && ev.seq !== shSeenSeq && msg.phase !== 'swap';
+      // The end is sent twice, the second time without the table.
+      if (!msg.players) {
+        if (msg.phase === 'finished' && !shOver) { shOver = true; shFinish(t, msg); }
+        return;
+      }
+      const fresh = !first && !!ev && ev.seq !== shSeenSeq && msg.phase !== 'swap';
+      if (ev && ev.seq !== shSeenSeq) shLog = tcLogPush(shLog, ev, 3);
       shSeenSeq = ev ? ev.seq : null;
-      shLog = tcLogPush(shLog, ev, 6);
-      const flying = freshEvent && ev.cards && ev.cards.length && (ev.kind === 'play' || ev.kind === 'burn' || ev.kind === 'blind-miss');
+      if (fresh) t.hurry();
+      const from = fresh ? shFrom(t, ev) : null;
 
-      // Sounds (TV speakers). A thrown card makes its sound when it lands.
-      if (msg.phase === 'play' || msg.phase === 'finished') {
-        if (lastShState.pileCount != null && msg.pileCount === 0 && lastShState.pileCount > 0 && !flying) audio.play('deck_redraw');
-        else if (lastShState.drawPileCount != null && msg.drawPileCount < lastShState.drawPileCount && !flying) audio.play('draw');
-        else if (lastShState.pileCount != null && msg.pileCount > lastShState.pileCount && !flying) audio.play('place');
-        if (msg.phase === 'finished' && lastShState.phase !== 'finished') audio.play('win');
+      const n = msg.players.length;
+      const now = msg.phase === 'play' ? msg.currentPlayer : null;
+      const big = fresh && SH_BIG.includes(ev.kind);
+      const made = t.seats(msg.players.map(p => shSeat(msg, p, n, big && shLast ? shLast.currentPlayer : now)));
+      const preview = msg.pilePreview && msg.pilePreview.length ? msg.pilePreview : msg.pileTop ? [msg.pileTop] : [];
+      const pileCount = tcNum(msg.pileCount);
+      const pile = { cards: preview, count: pileCount > 1 ? pileCount : null };
+      const deck = tcNum(msg.drawPileCount);
+      t.place('deck', { cards: Math.min(6, Math.ceil(deck / 5)), count: deck || null });
+      t.history(shLog.slice().reverse().map(shMoveLine));
+
+      const say = () => t.say(msg.phase === 'swap' ? 'Build your palace' : msg.phase === 'finished' ? '' : shName(msg.currentPlayer) + '\u2019s turn');
+      const rule = () => t.rule(msg.phase === 'swap' ? 'Best cards face up, then tap Done' : msg.phase === 'finished' ? '' : shitheadRuleHintText(msg.pileTopRank, pileCount));
+
+      let ms = 0;
+      if (fresh) ms = shShowMove(t, ev, msg, from, made, pile);
+      else t.place('pile', pile);
+      if (big) t.due(ms, () => { t.turn(now); say(); });
+      else say();
+      t.due(ms, rule);
+      if (first && msg.phase === 'swap' && !shResumed) {
+        t.cover();
+        t.whenClear(() => {
+          const took = t.deal('deck', { sound: () => audio.play('draw') });
+          t.later(took, t.robots);
+        });
+      } else if (!first && msg.phase === 'swap') {
+        // A card changed places with one in the hand.
+        msg.players.forEach(p => made[p.playerId].table?.fresh.forEach(el => t.fly(el, 'seat:' + p.playerId + ':hand', { flip: true })));
       }
-      const prevDrawCount = lastShState.drawPileCount;
-      const drewCount = (freshEvent && msg.phase === 'play' && prevDrawCount != null && msg.drawPileCount < prevDrawCount)
-        ? (prevDrawCount - msg.drawPileCount) : 0;
-      lastShState = { pileCount: msg.pileCount || 0, drawPileCount: msg.drawPileCount, phase: msg.phase };
-
-      const players = msg.players || [];
-      const finish = msg.finishOrder || [];
-      const many = players.length > 4; // compact seats so 5-6 players fit a 1080p TV
-      const pileSize = many ? 'lg' : 'xl';
-      let status = 'Palace';
-      if (msg.phase === 'swap') status = 'Swap phase: everyone picks their face-up cards';
-      else if (msg.phase === 'finished') status = 'Game over';
-      else if (msg.currentPlayer) status = (names[msg.currentPlayer] || 'Player') + "'s turn";
-
-      const seat = p => {
-        const place = finish.indexOf(p.playerId);
-        const out = p.isOut || place >= 0;
-        const turn = msg.phase === 'play' && p.playerId === msg.currentPlayer;
-        let tag = null;
-        let tagClass = '';
-        if (msg.phase === 'swap') { tag = (msg.swapConfirmed || {})[p.playerId] ? '✓ ready' : '⏳ swapping'; tagClass = (msg.swapConfirmed || {})[p.playerId] ? 'tc-tag-out' : ''; }
-        else if (msg.phase === 'finished' && p.playerId === msg.loser) { tag = 'Palace keeper 💩'; tagClass = 'tc-tag-loser'; }
-        else if (out) { tag = '✓ out #' + (place + 1); tagClass = 'tc-tag-out'; }
-        else if (turn) tag = '▶ playing';
-        let cards = '';
-        if (!out || msg.phase === 'swap') {
-          cards += '<div><div class="tc-mini-label">Hand</div>' + tvFanHtml(p.handCount || 0, 'sm', 8) + '</div>';
-          cards += '<div><div class="tc-mini-label">Face up · down</div><div class="tc-mini-row">' +
-            (p.faceUp || []).map(c => renderTableCard(c, { size: many ? 'sm' : 'md', dataId: '' })).join('') +
-            Array.from({ length: p.faceDownCount || 0 }, () => renderTableCard(null, { size: 'sm', facedown: true, dataId: '' })).join('') +
-          '</div></div>';
-        }
-        return tvSeatHtml(p.playerId, names, { turn, out, tag, tagClass, cards });
-      };
-
-      // Seats around the table: half left, half right, and an odd player out above the
-      // pile, so three players sit left, top and right instead of two-against-one.
-      const half = Math.floor(players.length / 2);
-      const left = players.slice(0, half);
-      const top = players.length % 2 ? [players[half]] : [];
-      const right = players.slice(half + top.length);
-
-      let html = '<div class="tc-tv tc-felt' + (many ? ' tc-tv-many' : '') + '">';
-      html += '<div class="tc-tv-status"><span class="tc-dot' + (msg.phase === 'play' ? ' tc-dot-live' : '') + '"></span>' + escapeHtml(status) + '</div>';
-      html += '<div class="tc-tv-row"><div class="tc-tv-col">' + left.map(seat).join('') + '</div><div class="tc-tv-mid">';
-      if (top.length) html += '<div class="tc-tv-top">' + top.map(seat).join('') + '</div>';
-
-      if (msg.phase === 'finished') {
-        let banner = '';
-        if (msg.loser) {
-          banner = '<div class="tc-knock-banner tc-knock-banner-undercut">💩 ' + escapeHtml(names[msg.loser] || 'Player') + ' keeps the palace!</div>';
-        } else if (finish[0]) {
-          banner = '<div class="tc-knock-banner tc-knock-banner-gin">🏆 ' + escapeHtml(names[finish[0]] || 'Player') + ' wins!</div>';
-        }
-        html += '<div class="tc-tv-result tc-result-pop"><div class="tc-sheet-kicker">Final standings</div>' + banner + '<div class="tc-standings">' +
-          finish.map((id, i) => '<div class="tc-standing"><span class="tc-place">#' + (i + 1) + '</span>' + playerAvatarHtml(id) + escapeHtml(names[id] || 'Player') + '</div>').join('') +
-          (msg.loser ? '<div class="tc-standing"><span class="tc-place">💩</span>' + playerAvatarHtml(msg.loser) + escapeHtml((names[msg.loser] || 'Player') + ' keeps the palace') + '</div>' : '') +
-        '</div></div>';
-      } else if (msg.phase === 'play') {
-        const pilePreview = (msg.pilePreview && msg.pilePreview.length) ? msg.pilePreview : (msg.pileTop ? [msg.pileTop] : []);
-        const pileCount = tcNum(msg.pileCount);
-        const actorName = ev ? (names[ev.by] || 'Player') : '';
-        const drawHint = drewCount > 0 ? '<span class="tc-well-hint">← ' + escapeHtml(actorName) + ' drew ' + drewCount + '</span>' : '';
-        let pileClass = '';
-        let pileHint = '';
-        if (freshEvent && ev) {
-          if (ev.kind === 'pickup') {
-            pileClass = ' tc-well-drawn';
-            pileHint = '<span class="tc-well-hint">← ' + escapeHtml(actorName) + ' picked up ' + tcNum(ev.count) + '</span>';
-          } else if (ev.kind === 'blind-miss') {
-            pileClass = ' tc-well-drawn';
-            pileHint = '<span class="tc-well-hint">🫣 ' + escapeHtml(actorName) + ' missed (' + tcNum(ev.count) + ')</span>';
-          } else if (ev.kind === 'burn') {
-            pileClass = ' sh-burned';
-            pileHint = '<span class="tc-well-hint">🔥 ' + escapeHtml(actorName) + ' burned!</span>';
-          }
-        }
-        let side = '<div class="tc-rule">' + escapeHtml(shitheadRuleHintText(msg.pileTopRank, msg.pileCount || 0)) + '</div>';
-        side += renderMoveLog(shLog, { name: id => names[id] || 'Player', avatar: id => (String(id).startsWith('bot_') ? ((SH.aiPersona(id) || {}).avatar || '🤖') : ((state.playerAvatars || {})[id] || '')), max: 4 });
-        html += '<div class="tc-tv-center">' +
-          '<div class="tc-well' + (drewCount > 0 ? ' tc-well-drawn' : '') + '" id="tvDrawWell"><span class="tc-well-label">Draw deck</span>' +
-            renderTableStack(null, msg.drawPileCount || 0, { size: pileSize, facedown: true, emptyLabel: 'Empty' }) +
-            '<span class="tc-count">' + tcNum(msg.drawPileCount) + ' left</span>' + drawHint + '</div>' +
-          '<div class="tc-well' + pileClass + '" id="tvPileWell"><span class="tc-well-label">Play pile</span>' +
-            renderMessyPile(pilePreview, pileCount || pilePreview.length, { size: pileSize, emptyLabel: 'Empty' }) +
-            '<span class="tc-count">' + pileCount + (pileCount === 1 ? ' card' : ' cards') + '</span>' + pileHint + '</div>' +
-        '</div>' +
-        '<div class="tc-tv-side">' + side + '</div>';
-      } else {
-        html += '<div class="tc-tv-banner">Put your strongest cards (2, 10, A) face-up, then tap Done on your phone</div>';
-      }
-
-      html += '</div><div class="tc-tv-col">' + right.map(seat).join('') + '</div></div>';
-      html += '</div>';
-      content.innerHTML = html;
-      tcFitTv();
-      if (msg.phase === 'swap' && !shAiIntroDone) {
-        shAiIntroDone = true;
-        shAiFinished = [];
-        requestAnimationFrame(() => shAiIntro(msg));
-      }
-      if (msg.phase === 'finished') shAiIntroDone = false;
-      if (freshEvent || (msg.finishOrder || []).length !== shAiFinished.length) shAiReact(freshEvent ? ev : null, msg);
-      if (freshEvent) tvAnimateShEvent(ev, msg, drewCount);
-      else if (ev && ev.seq === state.tvFlightSeq) {
-        const flyingTop = content.querySelector('#tvPileWell .tc-pile-top');
-        if (flyingTop) flyingTop.classList.add('tc-in-flight');
+      if (fresh || (msg.finishOrder || []).length !== shOut.length) shReact(t, fresh ? ev : null, msg);
+      shLast = msg;
+      if (msg.phase === 'finished' && !shOver) {
+        shOver = true;
+        t.later(Math.min(900, ms + 150), () => shFinish(t, msg));
       }
     }
 
-    /** Play the move on the TV: the card flies in from the player's seat, or the pile slides to them. */
-    function tvAnimateShEvent(ev, msg, drewCount) {
-      // Nothing flies while the story card covers the table: the card would land on top of it.
-      const story = document.getElementById('storyOverlay');
-      if (story && story.style && story.style.display !== 'none' && getComputedStyle(story).display !== 'none') return;
+    function shLeave() {
       const content = document.getElementById('gameContent');
-      const seatEl = content && typeof content.querySelector === 'function'
-        ? content.querySelector('.tc-seat[data-player-id="' + (window.CSS && CSS.escape ? CSS.escape(ev.by) : ev.by) + '"]')
-        : null;
-      const pile = content && typeof content.querySelector === 'function' ? content.querySelector('#tvPileWell .tc-pile') : null;
-      if (!seatEl || !pile) return;
-      const fromRect = seatEl.getBoundingClientRect();
-      if (drewCount > 0) {
-        const drawWell = content.querySelector('#tvDrawWell .tc-pile');
-        if (drawWell) tcFlyFromPile(null, drawWell, fromRect, { facedown: true });
-      }
-      const card = (ev.cards || [])[ev.cards.length - 1];
-      if (ev.kind === 'pickup') {
-        tcSweepTo(pile, fromRect, ev.count);
-        audio.play('draw');
-        return;
-      }
-      if (!card) return;
-      const topEl = pile.querySelector('.tc-pile-top');
-      if (ev.kind === 'play' && topEl) {
-        topEl.classList.add('tc-in-flight');
-        state.tvFlightSeq = ev.seq;
-      }
-      tcFlyIn(card, fromRect, pile, ev, {
-        burn: ev.kind === 'burn',
-        onDone: () => {
-          // The table may have been redrawn during the flight, and only the latest card is hidden.
-          if (state.tvFlightSeq === ev.seq) {
-            state.tvFlightSeq = null;
-            const landed = document.querySelector('#tvPileWell .tc-pile-top');
-            if (landed) landed.classList.remove('tc-in-flight');
-          }
-          if (ev.kind === 'blind-miss') tcSweepTo(pile, fromRect, ev.count);
-          audio.play(ev.kind === 'play' ? 'place' : ev.kind === 'burn' ? 'deck_redraw' : 'draw');
-        },
-      });
+      if (content && content._cardTable) content._cardTable.destroy();
+      if (SH.aiStage) SH.aiStage.reset();
+      shLast = null;
     }
 
     let shLastBoard = null;
     SH.registerGame('shithead', {
+      immersive: true,
+      onEnter(msg) { shResumed = !!(msg && msg.resume); },
       render: renderShithead,
-      onLeave() {
-        document.querySelectorAll('.ai-bubble, .ai-intro').forEach(el => el.remove());
-        shAiBubbles = {};
-        shAiIntroDone = false;
-      },
+      onLeave: shLeave,
       alwaysScoreboard: true,
       scoreboard(msg, { names, ids }) {
         // The end-of-game message carries only the result, not the table: keep the last

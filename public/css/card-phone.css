@@ -1,0 +1,288 @@
+/* The card phone: one layout for every card game (kit: tcPhone* in /js/table-cards-phone.js).
+   From the top: .cp-status, .cp-table (.cp-seats, .cp-middle, .cp-say), .cp-mine (.cp-tools,
+   .cp-own, .cp-side), .cp-hand, optional .cp-more, .cp-cta. The screen never scrolls: the hand
+   and the button have fixed places, the table takes what is left.
+   --cp-game: the game's colour (table edge, whose turn). --cp-turn: my turn, the same everywhere. */
+.cp-screen {
+  --cp-turn: #4ade80;
+  --cp-hand-h: clamp(172px, 29dvh, 290px);
+  --cp-own-w: clamp(42px, 6.8dvh, 60px);
+  --cp-pile-w: 80px;
+  position: relative; isolation: isolate;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+.tc-screen.cp-screen.active {
+  display: grid; gap: 8px;
+  min-height: 0;
+  height: calc(100dvh - var(--tc-screen-top, 76px) - env(safe-area-inset-bottom, 0px));
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto var(--cp-hand-h) auto auto;
+  grid-template-areas: "status" "table" "mine" "hand" "more" "cta";
+}
+.cp-status { grid-area: status; }
+.cp-table { grid-area: table; }
+.cp-mine { grid-area: mine; }
+.cp-hand { grid-area: hand; }
+.cp-more { grid-area: more; }
+.cp-cta { grid-area: cta; }
+
+/* My turn: green light along the edges and up from under the hand. Fades in once, then stands still. */
+.cp-screen::before {
+  content: ''; position: absolute; inset: -7px; z-index: -1; pointer-events: none;
+  border-radius: 22px; border: 3px solid var(--cp-turn);
+  background: radial-gradient(120% 46% at 50% 100%, rgba(74, 222, 128, 0.42), rgba(74, 222, 128, 0) 100%);
+  opacity: 0; transition: opacity 0.25s ease;
+}
+.cp-turn::before { opacity: 1; animation: cp-light 0.9s ease-out; }
+@keyframes cp-light { 0% { opacity: 0; } 25% { opacity: 1; } 50% { opacity: 0.35; } 100% { opacity: 1; } }
+
+/* Messages from the page sit on the table, never over whose turn it is. */
+body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top, 0px) + 116px); }
+
+/* ---------- Status ---------- */
+.cp-status {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 38px; padding: 0 14px; border-radius: 13px;
+  background: #13234a; color: #dce3f2;
+}
+.cp-status b { font: 600 17px/1.2 'Fredoka', 'Plus Jakarta Sans', sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cp-status span { font-size: 13px; font-weight: 700; white-space: nowrap; flex: 0 0 auto; }
+.cp-act .cp-status { background: var(--cp-game, #facc15); color: #0b1530; }
+.cp-turn .cp-status { background: var(--cp-turn); color: #06240f; animation: cp-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.cp-turn .cp-status b { font-size: 20px; font-weight: 700; }
+@keyframes cp-pop { from { transform: scale(0.94); } 55% { transform: scale(1.03); } to { transform: none; } }
+
+/* ---------- Table ---------- */
+.cp-table {
+  position: relative; min-height: 0;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 9px 9px 10px; border-radius: 30px;
+  background: radial-gradient(90% 80% at 50% 50%, #1e3a8a 0%, #142a66 55%, #0e1c44 100%);
+  box-shadow: inset 0 0 0 2px var(--cp-game, #facc15), inset 0 0 0 7px #0b1530;
+}
+.cp-seats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; justify-content: center; padding: 3px 3px 0; }
+.cp-seats-1, .cp-seats-2 { grid-auto-columns: minmax(0, 168px); }
+.cp-seat {
+  min-width: 0; padding: 5px 5px 6px; border-radius: 13px;
+  background: #0f1e47; color: #fff; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.cp-seat-head { display: flex; align-items: center; justify-content: center; gap: 5px; line-height: 1; }
+.cp-seat-av { font-size: 20px; }
+.cp-seat-val { display: inline-flex; align-items: center; gap: 3px; font: 700 15px/1 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.cp-seat-val .tc-chip { width: 11px; min-width: 11px; height: 15px; border-radius: 3px; }
+.cp-seat-name { max-width: 100%; font-size: 12.5px; line-height: 1.15; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-seat-chips { display: flex; justify-content: center; gap: 2px; }
+.cp-seat-chips .tc-chip { height: 19px; min-width: 18px; padding: 0 3px; font-size: 12.5px; border-radius: 5px; }
+.cp-seat-chips .tc-chip-back { min-width: 14px; padding: 0; }
+.cp-ranks .tc-chip-suit { display: none; }
+.cp-seat-tag { font-size: 12px; line-height: 19px; font-weight: 800; color: #a7f3d0; white-space: nowrap; }
+.cp-seat-turn { background: var(--cp-game, #facc15); color: #0b1530; }
+.cp-seat-out { background: #0d1a3c; color: #a9b6d3; }
+/* One or two others have room for everything on one line. */
+.cp-seats-1 .cp-seat, .cp-seats-2 .cp-seat { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; text-align: left; justify-items: start; padding: 6px 10px; }
+.cp-seats-1 .cp-seat-head, .cp-seats-2 .cp-seat-head { grid-row: 1 / 3; flex-direction: column; }
+
+.cp-middle {
+  flex: 1 1 0; min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; justify-items: center; gap: 6px;
+}
+.cp-middle-2 { grid-template-columns: auto auto; justify-content: center; gap: 26px; }
+.cp-spot { position: relative; display: flex; flex-direction: column; align-items: center; gap: 9px; border: 0; background: none; color: inherit; padding: 0; }
+.cp-stack .tc-card { --tc-w: var(--cp-pile-w); }
+.cp-stack-small .tc-card { --tc-w: calc(var(--cp-pile-w) * 0.78); }
+.cp-stack .tc-pile { margin: 0; display: grid; }
+.cp-stack .tc-stack { display: block; }
+.cp-count { font: 700 13px/1 'Plus Jakarta Sans', system-ui, sans-serif; color: #dce3f2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cp-spot.cp-hot { cursor: pointer; }
+.cp-spot.cp-hot::before {
+  content: ''; position: absolute; inset: -7px -9px 14px; border-radius: 16px;
+  border: 3px solid var(--cp-game, #facc15);
+}
+.cp-logo { width: min(100%, 92px); height: 40px; background: url(/images/smallhours-logo.svg) center / contain no-repeat; opacity: 0.4; }
+
+.cp-say { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
+.cp-say > div { max-width: 100%; }
+.cp-say .tc-log { margin: 0; }
+.cp-say .tc-log-item { padding: 0; border: 0; background: none; font-size: 13px; color: #dce3f2; gap: 6px; }
+.cp-say .tc-log-cards .tc-chip { height: 19px; min-width: 22px; font-size: 12px; padding: 0 4px; }
+.cp-rule {
+  padding: 5px 13px; border-radius: 11px; text-align: center;
+  background: #0b1530; color: #fff; font-size: 13.5px; line-height: 1.3; font-weight: 700;
+}
+.cp-rule:empty { display: none; }
+.cp-nudge { animation: cp-nudge 1.4s ease; }
+@keyframes cp-nudge {
+  0%, 80% { background: #be123c; }
+  8%, 24% { translate: -6px 0; }
+  16%, 32% { translate: 6px 0; }
+  40% { translate: 0 0; }
+}
+
+.cp-call {
+  position: absolute; left: 50%; top: 50%; z-index: 5; pointer-events: none;
+  max-width: 94%; width: max-content; padding: 11px 20px; border-radius: 16px;
+  background: #0b1530; color: #fff; box-shadow: 0 0 0 2px var(--cp-game, #facc15);
+  font: 700 20px/1.2 'Fredoka', 'Plus Jakarta Sans', sans-serif; text-align: center;
+  animation: cp-call 1.9s ease both;
+}
+.cp-call-burn { background: #c2410c; }
+.cp-call-bad { background: #9f1239; }
+.cp-call-good { background: #047857; }
+@keyframes cp-call {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
+  10% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+  16%, 86% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+}
+
+/* The end: the winner and the places fill the table; cards and tools have done their work. */
+.tc-screen.cp-screen.cp-over.active { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "status" "table" "cta"; }
+.cp-over .cp-seats, .cp-over .cp-say, .cp-over > .cp-mine, .cp-over > .cp-hand, .cp-over > .cp-more { display: none; }
+.cp-end { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 8px; }
+.cp-end::before, .cp-end::after { content: ''; margin: auto; }   /* in the middle, and still scrolls from its top */
+.cp-end[hidden] { display: none; }
+.cp-end-face {
+  flex: none; align-self: center; width: clamp(64px, 17dvh, 136px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+  font: normal clamp(34px, 9dvh, 72px)/1 system-ui, sans-serif;
+  background: radial-gradient(circle, #24407f 0 54%, #fff 55% 58%, transparent 59%), repeating-conic-gradient(from -11deg, #fff 0 22deg, var(--cp-game, #facc15) 22deg 60deg);
+}
+.cp-end p { margin: 2px 0 10px; text-align: center; font: 700 30px/1.15 'Fredoka', 'Plus Jakarta Sans', sans-serif; overflow-wrap: anywhere; }
+.cp-end div { flex: none; display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 13px; background: #0b1530; font-size: 16px; font-weight: 700; }
+.cp-end div span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-end .cp-me { box-shadow: inset 0 0 0 2px #fff; }
+.cp-end em { flex: none; margin-left: auto; font-style: normal; font-size: 14px; font-variant-numeric: tabular-nums; }
+.cp-end div:first-of-type { background: var(--cp-game, #facc15); color: #0b1530; }
+
+/* ---------- My own table cards, tools on the left, extra moves on the right ---------- */
+.cp-mine { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; min-height: 44px; }
+.cp-own { display: flex; justify-content: center; gap: 6px; }
+.cp-pair { position: relative; width: var(--cp-own-w); height: calc(var(--cp-own-w) * 1.42 + 9px); }
+.cp-pair .tc-card { --tc-w: var(--cp-own-w); position: absolute; left: 0; bottom: 0; }
+.cp-pair .tc-back { bottom: auto; top: 0; }
+.cp-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.cp-tool {
+  width: 39px; height: 40px; padding: 0; border: 0; border-radius: 11px;
+  background: #13234a; color: #dce3f2;
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  position: relative; font: 700 12px/1.1 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+/* The thumb gets 44 px, though the button is drawn smaller. */
+.cp-tool::after { content: ''; position: absolute; inset: -2px -2.5px; }
+.cp-tool:active { background: #1e3a8a; }
+.cp-tool svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.cp-suits { font: 700 17px/17px system-ui, sans-serif; }
+.cp-suits em { font-style: normal; }
+.cp-tool.tc-active .cp-suits em:first-child { color: #7ba2ff; }
+.cp-tool.tc-active .cp-suits em:last-child { color: #ff9a52; }
+.cp-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.cp-side .tc-btn { min-height: 40px; padding: 5px 9px; border-radius: 11px; font-size: 12.5px; line-height: 1.15; box-shadow: none; }
+.cp-side .tc-btn-warn { background: #9f1239; color: #fff; }
+.cp-side .tc-btn.tc-active { background: var(--cp-game, #facc15); color: #0b1530; }
+.cp-side .tc-btn:disabled { opacity: 1; background: #13234a; color: #8fa0c6; }
+
+/* ---------- Hand ---------- */
+.cp-hand { position: relative; z-index: 20; min-height: 0; display: flex; align-items: flex-end; justify-content: center; padding: 0 2px; }
+.cp-hand .tc-rack-plan { padding-bottom: 8px; }
+.cp-hand .tc-rack-empty { align-self: center; padding: 0 20px; text-align: center; font: 600 21px/1.35 'Fredoka', 'Plus Jakarta Sans', sans-serif; color: #dce3f2; }
+.cp-hand .tc-card.tc-dim { transform: translateY(8px); }
+.cp-hand .tc-card.tc-selected { transform: translateY(-16px); }
+.cp-hand .tc-card.tc-peek { transform: translate(var(--tc-peek-x, 0), var(--tc-peek-lift)) scale(var(--tc-peek-scale)); }
+/* A new card glows twice, then keeps a thin ring until a card leaves the hand. */
+.cp-hand .tc-card.tc-new { animation-iteration-count: 2; box-shadow: 0 0 0 3px var(--tc-accent), var(--tc-elev-1); }
+
+/* The corner patch ends between the deck's first pip and its middle one (the same as in card-table.css). */
+.cp-screen .tc-cidx-tl { box-sizing: border-box; width: calc(var(--tc-w) * 0.384); min-width: 0; padding-left: calc(var(--tc-w) * 0.035); padding-right: calc(var(--tc-w) * 0.044); }
+.cp-screen .tc-cidx-tl.tc-cidx-ten { padding-left: calc(var(--tc-w) * 0.06); padding-right: calc(var(--tc-w) * 0.014); }
+.cp-screen .tc-cidx-br { box-sizing: border-box; width: calc(var(--tc-w) * 0.15); }
+
+/* A card still on its way can already be picked: unseen, but there under the thumb. */
+.cp-hand .tc-card.tc-in-flight { visibility: visible; opacity: 0; }
+
+/* Stacked ranks: the count sits on the corner that the next card never covers. */
+.cp-hand .tc-stack-count { left: -9px; right: auto; top: -15px; min-width: 25px; height: 21px; padding: 0 4px; font-size: 13px; }
+
+/* ---------- Main button: same place, same height, whatever it says ---------- */
+.tc-cta.tc-cta-big.cp-cta { margin: 0 0 5px; min-height: 54px; height: 54px; font-size: 20px; }
+.tc-cta.tc-cta-big.cp-cta:disabled { font-size: 16px; }
+
+/* Nothing to do now, only a way back (Palace: "Ready, tap to change"). */
+.tc-cta.tc-cta-big.cp-cta.cp-cta-quiet { background: #13234a; color: #fff; box-shadow: inset 0 0 0 2px #34467a; font-size: 17px; }
+
+/* Room between the hand and the main button for what one game needs more: a raise panel, chips. */
+.cp-more { display: flex; flex-direction: column; gap: 6px; }
+.cp-more-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.cp-more .tc-btn { min-height: 46px; padding: 6px; border-radius: 13px; font-size: 14.5px; box-shadow: none; }
+.cp-more input[type=range] { width: 100%; height: 34px; accent-color: var(--cp-game, #facc15); }
+/* Cards shared by all (Hold'em's five, a dealer's hand) instead of piles. */
+.cp-middle.cp-board { display: flex; justify-content: center; align-items: center; gap: 5px; }
+.cp-board .tc-card { --tc-w: var(--cp-pile-w); }
+/* With that room in use the hand gives some of its own. */
+.cp-screen:has(> .cp-more:not([hidden])) { --cp-hand-h: clamp(118px, 23dvh, 230px); }
+/* Several hands of my own side by side (Blackjack after a split). */
+.cp-hands { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; align-items: stretch; padding: 0; }
+.cp-hands > div { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px 4px; border-radius: 18px; background: #0f1e47; font: 700 16px/1.1 'Plus Jakarta Sans', system-ui, sans-serif; color: #fff; }
+.cp-hands > .cp-hand-live { box-shadow: inset 0 0 0 3px var(--cp-turn); }
+
+/* The "Get ready" count covers the table: the cards wait in the deck until it is gone. */
+.cp-undealt .cp-pair, .cp-undealt .cp-hand .tc-card { opacity: 0; }
+
+/* Swap: my own cards are half the job, so they grow and the piles step back. */
+.cp-swap { --cp-own-w: clamp(60px, 10.5dvh, 92px); }
+
+/* ---------- Short phones (360x640, or a tall one with the browser's bars) ---------- */
+@media (max-height: 740px) {
+  .cp-screen { --cp-hand-h: clamp(166px, 27.5dvh, 200px); --cp-own-w: clamp(38px, 6.4dvh, 48px); }
+  .tc-screen.cp-screen.active { gap: 6px; }
+  .cp-swap { --cp-own-w: clamp(54px, 9.6dvh, 72px); }
+  .cp-status { min-height: 34px; }
+  .cp-table { padding: 8px 9px 9px; gap: 5px; border-radius: 26px; }
+  .cp-say .tc-log { display: none; }
+  .cp-rule { padding: 3px 12px; font-size: 13px; }
+  .cp-spot { gap: 0; }
+  .cp-swap .cp-count { display: none; }
+  .cp-count { position: absolute; z-index: 4; bottom: -6px; left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 9px; background: #0b1530; font-size: 12px; }
+  .cp-seat, .cp-seats-1 .cp-seat, .cp-seats-2 .cp-seat { padding: 4px 5px 5px; }
+  .cp-seat-av { font-size: 18px; }
+  .cp-seats-3 .cp-seat { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 5px; row-gap: 2px; justify-items: start; }
+  .cp-seats-3 .cp-seat-head { grid-row: 1 / 3; flex-direction: column; gap: 3px; }
+  .cp-seats-4 .cp-seat-chips, .cp-seats-5 .cp-seat-chips, .cp-seats-6 .cp-seat-chips, .cp-seats-7 .cp-seat-chips { display: none; }
+  .cp-tool { height: 34px; gap: 0; }
+  .cp-tools { row-gap: 8px; }
+  .cp-tool::after { inset: -4px -2.5px; }
+  .cp-tool svg { width: 15px; height: 15px; }
+  .cp-suits { font-size: 15px; line-height: 15px; }
+  .cp-side .tc-btn { min-height: 34px; }
+  .cp-end { gap: 5px; padding: 4px 6px; }
+  .cp-end-face { width: 74px; font-size: 38px; }
+  .cp-end p { margin: 0 0 5px; font-size: 25px; }
+  .cp-end div { padding: 6px 12px; font-size: 15px; }
+  .tc-cta.tc-cta-big.cp-cta, .tc-cta.tc-cta-big.cp-cta:disabled { min-height: 50px; height: 50px; }
+}
+
+/* ---------- Landscape phone: table left, hand right ---------- */
+@media (orientation: landscape) and (max-height: 540px) {
+  .player-main:has(> .cp-screen.active) { max-width: none; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .tc-screen.cp-screen.active {
+    --cp-own-w: clamp(38px, 11dvh, 50px);
+    column-gap: 14px;
+    grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "status mine" "table mine" "table hand" "table more" "table cta";
+  }
+  body:has(.cp-screen.active) .toast-container { right: 57%; }
+  .cp-tool { width: 38px; height: 40px; }
+  .cp-tools { flex-wrap: nowrap; }
+  .cp-end { display: grid; grid-template-columns: 30% 1fr 1fr; align-content: center; align-items: center; gap: 8px; }
+  .cp-end::before, .cp-end::after { content: none; }
+  .cp-end-face { grid-area: 1 / 1 / 3 / 2; justify-self: center; }
+  .cp-end p { grid-area: 3 / 1 / 4 / 2; margin: 0; }
+  .tc-cta.tc-cta-big.cp-cta, .tc-cta.tc-cta-big.cp-cta:disabled { min-height: 46px; height: 46px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-screen::before { transition: none; }
+  .cp-turn::before, .cp-turn .cp-status, .cp-hand .tc-card.tc-new { animation: none; }
+  .cp-call { animation: cp-call-still 1.9s linear both; transform: translate(-50%, -50%); }
+}
+@keyframes cp-call-still { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }

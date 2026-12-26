@@ -221,13 +221,100 @@ function tcStackHand(cards) {
   return groups;
 }
 
+/** Up to two cards peek out behind the top one of a stack, up and to the left; sets the ×N count. */
+function tcStackUnder(slot, cardOpts, size, sized) {
+  if (slot.cards.length < 2) return '';
+  cardOpts.count = slot.cards.length;
+  var under = '';
+  var behind = slot.cards.slice(1, 3);
+  for (var k = behind.length; k >= 1; k--) {
+    under += renderTableCard(behind[k - 1], {
+      size: size, dataId: '', className: 'tc-stack-under',
+      style: (sized ? sized + ';' : '') + '--tc-under:' + k,
+    });
+  }
+  return under;
+}
+
+/**
+ * The biggest hand that fits a box: card width, rows and steps for n cards in width x height px.
+ * Counts what sticks out: the swing of the outer fan cards, a picked card's lift, a lowered card.
+ * opts: fan (curved rows), max (widest card), minStep (px of each covered card left for the thumb)
+ */
+function tcHandPlan(n, width, height, opts) {
+  opts = opts || {};
+  var fan = opts.fan !== false;
+  var minStep = opts.minStep || 30;
+  var up = 18, down = 8, best = null;
+  for (var rows = 1; rows <= Math.min(4, Math.max(1, n)); rows++) {
+    var per = Math.ceil(n / rows);
+    var tilt = per > 1 ? (fan ? Math.min(13, per * 2.2) : 0) : 0;
+    var a = tilt / 2 * Math.PI / 180;
+    for (var w = Math.floor(opts.max || 150); w >= 34; w--) {
+      var h = w * 1.42;
+      var drop = fan && per > 1 ? Math.min(12, h * 0.07) : 0;
+      var swing = 1.2 * h * Math.sin(a);
+      var low = drop + w / 2 * Math.sin(a) + 0.2 * h * (1 - Math.cos(a));
+      var rowStep = Math.max(38, h * 0.44);
+      if (up + h + (rows - 1) * rowStep + low + down > height) continue;
+      var step = per > 1 ? Math.min(w * (fan ? 0.8 : 1.05), (width - 2 * swing - w) / (per - 1)) : 0;
+      if (per > 1 && step < Math.max(minStep, w * 0.33) && w > 34) continue;
+      // One row reads best, so an extra row must win clearly on card size.
+      var score = w * Math.pow(0.92, rows - 1);
+      if (!best || score > best.score) {
+        best = { w: w, rows: rows, perRow: per, step: step, tilt: tilt, drop: drop, low: low, rowStep: rowStep, width: width, score: score };
+      }
+      break;
+    }
+  }
+  // Nothing fits comfortably (a tiny screen): the smallest card, as tight as it takes.
+  if (!best) {
+    var each = Math.ceil(n / 3);
+    best = { w: 40, rows: Math.min(3, n), perRow: each, step: each > 1 ? Math.min(32, (width - 40) / (each - 1)) : 0, tilt: 0, drop: 0, low: 0, rowStep: 38, width: width, score: 0 };
+  }
+  return best;
+}
+
+/** The hand drawn from a plan. Each slot also knows how far a lifted card must shift to stay on screen. */
+function tcPlannedRack(slots, opts) {
+  var p = opts.plan;
+  var size = opts.size || 'hand';
+  var h = p.w * 1.42;
+  var sized = '--tc-w:' + p.w + 'px';
+  var scale = Math.max(1.08, Math.min(1.55, 132 / p.w));
+  var lift = Math.max(24, Math.min(65, 124 - h * 0.56));
+  var html = '<div class="tc-rack tc-rack-plan' + (opts.stack ? ' tc-rack-stacked' : '') + '" style="--tc-peek-scale:' + scale.toFixed(2) + ';--tc-peek-lift:-' + Math.round(lift) + 'px">';
+  for (var r = 0; r * p.perRow < slots.length; r++) {
+    var row = slots.slice(r * p.perRow, (r + 1) * p.perRow);
+    var count = row.length;
+    var spread = p.step * (count - 1) + p.w;
+    html += '<div class="tc-rack-row" style="width:' + Math.round(spread) + 'px;height:' + Math.round(h + p.low) + 'px' +
+      (r > 0 ? ';margin-top:' + Math.round(p.rowStep - h - p.low) + 'px' : '') + '">';
+    for (var i = 0; i < count; i++) {
+      var slot = row[i];
+      var norm = count > 1 ? i / (count - 1) - 0.5 : 0;
+      var rot = norm * p.tilt * (count / p.perRow);
+      var cx = (p.width - spread) / 2 + i * p.step + p.w / 2 + (0.7 * h + lift) * Math.sin(rot * Math.PI / 180);
+      var half = p.w * scale / 2 + 4;
+      var shift = Math.max(half - cx, Math.min(0, p.width - half - cx));
+      var cardOpts = Object.assign({ size: size, style: sized }, opts.cardOpts ? opts.cardOpts(slot.card, slot.cards) : {});
+      var under = tcStackUnder(slot, cardOpts, size, sized);
+      html += '<div class="tc-slot" style="left:' + Math.round(i * p.step) + 'px;transform:translateY(' + (Math.pow(norm * 2, 2) * p.drop).toFixed(1) +
+        'px) rotate(' + rot.toFixed(2) + 'deg);z-index:' + (10 + r * 30 + i) + ';--tc-peek-x:' + Math.round(shift) + 'px">' + under + renderTableCard(slot.card, cardOpts) + '</div>';
+    }
+    html += '</div>';
+  }
+  return html + '</div>';
+}
+
 /**
  * Lay out a hand as a 2-row rack (rows of up to ~7) or a single curved fan.
  * Each card sits in a .tc-slot positioned by inline styles so the card itself
  * stays free to lift when selected.
  * opts: layout ('rack'|'fan'), width (px available), size, cardW (px, overrides the
  * size's width so phones can fit cards to the screen), cardOpts(card) -> renderTableCard opts,
- * stack (true: same ranks share one slot with a ×N count; cardOpts gets the group as 2nd arg)
+ * stack (true: same ranks share one slot with a ×N count; cardOpts gets the group as 2nd arg),
+ * plan (from tcHandPlan: card size, rows and steps measured to fill a box; replaces layout maths)
  */
 function renderHandRack(cards, opts) {
   opts = opts || {};
@@ -239,6 +326,7 @@ function renderHandRack(cards, opts) {
   var slots = opts.stack ? tcStackHand(cards) : (cards || []).map(function (c) { return { card: c, cards: [c] }; });
   var n = slots.length;
   if (!n) return '<div class="tc-rack tc-rack-empty">' + tcEscape(opts.emptyText || 'No cards') + '</div>';
+  if (opts.plan) return tcPlannedRack(slots, opts);
   var rowsCount = opts.layout === 'fan' ? 1 : (opts.stack ? (n <= 5 ? 1 : (n <= 12 ? 2 : 3)) : (n <= 6 ? 1 : (n <= 20 ? 2 : 3)));
   var perRow = Math.ceil(n / rowsCount);
   var html = '<div class="tc-rack tc-rack-' + (opts.layout === 'fan' ? 'fan' : 'rows') + (opts.stack ? ' tc-rack-stacked' : '') + '">';
@@ -262,18 +350,7 @@ function renderHandRack(cards, opts) {
       var slotStyle = 'left:' + Math.round(i * step) + 'px;transform:translateY(' + drop.toFixed(1) +
         'px) rotate(' + rot.toFixed(2) + 'deg);z-index:' + (10 + i);
       var cardOpts = Object.assign({ size: size }, sized ? { style: sized } : {}, opts.cardOpts ? opts.cardOpts(card, slot.cards) : {});
-      var under = '';
-      if (slot.cards.length > 1) {
-        cardOpts.count = slot.cards.length;
-        // Up to two cards peek out behind the top one, up and to the left.
-        var behind = slot.cards.slice(1, 3);
-        for (var k = behind.length; k >= 1; k--) {
-          under += renderTableCard(behind[k - 1], {
-            size: size, dataId: '', className: 'tc-stack-under',
-            style: (sized ? sized + ';' : '') + '--tc-under:' + k,
-          });
-        }
-      }
+      var under = tcStackUnder(slot, cardOpts, size, sized);
       html += '<div class="tc-slot" style="' + slotStyle + '">' + under + renderTableCard(card, cardOpts) + '</div>';
     });
     html += '</div>';
@@ -814,12 +891,14 @@ function tcThrowOff(card, rect, flick) {
  * answers) and lands at the tilt the pile will draw it with. It stays there until the
  * server's state has been drawn (tcReleaseThrows), so the pile never shows it twice or
  * flickers back to the old top. A refused move simply redraws the hand and the card is back.
- * rect: where the card was; pileEl: the pile box; flick: { vx, vy } screen heights / s.
+ * rect: where the card was; pileEl: the pile box; flick: { vx, vy } screen heights / s;
+ * under: more cards of the same throw land on top of this one.
  */
 var tcThrowGhosts = [];
-function tcThrowToPile(card, rect, pileEl, flick, index) {
+function tcThrowToPile(card, rect, pileEl, flick, index, under) {
   if (!rect || !card || !pileEl || typeof document === 'undefined') return null;
-  var top = pileEl.querySelector('.tc-pile-top, .tc-card') || pileEl;
+  // The loose pile's own box is one untilted card, so the throw lands exactly where the card stays.
+  var top = pileEl.querySelector('.tc-pile') || pileEl.querySelector('.tc-pile-top, .tc-card') || pileEl;
   var to = top.getBoundingClientRect();
   if (!to.width) return null;
   var w = to.width;
@@ -830,7 +909,7 @@ function tcThrowToPile(card, rect, pileEl, flick, index) {
   var dy = rect.top + rect.height / 2 - (to.top + to.height / 2);
   var dur = tcReducedMotion() ? 120 : tcPileThrowMs(Math.hypot(dx, dy), speed);
   var tilt = tcPileTilt(card.id);
-  var land = 'translate(' + tilt.dx.toFixed(1) + 'px, ' + tilt.dy.toFixed(1) + 'px) rotate(' + (tilt.rot * 0.4).toFixed(1) + 'deg)';
+  var land = 'translate(' + tilt.dx.toFixed(1) + 'px, ' + tilt.dy.toFixed(1) + 'px) rotate(' + (tilt.rot * (under ? 1 : 0.4)).toFixed(1) + 'deg)';
   var spin = Math.max(-40, Math.min(40, vx * 14)) + (index || 0) * 6;
   var anim = ghost.animate([
     { transform: 'translate(' + dx.toFixed(0) + 'px, ' + dy.toFixed(0) + 'px) rotate(' + spin.toFixed(0) + 'deg) scale(' + (rect.width / w).toFixed(2) + ')' },

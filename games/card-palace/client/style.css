@@ -1,11 +1,9 @@
-/* The play pile flares when it burns, so a card that vanishes has a visible reason. */
-#shPileWell { position: relative; }
-#shPileWell.sh-burned { border-color: #fb923c; background: rgba(251, 146, 60, 0.18); }
-#shPileWell.sh-burned::after {
+/* The phone's play pile flares when it burns, so a card that vanishes has a visible reason. */
+.cp-spot.sh-burned::after {
   content: '🔥';
-  position: absolute; inset: 0;
+  position: absolute; inset: 0 0 18px;
   display: flex; align-items: center; justify-content: center;
-  font-size: 56px;
+  font-size: 64px;
   pointer-events: none;
   animation: sh-flame 0.9s ease-out both;
 }
@@ -15,7 +13,7 @@
   to { transform: scale(1); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #shPileWell.sh-burned::after { animation: none; }
+  .cp-spot.sh-burned::after { animation: none; }
 }
 
 /* ---------- The AI characters on the TV (tv.js: shAiEntrance, shAiSay) ----------

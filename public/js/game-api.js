@@ -12,6 +12,8 @@
 //        immersive (the game fills the whole TV: no top bar, side scoreboard or chat;
 //        it must show scores, winner and calls inside its own picture, and it keeps
 //        running for the 4 seconds after the end before onLeave is called).
+// Phone:  ownEnding (the game shows its own places and a way back to the lobby, so the page's
+//        "Match Complete" sheet stays away).
 var SH_PLUGINS = {};
 var SH = {
   registerGame: function (id, plugin) {

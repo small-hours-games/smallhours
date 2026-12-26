@@ -1,11 +1,10 @@
 import rules, { configureRules } from './rules.js';
 import { choosePalaceAction, configureBot } from './bot.js';
 
-// Let a card finish its flight to the pile on the TV (tcFlightMs, at most ~0.5 s) and the
-// table read it before the next bot move.
-const AFTER_FLIGHT_MS = 1_000;
-const FLIGHT_EVENTS = new Set(['play', 'burn', 'blind-miss']);
-const afterFlight = state => (FLIGHT_EVENTS.has(state.lastEvent?.kind) ? AFTER_FLIGHT_MS : undefined);
+// Let the TV finish showing a move, and the table read it, before the next bot move. A card flies
+// at most ~0.5 s; a burn, or a blind card that sends the pile to the hand, takes ~1.3 s.
+const SHOW_MS = { play: 1_000, burn: 1_500, 'blind-miss': 1_600 };
+const afterFlight = state => SHOW_MS[state.lastEvent?.kind];
 
 export default function defineGame(sdk) {
   if (sdk?.cards) configureRules(sdk.cards);
@@ -26,6 +25,5 @@ export default function defineGame(sdk) {
     soloBlurb: 'Solo vs AI • Beat the bots, don’t be last!',
     music: true,
     ai: { default: 2, max: 4, cardsPerSeat: 9, choose: choosePalaceAction, delay: afterFlight },
-    privateKeys: ['swapConfirmed'],
   };
 }

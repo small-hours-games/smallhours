@@ -13,7 +13,7 @@ function scoreboard(gameType, tvFile) {
   if (tvFile) {
     // Only the registration matters here: it holds the scoreboard().
     const source = read(tvFile);
-    runInNewContext(source.slice(source.indexOf('    SH.registerGame(')), { ...context, renderShithead() {}, renderGinRummy() {}, renderQuiz() {} });
+    runInNewContext(source.slice(source.indexOf('    SH.registerGame(')), { ...context, renderShithead() {}, shLeave() {}, renderGinRummy() {}, renderQuiz() {} });
   }
   return msg => context.getScoreboardData({ playerNames: { a: 'Anna', b: 'Bo' }, ...msg }, gameType);
 }

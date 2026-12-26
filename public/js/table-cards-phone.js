@@ -14,7 +14,10 @@
       const el = document.getElementById(sectionId);
       if (!el || !el.classList.contains('active')) return;
       const pad = parseFloat(getComputedStyle(el.parentElement).paddingBottom) || 0;
-      document.documentElement.style.setProperty('--tc-screen-top', Math.round(el.getBoundingClientRect().top + window.scrollY + pad) + 'px');
+      // Not the rect: the screen slides in, and measured on its way everything below would sit too high.
+      let top = 0;
+      for (let e = el; e; e = e.offsetParent) top += e.offsetTop;
+      document.documentElement.style.setProperty('--tc-screen-top', Math.round(top + pad) + 'px');
     }
 
     // The hand zone is pinned to the bottom of the screen. On a short phone (or with many
@@ -152,4 +155,142 @@
       btn.disabled = !!cta.disabled;
       btn.dataset.action = cta.action || '';
       btn.classList.toggle('tc-cta-gin', cta.action === 'knock-gin');
+      btn.classList.toggle('cp-cta-quiet', !!cta.quiet);
+    }
+
+    // ===== The card phone: one layout for every card game (public/css/card-phone.css) =====
+    // Status, a small table, your own table cards, the hand, tools and one main button.
+
+    /** Status band. s: { text, meta, mode: 'turn' (lights the whole screen) | 'act' | '' } */
+    function tcPhoneStatus(section, el, s) {
+      el.innerHTML = '<b>' + escapeHtml(s.text) + '</b>' + (s.meta ? '<span>' + escapeHtml(s.meta) + '</span>' : '');
+      section.classList.toggle('cp-turn', s.mode === 'turn');
+      section.classList.toggle('cp-act', s.mode === 'act');
+    }
+
+    /**
+     * The others round the table. seats: [{ name, avatar, value, cards (true: value counts cards),
+     * turn, out, tag, chips: [card, or null for a back], ranksOnly }]
+     */
+    function tcPhoneSeats(el, seats) {
+      el.className = 'cp-seats cp-seats-' + Math.min(8, seats.length);
+      el.innerHTML = seats.map(s =>
+        '<div class="cp-seat' + (s.turn ? ' cp-seat-turn' : '') + (s.out ? ' cp-seat-out' : '') + '">' +
+          '<div class="cp-seat-head"><span class="cp-seat-av">' + escapeHtml(String(s.avatar || '').trim() || '🙂') + '</span>' +
+            (s.value != null && s.value !== '' ? '<b class="cp-seat-val">' + (s.cards ? renderCardChip(null) : '') + escapeHtml(String(s.value)) + '</b>' : '') + '</div>' +
+          '<div class="cp-seat-name">' + escapeHtml(s.name) + '</div>' +
+          (s.tag ? '<div class="cp-seat-tag">' + escapeHtml(s.tag) + '</div>'
+            : s.chips && s.chips.length ? '<div class="cp-seat-chips' + (s.ranksOnly ? ' cp-ranks' : '') + '">' + s.chips.map(renderCardChip).join('') + '</div>' : '') +
+        '</div>').join('');
+    }
+
+    /** Cards that lie in front of me: open ones on top of hidden ones, as on a real table. */
+    function tcPhoneOwn(el, up, downCount, cardOpts) {
+      const down = tcNum(downCount);
+      el.innerHTML = Array.from({ length: Math.max(up.length, down) }, (_, i) =>
+        '<div class="cp-pair">' + (i < down ? renderTableCard(null, { size: 'md', facedown: true, dataId: '' }) : '') +
+          (up[i] ? renderTableCard(up[i], Object.assign({ size: 'md' }, cardOpts ? cardOpts(up[i]) : {})) : '') + '</div>').join('');
+    }
+
+    const TC_TOOL_ICONS = {
+      sort: '<path d="M4 6h7M4 12h5M4 18h3M17 5v14m0 0l-4-4m4 4l4-4"/>',
+      fan: '<path d="M8 20L3.5 9l4.5-1.8L12 18M12 18V5h5v13M17 18l2-9.5 3 .7L19 20"/>',
+      rack: '<path d="M4 4h6v7H4zM14 4h6v7h-6zM4 14h6v7H4zM14 14h6v7h-6z"/>',
+      stack: '<path d="M4 8l8-4 8 4-8 4zM4 12.5l8 4 8-4M4 17l8 4 8-4"/>',
+    };
+    /** One small tool: icon plus a short word; label is what a screen reader says. */
+    function tcPhoneTool(id, icon, word, label) {
+      const btn = document.getElementById(id);
+      btn.innerHTML = (icon === 'colours' ? '<i class="cp-suits"><em>♣</em><em>♦</em></i>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true">' + TC_TOOL_ICONS[icon] + '</svg>') + '<span>' + escapeHtml(word) + '</span>';
+      btn.setAttribute('aria-label', label || word);
+      btn.title = label || word;
+    }
+    /** The tools every hand has: sorting (sortWord), fan or rows, four colours. */
+    function tcPhoneTools(ids, sortWord) {
+      const fan = tcLayout() === 'fan';
+      tcPhoneTool(ids.sort, 'sort', sortWord, 'Sort: ' + sortWord);
+      tcPhoneTool(ids.layout, fan ? 'fan' : 'rack', fan ? 'Fan' : 'Rows', fan ? 'Hand as a fan' : 'Hand in rows');
+      tcPhoneTool(ids.colours, 'colours', 'Suits', 'Four-colour suits');
+      tcSyncColoursBtn(ids.colours);
+    }
+
+    /** The piles (or .cp-board: up to five shared cards) take the height that is left on the table. Call after seats and words are drawn. */
+    function tcPhoneFit(section) {
+      const mid = section.querySelector('.cp-middle');
+      if (!mid || !mid.offsetParent) return;
+      // On short screens the count sits on the pile's corner instead of under it.
+      const count = mid.querySelector('.cp-count');
+      const words = count && getComputedStyle(count).position !== 'absolute' ? 38 : 14;
+      const w = Math.max(30, Math.min(112, Math.floor((mid.clientHeight - words) / 1.42), Math.floor(mid.classList.contains('cp-board') ? (mid.clientWidth - 20) / 5 : mid.clientWidth / 3.4)));
+      section.style.setProperty('--cp-pile-w', w + 'px');
+    }
+
+    /**
+     * The hand as large as its box allows, with every gesture.
+     * opts: cardOpts(card, group), stack, emptyText, gestures (see attachHandGestures)
+     */
+    function tcPhoneHand(el, cards, opts) {
+      const cs = getComputedStyle(el);
+      const width = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const n = opts.stack ? tcStackHand(cards).length : cards.length;
+      const plan = tcHandPlan(n, width, el.clientHeight, { fan: tcLayout() === 'fan' });
+      tcFlipHand(el, () => {
+        el.innerHTML = renderHandRack(cards, { plan, stack: opts.stack, cardOpts: opts.cardOpts, emptyText: opts.emptyText });
+      });
+      attachHandGestures(el, Object.assign({ peek: true }, opts.gestures));
+      return plan;
+    }
+
+    /**
+     * Deal: the cards come from the deck one after the other. Once per game, only for the eye.
+     * The "Get ready" count covers the start, so the deal waits for it to go.
+     */
+    function tcPhoneDeal(section, deckEl) {
+      const count = document.getElementById('roundCountdownOverlay');
+      if (count && !count.hidden && !section._dealWatch) {
+        section.classList.add('cp-undealt');
+        section._dealWatch = new MutationObserver(() => {
+          if (!count.hidden) return;
+          section._dealWatch.disconnect();
+          section._dealWatch = null;
+          tcPhoneDeal(section, deckEl);
+        });
+        section._dealWatch.observe(count, { attributes: true, attributeFilter: ['hidden'] });
+        return;
+      }
+      if (section._dealWatch) return;
+      section.classList.remove('cp-undealt');
+      const els = section.querySelectorAll('.cp-pair, .cp-hand .tc-slot > [data-card-id]');
+      const from = deckEl && deckEl.getBoundingClientRect();
+      if (!from || !from.width || tcReducedMotion() || !Element.prototype.animate) return;
+      Array.from(els).forEach((el, i) => {
+        const to = el.getBoundingClientRect();
+        const dx = from.left + from.width / 2 - to.left - to.width / 2;
+        const dy = from.top + from.height / 2 - to.top - to.height / 2;
+        el.animate([
+          { translate: dx.toFixed(0) + 'px ' + dy.toFixed(0) + 'px', scale: 0.5, opacity: 0 },
+          { opacity: 1, offset: 0.2 },
+          { translate: '0px 0px', scale: 1, opacity: 1 },
+        ], { duration: TC_DRAW_MS, delay: i * 70, easing: 'cubic-bezier(0, 0, 0.2, 1)', fill: 'backwards' });
+      });
+    }
+
+    /** A big moment in the middle of the table: "Bo picked up 7". kind: 'burn' | 'bad' | 'good' | '' */
+    function tcPhoneCall(tableEl, text, kind) {
+      const old = tableEl.querySelector('.cp-call');
+      if (old) old.remove();
+      const call = document.createElement('div');
+      call.className = 'cp-call' + (kind ? ' cp-call-' + kind : '');
+      call.textContent = text;
+      tableEl.appendChild(call);
+      setTimeout(() => call.remove(), 1900);
+    }
+
+    /** A refused card: the rule that stopped it blinks on the table, where the answer is. */
+    function tcPhoneNudge(el) {
+      if (!el) return;
+      el.classList.remove('cp-nudge');
+      void el.offsetWidth;
+      el.classList.add('cp-nudge');
     }

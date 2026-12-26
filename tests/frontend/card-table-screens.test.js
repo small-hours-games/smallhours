@@ -50,6 +50,28 @@ function tvRender(fnName, view) {
   return content.innerHTML;
 }
 
+/** Palace draws on the shared table (SH.cardTable): this one writes down what it is told to show. */
+function palaceTable() {
+  const told = { seats: [], places: {}, say: '', rule: '', tell: [], shout: [], finish: null, html: '' };
+  const context = {
+    state: { playerNames: { p1: 'Anna', p2: 'Bo', p3: 'Cy' } },
+    audio: { play() {} }, document: { getElementById: () => ({}) }, setTimeout: () => 0,
+    SH: { registerGame() {}, aiPersona: () => null },
+  };
+  runInNewContext(KIT, context);
+  const draw = cards => (Array.isArray(cards) ? cards : []).map(c => context.renderTableCard(c && 'card' in c ? c.card : c)).join('');
+  const table = {
+    seats(list) { told.seats = list; told.html = list.map(s => JSON.stringify(s.groups) + s.groups.map(g => draw(g.cards)).join('')).join(''); return Object.fromEntries(list.map(s => [s.id, { hand: { all: [], fresh: [] }, table: { all: [], fresh: [] } }])); },
+    place(id, d) { told.places[id] = d; }, history(list) { told.history = list; },
+    say(s) { told.say = s; }, rule(s) { told.rule = s; }, tell(s) { told.tell.push(s); }, shout(s) { told.shout.push(s); },
+    finish(d) { told.finish = d; }, later(ms, fn) { fn(); }, due(ms, fn) { fn(); }, turn(id) { told.turn = id; }, quip() {}, whenClear() {}, cover() {}, hurry() {}, hold: () => () => {},
+    seat: () => ({ groups: {} }), rect: () => null, toss: () => 0, sweep: () => 0, burn: () => 0, appear() {}, fly() {}, deal: () => 0,
+  };
+  context.SH.cardTable = () => table;
+  runInNewContext(game('card-palace/client/tv.js'), context);
+  return { told, render: view => { context.renderShithead(view); return told; } };
+}
+
 const SUIT_NAMES = { h: 'hearts', d: 'diamonds', c: 'clubs', s: 'spades' };
 const LABELS = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 const ariaOf = c => 'aria-label="' + (LABELS[c.rank] || c.rank) + ' of ' + SUIT_NAMES[c.suit] + '"';
@@ -214,6 +236,67 @@ describe('Palace phone: next-move button', () => {
   });
 });
 
+describe('the card phone: hand size and layout', () => {
+  const kit = {};
+  runInNewContext(KIT, kit);
+  const boxes = [[332, 176], [362, 183], [362, 245], [402, 270], [460, 174]];
+
+  it('fits 1 to 40 cards in every phone, with room for the thumb on each', () => {
+    for (const [w, h] of boxes) for (const fan of [true, false]) for (let n = 1; n <= 40; n++) {
+      const p = kit.tcHandPlan(n, w, h, { fan });
+      const swing = 1.2 * p.w * 1.42 * Math.sin(p.tilt / 2 * Math.PI / 180);
+      expect(p.step * (p.perRow - 1) + p.w + 2 * swing).toBeLessThanOrEqual(w + 1);
+      expect(p.w * 1.42 + (p.rows - 1) * p.rowStep).toBeLessThanOrEqual(h);
+      if (n > 1 && n <= 20) expect(p.step).toBeGreaterThanOrEqual(30);
+      expect(p.rows * p.perRow).toBeGreaterThanOrEqual(n);
+    }
+  });
+
+  it('gives a small hand big cards', () => {
+    expect(kit.tcHandPlan(3, 362, 245).w).toBeGreaterThan(130);
+    expect(kit.tcHandPlan(3, 362, 245).rows).toBe(1);
+  });
+
+  it('draws every card once, later rows on top, and keeps lifted edge cards on screen', () => {
+    const cards = Array.from({ length: 20 }, (_, i) => ({ id: 'c' + i, rank: 3 + (i % 9), suit: 'h' }));
+    const plan = kit.tcHandPlan(20, 362, 245);
+    const html = kit.renderHandRack(cards, { plan });
+    expect(html.match(/data-card-id=/g)).toHaveLength(20);
+    const z = [...html.matchAll(/z-index:(\d+)/g)].map(m => Number(m[1]));
+    expect(z).toEqual([...z].sort((a, b) => a - b));
+    const shifts = [...html.matchAll(/--tc-peek-x:(-?\d+)px/g)].map(m => Number(m[1]));
+    expect(shifts[0]).toBeGreaterThanOrEqual(0);
+    expect(shifts[plan.perRow - 1]).toBeLessThanOrEqual(0);
+  });
+
+  it('cards that cannot be played are shaded, never see-through', () => {
+    const rule = read('css/table-cards.css').match(/\.tc-dim[^{]*\{[^}]*\}/g).join('');
+    expect(rule).not.toMatch(/opacity/);
+  });
+
+  it('escapes names, values and tags at the seats', () => {
+    const el = {};
+    const ctx = { escapeHtml: kit.tcEscape };
+    runInNewContext(KIT, ctx);
+    runInNewContext(fn(PLAYER, 'tcPhoneSeats'), ctx);
+    const bad = '<img src=x onerror=1>';
+    ctx.tcPhoneSeats(el, [{ name: bad, avatar: bad, value: bad, tag: bad }]);
+    expect(el.innerHTML).not.toContain('<img');
+  });
+
+  it('Palace says who won when everybody else left', () => {
+    const ctx = phoneContext('p1');
+    ctx.escapeHtml = kit.tcEscape;
+    runInNewContext(['tcAvatar', 'shEndHtml', 'shStatusText'].map(n => fn(PLAYER, n)).join('\n'), ctx);
+    const msg = { phase: 'finished', winner: 'p1', loser: 'p1', finishOrder: [], players: [{ playerId: 'p1' }] };
+    expect(ctx.shEndHtml(msg)).toContain('You win!');
+    expect(ctx.shEndHtml(msg)).not.toContain('💩');
+    expect(ctx.shEndHtml({ ...msg, sessionPoints: { p1: 100 } })).toContain('+100 points');
+    expect(ctx.shCtaState(msg, [])).toMatchObject({ action: 'toLobby' });
+    expect(ctx.shStatusText(msg, 'none', false).text).toContain('You won!');
+  });
+});
+
 describe('TV card tables never show private hands', () => {
   it('Gin Rummy: table and seats only, no hand cards', () => {
     const game = createTestGame(ginRummy, ['p1', 'p2']);
@@ -247,14 +330,17 @@ describe('TV card tables never show private hands', () => {
   it('Palace: face-up cards are public, hands are not', () => {
     let game = createTestGame(shithead, ['p1', 'p2', 'p3']);
     for (const p of ['p1', 'p2', 'p3']) game = act(game, 'confirmSwap', p).game;
-    const html = tvRender('renderShithead', getHostView(game, 'p1'));
+    const view = getHostView(game, 'p1');
+    const told = palaceTable().render(view);
     for (const pid of ['p1', 'p2', 'p3']) {
-      for (const c of game.state.hands[pid]) expect(html).not.toContain(ariaOf(c));
-      for (const c of game.state.faceUp[pid]) expect(html).toContain(ariaOf(c));
-      for (const c of game.state.faceDown[pid]) expect(html).not.toContain(ariaOf(c));
+      for (const c of game.state.hands[pid]) { expect(told.html).not.toContain(ariaOf(c)); expect(told.html).not.toContain('"' + c.id + '"'); }
+      for (const c of game.state.faceUp[pid]) expect(told.html).toContain(ariaOf(c));
+      for (const c of game.state.faceDown[pid]) { expect(told.html).not.toContain(ariaOf(c)); expect(told.html).not.toContain('"' + c.id + '"'); }
     }
-    expect(html).toContain('Draw deck');
-    expect(html).toContain("'s turn");
+    expect(told.seats.map(x => x.id)).toEqual(['p1', 'p2', 'p3']);
+    expect(told.seats.filter(x => x.turn).length).toBe(1);
+    expect(told.say).toContain('’s turn');
+    expect(told.places.deck.count).toBe(view.drawPileCount);
   });
 });
 
@@ -270,12 +356,12 @@ describe('TV card tables escape hostile values', () => {
   });
 
   it('Palace: numeric fields cannot inject markup', () => {
-    const html = tvRender('renderShithead', {
+    const told = palaceTable().render({
       phase: 'play', currentPlayer: 'p1', drawPileCount: evil, pileCount: evil, pileTopRank: 5,
       players: [{ playerId: 'p1', handCount: evil, faceUp: [], faceDownCount: evil, isOut: false }],
       finishOrder: [],
     });
-    expect(html).not.toContain('<img');
+    expect(JSON.stringify(told)).not.toContain('<img');
   });
 });
 
@@ -333,44 +419,56 @@ describe('Gin Rummy move log formatting and TV rendering', () => {
   });
 });
 
-describe('Palace visibility on TV', () => {
-  it('highlights pile well on pickup and burn and shows finished banner', () => {
-    const pickupHtml = tvRender('renderShithead', {
-      phase: 'play', currentPlayer: 'p2', drawPileCount: 10, pileCount: 0, pileTopRank: null,
-      players: [
-        { playerId: 'p1', handCount: 4, faceUp: [], faceDownCount: 3, isOut: false },
-        { playerId: 'p2', handCount: 3, faceUp: [], faceDownCount: 3, isOut: false },
-      ],
-      finishOrder: [],
-      lastEvent: { seq: 11, kind: 'pickup', by: 'p1', count: 4 },
-    });
-    expect(pickupHtml).toContain('tc-well-drawn');
-    expect(pickupHtml).toContain('picked up 4');
+describe('Palace on the shared TV table', () => {
+  const card = (id, rank, suit = 'h') => ({ id, rank, suit });
+  const player = (playerId, o) => ({ playerId, handCount: 3, faceUp: [], faceDownCount: 3, isOut: false, ...o });
+  const view = o => ({ phase: 'play', currentPlayer: 'p2', drawPileCount: 10, pileCount: 1, pileTopRank: 4, pilePreview: [card('a', 4)], players: [player('p1'), player('p2')], finishOrder: [], lastEvent: null, ...o });
 
-    const burnHtml = tvRender('renderShithead', {
-      phase: 'play', currentPlayer: 'p2', drawPileCount: 10, pileCount: 0, pileTopRank: null,
-      players: [
-        { playerId: 'p1', handCount: 3, faceUp: [], faceDownCount: 3, isOut: false },
-        { playerId: 'p2', handCount: 3, faceUp: [], faceDownCount: 3, isOut: false },
-      ],
-      finishOrder: [],
-      lastEvent: { seq: 12, kind: 'burn', by: 'p2', cards: [{ id: '10h_0', rank: 10, suit: 'h' }] },
-    });
-    expect(burnHtml).toContain('sh-burned');
-    expect(burnHtml).toContain('Bo burned!');
+  it('says it when a pile is taken or burned, once', () => {
+    const t = palaceTable();
+    t.render(view());
+    const taken = view({ pileCount: 0, pilePreview: [], lastEvent: { seq: 11, kind: 'pickup', by: 'p1', count: 4 } });
+    t.render(taken);
+    t.render(taken);
+    expect(t.told.tell).toEqual(['Anna took 4 cards']);
+    t.render(view({ pileCount: 0, pilePreview: [], lastEvent: { seq: 12, kind: 'burn', by: 'p2', cards: [card('b', 10)] } }));
+    expect(t.told.tell[1]).toBe('Bo burned the pile');
+    expect(t.told.shout).toEqual(['Burned!']);
+    expect(t.told.rule).toBe('Empty pile: play anything');
+  });
 
-    const finishHtml = tvRender('renderShithead', {
-      phase: 'finished', currentPlayer: null, drawPileCount: 0, pileCount: 0, pileTopRank: null,
-      players: [
-        { playerId: 'p1', handCount: 0, faceUp: [], faceDownCount: 0, isOut: true },
-        { playerId: 'p2', handCount: 2, faceUp: [], faceDownCount: 1, isOut: false },
-      ],
-      finishOrder: ['p1'],
-      loser: 'p2',
-    });
-    expect(finishHtml).toContain('tc-result-pop');
-    expect(finishHtml).toContain('tc-knock-banner');
-    expect(finishHtml).toContain('Bo keeps the palace!');
+  it('shows no old move when the TV comes back in the middle of a game', () => {
+    const told = palaceTable().render(view({ lastEvent: { seq: 30, kind: 'pickup', by: 'p1', count: 9 } }));
+    expect(told.tell).toEqual([]);
+    expect(told.history.length).toBe(1);
+  });
+
+  it('keeps every face-up card in its own place when another one is played', () => {
+    const t = palaceTable();
+    const up = [card('x', 5), card('y', 6), card('z', 7)];
+    const spots = () => Object.fromEntries(t.told.seats[0].groups.find(g => g.id === 'table').cards.filter(c => c.card).map(c => [c.key, c.spot]));
+    t.render(view({ players: [player('p1', { faceUp: up }), player('p2')] }));
+    expect(spots()).toEqual({ x: 0, y: 1, z: 2 });
+    t.render(view({ players: [player('p1', { faceUp: [up[0], up[2]] }), player('p2')] }));
+    expect(spots()).toEqual({ x: 0, z: 2 });
+    t.render(view({ players: [player('p1', { faceUp: [up[0], card('w', 9), up[2]] }), player('p2')] }));
+    expect(spots()).toEqual({ x: 0, w: 1, z: 2 });
+  });
+
+  it('ends with the winner, the places and the Palace keeper, once', () => {
+    const t = palaceTable();
+    const over = view({ phase: 'finished', finishOrder: ['p3', 'p1'], loser: 'p2', players: [player('p1', { isOut: true }), player('p2'), player('p3', { isOut: true })] });
+    t.render(over);
+    expect(t.told.finish).toEqual({ id: 'p3', title: 'Cy wins!', places: [{ id: 'p1', label: '2nd' }], last: { id: 'p2', label: 'Palace keeper' } });
+    t.told.finish = null;
+    t.render({ phase: 'finished', winner: 'p3', scores: {} }); // the end is sent twice
+    expect(t.told.finish).toBe(null);
+  });
+
+  it('gives the win to the last one at the table when the others have left', () => {
+    const told = palaceTable().render(view({ phase: 'finished', loser: 'p2', players: [player('p1', { isOut: true, handCount: 0, faceDownCount: 0 }), player('p2')] }));
+    expect(told.finish).toMatchObject({ id: 'p2', title: 'Bo wins!', last: null });
+    expect(told.seats[0].value).toBe('left the table');
   });
 });
 

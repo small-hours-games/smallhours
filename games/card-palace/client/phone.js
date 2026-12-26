@@ -33,36 +33,17 @@
       }, SH_MOVE_TIMEOUT_MS);
     }
 
+    const shEl = id => document.getElementById(id);
+
     // A 10 or four of a kind empties the pile at once, so show why the card is gone.
-    function shShowBurn(ev) {
-      const well = document.getElementById('shPileWell');
+    function shShowBurn(ev, actor) {
+      const well = shEl('shPileWell');
       well.classList.remove('sh-burned');
       void well.offsetWidth; // restart the flare if the last one is still running
       well.classList.add('sh-burned');
       clearTimeout(state.shBurnTimer);
       state.shBurnTimer = setTimeout(() => well.classList.remove('sh-burned'), 900);
-      if (ev.by === state.playerId) showToast('🔥 You burned the pile!', 'success');
-      else showToast('🔥 ' + tcName(ev.by, state.shLastMsg) + ' burned the pile!', 'info');
-    }
-
-    function shFlashWell(wellId, hintText, timerKey) {
-      const well = document.getElementById(wellId);
-      if (!well) return;
-      let hint = well.querySelector('.tc-well-hint');
-      if (!hint) {
-        hint = document.createElement('span');
-        hint.className = 'tc-well-hint';
-        well.appendChild(hint);
-      }
-      hint.textContent = hintText || '';
-      well.classList.remove('tc-well-drawn');
-      void well.offsetWidth;
-      well.classList.add('tc-well-drawn');
-      clearTimeout(state[timerKey]);
-      state[timerKey] = setTimeout(() => {
-        well.classList.remove('tc-well-drawn');
-        hint.textContent = '';
-      }, 1200);
+      tcPhoneCall(shEl('shTable'), '🔥 ' + actor + ' burned the pile!', 'burn');
     }
 
     // --- Palace (shithead engine) ---
@@ -83,6 +64,7 @@
       if (top == null || isNaN(top)) return 'A 2 reset the pile: play anything';
       const lbl = tcRankLabel(top);
       if (top === 7) return '7 on top: play 7 or lower, or a 2 or 10';
+      if (top === 14) return 'Play an ace, or a 2 or 10';
       return 'Play ' + lbl + ' or higher, or a 2 or 10';
     }
 
@@ -114,10 +96,10 @@
 
     /** The thumb button: what the next move is. Pure, for tests. */
     function shCtaState(msg, selectedIds) {
-      if (msg.phase === 'finished') return { label: 'Game over', disabled: true };
+      if (msg.phase === 'finished') return { label: 'Back to lobby', action: 'toLobby' };
       if (msg.phase === 'swap') {
         const ready = msg.swapConfirmed && msg.swapConfirmed[state.playerId];
-        return ready ? { label: 'Ready ✓ — Tap to Change', action: 'unconfirmSwap' } : { label: 'Done swapping', action: 'confirmSwap' };
+        return ready ? { label: 'Ready ✓ Tap to change', action: 'unconfirmSwap', quiet: true } : { label: 'Done swapping', action: 'confirmSwap' };
       }
       if (!msg.isMyTurn) return { label: 'Waiting for ' + tcName(msg.currentPlayer, msg) + '…', disabled: true };
       const zone = shZone(msg);
@@ -137,233 +119,202 @@
       return { label: 'Tap cards to play', disabled: true };
     }
 
+    /** Status band: whose turn, in words. Pure, for tests. */
+    function shStatusText(msg, zone, myTurn) {
+      const order = msg.finishOrder || [];
+      const place = order.indexOf(state.playerId);
+      if (msg.phase === 'swap') {
+        return (msg.swapConfirmed || {})[state.playerId] ? { text: 'Ready! Waiting for the others' }
+          : { text: 'Swap cards', meta: '2, 10 and A are strong', mode: 'act' };
+      }
+      if (msg.phase === 'finished') return { text: place === 0 || msg.winner === state.playerId ? '🏆 You won!' : place > 0 ? 'You came #' + (place + 1) : '💩 You keep the palace' };
+      if (myTurn) return { text: 'Your turn', meta: zone === 'faceUp' ? 'From your open cards' : zone === 'faceDown' ? 'Flip a blind card' : '', mode: 'turn' };
+      return { text: tcName(msg.currentPlayer, msg) + "'s turn", meta: place >= 0 ? "You're out: #" + (place + 1) : '' };
+    }
+
+    /** The one line of rules on the table. Pure, for tests. */
+    function shRuleText(msg) {
+      if (msg.phase === 'finished') return '';
+      if (msg.phase !== 'swap') return shRuleBannerText(msg.pileTopRank, msg.pileCount || 0);
+      if ((msg.swapConfirmed || {})[state.playerId]) return 'Tap the button to change your mind';
+      if (state.shSwapSelected.hand) return 'Now tap the open card it replaces';
+      if (state.shSwapSelected.faceUp) return 'Now tap the hand card to put there';
+      return 'Tap a hand card, then the open card to swap';
+    }
+
+    /** What the last move did, told once: words on the table, a buzz for the big ones. */
+    function shTellEvent(ev, msg) {
+      const mine = ev.by === state.playerId;
+      const actor = mine ? 'You' : tcName(ev.by, msg);
+      const n = tcNum(ev.count);
+      if (ev.kind === 'burn') shShowBurn(ev, actor);
+      else if (ev.kind === 'pickup') tcPhoneCall(shEl('shTable'), actor + ' picked up ' + n + (n === 1 ? ' card' : ' cards'), mine ? '' : 'bad');
+      else if (ev.kind === 'blind-miss') tcPhoneCall(shEl('shTable'), actor + ' flipped ' + tcCardsShort(ev.cards) + ' and picked up ' + n, 'bad');
+      if (!mine && navigator.vibrate) {
+        if (ev.kind === 'burn' || ev.kind === 'blind-miss') navigator.vibrate([40, 50, 80]);
+        else if (ev.kind === 'pickup') navigator.vibrate(30);
+      }
+    }
+
+    function shTellFinishes(ids, order, msg) {
+      for (const id of ids) {
+        const place = order.indexOf(id) + 1;
+        const mine = id === state.playerId;
+        tcPhoneCall(shEl('shTable'), mine ? '🏆 You are out: #' + place + '!' : tcName(id, msg) + ' is out: #' + place, 'good');
+        if (mine && navigator.vibrate) navigator.vibrate([40, 50, 80]);
+      }
+    }
+
+    function renderShTable(msg, myTurn) {
+      const pileCount = msg.pileCount || 0;
+      const drawCount = msg.drawPileCount || 0;
+      const hot = myTurn && state.shSelectedCards.length > 0;
+      const over = msg.phase === 'finished';
+      shEl('shMiddle').hidden = over;
+      shEl('shEnd').hidden = !over;
+      if (over) shEl('shEnd').innerHTML = shEndHtml(msg);
+      const preview = (msg.pilePreview && msg.pilePreview.length) ? msg.pilePreview : (msg.pileTop ? [msg.pileTop] : []);
+      shEl('shDrawStack').innerHTML = renderTableStack(null, drawCount, { size: 'md', facedown: true, emptyLabel: 'Empty' });
+      shEl('shDrawCount').textContent = drawCount ? drawCount + ' left' : 'No deck';
+      shEl('shPileStack').innerHTML = renderMessyPile(preview, pileCount || preview.length, { size: 'md', emptyLabel: 'Play here', highlight: hot });
+      shEl('shPileCount').textContent = pileCount ? pileCount + (pileCount === 1 ? ' card' : ' cards') : 'Pile';
+      shEl('shPileWell').classList.toggle('cp-hot', hot);
+      const rule = shRuleText(msg);
+      if (shEl('shRule').textContent !== rule) { shEl('shRule').textContent = rule; shEl('shRule').classList.remove('cp-nudge'); }
+      shEl('shLog').innerHTML = msg.phase === 'play'
+        ? renderMoveLog(state.shLog, { name: id => (id === state.playerId ? 'You' : tcName(id, msg)), max: 1 }) : '';
+    }
+
+    /** The places, best first, and who keeps the palace. */
+    function shEndHtml(msg) {
+      const order = msg.finishOrder || [];
+      const all = (msg.players || []).map(p => p.playerId);
+      // When everybody else left, the one who stayed has won: no finish order, and no loser.
+      const winner = msg.winner || order[0];
+      const loser = [msg.loser || all.find(id => !order.includes(id))].find(id => id && id !== winner);
+      const places = order.length ? order : [winner].filter(Boolean);
+      const points = id => tcNum((msg.sessionPoints || {})[id]);
+      const row = (mark, id) => '<div' + (id === state.playerId ? ' class="cp-me"' : '') + '><span>' + mark + '</span><span>' + escapeHtml(tcAvatar(id) + (id === state.playerId ? 'You' : tcName(id, msg))) + '</span>' +
+        (points(id) ? '<em>+' + points(id) + (points(id) === 1 ? ' point' : ' points') + '</em>' : '') + '</div>';
+      const top = !winner ? 'Game over' : winner === state.playerId ? 'You win!' : tcName(winner, msg) + ' wins!';
+      const face = winner ? '<i class="cp-end-face">' + escapeHtml((tcAvatar(winner) || '🙂').trim()) + '</i>' : '';
+      return face + '<p>' + escapeHtml(top) + '</p>' + places.map((id, i) => row('#' + (i + 1), id)).join('') + (loser ? row('💩', loser) : '');
+    }
+
     function renderShitheadState(msg) {
       state.shLastMsg = msg;
       tcFitScreen('shitheadSection');
+      const section = shEl('shitheadSection');
       const zone = shZone(msg);
       const pileCount = msg.pileCount || 0;
       const myTurn = msg.phase === 'play' && !!msg.isMyTurn;
-      document.getElementById('shitheadSection')?.classList.toggle('tc-my-turn-glow', myTurn);
 
       // Keep only selections that are still in my active zone
       const validIds = new Set(zone === 'faceDown' ? (msg.myFaceDownIds || []) : shActiveZoneCards(msg).map(c => c.id));
       state.shSelectedCards = msg.phase === 'play' ? state.shSelectedCards.filter(id => validIds.has(id)) : [];
 
-      // Status line
-      let status = 'Palace';
-      if (msg.phase === 'swap') status = 'Swap: put your strongest cards face-up';
-      else if (msg.phase === 'finished') {
-        const place = (msg.finishOrder || []).indexOf(state.playerId);
-        status = place === 0 ? '🏆 You won! First out' : place > 0 ? 'You finished #' + (place + 1) : '💩 You keep the palace';
-      } else if (myTurn) {
-        status = zone === 'faceUp' ? 'Your turn: play from your face-up cards'
-          : zone === 'faceDown' ? 'Your turn: flip a blind card!' : 'Your turn';
-      } else if ((msg.finishOrder || []).includes(state.playerId)) {
-        status = "You're out! Watching the others";
-      } else {
-        status = tcName(msg.currentPlayer, msg) + "'s turn";
-      }
-      tcSetStatus('sh', status, myTurn || (msg.phase === 'swap' && !(msg.swapConfirmed || {})[state.playerId]));
+      const swapping = msg.phase === 'swap' && !(msg.swapConfirmed || {})[state.playerId];
+      section.classList.toggle('cp-swap', msg.phase === 'swap');
+      section.classList.toggle('cp-over', msg.phase === 'finished');
+      if (msg.phase === 'finished') section.querySelector('.cp-call')?.remove();
+      tcPhoneStatus(section, shEl('shStatus'), shStatusText(msg, zone, myTurn));
       tcBuzz('shWasTurn', myTurn);
-      document.getElementById('shMeta').textContent = 'Deck ' + (msg.drawPileCount || 0);
 
-      renderShOtherPlayers(msg);
-
-      // Table: draw deck and play pile
-      document.getElementById('shDrawStack').innerHTML = renderTableStack(null, msg.drawPileCount || 0, { size: 'md', facedown: true, emptyLabel: 'Empty' });
-      document.getElementById('shDrawCount').textContent = (msg.drawPileCount || 0) + ' left';
-      const pilePreview = (msg.pilePreview && msg.pilePreview.length) ? msg.pilePreview : (msg.pileTop ? [msg.pileTop] : []);
-      const pileStack = document.getElementById('shPileStack');
-      pileStack.innerHTML = renderMessyPile(pilePreview, pileCount || pilePreview.length, { size: 'md', emptyLabel: 'Empty', highlight: myTurn && state.shSelectedCards.length > 0 });
-      // Move log + a landing bounce for each new card on the pile
       const ev = msg.lastEvent;
       const freshEvent = ev && ev.seq !== state.shSeenSeq;
-      const prevDrawCount = state.shPrevDrawCount;
-      const prevFinishCount = state.shPrevFinishCount || 0;
-      const prevPhase = state.shPrevPhase;
-      const finishOrder = msg.finishOrder || [];
       state.shLog = tcLogPush(state.shLog, ev, 6);
       state.shSeenSeq = ev ? ev.seq : null;
+      renderShOtherPlayers(msg);
+      renderShTable(msg, myTurn);
+
+      // My table cards: open ones on the hidden ones. The zone I play from moves down to the hand.
+      const faceUp = msg.myFaceUp || [];
+      const fdIds = msg.myFaceDownIds || [];
+      const inHand = msg.phase === 'play' && zone !== 'hand';
+      const tableEl = shEl('shTableCards');
+      tcPhoneOwn(tableEl, inHand ? [] : faceUp, inHand && zone === 'faceDown' ? 0 : fdIds.length, c => ({
+        selected: swapping && state.shSwapSelected.faceUp === c.id,
+        className: swapping && state.shSwapSelected.hand ? 'tc-swap-target' : '',
+      }));
+      attachHandGestures(tableEl, {
+        onTap: id => { if (state.shLastMsg && state.shLastMsg.phase === 'swap') shSwapSelect('faceUp', id); },
+      });
+      const stacked = renderShTools(msg, zone, myTurn);
+      tcPhoneFit(section);
+
+      // The hand: whatever zone I play from
+      const rackCards = msg.phase === 'swap' || zone === 'hand' ? (msg.myHand || []) : zone === 'faceUp' ? faceUp : [];
+      const sortMode = state.shSortMode || 'rank';
+      // "rank" in Palace: low to high, with the 2s and 10s (they play on anything) kept last.
+      let ordered = orderHand(rackCards, sortMode === 'rank' ? 'palace' : sortMode, state.shOrder);
+      const myHand = msg.myHand || [];
+      const arrivals = tcTrackArrivals('sh', myHand, msg.phase === 'play' ? 'play' : null);
+      let cardOpts = (c, group) => ({
+        selected: (group || [c]).some(g => state.shSelectedCards.includes(g.id)),
+        dim: myTurn && !canPlayCard(c.rank, msg.pileTopRank, pileCount),
+        ...tcArrivalOpts(arrivals, c, group),
+        // After a big pick-up nearly every card is new: marking them all says nothing.
+        ...(arrivals.t.fresh.size > 6 ? { isNew: false } : {}),
+      });
+      if (msg.phase === 'swap') cardOpts = c => ({ selected: state.shSwapSelected.hand === c.id });
+      if (msg.phase === 'play' && zone === 'faceDown') {
+        ordered = fdIds.map(id => ({ id }));
+        cardOpts = c => ({ facedown: true, selected: state.shSelectedCards.includes(c.id) });
+      }
+      const handEl = shEl('shHand');
+      const place = (msg.finishOrder || []).indexOf(state.playerId);
+      tcPhoneHand(handEl, ordered, {
+        cardOpts, stack: stacked,
+        emptyText: msg.phase === 'finished' ? 'Game over' : place >= 0 ? '🏆 You are out: #' + (place + 1) + '. Enjoy the show!' : 'No cards left',
+        gestures: {
+          onTap: id => shTapCard(id),
+          onPlay: (id, flick) => shSwipePlay(id, flick),
+          onReorder: (id, targetId) => {
+            state.shOrder = tcMoveId(ordered.map(c => c.id), id, targetId);
+            state.shSortMode = 'custom';
+            renderShitheadState(state.shLastMsg);
+          },
+        },
+      });
+      tcSetCta('shCta', shCtaState(msg, state.shSelectedCards));
+
+      // What just happened, on top of the picture that is now drawn
+      const pileStack = shEl('shPileStack');
       if (freshEvent && ev.kind === 'play' && ev.by !== state.playerId) {
         const top = pileStack.querySelector('.tc-pile-top');
         if (top) top.classList.add('tc-land');
       }
-      if (freshEvent && msg.phase === 'play') {
-        const actor = ev.by === state.playerId ? 'You' : tcName(ev.by, msg);
-        if (ev.kind === 'burn') {
-          shShowBurn(ev);
-        } else if (ev.kind === 'pickup') {
-          shFlashWell('shPileWell', '← ' + actor + ' picked up ' + tcNum(ev.count), 'shPileDrawTimer');
-          if (ev.by !== state.playerId) showToast('😬 ' + actor + ' picked up ' + tcNum(ev.count) + ' card' + (ev.count === 1 ? '' : 's') + '!', 'info');
-        } else if (ev.kind === 'blind-miss') {
-          const missCard = (ev.cards || [])[0];
-          const cardTxt = missCard ? tcCardShort(missCard) + ' ' : '';
-          shFlashWell('shPileWell', '🫣 ' + actor + ' missed (' + tcNum(ev.count) + ')', 'shPileDrawTimer');
-          if (ev.by !== state.playerId) showToast('🫣 ' + actor + ' flipped ' + cardTxt + 'blind & picked up ' + tcNum(ev.count) + '!', 'warning');
-          else showToast('🫣 Blind flip ' + cardTxt + 'missed! Picked up ' + tcNum(ev.count), 'warning');
-        }
-        if (prevDrawCount != null && msg.drawPileCount < prevDrawCount) {
-          shFlashWell('shDrawWell', '← ' + actor + ' drew ' + (prevDrawCount - msg.drawPileCount), 'shDeckDrawTimer');
-        }
-        if (ev.by !== state.playerId) {
-          if (ev.kind === 'burn' || ev.kind === 'blind-miss') {
-            if (navigator.vibrate) navigator.vibrate([40, 50, 80]);
-          } else if (ev.kind === 'pickup') {
-            if (navigator.vibrate) navigator.vibrate(30);
-          }
-        }
+      const finishOrder = msg.finishOrder || [];
+      if (freshEvent && msg.phase === 'play' && state.shPrevPhase) shTellEvent(ev, msg);
+      if (msg.phase === 'play' && state.shPrevPhase) shTellFinishes(finishOrder.slice(state.shPrevFinishCount || 0), finishOrder, msg);
+      if (msg.phase === 'finished' && state.shPrevPhase !== 'finished' && navigator.vibrate) navigator.vibrate([40, 50, 80]);
+      if (msg.phase === 'swap' && state.shPrevPhase !== 'swap') {
+        tcPhoneDeal(section, shEl('shDrawStack'));
       }
-      if (msg.phase === 'play' && finishOrder.length > prevFinishCount) {
-        for (const id of finishOrder.slice(prevFinishCount)) {
-          const place = finishOrder.indexOf(id) + 1;
-          if (id === state.playerId) {
-            showToast('🏆 You finished #' + place + '!', 'success');
-            if (navigator.vibrate) navigator.vibrate([40, 50, 80]);
-          } else {
-            showToast('🏆 ' + tcName(id, msg) + ' is out #' + place + '!', 'info');
-          }
-        }
-      }
-      if (msg.phase === 'finished' && prevPhase !== 'finished' && navigator.vibrate) {
-        navigator.vibrate([40, 50, 80]);
-      }
-      state.shPrevDrawCount = msg.phase === 'swap' ? null : msg.drawPileCount;
       state.shPrevFinishCount = msg.phase === 'swap' ? 0 : finishOrder.length;
       state.shPrevPhase = msg.phase;
-      document.getElementById('shLog').innerHTML = msg.phase === 'play'
-        ? renderMoveLog(state.shLog, { name: id => (id === state.playerId ? 'You' : tcName(id, msg)), avatar: id => tcAvatar(id), max: 3 })
-        : '';
-      document.getElementById('shPileCount').textContent = pileCount + (pileCount === 1 ? ' card' : ' cards');
-      document.getElementById('shPileWell').classList.toggle('tc-well-active', myTurn && state.shSelectedCards.length > 0);
-      const ruleEl = document.getElementById('shRule');
-      if (msg.phase === 'finished') {
-        const winnerId = finishOrder[0];
-        const loserId = msg.loser || (msg.players || []).map(p => p.playerId).find(id => !finishOrder.includes(id));
-        let banner = '';
-        if (state.playerId === loserId) {
-          banner = '<div class="tc-knock-banner tc-knock-banner-undercut">💩 You keep the palace!</div>';
-        } else if (state.playerId === winnerId) {
-          banner = '<div class="tc-knock-banner tc-knock-banner-gin">🏆 You won the game!</div>';
-        } else if (loserId) {
-          banner = '<div class="tc-knock-banner">💩 ' + escapeHtml(tcName(loserId, msg)) + ' keeps the palace!</div>';
-        }
-        ruleEl.innerHTML = banner + '<div>' + escapeHtml(shStandingsText(msg)) + '</div>';
-      } else {
-        if (msg.phase === 'swap') {
-          if (msg.swapConfirmed && msg.swapConfirmed[state.playerId]) {
-            ruleEl.textContent = 'Swaps locked in! Waiting for others — tap Ready below to change.';
-          } else if (state.shSwapSelected.hand) {
-            ruleEl.textContent = 'Now tap a glowing face-up card below to complete the swap.';
-          } else if (state.shSwapSelected.faceUp) {
-            ruleEl.textContent = 'Now tap a card in your hand to swap into that slot.';
-          } else {
-            ruleEl.textContent = 'Tap a hand card, then a face-up card, to swap them. 2, 10 and A are strong face-up.';
-          }
-        } else {
-          ruleEl.textContent = shRuleBannerText(msg.pileTopRank, pileCount);
-        }
-      }
 
-      // My table cards (face-up / face-down) above the hand
-      const faceUp = msg.myFaceUp || [];
-      const fdIds = msg.myFaceDownIds || [];
-      const swapHighlightFaceUp = msg.phase === 'swap' && !(msg.swapConfirmed || {})[state.playerId] && !!state.shSwapSelected.hand;
-      let table = '';
-      if (msg.phase === 'swap' || zone === 'hand') {
-        table += '<div class="tc-table-group"><span class="tc-group-label">Face up</span><div class="tc-row">' +
-          (faceUp.length ? faceUp.map(c => renderTableCard(c, {
-            size: 'md',
-            selected: msg.phase === 'swap' && state.shSwapSelected.faceUp === c.id,
-            className: swapHighlightFaceUp ? 'tc-swap-target' : '',
-            dim: msg.phase !== 'swap',
-          })).join('') : '<span class="tc-group-label">none</span>') + '</div></div>';
-      }
-      if (zone !== 'faceDown' && fdIds.length) {
-        table += '<div class="tc-table-group"><span class="tc-group-label">Face down</span><div class="tc-row">' +
-          fdIds.map(() => renderTableCard(null, { size: 'sm', facedown: true, dataId: '' })).join('') + '</div></div>';
-      }
-      const tableEl = document.getElementById('shTableCards');
-      tableEl.innerHTML = table;
-      attachHandGestures(tableEl, {
-        onTap: id => { if (state.shLastMsg && state.shLastMsg.phase === 'swap') shSwapSelect('faceUp', id); },
-      });
-
-      // The rack: whatever zone I play from
-      let rackCards = [];
-      if (msg.phase === 'swap' || zone === 'hand') rackCards = msg.myHand || [];
-      else if (zone === 'faceUp') rackCards = faceUp;
-      const sortMode = state.shSortMode || 'rank';
-      // "rank" in Palace: low to high, with the 2s and 10s (they play on anything) kept last.
-      let ordered = orderHand(rackCards, sortMode === 'rank' ? 'palace' : sortMode, state.shOrder);
-      // A big hand (after a pickup) stacks same ranks: Palace plays them together anyway.
-      const stackable = msg.phase === 'play' && zone === 'hand' && shHasStacks(rackCards);
-      const stacked = stackable && !state.shSplitStacks;
-      state.shStacked = stacked;
-      const myHand = msg.myHand || [];
-      const arrivals = tcTrackArrivals('sh', myHand, msg.phase === 'play' ? 'play' : null);
-      let rackOpts;
-      if (msg.phase === 'swap') {
-        rackOpts = c => ({ selected: state.shSwapSelected.hand === c.id });
-      } else {
-        rackOpts = (c, group) => ({
-          selected: (group || [c]).some(g => state.shSelectedCards.includes(g.id)),
-          dim: myTurn && !canPlayCard(c.rank, msg.pileTopRank, pileCount),
-          ...tcArrivalOpts(arrivals, c, group),
-        });
-      }
-      if (msg.phase === 'play' && zone === 'faceDown') {
-        ordered = fdIds.map(id => ({ id }));
-        rackOpts = c => ({ facedown: true, selected: state.shSelectedCards.includes(c.id) });
-      }
-      const handEl = document.getElementById('shHand');
-      tcFlipHand(handEl, () => {
-        handEl.innerHTML = renderHandRack(ordered, {
-          layout: tcLayout(), width: tcHandWidth('shHand'), cardW: tcHandCardW('shHand'), cardOpts: rackOpts,
-          stack: stacked,
-          emptyText: msg.phase === 'finished' ? 'Game over' : 'No cards left',
-        });
-      });
-      attachHandGestures(handEl, {
-        peek: true,
-        onTap: id => shTapCard(id),
-        onPlay: (id, flick) => shSwipePlay(id, flick),
-        onReorder: (id, targetId) => {
-          state.shOrder = tcMoveId(ordered.map(c => c.id), id, targetId);
-          state.shSortMode = 'custom';
-          renderShitheadState(state.shLastMsg);
-        },
-      });
-
-      // Thumb button and action bar
-      tcSetCta('shCta', shCtaState(msg, state.shSelectedCards));
-      document.getElementById('shLayoutBtn').textContent = tcLayout() === 'fan' ? 'Fan' : '2-Row';
-      document.getElementById('shSortBtn').textContent = 'Sort: ' + (sortMode === 'custom' ? 'mine ↺' : sortMode);
-      const stackBtn = document.getElementById('shStackBtn');
-      stackBtn.hidden = !stackable;
-      stackBtn.textContent = state.shSplitStacks ? 'Stack' : 'Split stacks';
-      tcSyncColoursBtn('shColoursBtn');
-      const pickUp = document.getElementById('shPickUpBtn');
-      pickUp.hidden = msg.phase !== 'play';
-      pickUp.disabled = !myTurn || pileCount === 0;
-      pickUp.textContent = 'Pick up' + (pileCount ? ' (' + pileCount + ')' : '');
-      updateShSelectionAssistUI();
-      tcSqueeze('shitheadSection');
-      shFitLog();
       const fromPile = ev && (ev.kind === 'pickup' || ev.kind === 'blind-miss');
       // A card drawn to replace the one I threw waits until that one has landed on the pile.
-      tcLaunchArrivals(arrivals, myHand, fromPile ? pileStack : document.getElementById('shDrawStack'), handEl, { delay: tcThrowsLandIn() });
+      tcLaunchArrivals(arrivals, myHand, fromPile ? pileStack : shEl('shDrawStack'), handEl, { delay: tcThrowsLandIn() });
     }
 
-    /** The hand is pinned to the bottom: drop the oldest log lines until none sit under it. */
-    function shFitLog() {
-      const logEl = document.getElementById('shLog');
-      const zone = document.querySelector('#shitheadSection .tc-hand-zone');
-      if (!logEl || !zone) return;
-      const items = Array.from(logEl.querySelectorAll('.tc-log-item'));
-      // The latest move always stays; older lines only when there is room.
-      while (items.length > 1 && logEl.getBoundingClientRect().bottom > zone.getBoundingClientRect().top + 8) {
-        items.pop().remove();
-      }
+    /** Tools and extra moves beside my table cards. Returns whether same ranks are stacked. */
+    function renderShTools(msg, zone, myTurn) {
+      const sortMode = state.shSortMode || 'rank';
+      tcPhoneTools({ sort: 'shSortBtn', layout: 'shLayoutBtn', colours: 'shColoursBtn' }, sortMode === 'custom' ? 'Mine' : sortMode === 'suit' ? 'Suit' : 'Rank');
+      // A big hand (after a pickup) stacks same ranks: Palace plays them together anyway.
+      const stackable = msg.phase === 'play' && zone === 'hand' && shHasStacks(msg.myHand);
+      state.shStacked = stackable && !state.shSplitStacks;
+      tcPhoneTool('shStackBtn', 'stack', state.shSplitStacks ? 'Stack' : 'Split', state.shSplitStacks ? 'Stack same ranks' : 'Show every card');
+      shEl('shStackBtn').hidden = !stackable;
+      const pileCount = msg.pileCount || 0;
+      const pickUp = shEl('shPickUpBtn');
+      // When picking up is the only move, the main button says so already.
+      pickUp.hidden = !myTurn || !pileCount || shCtaState(msg, state.shSelectedCards).action === 'pickUpPile';
+      pickUp.textContent = 'Pick up ' + pileCount;
+      updateShSelectionAssistUI();
+      return state.shStacked;
     }
 
     function shTapCard(id) {
@@ -381,7 +332,7 @@
       if (!card) return;
       if (msg.isMyTurn && !canPlayCard(card.rank, msg.pileTopRank, msg.pileCount || 0)) {
         tcShake(handEl, id);
-        showToast(shRuleBannerText(msg.pileTopRank, msg.pileCount || 0), 'info');
+        tcPhoneNudge(shEl('shRule'));
         return;
       }
       if (state.shStacked) {
@@ -411,8 +362,8 @@
       const card = cards.find(c => c.id === id);
       if (!card) return;
       if (!canPlayCard(card.rank, msg.pileTopRank, msg.pileCount || 0)) {
-        tcShake(document.getElementById('shHand'), id);
-        showToast(shRuleBannerText(msg.pileTopRank, msg.pileCount || 0), 'info');
+        tcShake(shEl('shHand'), id);
+        tcPhoneNudge(shEl('shRule'));
         return;
       }
       const sameRank = state.shStacked
@@ -436,6 +387,7 @@
       else if (action === 'playCards') playSelectedCards();
       else if (action === 'playFaceDown') shPlayFaceDown(state.shSelectedCards[0]);
       else if (action === 'pickUpPile') pickUpPile();
+      else if (action === 'toLobby') returnToLobby();
     }
 
     function shToggleLayout() {
@@ -504,7 +456,7 @@
       const same = cards.filter(c => c.rank === first.rank);
       if (same.length > 1 && state.shSelectedCards.length < same.length) {
         assist.innerHTML = '<button type="button" class="tc-btn tc-active" onclick="shSelectAllRank(' + tcNum(first.rank) + ')">All ' +
-          escapeHtml(tcRankLabel(first.rank)) + 's (×' + same.length + ')</button>';
+          same.length + ' × ' + escapeHtml(tcRankLabel(first.rank)) + '</button>';
       }
     }
 
@@ -528,7 +480,7 @@
         if (!el) return;
         const rect = (i === 0 && flick && flick.rect) ? flick.rect : el.getBoundingClientRect();
         const card = known.find(c => c.id === cid) || null;
-        if (card) tcThrowToPile(card, rect, document.getElementById('shPileStack'), flick || SH_TAP_FLICK, i);
+        if (card) tcThrowToPile(card, rect, document.getElementById('shPileStack'), flick || SH_TAP_FLICK, i, i < ids.length - 1);
         el.style.visibility = 'hidden';
       });
     }
@@ -568,30 +520,20 @@
     }
 
     function renderShOtherPlayers(msg) {
-      const container = document.getElementById('shOpps');
-      container.classList.add('tc-opps-seats');
       const finish = msg.finishOrder || [];
-      const others = (msg.players || []).filter(p => p.playerId !== state.playerId);
-      container.innerHTML = others.map(p => {
-        const turn = msg.phase === 'play' && p.playerId === msg.currentPlayer;
+      tcPhoneSeats(shEl('shOpps'), (msg.players || []).filter(p => p.playerId !== state.playerId).map(p => {
         const place = finish.indexOf(p.playerId);
         const out = p.isOut || place >= 0;
-        let tag = '';
-        if (msg.phase === 'swap') tag = (msg.swapConfirmed || {})[p.playerId] ? '✓ ready' : 'swapping…';
-        else if (out) tag = '✓ out' + (place >= 0 ? ' #' + (place + 1) : '');
-        else if (turn) tag = '▶ playing';
-        let row = '';
-        if (!out) {
-          row = '<span class="tc-opp-count" title="Cards in hand">' + renderCardChip(null) + '×' + tcNum(p.handCount) + '</span>' +
-            (p.faceUp || []).map(renderCardChip).join('') +
-            (p.faceDownCount ? '<span class="tc-opp-count tc-opp-blind" title="Face-down cards">+' + tcNum(p.faceDownCount) + '</span>' : '');
-        }
-        return '<div class="tc-opp' + (turn ? ' tc-opp-turn' : '') + (out ? ' tc-opp-out' : '') + '">' +
-          '<div class="tc-opp-head"><span class="tc-opp-name">' + escapeHtml(tcAvatar(p.playerId) + tcName(p.playerId, msg)) + '</span>' +
-          (tag ? '<span class="tc-opp-tag">' + escapeHtml(tag) + '</span>' : '') + '</div>' +
-          (row ? '<div class="tc-opp-row">' + row + '</div>' : '') +
-        '</div>';
-      }).join('');
+        const up = p.faceUp || [];
+        return {
+          name: tcName(p.playerId, msg), avatar: tcAvatar(p.playerId), out,
+          value: out ? '' : tcNum(p.handCount), cards: true,
+          turn: msg.phase === 'play' && p.playerId === msg.currentPlayer,
+          tag: msg.phase === 'swap' ? ((msg.swapConfirmed || {})[p.playerId] ? '✓ ready' : '') : out ? (place >= 0 ? 'Out #' + (place + 1) : 'Left') : '',
+          // Hidden cards only come into play when the open ones are gone, so one row says it all.
+          chips: up.length ? up : Array(Math.min(3, tcNum(p.faceDownCount))).fill(null), ranksOnly: true,
+        };
+      }));
     }
 
     function setShDecks(n) {
@@ -604,13 +546,14 @@
 
     SH.registerGame('shithead', {
       section: 'shitheadSection',
+      ownEnding: true,
       render(msg) {
         shMoveAnswered();
         renderShitheadState(msg);
         tcReleaseThrows(document.getElementById('shPileStack'));
       },
       redraw: shRedraw,
-      reset: shMoveAnswered,
+      reset() { shMoveAnswered(); state.shPrevPhase = null; state.shLog = []; },
       lobbyOptions(config) {
         return '<div class="grid grid-cols-3 gap-2">' + [1, 2, 4].map(n =>
           '<button onclick="setShDecks(' + n + ')" class="p-2.5 rounded-xl border-2 text-xs font-extrabold transition ' +

@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="/css/arcade-lobby.css">
   <link rel="stylesheet" href="/css/pot.css">
   <link rel="stylesheet" href="/css/table-cards.css">
+  <link rel="stylesheet" href="/css/card-phone.css">
   <link rel="stylesheet" href="/css/get-ready.css">
   <!-- game-styles -->
   <link rel="icon" type="image/svg+xml" href="/images/smallhours-icon.svg">
@@ -894,6 +895,8 @@
         // Render final state, then hold standings cleanly until player chooses Back to Lobby.
         // The game goes first: it may know the winner by a better name (a rival played by the TV).
         SH.game(state.gameType)?.render(msg);
+        // A game with ownEnding shows its places itself, with "Back to lobby" on its main button.
+        if (SH.game(state.gameType)?.ownEnding) return;
         if (msg.winner && !wasOver) {
           const wName = (state.playerNames && state.playerNames[msg.winner]) || 'Winner';
           showToast(wName + ' wins!', 'success');

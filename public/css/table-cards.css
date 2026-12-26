@@ -120,7 +120,7 @@
   transform: translateY(-14px);
   box-shadow: 0 0 0 3px #ef4444, 0 10px 20px -4px rgba(239, 68, 68, 0.45) !important;
 }
-.tc-dim { opacity: 0.45; filter: saturate(0.6); }
+.tc-dim .tc-face::after, .tc-dim.tc-back::after { content: ''; position: absolute; inset: 0; z-index: 3; background: rgba(44, 62, 112, 0.32); pointer-events: none; } /* solid, only shaded */
 .tc-dragging {
   z-index: 999 !important;
   transition: box-shadow 0.12s ease !important;
@@ -742,7 +742,7 @@
 .tc-btn-colours .tc-dot-c { color: var(--tc-four-c); }
 .tc-btn-colours .tc-dot-d { color: var(--tc-four-d); }
 /* A lifted card is always shown at full strength, even when it cannot be played. */
-.tc-rack .tc-card.tc-peek.tc-dim { opacity: 1; filter: none; }
+.tc-rack .tc-card.tc-peek.tc-dim .tc-face::after { content: none; }
 
 /* Card back: the Smallhours mark (the fanned hand with the moon) on the deck's blue, as big
    as the card allows (the mark's own artboard has a margin, so the box runs past the frame). */
