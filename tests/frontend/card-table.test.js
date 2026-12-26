@@ -131,6 +131,10 @@ describe('the table is cheap for a TV', () => {
     expect(css.replace(/filter: none/g, '')).not.toMatch(/filter:/);
     for (const t of css.match(/transition:[^;]+/g)) expect(t).toMatch(/^transition: (none|(transform|opacity)\b)/);
   });
+  it('gives every card a layer that stays, with no soft shadow: a TV drops to half its frames without', () => {
+    expect(css).toMatch(/\n\.ct-card \{[^}]*will-change: transform/);
+    expect(css).toMatch(/\n\.ct \.tc-card \{[^}]*box-shadow: 0 calc\([^;]+?\) 0 rgba/);
+  });
   it('has its files on the TV page, in order', () => {
     const host = read('host.html');
     const at = ['table-cards.js', 'ai-stage.js', 'card-table-seats.js', 'card-table-cards.js', 'card-table-motion.js', 'card-table-light.js', 'card-table-robots.js', 'card-table-end.js', 'card-table.js'].map(f => host.indexOf('/js/' + f));
