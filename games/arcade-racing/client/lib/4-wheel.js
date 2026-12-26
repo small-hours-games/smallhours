@@ -10,12 +10,12 @@
   const STILL_S = 0.7;
   const near = a => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
-  /** Small turns steer gently, so the car can be placed; the last part comes quickly. */
+  /** Most of the steering comes early: half the turn is six tenths of the lock, so a corner needs no big arm movement. */
   function curve(angle, full) {
     const a = Math.abs(angle);
     if (a <= DEAD) return 0;
     const t = Math.min(1, (a - DEAD) / ((full || RANGE.first * RAD) - DEAD));
-    return Math.sign(angle) * (0.8 * t + 0.2 * t * t);
+    return Math.sign(angle) * (1.45 * t - 0.45 * t * t);
   }
 
   function createWheel() {
@@ -58,9 +58,10 @@
       }
     };
 
-    /** devicemotion: the turning speed around the axis out of the screen, degrees a second. */
+    /** devicemotion: the turning speed around the axis out of the screen, degrees a second. That is gamma: the
+     *  rates are named alpha, beta, gamma for x, y, z, unlike the angles of deviceorientation, where alpha is z. */
     w.spin = (e, now) => {
-      const rate = e.rotationRate && e.rotationRate.alpha;
+      const rate = e.rotationRate && e.rotationRate.gamma;
       if (rate == null || !Number.isFinite(rate)) return;
       const dt = gyroAt === null ? 0 : Math.min(0.05, now - gyroAt);
       gyroAt = now;

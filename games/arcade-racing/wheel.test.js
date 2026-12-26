@@ -12,10 +12,11 @@ function pose(turn, lean, side = 1) {
   const x = Math.cos(a) * flat, y = Math.sin(a) * flat, z = Math.sin(lean * RAD);
   return { beta: Math.asin(y) / RAD, gamma: Math.atan2(-x, z) / RAD };
 }
-/** angle(t) in degrees; gyro 1 as the standard says, -1 the other way round, 0 none. */
-function hold(wheel, seconds, angle, { lean = 30, side = 1, gyro = 1, from = 0 } = {}) {
+/** angle(t) in degrees; gyro 1 as the standard says (gamma is the axis out of the screen), -1 the other way round, 0 none.
+ *  rock(t): how fast hands tip the phone meanwhile, which phones report as alpha. */
+function hold(wheel, seconds, angle, { lean = 30, side = 1, gyro = 1, from = 0, rock = () => 0 } = {}) {
   for (let t = from; t < from + seconds; t += 1 / 60) {
-    if (gyro) wheel.spin({ rotationRate: { alpha: -gyro * (angle(t) - angle(t - 1 / 60)) * 60 } }, t);
+    if (gyro) wheel.spin({ rotationRate: { alpha: rock(t), beta: 0, gamma: -gyro * (angle(t) - angle(t - 1 / 60)) * 60 } }, t);
     wheel.orient(pose(angle(t), lean, side), t);
   }
 }
@@ -92,6 +93,16 @@ describe('the phone as a wheel', () => {
     hold(w, 1.2, () => 0);
     hold(w, 0.1, t => (t - 1.2) * 300, { from: 1.2 });
     expect(w.angle / RAD).toBeGreaterThan(22);
+  });
+  it('is not steered by tipping the phone', () => {
+    const w = createWheel();
+    hold(w, 1.2, () => 0);
+    for (let t = 1.2; t < 2.2; t += 0.05) { hold(w, 0.05, () => 0, { from: t, rock: () => 200 }); expect(Math.abs(w.steer())).toBeLessThan(0.02); }
+  });
+  it('gives more than half the steering for half the turn, and a little for a little', () => {
+    const full = 95 * RAD;
+    expect(curve(full / 2, full)).toBeGreaterThan(0.58);
+    expect(curve(8 * RAD, full)).toBeLessThan(0.12);
   });
   it('turns the page upright whatever the browser did', () => {
     expect(pageTurn(0, 1)).toBe(90);

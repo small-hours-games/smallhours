@@ -156,7 +156,7 @@
       const travel = car.u > 5 ? b.h + car.drift.angle * 0.62 + car.r * 0.05 : b.h;     // it looks into the turn
       let turn = travel - v.h;
       turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
-      v.h += turn * (1 - Math.exp(-dt * (car.u > 5 ? 15 : 6)));
+      v.h += turn * (1 - Math.exp(-dt * (car.u > 5 ? 22 : 6)));
       const fast = clamp(car.u / 58, 0, 1.15);
       // It falls back under power, comes closer under braking, and jumps back on a boost.
       const far = (split ? 6.6 : 5.9) + fast * 1.1 + clamp(car.ax * 0.05, -0.7, 0.8) + (car.boost > 0 ? 0.7 : 0);
