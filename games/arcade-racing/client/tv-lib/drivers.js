@@ -20,11 +20,15 @@
     racer: { at: [0, -0.06], open: true, stand: [0, 1.0, -0.12] },
     van: { at: [0.74, 0.42], belt: 0.95, roof: 1.74, lean: 0.62, floor: [[-1.75, 0.74, 0.95], [0, 0.8, 0.95], [1.4, 0.7, 0.95]], stand: [0.12, 2.06, -0.35], sill: [0.98, 0.99, 0.62] },
   };
-  const NEAR = 12, GONE = 60, HOP_S = 0.55, WHEEL_R = 0.19, STAND = 1, LIMBS = ['armL', 'armR', 'legL', 'legR'];
+  const NEAR = 12, GONE = 35, SMALL = 10, HOP_S = 0.55, WHEEL_R = 0.19, STAND = 1, LIMBS = ['armL', 'armR', 'legL', 'legR'];
   const COPIED = [['nor', 'normal'], ['tint', 'tint'], ['skin', 'skin'], ['matA', 'matA'], ['matB', 'matB']];
   const LEGS = /^(hips|leg|knee|foot|side\d|arm\d|flame)/, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-  let all = [], warm = false, round = 0;          // the drivers of this race; round: goes up when a race is left
+  /** Three or four players: small pictures, and every driver is drawn in each. They are posed less often, and
+   *  behind windows only those close by are drawn; an open car always shows who drives. */
+  const crowded = () => people > 2;
+
+  let all = [], warm = false, round = 0, people = 0;          // the drivers of this race; round: goes up when a race is left
 
   /** The avatar of a player, or a robot. */
   function nameOf(car) {
@@ -199,6 +203,7 @@
     const d = { car, who: nameOf(car), c: null, old: null, m: null, fits: {}, now: null, seat: null, look: null, near: 0, out: 0, since: 0, posed: false, steer: 0, lean: 0, push: 0, hit: 0, u: 0, tick: car.index || 0, V: Array.from({ length: 5 }, () => new THREE.Vector3()), Q: new THREE.Quaternion(), M: new THREE.Matrix4(), pose: { dt: 0, free: LIMBS, lookX: 0, lookY: 0, bump: 0, bumpZ: 1 }, glad: { dt: 0, mood: 'win', air: 0 } };
     const mine = round;
     all.push(d);
+    if (!car.bot) people += 1;
     window.SH.character.load(THREE, d.who, 0).then(kind => {
       if (mine !== round) return;                       // the race was left while the file came
       if (kind.fallback) { d.old = kind.create({ far: true }); d.old.group.visible = false; } else { d.c = kind.create({ far: true }); d.full = d.c.mesh.geometry; d.m = measure(d.c); }
@@ -241,8 +246,8 @@
     const { car } = d;
     if (!car.finished) return false;
     if (car.place === 1) return true;
-    const people = car.bot ? [] : all.filter(x => !x.car.bot);
-    return people.length > 1 && people.every(x => x === d || !x.car.finished || x.car.finished > car.finished);
+    const rivals = car.bot ? [] : all.filter(x => !x.car.bot);
+    return rivals.length > 1 && rivals.every(x => x === d || !x.car.finished || x.car.finished > car.finished);
   }
 
   function update(THREE, d, dt, car) {
@@ -256,8 +261,8 @@
     d.since += dt;
     if (dt > 0 && (d.u - car.u) / dt > 45 && d.hit < -0.6) d.hit = 0.05;                    // that was a wall
     d.u = car.u; d.hit -= dt;
-    // They take turns: a person is posed every second picture, a robot every third, both less often far away. The car itself moves in every one.
-    const every = d.near > GONE ? 30 : d.near > 25 ? 6 : car.bot ? 3 : 2;
+    // They take turns: a person is posed every second picture, a robot every third, both less often far away or in a crowd. The car itself moves in every one.
+    const every = d.near > (crowded() ? SMALL : GONE) ? 30 : d.near > 25 ? 6 : crowded() ? (car.bot ? 8 : 3) : car.bot ? 3 : 2;
     d.near = 999;                                            // view() finds the nearest camera again
     if (++d.tick % every && d.posed) return;
     d.posed = true;
@@ -313,17 +318,17 @@
     d.near = Math.min(d.near, far);
     if (d.out) { (d.old || d.c).group.visible = far < 140; return 0; }
     if (!d.c || !d.now) return 0;
-    const g = d.now.geometry, on = far < GONE;
+    const g = d.now.geometry, gone = crowded() && !d.now.S.open ? SMALL : GONE, on = far < gone;
     d.c.group.visible = on;
     if (!on) return 0;
-    if (far < NEAR) g.setDrawRange(0, d.now.near); else g.setDrawRange(d.now.near, d.now.far);
-    return clamp((GONE - far) / 15, 0, 1);
+    if (far < (crowded() ? 8 : NEAR)) g.setDrawRange(0, d.now.near); else g.setDrawRange(d.now.near, d.now.far);
+    return clamp((gone - far) / (gone / 4), 0, 1);
   }
 
   /** After the race. What is on the stage goes with the stage; the shapes for other cars that were tried on go here. */
   function close() {
     for (const d of all) for (const f of Object.values(d.fits)) if (d.c.mesh.geometry !== f.geometry) f.geometry.dispose();
-    all = []; warm = false; round += 1;
+    all = []; warm = false; round += 1; people = 0;
   }
 
   window.SH_RACE_DRIVERS = { preload, seat, close, SEATS, ROBOTS, get all() { return all; } };

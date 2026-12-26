@@ -3,6 +3,7 @@
 //   node scripts/characters/look.mjs fox out.jpg face        the face close up, from three sides, blinking, glad, sad
 //   node scripts/characters/look.mjs fox out.jpg pose        every pose large
 //   node scripts/characters/look.mjs fox,penguin,octopus out.jpg row      beside each other, from the front and from behind
+//   ... tv         with the lighter skin a TV gets
 //   ... saved      uses public/characters/<id>.bin instead of sculpting again
 // Needs a headless Chromium of Playwright (~/.cache/ms-playwright) and playwright-core (npx playwright once).
 import { createRequire } from 'node:module';
@@ -14,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { make } from './build.mjs';
 
 const [names, out, ...how] = process.argv.slice(2), PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../public');
-if (!names || !out) { console.log('node scripts/characters/look.mjs <id,id> <out.jpg> [face|pose|row] [saved]'); process.exit(1); }
+if (!names || !out) { console.log('node scripts/characters/look.mjs <id,id> <out.jpg> [face|pose|row] [tv] [saved]'); process.exit(1); }
 setTimeout(() => { console.log('took too long'); process.exit(1); }, 100000).unref();
 const t0 = Date.now(), ids = names.split(','), files = {};
 for (const id of ids) files[`/characters/${id}.bin`] = how.includes('saved') ? fs.readFileSync(path.join(PUBLIC, 'characters', id + '.bin')) : (await make(id, { log: console.log })).file;
@@ -26,7 +27,7 @@ const { chromium } = createRequire(pw + '/')(pw);
 const scripts = ['avatars', 'show-robots', 'avatar-3d', 'toon-3d', 'character-skin', 'character-3d', 'character-moves'].map(n => `<script src="/js/${n}.js"></script>`).join('');
 const server = http.createServer((q, r) => {
   const p = q.url.split('?')[0];
-  if (p === '/') { r.setHeader('content-type', 'text/html'); return r.end(`<body style="margin:0;background:#26314f"><script>var SH={}</script>${scripts}<canvas id="c"></canvas>`); }
+  if (p === '/') { r.setHeader('content-type', 'text/html'); return r.end(`<body style="margin:0;background:#26314f"><script>var SH=${how.includes('tv')?'{stage3d:{lowPower:true}}':'{}'}</script>${scripts}<canvas id="c"></canvas>`); }
   try { const f = files[p] || fs.readFileSync(PUBLIC + p); r.setHeader('content-type', p.endsWith('js') ? 'text/javascript' : 'application/octet-stream'); r.end(f); } catch { r.statusCode = 404; r.end(); }
 });
 await new Promise(done => server.listen(0, '127.0.0.1', done));
@@ -35,7 +36,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1680, height: 1000 } });
   page.on('pageerror', e => console.log('PAGE', e.message)); page.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.log('PAGE', m.text().slice(0, 1500)));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  await page.evaluate(draw, { ids, how: how.find(h => h !== 'saved') || 'sheet' });
+  await page.evaluate(draw, { ids, how: how.find(h => h !== 'saved' && h !== 'tv') || 'sheet' });
   await page.locator('#c').screenshot({ path: out, type: 'jpeg', quality: 90 });
 } finally { await browser.close(); server.close(); }
 console.log(out, ((Date.now() - t0) / 1000).toFixed(1) + ' s');

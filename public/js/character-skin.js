@@ -37,12 +37,8 @@
     ['eye',     { gloss: 0.06, sharp: 0.98, fuzz: 0.00, grain: 0.00, which: 3, warm: 0.20, glow: 0, mirror: 0.08 }],
   ];
 
-  var VERT = [
-    'attribute vec4 tint; attribute vec4 skin; attribute vec4 matA; attribute vec4 matB;',
-    'uniform vec4 uBones[' + MAX_BONES * 3 + ']; uniform highp vec3 uSun;',
-    'varying mediump vec4 vTint; varying mediump vec3 vN; varying vec3 vV; varying vec3 vAt; varying mediump vec3 vRest; varying mediump vec3 vSun; varying mediump vec4 vA; varying mediump vec4 vB;',
-    '#include <fog_pars_vertex>',
-    'void main() {',
+  // Where the bones bring a corner (wp, in the world) and its normal (N).
+  var BONES = [
     '  int a = int(skin.x) * 3, b = int(skin.y) * 3;',
     '  float w = skin.z / 255.0;',
     '  vec4 a0 = uBones[a], a1 = uBones[a + 1], a2 = uBones[a + 2], b0 = uBones[b], b1 = uBones[b + 1], b2 = uBones[b + 2];',
@@ -53,7 +49,17 @@
     '  vec4 p = vec4(p0, 1.0);',
     '  vec4 wp = modelMatrix * vec4(dot(a0, p), dot(a1, p), dot(a2, p), 1.0);',
     '  mat3 M = mat3(modelMatrix);',
-    '  vN = M * vec3(dot(a0.xyz, normal), dot(a1.xyz, normal), dot(a2.xyz, normal));',
+    '  vec3 N = M * vec3(dot(a0.xyz, normal), dot(a1.xyz, normal), dot(a2.xyz, normal));',
+  ].join('\n');
+
+  var VERT = [
+    'attribute vec4 tint; attribute vec4 skin; attribute vec4 matA; attribute vec4 matB;',
+    'uniform vec4 uBones[' + MAX_BONES * 3 + ']; uniform highp vec3 uSun;',
+    'varying mediump vec4 vTint; varying mediump vec3 vN; varying vec3 vV; varying vec3 vAt; varying mediump vec3 vRest; varying mediump vec3 vSun; varying mediump vec4 vA; varying mediump vec4 vB;',
+    '#include <fog_pars_vertex>',
+    'void main() {',
+    BONES,
+    '  vN = N;',
     // The sun as the skin sees it, before the bones moved it: relief from the picture then costs one dot product.
     '  vec3 sun = uSun * M;',
     '  vSun = a0.xyz * sun.x + a1.xyz * sun.y + a2.xyz * sun.z;',
@@ -67,13 +73,7 @@
     '}',
   ].join('\n');
 
-  // Half precision is enough for colours and twice as quick on a TV; places and the shine need more.
-  var FRAG = [
-    'precision mediump float; precision mediump sampler2DArray;',
-    'uniform highp vec3 uSun; uniform vec3 uRim; uniform float uFlash; uniform sampler2DArray uGrain;',
-    'uniform vec4 uLook; uniform vec4 uLid; uniform vec4 uEye; uniform vec3 uIris; uniform vec3 uLidColor;',
-    'varying mediump vec4 vTint; varying mediump vec3 vN; varying highp vec3 vV; varying highp vec3 vAt; varying mediump vec3 vRest; varying mediump vec3 vSun; varying mediump vec4 vA; varying mediump vec4 vB;',
-    '#include <fog_pars_fragment>',
+  var EYE = [
     // The eye: e runs from -1 to 1 over what can be seen of it, q from the middle of the iris. Sets the colour;
     // returns how much of it is eye, not lid. streak: the threads of the iris, from the same one read of the picture.
     'float eye(inout vec3 tint, vec2 e, vec2 q, float side, float streak) {',
@@ -100,6 +100,16 @@
     '  tint = mix(c, mix(skin, min(uLidColor * 0.14, vec3(0.035)), lash), lid);',
     '  return 1.0 - lid;',
     '}',
+  ].join('\n');
+
+  // Half precision is enough for colours and twice as quick on a TV; places and the shine need more.
+  var FRAG = [
+    'precision mediump float; precision mediump sampler2DArray;',
+    'uniform highp vec3 uSun; uniform vec3 uRim; uniform float uFlash; uniform sampler2DArray uGrain;',
+    'uniform vec4 uLook; uniform vec4 uLid; uniform vec4 uEye; uniform vec3 uIris; uniform vec3 uLidColor;',
+    'varying mediump vec4 vTint; varying mediump vec3 vN; varying highp vec3 vV; varying highp vec3 vAt; varying mediump vec3 vRest; varying mediump vec3 vSun; varying mediump vec4 vA; varying mediump vec4 vB;',
+    '#include <fog_pars_fragment>',
+    EYE,
     'void main() {',
     '  highp vec3 hn = normalize(vN), hv = normalize(vV);',
     '  vec3 n = hn, v = hv, tint = vTint.rgb;',
@@ -121,41 +131,104 @@
     '  float a = smoothstep(-0.16, 0.26, d), lit = a * 0.66 + smoothstep(0.36, 0.78, d) * 0.22;',
     '  vec3 light = mix(vec3(0.33, 0.31, 0.60), vec3(1.02, 0.97, 0.88), lit);',
     '  light += vec3(0.10, 0.12, 0.21) * (n.y * 0.5 + 0.5);',
-    '#ifndef LITE',
     '  light += vec3(0.13, 0.07, 0.10) * max(-n.y, 0.0);',
-    '#endif',
     '  light *= mix(vec3(0.34, 0.27, 0.48), vec3(1.0), ao);',
     '  light += vec3(0.30, 0.10, 0.03) * (vB.y * a * (1.0 - a) * 2.4);',                        // blood under the skin where light turns
     '  light = mix(light, max(light, vec3(0.62, 0.62, 0.80)), isEye);',
     '  vec3 c = tint * light * (1.0 + grain * 0.42 + pic.a * depth * 0.20);',
     // Light caught in the tips of the fur, more of it when the sun is behind.
     '  c += (tint * 0.60 + 0.09) * (vA.z * edge2 * (0.30 + 0.60 * lit + 0.55 * max(-dot(v, vec3(uSun)), 0.0)) * (1.0 + grain * 1.4) * ao);',
-    // On a TV only what shines pays for the shine, and it has no second, broad one.
-    '  float shine = 0.0;',
-    '#ifdef LITE',
-    '  if (wet > 0.06) {',
-    '#endif',
     '  highp float nh = max(dot(hn, normalize(uSun + hv)) + bump * 0.10, 0.0), s = mix(0.72, 0.995, vA.y);',
-    '  shine = smoothstep(s - (1.0 - s) * 0.9, s + (1.0 - s) * 0.5, nh);',
-    '#ifdef LITE',
-    '  }',
-    '#else',
+    '  float shine = smoothstep(s - (1.0 - s) * 0.9, s + (1.0 - s) * 0.5, nh);',
     '  float broad = nh * nh; broad *= broad;',
     '  shine += 0.30 * vA.x * broad * broad;',
-    '#endif',
     // A sky to mirror: a dark ground, a bright horizon, night above with a row of lamps.
     '  if (vB.z > 0.03) {',
     '  float up = 2.0 * nv * n.y - v.y + bump * 0.5;',
     '  vec3 sky = mix(vec3(0.09, 0.07, 0.17), mix(vec3(0.78, 0.84, 1.0), vec3(0.26, 0.30, 0.56), smoothstep(0.02, 0.62, up)), smoothstep(-0.16, 0.06, up));',
-    '#ifndef LITE',
     '  sky += 0.55 * smoothstep(0.10, 0.04, abs(up - 0.70));',
-    '#endif',
     '  c = mix(c, sky * mix(vec3(0.9), tint * 1.7, vB.z), vB.z * (0.35 + 0.65 * edge2) * (0.45 + 0.55 * ao));',
     '  }',
     '  c += vec3(0.95, 0.93, 0.88) * (wet * shine * (0.35 + 0.65 * lit) * (0.5 + 0.5 * ao));',
     '  float rim = smoothstep(0.54, 0.92, edge + grain * 0.30) * (0.30 + 0.70 * smoothstep(-0.4, 0.6, n.y)) * mix(0.35, 1.0, ao);',
     '  c += uRim * (rim * 0.74 * (1.0 - isEye * 0.7));',
     '  c = mix(c, tint * (1.62 - 0.55 * edge) + 0.05 * nv, step(0.995, vB.z)) + vec3(uFlash);',
+    '  gl_FragColor = vec4(c, 1.0);',
+    '  #include <fog_fragment>',
+    '  #include <colorspace_fragment>',
+    '}',
+  ].join('\n');
+
+  // The same skin for a TV, where the pixels cost and the corners do not (measured: with the shader above, characters took
+  // 5 to 8 frames a second in Tennis, Ping Pong and Racing). Light, rim, fur light and mirror are worked out per corner and handed
+  // over as two colours: what the skin's own colour is multiplied by (vMul) and what is added (vAdd). Per pixel are
+  // left the relief, the edge of the shine and the eyes. Change the look in both.
+  var VERT_TV = [
+    'attribute vec4 tint; attribute vec4 skin; attribute vec4 matA; attribute vec4 matB;',
+    'uniform vec4 uBones[' + MAX_BONES * 3 + ']; uniform highp vec3 uSun; uniform mediump vec3 uRim; uniform mediump float uFlash;',
+    'varying mediump vec4 vTint; varying mediump vec3 vMul; varying mediump vec3 vAdd; varying highp vec3 vPic; varying mediump vec2 vSun; varying mediump vec4 vShine;',
+    '#ifdef SEES',
+    'varying highp vec3 vV;',
+    '#endif',
+    '#include <fog_pars_vertex>',
+    'void main() {',
+    BONES,
+    '  vec3 n = normalize(N), away = cameraPosition - wp.xyz, v = normalize(away), sun = uSun * M, m = abs(normal);',
+    '#ifdef SEES',
+    '  vV = away;',
+    '#endif',
+    '  sun = a0.xyz * sun.x + a1.xyz * sun.y + a2.xyz * sun.z;',
+    '  bool lens = matB.w > 0.5, lamp = matB.z > 0.995;',
+    '  vec3 own = lens ? tint.rgb : pow(tint.rgb, vec3(2.2));',
+    '  vec2 uv = position.xy; vSun = sun.xy;',
+    '  if (m.y > 0.8) { uv = position.xz; vSun = sun.xz; } else if (m.x > m.z) { uv = position.zy; vSun = sun.zy; }',
+    '  vPic = vec3(uv * 2.2, matB.x * 6.375);',
+    '  float depth = matA.w * clamp(min(abs(m.y - 0.8), m.y > 0.8 ? 1.0 : abs(m.x - m.z)) * 9.0, 0.0, 1.0);',
+    '  float ao = tint.a, facing = dot(n, v), nv = max(facing, 0.0), edge = (1.0 - nv) * clamp(1.0 + facing * 5.0, 0.0, 1.0), edge2 = edge * edge;',
+    '  float d = dot(n, uSun) - (1.0 - ao) * 0.35, turned = smoothstep(-0.16, 0.26, d), lit = turned * 0.66 + smoothstep(0.36, 0.78, d) * 0.22;',
+    '  vec3 light = mix(vec3(0.33, 0.31, 0.60), vec3(1.02, 0.97, 0.88), lit) + vec3(0.10, 0.12, 0.21) * (n.y * 0.5 + 0.5) + vec3(0.13, 0.07, 0.10) * max(-n.y, 0.0);',
+    '  light = light * mix(vec3(0.34, 0.27, 0.48), vec3(1.0), ao) + vec3(0.30, 0.10, 0.03) * (matB.y * turned * (1.0 - turned) * 2.4);',
+    '  float fuzz = matA.z * edge2 * (0.30 + 0.60 * lit + 0.55 * max(-dot(v, uSun), 0.0)) * ao;',
+    '  vec3 mul = light + 0.60 * fuzz, add = vec3(0.09 * fuzz);',
+    '  if (matB.z > 0.03) {',
+    '    float up = 2.0 * nv * n.y - v.y, k = matB.z * (0.35 + 0.65 * edge2) * (0.45 + 0.55 * ao);',
+    '    vec3 sky = mix(vec3(0.09, 0.07, 0.17), mix(vec3(0.78, 0.84, 1.0), vec3(0.26, 0.30, 0.56), smoothstep(0.02, 0.62, up)), smoothstep(-0.16, 0.06, up));',
+    '    mul = mul * (1.0 - k) + sky * (1.7 * matB.z * k); add = add * (1.0 - k) + sky * (0.9 * (1.0 - matB.z) * k);',
+    '  }',
+    '  float rim = smoothstep(0.54, 0.92, edge) * (0.30 + 0.70 * smoothstep(-0.4, 0.6, n.y)) * mix(0.35, 1.0, ao);',
+    '  add += uRim * (rim * 0.74 * (lens ? 0.3 : 1.0));',
+    '  if (lamp) { mul = vec3(1.62 - 0.55 * edge); add = vec3(0.05 * nv); }',
+    '  vMul = mul; vAdd = add + vec3(uFlash); vTint = vec4(own, lamp ? 0.0 : depth);',
+    // The shine: how near this corner is to it, 0..1 from its edge to its middle; how bright; is this an eye, and which.
+    '  float s = mix(0.72, 0.995, matA.y), low = s - (1.0 - s) * 0.9;',
+    '  vShine = vec4((dot(n, normalize(uSun + v)) - low) / (1.4 * (1.0 - s)), lamp ? 0.0 : matA.x * (0.35 + 0.65 * lit) * (0.5 + 0.5 * ao), matB.w, 0.1 / (1.4 * (1.0 - s)));',
+    '  vec4 mvPosition = viewMatrix * wp;',
+    '  gl_Position = projectionMatrix * mvPosition;',
+    '  #include <fog_vertex>',
+    '}',
+  ].join('\n');
+
+  var FRAG_TV = [
+    'precision mediump float; precision mediump sampler2DArray;',
+    'uniform sampler2DArray uGrain; uniform vec4 uLook; uniform vec4 uLid; uniform vec4 uEye; uniform vec3 uIris; uniform vec3 uLidColor;',
+    'varying mediump vec4 vTint; varying mediump vec3 vMul; varying mediump vec3 vAdd; varying highp vec3 vPic; varying mediump vec2 vSun; varying mediump vec4 vShine;',
+    '#ifdef SEES',
+    'varying highp vec3 vV;',
+    '#endif',
+    '#include <fog_pars_fragment>',
+    EYE,
+    'void main() {',
+    '  vec4 pic = texture(uGrain, vPic) - 0.5;',
+    '  float bump = dot(pic.gb, vSun) * vTint.a, wet = vShine.y;',
+    '  vec3 tint = vTint.rgb, mul = vMul;',
+    '  if (vShine.z > 0.5) {',
+    '    float side = tint.b * 2.0 - 1.0; vec2 e = (tint.rg * 255.0 - 128.0) / 100.0, q = e - uLook.xy + vec2(uLook.w * side, 0.0); q.x *= uEye.w;',
+    '    float isEye = eye(tint, e, q, side, 0.0);',
+    '    mul = mix(mul, max(mul, vec3(0.62, 0.62, 0.80)), isEye); wet *= isEye;',
+    '  }',
+    '  vec3 c = tint * mul * (1.0 + (pic.r * 0.42 + pic.a * 0.20) * vTint.a + bump * 0.8) + vAdd;',
+    '  float k = clamp(vShine.x + bump * vShine.w, 0.0, 1.0);',
+    '  c += vec3(0.95, 0.93, 0.88) * (wet * k * k * (3.0 - 2.0 * k));',
     '  gl_FragColor = vec4(c, 1.0);',
     '  #include <fog_fragment>',
     '  #include <colorspace_fragment>',
@@ -251,8 +324,10 @@
   function material(THREE, o) {
     if (!grain) grain = grainPicture(THREE);
     o = o || {};
-    var more = o.more || {}, m = new THREE.ShaderMaterial({
-      vertexShader: extend(VERT, more.vertex), fragmentShader: extend(FRAG, more.fragment), fog: true, defines: SH.stage3d && SH.stage3d.lowPower ? { LITE: 1 } : {},
+    var more = o.more || {}, tv = SH.stage3d && SH.stage3d.lowPower, defines = tv ? { LITE: 1 } : {};
+    if (more.fragment && /\bvV\b/.test(more.fragment.main)) defines.SEES = 1;
+    var m = new THREE.ShaderMaterial({
+      vertexShader: extend(tv ? VERT_TV : VERT, more.vertex), fragmentShader: extend(tv ? FRAG_TV : FRAG, more.fragment), fog: true, defines: defines,
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
         uSun: { value: new THREE.Vector3(0.62, 0.7, 0.35).normalize() },
         uRim: { value: new THREE.Color(o.rim || '#9ccfff') },

@@ -551,8 +551,8 @@
   function model(id, color) {
     const key = `${id}|${color}`;
     if (!made.has(key)) {
-      const { tris, exhausts } = draw(id, color), far = draw(id, color, true).tris, head = list => list.filter(t => t.last === 2).length * 3;
-      made.set(key, { ...both(corners(inOrder(tris)), corners(inOrder(far))), exhausts, heads: [head(tris), head(far)] });
+      const { tris, exhausts } = draw(id, color), far = draw(id, color, true).tris, count = (list, k) => list.filter(t => t.last === k).length * 3;
+      made.set(key, { ...both(corners(inOrder(tris)), corners(inOrder(far))), exhausts, heads: [count(tris, 2), count(far, 2)], panes: count(tris, 1) });
     }
     return made.get(key);
   }
@@ -582,15 +582,25 @@
     }
     const m = shader(THREE, CAR_VERT, CAR_FRAG), brake = { value: 0 }, open = { value: 0 };
     m.uniforms.uPic = { value: pictures }; m.uniforms.uBrake = brake; m.uniforms.uOpen = open;
-    // Mixed with what is behind, but among the solid things: it must hide the smoke behind the car.
-    m.blending = THREE.CustomBlending; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor;
     m.map = pictures;                    // so that SH.stage3d.dispose frees it
     const mine = WHEELS[find(id).id], wheel = rack;
     let dressed = false;
     c.set(mine.rim);
     const rim = [c.r, c.g, c.b];
+    // Open windows are drawn by themselves, after everything solid. The car stays solid and early: blended as a whole, a TV
+    // painted the road and the sky behind it first, and one-player races fell from 59 to 45 frames a second.
+    const glass = new THREE.BufferGeometry(), clear = shader(THREE, CAR_VERT, CAR_FRAG);
+    for (const k in g.attributes) glass.setAttribute(k, g.attributes[k]);
+    glass.setIndex(g.index); glass.boundingSphere = g.boundingSphere;
+    glass.setDrawRange(a.near - a.heads[0] - a.panes, a.panes);
+    clear.uniforms = m.uniforms;
+    // Mixed with what is behind, but among the solid things: it must hide the smoke behind the car.
+    clear.blending = THREE.CustomBlending; clear.blendSrcAlpha = THREE.ZeroFactor; clear.blendDstAlpha = THREE.OneFactor;
+    const windows = new THREE.Mesh(glass, clear), body = new THREE.Mesh(g, m);
+    windows.visible = false;
+    body.add(windows);
     const look = {
-      body: new THREE.Mesh(g, m), exhausts, near: a.near, all: a.index.length, heads: a.heads, open, driver: false, drive: null, view: null,
+      body, windows, panes: a.panes, exhausts, near: a.near, all: a.index.length, heads: a.heads, open, driver: false, drive: null, view: null,
       update(dt, now) {
         look.drive?.(dt, now);
         brake.value += (Math.min(1, now.reverse ? 0 : now.brake * 1.3) - brake.value) * Math.min(1, dt * 18);
@@ -620,10 +630,11 @@
       const b = bodies[i], look = b.look;
       if (!look) continue;
       const dx = b.x - eye.x, dy = b.y - eye.y, dz = b.z - eye.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz), geometry = look.body.geometry, head = look.driver ? look.heads : NO_HEADS;
-      if (far > FAR) geometry.setDrawRange(look.near, look.all - look.near - head[1]); else geometry.setDrawRange(0, look.near - head[0]);
-      if (!look.view) continue;
-      look.open.value = look.view(far);
-      look.body.renderOrder = 6 - far * 1e-3;         // after the sky (5 and a bit), the farthest first: all of it can be behind a window
+      const open = look.view ? look.view(far) : 0, apart = open > 0 && far <= FAR && look.panes > 0;
+      if (far > FAR) geometry.setDrawRange(look.near, look.all - look.near - head[1]); else geometry.setDrawRange(0, look.near - head[0] - (apart ? look.panes : 0));
+      look.open.value = apart ? open : 0;
+      look.windows.visible = apart;
+      look.windows.renderOrder = 6 - far * 1e-3;         // after the sky (5 and a bit), the farthest first: all of it can be behind a window
     }
   }
 
