@@ -1,4 +1,5 @@
-/* Card table for Gin Rummy and Palace (phone + TV). Uses the Small Hours night
+/* Playing cards, piles, hands and buttons for phone and TV; the layouts of our own card games are in
+   card-phone.css and card-table.css. The rest serves games from others (src/games/api-card-client, games/_template). Uses the Small Hours night
    palette from light-lobby.css (--night, --night-panel, --night-line ...). */
 
 :root {
@@ -45,34 +46,8 @@
   overflow: hidden;
 }
 .tc-red .tc-face { color: var(--tc-red); fill: var(--tc-red); }
-.tc-idx {
-  position: absolute;
-  display: flex; flex-direction: column; align-items: center;
-  width: 1.45em; line-height: 1;
-}
-.tc-idx-tl { top: 0.32em; left: 0.18em; }
-.tc-idx-br { bottom: 0.32em; right: 0.18em; transform: rotate(180deg); }
 .tc-rank { font-weight: 800; font-size: 1.12em; letter-spacing: -0.06em; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
 .tc-idx-suit { width: 0.8em; height: 0.8em; margin-top: 0.1em; }
-.tc-center { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.tc-pip { width: 1.9em; height: 1.9em; opacity: 0.92; }
-.tc-court {
-  position: relative;
-  width: 2.6em; height: 3.5em;
-  border-radius: 0.5em;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  background: rgba(0, 0, 0, 0.025);
-  display: flex; align-items: center; justify-content: center;
-}
-.tc-court-suit { width: 1.7em; height: 1.7em; }
-.tc-court-name {
-  position: absolute; top: -0.55em; left: 50%; transform: translateX(-50%);
-  padding: 0 0.25em; border-radius: 0.2em;
-  background: #fbfdfb; color: var(--tc-black);
-  font: 700 0.36em/1.4 ui-monospace, 'JetBrains Mono', monospace; letter-spacing: 0.12em;
-  opacity: 0.75;
-}
-.tc-sm .tc-court-name, .tc-sm .tc-idx-br { display: none; }
 
 .tc-badge {
   position: absolute; top: 0.3em; right: 0.3em; z-index: 2;
@@ -189,19 +164,12 @@
   font: inherit;
   transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
-.tc-well.tc-well-active {
-  border-color: var(--tc-accent);
-  background: rgba(56, 189, 248, 0.1);
-  cursor: pointer;
-}
-.tc-well.tc-well-active:active { transform: scale(0.97); }
 .tc-well.tc-well-drawn {
   border-color: #facc15;
   background: rgba(250, 204, 21, 0.16);
   box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.45), 0 12px 26px -8px rgba(250, 204, 21, 0.55);
   animation: tc-well-pulse 0.9s ease-out;
 }
-.tc-well.tc-well-drawn .tc-well-hint { display: block; color: #fde68a; }
 @keyframes tc-well-pulse {
   0% { transform: scale(1.06); }
   50% { transform: scale(0.99); }
@@ -211,7 +179,6 @@
   font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
   color: var(--night-muted, #a9b6d3);
 }
-.tc-well-hint { font-size: 11px; font-weight: 700; color: var(--tc-accent); min-height: 14px; }
 .tc-count {
   font: 700 11px/1 ui-monospace, 'JetBrains Mono', monospace;
   padding: 3px 8px; border-radius: 999px;
@@ -227,24 +194,10 @@
   color: #fff; font-size: 12px; font-weight: 700;
   white-space: nowrap;
 }
-.tc-pill-turn { border-color: var(--tc-accent); box-shadow: 0 0 0 1px var(--tc-accent); }
-.tc-pill-out { border-color: var(--tc-set); color: #a7f3d0; }
 .tc-mono { font-family: ui-monospace, 'JetBrains Mono', monospace; }
 .tc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--night-muted, #a9b6d3); flex: 0 0 auto; }
 .tc-dot-live { background: #34d399; animation: tc-pulse 1.4s ease-in-out infinite; }
 @keyframes tc-pulse { 50% { opacity: 0.35; } }
-.tc-hud {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 6px 12px; border-radius: 999px;
-  background: rgba(19, 35, 74, 0.95);
-  border: 1px solid var(--night-line, #22335f);
-  font-size: 11px; color: #dce3f2;
-}
-.tc-hud b { font-family: ui-monospace, monospace; color: #fff; }
-.tc-hud i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; }
-.tc-hud .tc-sep { opacity: 0.3; }
-.tc-hud .tc-dw { color: var(--tc-run); }
-.tc-hud .tc-dw.tc-dw-ok { color: #34d399; }
 
 /* ---------- Phone screen ---------- */
 .tc-screen { color: #fff; }
@@ -258,12 +211,8 @@
 .tc-status { display: flex; align-items: center; gap: 7px; min-width: 0; font-weight: 700; }
 .tc-status span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-status.tc-my-turn { color: #a7f3d0; }
-.tc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .tc-opps { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; margin-bottom: 8px; scrollbar-width: none; }
 .tc-opps::-webkit-scrollbar { display: none; }
-.tc-opp-cards { display: inline-flex; gap: 2px; }
-.tc-opp-cards .tc-card { --tc-w: 20px; box-shadow: none; }
-.tc-opp-cards .tc-card .tc-face { border-width: 1px; }
 .tc-table {
   border-radius: 24px;
   border: 1px solid var(--night-line, #22335f);
@@ -277,13 +226,6 @@
   background: rgba(250, 204, 21, 0.12); border: 1px solid rgba(250, 204, 21, 0.35);
   color: #fde68a; font-size: 11.5px; font-weight: 700; text-align: center;
 }
-.tc-last { margin-top: 6px; text-align: center; font-size: 11.5px; color: var(--night-muted, #a9b6d3); }
-
-/* Table cards row (Palace face-up / face-down) */
-.tc-table-cards { display: flex; justify-content: center; gap: 14px; margin: 4px 0 12px; position: relative; z-index: 1; }
-.tc-table-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.tc-table-group > .tc-row { display: flex; gap: 4px; }
-.tc-group-label { font-size: 9.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--night-muted, #a9b6d3); }
 
 /* Hand zone pinned to the thumb area */
 .tc-hand-zone {
@@ -291,7 +233,6 @@
   margin: 0 -12px; padding: 6px 12px calc(10px + env(safe-area-inset-bottom));
   background: linear-gradient(to bottom, rgba(11, 21, 48, 0), rgba(11, 21, 48, 0.94) 22px);
 }
-.tc-hud-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; min-height: 32px; }
 .tc-cta {
   margin-left: auto;
   padding: 8px 16px; border-radius: 999px; border: 0;
@@ -330,38 +271,12 @@
 }
 .tc-btn:active { transform: scale(0.96); }
 .tc-btn:disabled { opacity: 0.35; box-shadow: none; }
-.tc-auto-next { margin: 8px 0 0; text-align: center; font-size: 13px; font-weight: 600; opacity: 0.8; }
 .tc-btn.tc-btn-lg { min-height: 54px; padding: 12px 18px; border-radius: 16px; font-size: 15px; }
-.tc-btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
 .tc-actionbar .tc-btn { min-height: 42px; padding: 8px 11px; border-radius: 12px; font-size: 12px; }
 .tc-btn.tc-active { background: rgba(56, 189, 248, 0.22); color: #e0f2fe; box-shadow: inset 0 0 0 1.5px rgba(56, 189, 248, 0.6); }
-.tc-btn-knock { background: rgba(245, 158, 11, 0.24); color: #fde68a; box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.55); font-weight: 800; }
-.tc-btn-gin { background: linear-gradient(180deg, #10b981 0%, #059669 100%); color: #fff; font-weight: 800; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 18px -6px rgba(16, 185, 129, 0.55); }
 .tc-btn-warn { background: linear-gradient(180deg, rgba(244, 63, 94, 0.28) 0%, rgba(225, 29, 72, 0.22) 100%); color: #ffe4e6; box-shadow: inset 0 0 0 1.5px rgba(251, 113, 133, 0.5); }
-.tc-btn-gold { background: linear-gradient(180deg, #facc15 0%, #eab308 100%); color: #0b1530; font-weight: 800; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 8px 18px -6px rgba(250, 204, 21, 0.55); }
 .tc-btn[hidden] { display: none; }
-
-/* Result sheet (Gin scoring) */
-.tc-sheet {
-  border-radius: 24px;
-  border: 1px solid var(--night-line-strong, #34467a);
-  background: var(--night-panel, #13234a);
-  padding: 14px 12px;
-  margin-bottom: 8px;
-  box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.7);
-}
 .tc-sheet-kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--night-muted, #a9b6d3); text-align: center; }
-.tc-sheet-title { font: 700 1.35rem/1.2 'Fredoka', 'Plus Jakarta Sans', sans-serif; text-align: center; margin: 2px 0 10px; }
-.tc-sheet-title.tc-good { color: #34d399; }
-.tc-sheet-title.tc-bad { color: #fb7185; }
-.tc-reveal { margin-top: 10px; }
-.tc-reveal-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: #dce3f2; margin-bottom: 6px; }
-.tc-meld-groups { display: flex; flex-wrap: wrap; gap: 8px; }
-.tc-meld-group { display: flex; gap: 2px; padding: 4px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); }
-.tc-meld-group .tc-card + .tc-card { margin-left: -14px; }
-.tc-deadwood-group { background: rgba(251, 113, 133, 0.08); }
-.tc-scoreline { display: flex; justify-content: center; gap: 14px; margin-top: 10px; font-size: 13px; }
-.tc-scoreline b { font-family: ui-monospace, monospace; font-size: 1.1em; }
 
 /* ---------- TV table (cosy late-night living-room feel) ---------- */
 .tc-tv {
@@ -389,7 +304,6 @@
   box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.55);
   font-size: 1.15rem; font-weight: 800;
 }
-.tc-tv-seats { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; }
 .tc-seat {
   min-width: 240px; max-width: 600px;
   padding: 14px 18px; border-radius: 26px;
@@ -414,29 +328,20 @@
   background: rgba(56, 189, 248, 0.16); color: #bae6fd; white-space: nowrap;
 }
 .tc-seat-tag.tc-tag-out { background: rgba(16, 185, 129, 0.18); color: #a7f3d0; }
-.tc-seat-tag.tc-tag-loser { background: rgba(251, 113, 133, 0.18); color: #fecdd3; }
 .tc-seat-stats { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--night-muted, #a9b6d3); font-weight: 700; }
-.tc-seat-score { font: 900 2.1rem/1 'Plus Jakarta Sans', sans-serif; color: #7dd3fc; }
 .tc-seat-cards { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
 .tc-fan { display: flex; align-items: flex-end; height: 70px; padding-left: 10px; }
 .tc-fan .tc-card { margin-left: -10px; }
 .tc-fan .tc-card:nth-child(odd) { transform: translateY(2px) rotate(-3deg); }
 .tc-fan .tc-card:nth-child(even) { transform: rotate(3deg); }
 .tc-fan-more { margin-left: 8px; font: 800 0.95rem/1 ui-monospace, monospace; color: #dce3f2; align-self: center; }
-.tc-mini-row { display: flex; gap: 4px; align-items: flex-end; }
 .tc-mini-label { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--night-muted, #a9b6d3); margin-bottom: 4px; }
 .tc-tv-center { display: flex; justify-content: center; align-items: center; gap: 56px; padding: 10px 0; }
 .tc-tv-side { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 420px; }
-.tc-tv-side .tc-rule, .tc-tv-side .tc-tv-banner { margin: 0; align-self: flex-start; }
+.tc-tv-side .tc-rule { margin: 0; align-self: flex-start; }
 .tc-tv-center .tc-well { padding: 14px 18px 16px; gap: 10px; border-radius: 26px; }
 .tc-tv-center .tc-well-label { font-size: 0.85rem; }
 .tc-tv-center .tc-count { font-size: 0.95rem; padding: 5px 12px; }
-.tc-tv-banner {
-  align-self: center;
-  padding: 10px 22px; border-radius: 999px;
-  background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35);
-  font-size: 1.15rem; font-weight: 800; color: #e0f2fe;
-}
 .tc-tv .tc-rule { font-size: 1rem; padding: 8px 18px; }
 .tc-tv-result {
   align-self: center; width: min(1100px, 100%);
@@ -445,9 +350,6 @@
   border: 1px solid var(--night-line-strong, #34467a);
   box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.8);
 }
-.tc-tv-result .tc-sheet-title { font-size: 2.2rem; margin-bottom: 16px; }
-.tc-tv-result .tc-reveal-head { font-size: 1.05rem; }
-.tc-tv-result .tc-meld-group .tc-card + .tc-card { margin-left: -22px; }
 .tc-knock-banner {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   margin: 0 auto 10px; width: fit-content; max-width: 100%;
@@ -458,27 +360,21 @@
   box-shadow: 0 10px 28px -8px rgba(250, 204, 21, 0.45);
 }
 .tc-knock-banner-gin { background: rgba(251, 146, 60, 0.22); border-color: #fb923c; color: #ffedd5; box-shadow: 0 10px 28px -8px rgba(251, 146, 60, 0.55); }
-.tc-knock-banner-undercut { background: rgba(251, 113, 133, 0.22); border-color: #fb7185; color: #ffe4e6; box-shadow: 0 10px 28px -8px rgba(251, 113, 133, 0.5); }
 .tc-tv-result .tc-knock-banner { font-size: 1.55rem; padding: 10px 28px; margin-bottom: 14px; }
-.tc-sheet-knock, .tc-tv-result.tc-result-pop { animation: tc-knock-pop 0.42s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.tc-tv-result.tc-result-pop { animation: tc-knock-pop 0.42s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
 @keyframes tc-knock-pop {
   from { opacity: 0; transform: scale(0.92) translateY(10px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
-.tc-standings { display: flex; flex-direction: column; gap: 8px; align-items: center; }
-.tc-standing { display: flex; align-items: center; gap: 12px; font-size: 1.3rem; font-weight: 800; }
-.tc-standing .tc-place { width: 2.2em; text-align: right; color: var(--night-muted, #a9b6d3); }
 .tc-tv-many { gap: 12px; padding: 16px 20px; }
-.tc-tv-many .tc-tv-seats { gap: 12px; }
 .tc-tv-many .tc-seat { min-width: 0; max-width: 470px; padding: 10px 14px; gap: 6px; }
 .tc-tv-many .tc-seat-name { font-size: 1.1rem; }
 .tc-tv-many .tc-tv-center { padding: 0; }
-.tc-ready-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 
 @media (prefers-reduced-motion: reduce) {
   .tc-card, .tc-seat, .tc-well, .tc-cta, .tc-btn { transition: none; }
   .tc-dot-live { animation: none; }
-  .tc-shake, .tc-well.tc-well-drawn, .tc-sheet-knock, .tc-tv-result.tc-result-pop { animation: none; }
+  .tc-shake, .tc-well.tc-well-drawn, .tc-tv-result.tc-result-pop { animation: none; }
 }
 
 /* ---------- Phone: fit the card table to the screen ----------
@@ -488,47 +384,26 @@
 .tc-screen.active { min-height: calc(100dvh - var(--tc-screen-top, 100px)); }
 .tc-screen .tc-hand-zone { margin-top: auto; }
 .tc-screen .tc-wells .tc-card { --tc-w: clamp(50px, 8.2vh, 76px); }
-.tc-screen .tc-table-cards { gap: 10px; }
-.tc-screen .tc-table-cards .tc-md { --tc-w: min(68px, calc((100vw - 64px) / 5)); }
-.tc-screen .tc-table-cards .tc-sm { --tc-w: min(44px, calc((100vw - 64px) / 7.7)); }
 @media (max-height: 760px) {
   .tc-screen .tc-table { padding: 8px 8px 6px; }
   .tc-screen .tc-well { padding: 6px 8px 8px; gap: 4px; }
-  .tc-screen .tc-well-hint { display: none; }
   .tc-screen .tc-wells .tc-card { --tc-w: clamp(46px, 7.4vh, 76px); }
-  .tc-screen .tc-table-cards { margin: 0 0 2px; }
-  .tc-screen .tc-table-cards .tc-md { --tc-w: min(68px, calc((100vw - 64px) / 5), 7vh); }
-  .tc-screen .tc-table-cards .tc-sm { --tc-w: min(44px, calc((100vw - 64px) / 7.7), 4.6vh); }
   .tc-screen .tc-hand-area { padding-top: 14px; min-height: 0; }
   .tc-screen .tc-rule { margin-top: 6px; padding: 4px 10px; font-size: 11px; }
-  .tc-screen .tc-last { margin-top: 3px; }
 }
 
 /* Layout rules above set display on these boxes, which would beat the hidden attribute:
    a hidden hand, HUD or action bar must really go (Gin's result sheet sits in their place). */
 .tc-screen [hidden] { display: none !important; }
-
 /* Squeeze levels, set by tcSqueeze() when the pinned hand zone would cover the piles.
    1: my face-up/face-down row and the gaps get smaller. */
-.tc-screen.tc-sq1 .tc-table-cards { gap: 8px; margin: 0; }
-.tc-screen.tc-sq1 .tc-table-cards .tc-md { --tc-w: min(46px, calc((100vw - 64px) / 6.4)); }
-.tc-screen.tc-sq1 .tc-table-cards .tc-sm { --tc-w: min(32px, calc((100vw - 64px) / 9)); }
-.tc-screen.tc-sq1 .tc-table-group { gap: 2px; }
 .tc-screen.tc-sq1 .tc-hand-area { padding-top: 10px; min-height: 0; }
-.tc-screen.tc-sq1 .tc-hud-row { min-height: 0; margin-bottom: 2px; }
-.tc-screen.tc-sq1 .tc-hud-row:empty, .tc-screen.tc-sq1 .tc-hud-row:has(> :only-child:empty) { display: none; }
 /* 2: opponents in one row you can swipe, smaller piles. */
-.tc-screen.tc-sq2 .tc-opps.tc-opps-seats {
-  display: flex; overflow-x: auto; scroll-snap-type: x proximity; margin-bottom: 6px;
-}
-.tc-screen.tc-sq2 .tc-opps-seats .tc-opp { flex: 0 0 auto; min-width: 128px; scroll-snap-align: start; padding: 4px 8px 5px; }
 .tc-screen.tc-sq2 .tc-wells .tc-card { --tc-w: clamp(38px, 5.8vh, 56px); }
 .tc-screen.tc-sq2 .tc-well { padding: 4px 8px 6px; gap: 3px; }
-.tc-screen.tc-sq2 .tc-well-hint { display: none; }
 .tc-screen.tc-sq2 .tc-table { padding: 6px 8px 6px; }
 .tc-screen.tc-sq2 .tc-rule { margin-top: 4px; padding: 3px 10px; font-size: 11px; }
 /* 3: the last few pixels: labels and the bars around the hand. */
-.tc-screen.tc-sq3 .tc-table-cards .tc-group-label, .tc-screen.tc-sq3 .tc-chips { display: none; }
 .tc-screen.tc-sq3 .tc-topbar { margin-bottom: 6px; padding: 5px 12px; }
 .tc-screen.tc-sq3 .tc-wells .tc-card { --tc-w: clamp(34px, 5vh, 48px); }
 .tc-screen.tc-sq3 .tc-actionbar { margin-top: 3px; padding: 4px; }
@@ -546,8 +421,7 @@
 .tc-tv-col .tc-seat-cards { flex-wrap: nowrap; flex-direction: column; align-items: flex-start; gap: 8px; }
 .tc-tv-mid { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .tc-tv-mid .tc-tv-side { align-items: center; max-width: 520px; }
-.tc-tv-mid .tc-tv-side .tc-rule, .tc-tv-mid .tc-tv-side .tc-tv-banner { align-self: center; text-align: center; }
-.tc-tv-mid .tc-tv-banner { text-align: center; max-width: 520px; }
+.tc-tv-mid .tc-tv-side .tc-rule { align-self: center; text-align: center; }
 .tc-tv-fit { min-height: 0; justify-content: center; flex: 0 0 auto; } /* natural height: tcFitTv measures it */
 .tc-tv-many .tc-tv-row { gap: 18px; }
 .tc-tv-many .tc-tv-col { gap: 10px; }
@@ -571,7 +445,6 @@
 .tc-await-land { visibility: hidden; }
 .tc-flight { position: fixed; z-index: 9999; pointer-events: none; will-change: transform, opacity; }
 .tc-flight .tc-card { box-shadow: var(--tc-elev-4); }
-.tc-flight-burn .tc-card { box-shadow: 0 0 34px 12px rgba(251, 146, 60, 0.85); }
 
 .tc-chip {
   display: inline-flex; align-items: center; gap: 1px;
@@ -593,16 +466,11 @@
 }
 .tc-log-item + .tc-log-item { opacity: 0.72; }
 .tc-log-new { color: #fff; border-color: rgba(56, 189, 248, 0.5); animation: tc-log-in 0.3s ease both; }
-.tc-log-burn.tc-log-new, .tc-log-gr-gin.tc-log-new, .tc-log-gr-big-gin.tc-log-new { border-color: rgba(251, 146, 60, 0.7); }
-.tc-log-gr-draw-discard.tc-log-new, .tc-log-gr-take-upcard.tc-log-new { border-color: rgba(250, 204, 21, 0.65); }
-.tc-log-gr-knock.tc-log-new, .tc-log-gr-undercut.tc-log-new { border-color: rgba(52, 211, 153, 0.7); }
-.tc-log-pickup .tc-log-text, .tc-log-blind-miss .tc-log-text, .tc-log-gr-undercut .tc-log-text { color: #fecdd3; }
+.tc-log-burn.tc-log-new { border-color: rgba(251, 146, 60, 0.7); }
+.tc-log-pickup .tc-log-text, .tc-log-blind-miss .tc-log-text { color: #fecdd3; }
 .tc-log-cards { display: inline-flex; gap: 3px; flex: 0 0 auto; }
 .tc-log-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes tc-log-in { from { opacity: 0; translate: 0 -6px; } }
-
-/* Phone: opponents as small seats with readable face-up cards */
-.tc-opps.tc-opps-seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; overflow: visible; }
 .tc-opp {
   display: flex; flex-direction: column; gap: 4px; min-width: 0;
   padding: 5px 9px 6px; border-radius: 14px;
@@ -610,15 +478,9 @@
   font-size: 12px; font-weight: 700; color: #fff;
 }
 .tc-opp-turn { border-color: var(--tc-accent); box-shadow: 0 0 0 1px var(--tc-accent), 0 6px 16px -6px rgba(56, 189, 248, 0.55); }
-.tc-opp-out { border-color: rgba(16, 185, 129, 0.6); color: #a7f3d0; }
 .tc-opp-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .tc-opp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-opp-tag { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; color: #7dd3fc; }
-.tc-opp-row { display: flex; align-items: center; gap: 3px; flex-wrap: nowrap; overflow: hidden; }
-.tc-opp-row .tc-chip { height: 20px; min-width: 24px; font-size: 12px; padding: 0 4px; }
-.tc-opp-row .tc-chip-back { min-width: 14px; padding: 0; }
-.tc-opp-blind { margin: 0 0 0 3px; color: var(--night-muted, #a9b6d3); }
-.tc-opp-count { display: inline-flex; align-items: center; gap: 3px; margin-right: 4px; font: 700 12px/1 ui-monospace, monospace; color: #dce3f2; }
 
 /* TV: an odd player out sits above the pile, so seats stay balanced */
 .tc-tv-top { display: flex; justify-content: center; }
@@ -627,7 +489,6 @@
 .tc-tv .tc-log-item { font-size: 1.05rem; padding: 8px 14px; border-radius: 16px; }
 .tc-tv .tc-chip { height: 30px; min-width: 34px; font-size: 18px; border-radius: 8px; }
 .tc-tv .tc-chip-suit { width: 15px; height: 15px; }
-.tc-tv-seat-chips { display: flex; gap: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
   .tc-pile-top.tc-land, .tc-top.tc-land, .tc-pile-top.tc-thud, .tc-log-new { animation: none; }
@@ -787,7 +648,6 @@
   }
 }
 .tc-pile-hot .tc-pile-top, .tc-stack-hot .tc-top { box-shadow: 0 0 0 3px #facc15, var(--tc-elev-2); }
-.tc-well.tc-well-active { border-color: #facc15; background: rgba(250, 204, 21, 0.08); }
 
 /* A calm hand: cards lift and sink at the same slow pace, without overshoot. */
 .tc-rack .tc-card { transition: transform 0.3s cubic-bezier(0.2, 0, 0.2, 1), box-shadow 0.3s ease, opacity 0.2s ease, filter 0.2s ease; }
@@ -806,7 +666,6 @@
   .tc-screen.tc-my-turn-glow { animation: none; }
   .tc-rack .tc-card.tc-new { animation: none; box-shadow: 0 0 0 4px var(--tc-accent), 0 0 24px 6px rgba(56, 189, 248, 0.7); }
 }
-
 
 /* ---------- Shared AI cast on TV (ai-stage.js + ai-robots.js) ---------- */
 .tc-seat-av.ai-seat-rig, .ai-seat-slot.ai-seat-rig {

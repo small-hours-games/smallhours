@@ -1,4 +1,5 @@
-// Card games on the TV: what every card game shares on top of table-cards.js.
+// The older TV card table (.tc-tv). Only the card games made over the API draw with it
+// (src/games/api-card-client/tv.js); all others use SH.cardTable (card-table.js).
 
     // Scale the card table so all of it fits the screen: smaller on a 720p TV,
     // bigger on 1080p. CSS zoom changes layout size (unlike transform), so the
@@ -20,7 +21,7 @@
       let left = Infinity;
       let right = -Infinity;
       for (const part of table.children) {
-        const expand = part.classList.contains('tc-tv-row') || part.classList.contains('th-tv-arena') || part.classList.contains('bj-tv-arena');
+        const expand = part.classList.contains('tc-tv-row');
         for (const el of expand ? part.children : [part]) {
           const r = el.getBoundingClientRect();
           left = Math.min(left, r.left);
@@ -36,7 +37,6 @@
     }
     window.addEventListener('resize', tcFitTv);
 
-    // ===== Card table on the TV (kit in /js/table-cards.js) =====
     // Four-colour suits are the default on the TV: read from across the room.
     if (typeof tcSetFourColour === 'function') tcSetFourColour(true);
     // Only shared fields are used here; per-player data never reaches host sockets.
@@ -57,19 +57,4 @@
         (opts.stats ? '<div class="tc-seat-stats">' + opts.stats + '</div>' : '') +
         (opts.cards ? '<div class="tc-seat-cards">' + opts.cards + '</div>' : '') +
       '</div>';
-    }
-
-    function tvRevealHtml(title, melds, deadwood, layoffs) {
-      let html = '<div class="tc-reveal"><div class="tc-reveal-head"><span>' + escapeHtml(title) + '</span>' +
-        '<span>Deadwood ' + (deadwood || []).reduce((s, c) => s + Math.min(10, tcNum(c.rank)), 0) + '</span></div><div class="tc-meld-groups">';
-      (melds || []).forEach(m => {
-        html += '<div class="tc-meld-group">' + (m.cards || []).map(c => renderTableCard(c, { size: 'md', meld: m.type === 'set' ? 'set' : 'run', dataId: '' })).join('') + '</div>';
-      });
-      if ((layoffs || []).length) {
-        html += '<div class="tc-meld-group">' + layoffs.map(c => renderTableCard(c, { size: 'md', badge: 'laid off', dataId: '' })).join('') + '</div>';
-      }
-      if ((deadwood || []).length) {
-        html += '<div class="tc-meld-group tc-deadwood-group">' + deadwood.map(c => renderTableCard(c, { size: 'md', dataId: '' })).join('') + '</div>';
-      }
-      return html + '</div></div>';
     }

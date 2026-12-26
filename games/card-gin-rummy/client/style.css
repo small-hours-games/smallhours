@@ -1,15 +1,69 @@
-/* Gin Rummy phone: green take buttons under the Stock and Discard piles. */
-.gr-well-col { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-/* Both piles the same height, so the two buttons line up. */
-.gr-well-col > .tc-well { flex: 1; }
-.gr-take-btn {
-  min-height: 40px; padding: 8px 12px; border-radius: 12px; font-size: 13px;
-  background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%); color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 18px -6px rgba(34, 197, 94, 0.6);
+/* ---------- TV: the hands laid open and the count in the middle (tv.js) ---------- */
+.gin-open :is(.ct-place-deck, .ct-place-pile, .ct-place-history), .gin-table:not(.gin-open) .ct-place-sum { display: none; }
+/* Sets and runs side by side where they fit; what is left over always gets a row of its own. */
+.gin-open .ct-lay { width: 100%; flex: 1; flex-flow: row wrap; align-items: flex-start; align-content: flex-start; justify-content: flex-start; gap: calc(16 * var(--s)); padding: calc(26 * var(--s)) 0 0 calc(28 * var(--s)); }
+.gin-open .is-mirror > .ct-lay { align-items: flex-start; justify-content: flex-end; padding: calc(26 * var(--s)) calc(28 * var(--s)) 0 0; }
+.gin-table:not(.gin-open) .ct-lay { padding: 0 calc(10 * var(--s)); }
+.gin-open .ct-lay::after { content: ''; order: 1; flex: 0 0 100%; height: 0; }
+.gin-open .is-dead { order: 2; margin-top: calc(14 * var(--s)); }
+.gin-open .is-dead::before {
+  content: attr(data-words); position: absolute; left: 0; bottom: calc(100% + 5 * var(--u)); white-space: nowrap;
+  font: 700 calc(23 * var(--u)) / 1 'Plus Jakarta Sans', system-ui, sans-serif; color: #dbe6ff;
 }
-/* Not takeable now: keep the space so the piles do not jump when the turn changes. */
-.gr-take-btn.gr-take-off { visibility: hidden; }
-/* Between hands the buttons take no room at all. */
-.gr-take-none .gr-take-btn { display: none; }
-.tc-screen.tc-sq2 .gr-take-btn { min-height: 34px; padding: 6px 10px; font-size: 12px; }
-.tc-screen.tc-sq2 .gr-well-col { gap: 5px; }
+.gin-open .is-mirror .is-dead::before { left: auto; right: 0; }
+/* Between two open hands there is less room: one line, a little smaller. */
+.gin-open .ct-line { max-width: calc(420 * var(--u)); font-size: calc(33 * var(--u) * var(--fit, 1)); }
+.gin-sum { width: calc(370 * var(--u)); text-align: center; font: 700 calc(25 * var(--u)) / 1.2 'Plus Jakarta Sans', system-ui, sans-serif; }
+.gin-sum p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 calc(32 * var(--u)) / 1.15 'Fredoka', system-ui, sans-serif; }
+.gin-sum strong { display: block; font: 700 calc(124 * var(--u)) / 1 'Fredoka', system-ui, sans-serif; color: var(--c); }
+.gin-sum ul { margin: calc(12 * var(--u)) 0 0; padding: calc(8 * var(--u)) calc(18 * var(--u)); list-style: none; border-radius: calc(16 * var(--u)); background: #081027; }
+.gin-sum li { display: flex; justify-content: space-between; gap: calc(12 * var(--u)); line-height: 1.4; }
+.gin-sum li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #dbe6ff; }
+.gin-sum li i { font-style: normal; }
+.gin-sum li b { font-variant-numeric: tabular-nums; }
+/* A card thrown on the pile passes over the deck. */
+.gin-table .ct-place-pile { z-index: 50; }
+/* The last moves in one line under the piles, below the words. */
+.gin-table .ct-place-history { flex-direction: row; order: 1; gap: calc(8 * var(--u)); margin-top: calc(14 * var(--u)); }
+.gin-table .ct-place-history .ct-move { margin: 0; }
+
+/* ---------- Phone: the count between two hands (phone.js) ---------- */
+/* The ring goes round the pile alone, not the room its button leaves. */
+#grDiscardWell.cp-hot::before { content: none; }
+#grDiscardWell.cp-hot .cp-stack { border-radius: 10px; outline: 3px solid var(--cp-game); outline-offset: 6px; }
+#grLoose .gin-low { color: #86efac; }
+#grScore { text-align: right; padding-right: 6px; }
+#grScore small { font: 700 13px/1 'Plus Jakarta Sans', system-ui, sans-serif; color: #dce3f2; }
+.gin-sheet { --gin-w: clamp(36px, 12.2vw, 52px); flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px; }
+.gin-sheet::before, .gin-sheet::after { content: ''; margin: auto; }   /* in the middle, and still scrolls from its top */
+.gin-sheet[hidden] { display: none; }
+.gin-sheet p { margin: 0; text-align: center; font-weight: 700; font-size: 14.5px; line-height: 1.25; }
+.gin-sheet .gin-title { font: 700 27px/1.1 'Fredoka', 'Plus Jakarta Sans', sans-serif; overflow-wrap: anywhere; }
+.gin-sheet .gin-title.gin-good { color: #86efac; }
+.gin-hands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.gin-hands section { min-width: 0; padding: 9px 11px 10px; border-radius: 15px; background: #0f1e47; }
+.gin-hands h4 { margin: 0 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
+.gin-groups { display: flex; flex-wrap: wrap; gap: 7px 11px; }
+.gin-group > div { display: flex; flex-wrap: wrap; row-gap: 5px; padding-left: calc(var(--gin-w) * 0.54); }
+.gin-group .tc-card { --tc-w: var(--gin-w); flex: none; margin-left: calc(var(--gin-w) * -0.54); }
+.gin-groups small { display: block; margin-top: 4px; font-size: 12px; line-height: 1; font-weight: 700; color: #dce3f2; }
+.gin-set .tc-card { box-shadow: 0 0 0 2px var(--tc-set); }
+.gin-run .tc-card { box-shadow: 0 0 0 2px var(--tc-run); }
+.gin-totals { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; font-weight: 700; color: #dce3f2; }
+.gin-totals b { font: 700 19px/1 'Fredoka', 'Plus Jakarta Sans', sans-serif; color: #fff; }
+@media (max-height: 740px) { .gin-sheet { gap: 6px; padding: 2px; } .gin-sheet .gin-title { font-size: 23px; } .gin-hands section { padding: 6px 9px 7px; }
+  .gin-sheet { --gin-w: 38px; }
+  .gin-hands h4 { margin-bottom: 5px; }
+  :is(.gin-set, .gin-run) small { display: none; }   /* the colour says it, and all four rows fit */
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .gin-sheet { --gin-w: 36px; gap: 4px; padding: 0 4px; }
+  .gin-sheet .gin-title { font-size: 20px; }
+  .gin-hands section { padding: 5px 9px 6px; }
+  .gin-hands h4 { margin-bottom: 5px; }
+}
+/* Take buttons beside the piles (short phones): one on each side, so the piles stay in the middle. */
+@media (max-height: 740px) and (orientation: portrait) {
+  #grStockWell { flex-direction: row-reverse; }
+  #grStockWell .cp-count { left: auto; right: 0; }
+}

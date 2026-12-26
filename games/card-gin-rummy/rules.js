@@ -748,6 +748,7 @@ function view(state, playerId) {
     cumulative: state.cumulative,
     scores: { ...(state.finalScores || state.cumulative) },
     boxes: state.boxes,
+    targetScore: state.config.targetScore,
     stockCount: state.stock.length,
     discardCount: state.discard.length,
     discardTop,

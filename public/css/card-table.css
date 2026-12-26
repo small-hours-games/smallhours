@@ -131,7 +131,10 @@
 .ct-card.is-lit .tc-card { box-shadow: 0 0 0 calc(4 * var(--u)) var(--c); }
 /* Laid down as less important, never see-through. */
 .ct-card.is-low .tc-face::after { content: ''; position: absolute; inset: 0; z-index: 3; background: rgba(20, 34, 80, 0.45); }
-.ct.is-undealt .ct-seat .ct-card { visibility: hidden; }
+/* Not dealt yet: too faint to see, but drawn, so the TV has every picture ready when the deal starts. */
+.ct.is-undealt .ct-seat .ct-card { opacity: 0.002; }
+/* "Get Ready" over a table: no blur, or a TV works out the whole table anew in every frame. */
+body:has(.ct) .round-countdown-overlay { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(8, 15, 38, 0.8); }
 .ct .tc-meld-set { box-shadow: 0 0 0 calc(3 * var(--u)) var(--tc-set); }
 .ct .tc-meld-run { box-shadow: 0 0 0 calc(3 * var(--u)) var(--tc-run); }
 .ct .tc-badge { display: none; }
@@ -142,6 +145,10 @@
 .ct-line { max-width: calc(620 * var(--u)); font: 600 calc(42 * var(--u) * var(--fit, 1)) / 1.1 'Fredoka', system-ui, sans-serif; text-align: center; white-space: nowrap; text-shadow: 0 calc(2 * var(--u)) calc(8 * var(--u)) rgba(3, 8, 28, 0.8); }
 .ct-line span { display: block; overflow: hidden; text-overflow: ellipsis; padding: 0 calc(4 * var(--u)); }
 .ct-line.is-flash { color: var(--c); }
+/* A long name gets the dots, the news after it stays whole (SH.cardTableWords). */
+.ct .ct-words-named { display: flex; justify-content: center; min-width: 0; }
+.ct-words-named b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
+.ct-words-named i { flex: none; font: inherit; white-space: pre; }
 .ct-rule { flex: none; display: flex; align-items: flex-end; justify-content: center; font-size: calc(26 * var(--u)); line-height: 1.2; font-weight: 700; color: #dbe6ff; white-space: nowrap; text-shadow: 0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(3, 8, 28, 0.8); }
 .ct-row { flex: none; display: flex; align-items: center; justify-content: center; gap: calc(30 * var(--m)); }
 .ct-row.is-centred { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
@@ -171,8 +178,10 @@
 .ct .tc-chip { min-width: calc(36 * var(--h, var(--u))); height: calc(34 * var(--h, var(--u))); padding: 0 calc(5 * var(--h, var(--u))); border-radius: calc(7 * var(--h, var(--u))); font-size: calc(23 * var(--h, var(--u))); gap: calc(1 * var(--h, var(--u))); }
 .ct .tc-chip + .tc-chip { margin-left: calc(-14 * var(--h, var(--u))); box-shadow: calc(-2 * var(--h, var(--u))) 0 calc(3 * var(--h, var(--u))) rgba(0, 0, 0, 0.35); }
 .ct .tc-chip-suit { width: 0.72em; height: 0.72em; }
-.ct-clock { display: none; align-items: center; gap: calc(10 * var(--u)); margin-top: calc(6 * var(--u)); }
-.ct-clock.is-on { display: flex; }
+/* The clock stands under the last line (above the first lies the logo), so a game with one needs mid.foot 86. */
+.ct-clock { display: none; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); align-items: center; gap: calc(10 * var(--u)); }
+.ct.is-timed .ct-clock { display: flex; }
+.ct.is-timed .ct-rule { align-items: flex-start; padding-top: calc(14 * var(--u)); }
 .ct-clock i { width: calc(260 * var(--u)); height: calc(9 * var(--u)); border-radius: 99px; background: var(--c); transform-origin: 0 50%; }
 .ct-clock b { min-width: 2ch; font: 700 calc(28 * var(--u)) / 1 'Fredoka', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .ct-clock.is-late b { color: #fb7185; }
@@ -181,17 +190,25 @@
 .ct-chip {
   display: inline-block; flex: none; width: calc(40 * var(--u)); height: calc(40 * var(--u)); border-radius: 50%;
   background: radial-gradient(circle, var(--chip, #e8364f) 0 38%, #fff 40% 46%, transparent 47%), repeating-conic-gradient(from -11deg, #fff 0 22deg, var(--chip, #e8364f) 22deg 60deg);
-  box-shadow: 0 calc(3 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.5);
+  box-shadow: 0 calc(3 * var(--u)) 0 rgba(3, 8, 28, 0.55);
 }
+/* Between two flights a chip is too faint to see but keeps its layer, like a card. */
+.ct-chip.is-fly { opacity: 0.002; will-change: transform, opacity; }
+/* Words that lie over cards get a layer of their own, or the TV paints one large one again at each move. */
+/* Not .ct-words: the clock in it is placed by .ct-mid. */
+.ct-count, .ct-place-history, .ct-rule, .ct-line { will-change: transform; }
 .ct-air { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 .ct-air > * { position: absolute; }
 .ct-bubble {
   padding: calc(6 * var(--u)) calc(16 * var(--u)) calc(7 * var(--u)); margin: calc(9 * var(--u)) 0; border-radius: calc(16 * var(--u)); background: #fffbeb; color: #0b1530; white-space: nowrap;
-  font: 700 calc(23 * var(--u)) / 1.2 'Plus Jakarta Sans', system-ui, sans-serif; box-shadow: 0 calc(5 * var(--u)) calc(14 * var(--u)) rgba(0, 0, 0, 0.45); transform-origin: 0 100%;
+  font: 700 calc(23 * var(--u)) / 1.2 'Plus Jakarta Sans', system-ui, sans-serif; box-shadow: 0 calc(3 * var(--u)) 0 rgba(0, 0, 0, 0.4); transform-origin: 0 100%;
 }
 .ct-bubble::after { content: ''; position: absolute; left: calc(20 * var(--u)); top: 100%; margin-top: -1px; border: calc(9 * var(--u)) solid transparent; border-bottom: 0; border-top-color: #fffbeb; }
 .ct-bubble.is-low::after { top: auto; bottom: 100%; margin: 0 0 -1px; border: calc(9 * var(--u)) solid transparent; border-top: 0; border-bottom-color: #fffbeb; }
 .ct-bubble.is-mirror::after { left: auto; right: calc(20 * var(--u)); }
+/* At the end of a row the tail points along it, at the robot. */
+.ct-bubble.is-side::after { inset: 50% 100% auto auto; margin: calc(-9 * var(--u)) -1px 0 0; border: calc(9 * var(--u)) solid transparent; border-left: 0; border-right-color: #fffbeb; }
+.ct-bubble.is-side.is-mirror::after { inset: 50% auto auto 100%; margin: calc(-9 * var(--u)) 0 0 -1px; border: calc(9 * var(--u)) solid transparent; border-right: 0; border-left-color: #fffbeb; }
 .ct-bubble.is-long { font-size: calc(19.5 * var(--u)); }
 /* Here robots speak beside their own name (card-table-robots.js), not over the cards. */
 body:has(.ct) > .ai-bubble { display: none; }
@@ -199,12 +216,33 @@ body:has(.ct) > .ai-bubble { display: none; }
 .ct-spark-ember { width: calc(15 * var(--u)); height: calc(15 * var(--u)); border-radius: 50%; background: #fbbf24; }
 .ct-spark-suit { width: calc(58 * var(--u)); height: calc(58 * var(--u)); fill: #38bdf8; }
 .ct-spark-suit.is-h { fill: #fb7185; } .ct-spark-suit.is-d { fill: #a78bfa; } .ct-spark-suit.is-c { fill: #facc15; }
-.ct-shout {
-  padding: calc(4 * var(--u)) calc(38 * var(--u)) calc(10 * var(--u)); border-radius: calc(26 * var(--u)); background: var(--c); color: #0b1530; white-space: nowrap;
-  font: 700 calc(104 * var(--u)) / 1.1 'Fredoka', system-ui, sans-serif; box-shadow: 0 calc(12 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, 0.55);
+
+/* A big moment (SH.cardTableMoments): one word and one ring of light, used again each time. */
+.ct-moment { --tone: #facc15; --ink: #0b1530; }
+.ct-word {
+  position: absolute; padding: calc(4 * var(--u)) calc(38 * var(--u)) calc(10 * var(--u)); border-radius: calc(26 * var(--u)); background: var(--tone); color: var(--ink); white-space: nowrap;
+  font: 700 calc(100 * var(--u)) / 1.1 'Fredoka', system-ui, sans-serif; box-shadow: 0 calc(7 * var(--u)) 0 rgba(3, 8, 28, 0.6); will-change: transform, opacity;
 }
-.ct-shout.is-burn { background: #f97316; color: #fff; }
-.ct-shout.is-bad { background: #e8364f; color: #fff; }
+.ct-ring {
+  position: absolute; width: calc(500 * var(--u)); height: calc(500 * var(--u)); border-radius: 50%; will-change: transform, opacity;
+  background: radial-gradient(closest-side, transparent 52%, var(--tone) 74%, #fff 80%, var(--tone) 86%, transparent 97%);
+}
+/* At a seat it is smaller, so the next player beside it stays in sight. */
+.ct-moment.is-small .ct-word { font-size: calc(52 * var(--u)); padding: calc(3 * var(--u)) calc(22 * var(--u)) calc(6 * var(--u)); border-radius: calc(18 * var(--u)); }
+.ct-moment.is-small .ct-ring { width: calc(360 * var(--u)); height: calc(360 * var(--u)); }
+.ct-moment.is-burn { --tone: #f97316; --ink: #fff; }
+.ct-moment.is-knock { --tone: #f4f7ff; }
+.ct-moment.is-allin { --tone: #e8364f; --ink: #fff; }
+.ct-moment.is-bust { --tone: #5b6b95; --ink: #fff; }
+.ct-spark-chip { --chip: #e8364f; width: calc(38 * var(--u)); height: calc(38 * var(--u)); border-radius: 50%; background: radial-gradient(circle, var(--chip) 0 38%, #fff 40% 46%, transparent 47%), repeating-conic-gradient(from -11deg, #fff 0 22deg, var(--chip) 22deg 60deg); }
+
+/* ---------- Chips by amount: a seat's bet, the pot ---------- */
+/* A whole pile is one layer: it is drawn again only when its amount changes. */
+.ct-cards.is-chips { will-change: transform; }
+.is-chips .ct-chip { position: absolute; left: 0; top: 0; width: var(--tc-w); height: var(--tc-w); box-shadow: 0 calc(var(--tc-w) * 0.1) 0 rgba(3, 8, 28, 0.55); }
+.ct-place.is-pot .ct-bed { display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: 0; }
+.ct-place.is-pot.is-none { visibility: hidden; }
+.is-pot .ct-count { position: static; min-width: 0; height: auto; padding: 0; border: 0; background: none; font-size: calc(44 * var(--u)); text-shadow: 0 calc(2 * var(--u)) 0 rgba(3, 8, 28, 0.8); }
 
 /* ---------- The ending ---------- */
 .ct.is-over .ct-mid, .ct.is-over .ct-seats, .ct.is-over .ct-beam { opacity: 0; transition: opacity 0.35s ease; }
@@ -215,10 +253,20 @@ body:has(.ct) > .ai-bubble { display: none; }
 .ct-winner .ct-av { width: calc(250 * var(--u)); height: calc(250 * var(--u)); background: radial-gradient(circle, #24407f 0 54%, #fff 55% 58%, transparent 59%), repeating-conic-gradient(from -11deg, #fff 0 22deg, var(--c) 22deg 60deg); }
 .ct-winner .ct-face { font-size: calc(130 * var(--u)); }
 .ct-crown { position: absolute; z-index: 3; top: 0; left: 50%; width: calc(170 * var(--u)); margin-left: calc(-85 * var(--u)); }
+/* A robot stands taller than its chip: the crown sits on its head, clear of the eyes. */
+.ct-winner.has-robot { padding-top: calc(118 * var(--u)); }
+.has-robot .ct-crown { width: calc(120 * var(--u)); margin-left: calc(-60 * var(--u)); }
 .ct-crown svg { display: block; width: 100%; }
 .ct-end h1 { position: relative; max-width: 80%; margin: calc(14 * var(--u)) 0 calc(22 * var(--u)); font: 700 calc(92 * var(--u) * var(--fit, 1)) / 1.1 'Fredoka', system-ui, sans-serif; color: #fff; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 calc(4 * var(--u)) calc(14 * var(--u)) rgba(3, 8, 28, 0.7); }
+.ct-end p { position: relative; margin: calc(-14 * var(--u)) 0 calc(22 * var(--u)); font-size: calc(27 * var(--u)); line-height: 1.2; font-weight: 700; color: #dbe6ff; text-align: center; }
+.ct-end ol + ol { margin-top: calc(14 * var(--u)); }
+.ct-end.is-two li { min-width: calc(210 * var(--u)); }
 .ct-end ol { position: relative; display: flex; justify-content: center; gap: calc(18 * var(--u)); margin: 0; padding: 0 calc(90 * var(--u)); max-width: 100%; list-style: none; }
 .ct-end li { min-width: 0; max-width: calc(270 * var(--u)); display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: calc(12 * var(--u)); align-items: center; padding: calc(10 * var(--u)) calc(22 * var(--u)) calc(10 * var(--u)) calc(14 * var(--u)); border-radius: calc(22 * var(--u)); background: #081027; }
+/* Few people: whole names. */
+.ct-end li:first-child:nth-last-child(-n+4), .ct-end li:first-child:nth-last-child(-n+4) ~ li { max-width: calc(330 * var(--u)); }
+.ct-end li:first-child:nth-last-child(-n+3), .ct-end li:first-child:nth-last-child(-n+3) ~ li { max-width: calc(430 * var(--u)); }
+.ct-end.is-two ol li:nth-child(n) { max-width: calc(312 * var(--u)); }
 .ct-end li i { grid-row: 1 / 3; font-style: normal; font-size: calc(50 * var(--u)); line-height: 1; }
 .ct-end li b { font: 600 calc(29 * var(--u)) / 1.15 'Fredoka', system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ct-end li span { font-size: calc(21 * var(--u)); font-weight: 700; color: #a9c4ff; white-space: nowrap; }

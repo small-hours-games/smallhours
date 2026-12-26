@@ -1,3 +1,4 @@
+import defineGame from './index.js';
 import { describe, it, expect } from 'vitest';
 import {
   cardValue,
@@ -1456,5 +1457,19 @@ describe('lastEvent move log tracking', () => {
     game = act(game, 'discard', p1, { cardId: disc2.id }).game;
     game = act(game, 'draw', p2, { source: 'discard' }).game;
     expect(viewFor(game, p1).lastEvent).toMatchObject({ seq: 6, kind: 'gr-draw-discard', by: p2, cards: [disc2] });
+  });
+});
+
+describe('what the shared card table needs', () => {
+  it('tells every screen the points a game is played to', () => {
+    const game = createTestGame(ginRummy, ['p1', 'p2'], { targetScore: 60 });
+    expect(viewFor(game, 'p1').targetScore).toBe(game.state.config.targetScore);
+  });
+
+  it('has no countdown between hands, and the AI waits while a new hand is dealt', () => {
+    const manifest = defineGame();
+    expect(manifest.roundCountdown).toBe(false);
+    expect(manifest.ai.delay({ phase: 'first_turn', lastEvent: null })).toBeGreaterThan(4000);
+    expect(manifest.ai.delay({ phase: 'drawing', lastEvent: { seq: 3 } })).toBeUndefined();
   });
 });

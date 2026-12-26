@@ -195,6 +195,27 @@ describe('Sjuan - view', () => {
   });
 });
 
+describe('Sjuan - what the screens get', () => {
+  it('never says which card was drawn, to anybody', () => {
+    const game = createTestGame(sjuan, ['p1', 'p2']);
+    const drawn = game.state.deck[game.state.deck.length - 1];
+    const { game: g2 } = act(game, 'draw', 'p1', {});
+    expect(viewFor(g2, 'p2').lastResult).toEqual({ playerId: 'p1', drew: true });
+    expect(JSON.stringify(viewFor(g2, 'p2').lastResult)).not.toContain(drawn.id);
+    expect(viewFor(g2, 'p1').lastResult).toEqual({ playerId: 'p1', drew: true });
+  });
+
+  it('lists the ranks played in each suit, in order', () => {
+    let game = createTestGame(sjuan, ['p1', 'p2']);
+    const card = (suit, rank) => ({ id: rank + suit, suit, rank });
+    game = { ...game, state: { ...game.state, hands: { p1: [card('h', 8), card('h', 6), card('s', 2)], p2: [card('h', 7), card('s', 3)] } } };
+    for (const [who, cardId] of [['p1', '8h'], ['p2', '7h'], ['p1', '6h']]) game = act(game, 'playCard', who, { cardId }).game;
+    const view = viewFor(game, 'p2');
+    expect(view.laid).toEqual({ h: [8, 7, 6], d: [], c: [], s: [] });
+    expect(view.stacks.h).toBe(6);
+  });
+});
+
 describe('Sjuan - immutability and forfeit', () => {
   it('draw does not mutate prior state.deck array', () => {
     const game = createTestGame(sjuan, ['p1', 'p2']);

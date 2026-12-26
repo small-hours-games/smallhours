@@ -117,6 +117,59 @@
       const p = (state.players || []).find(x => x.playerId === id);
       return p && p.avatar ? p.avatar + ' ' : '';
     }
+    /**
+     * One move at a time: from sent() until the server answers (answered(), in render and reset, never
+     * in redraw: that also runs for a tool, a rotation or somebody joining) pending() is true and the game takes no other. After 0.8 s it looks at the connection,
+     * after 8 s it gives the hand back.
+     */
+    function tcMoveLock(redraw) {
+      let slow = null, late = null;
+      const answered = () => { clearTimeout(slow); clearTimeout(late); late = null; };
+      return {
+        pending: () => late != null,
+        answered,
+        sent() {
+          answered();
+          slow = setTimeout(() => { if (typeof checkConnection === 'function') checkConnection(); }, 800);
+          late = setTimeout(() => {
+            late = null;
+            showToast("That move didn't go through. Try again.", 'error');
+            redraw();
+          }, 8000);
+        },
+      };
+    }
+
+    /**
+     * A double tap must not also make the next move. key: what the buttons are about now (hand, street,
+     * whose turn, my ready). live: they can be tapped. When live buttons get a new meaning under the
+     * thumb, taps on them count for nothing for a moment. Call it in every render.
+     */
+    const TC_TAP_SETTLE_MS = 450;
+    function tcMoment(section, key, live) {
+      if (section._moment === key) return;
+      if (section._momentLive) section._tapsFrom = Date.now() + TC_TAP_SETTLE_MS;
+      section._moment = key;
+      section._momentLive = !!live;
+    }
+    /** Was this tap meant for what the button said before? */
+    function tcTapTooSoon(target) {
+      const btn = target && target.closest && target.closest('.cp-cta, .cp-cta2, .cp-take, .cp-more .tc-btn, .cp-side .tc-btn-warn');
+      const section = btn && btn.closest('.cp-screen');
+      return !!section && Date.now() < (section._tapsFrom || 0);
+    }
+    window.addEventListener('click', e => {
+      if (tcTapTooSoon(e.target)) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+
+    /** Somebody who came in the middle of a game only watches: no hand, a larger table. ids: who plays. */
+    const TC_WATCHING = 'You are watching this game';
+    function tcWatching(section, ids) {
+      const watching = !ids.includes(state.playerId);
+      section.classList.toggle('cp-watch', watching);
+      return watching;
+    }
+
     function tcSetStatus(prefix, text, myTurn) {
       document.getElementById(prefix + 'StatusText').textContent = text;
       document.getElementById(prefix + 'Status').classList.toggle('tc-my-turn', !!myTurn);
@@ -170,13 +223,14 @@
 
     /**
      * The others round the table. seats: [{ name, avatar, value, cards (true: value counts cards),
-     * turn, out, tag, chips: [card, or null for a back], ranksOnly }]
+     * turn, out, tag, mark ('D' on the dealer), chips: [card, or null for a back], ranksOnly }]
      */
     function tcPhoneSeats(el, seats) {
-      el.className = 'cp-seats cp-seats-' + Math.min(8, seats.length);
+      el.className = 'cp-seats cp-seats-' + Math.min(8, seats.length) + (seats.length > 4 && seats.some(s => !s.cards) ? ' cp-seats-long' : '');
       el.innerHTML = seats.map(s =>
         '<div class="cp-seat' + (s.turn ? ' cp-seat-turn' : '') + (s.out ? ' cp-seat-out' : '') + '">' +
           '<div class="cp-seat-head"><span class="cp-seat-av">' + escapeHtml(String(s.avatar || '').trim() || '🙂') + '</span>' +
+            (s.mark ? '<i class="cp-mark">' + escapeHtml(s.mark) + '</i>' : '') +
             (s.value != null && s.value !== '' ? '<b class="cp-seat-val">' + (s.cards ? renderCardChip(null) : '') + escapeHtml(String(s.value)) + '</b>' : '') + '</div>' +
           '<div class="cp-seat-name">' + escapeHtml(s.name) + '</div>' +
           (s.tag ? '<div class="cp-seat-tag">' + escapeHtml(s.tag) + '</div>'
@@ -215,14 +269,32 @@
       tcSyncColoursBtn(ids.colours);
     }
 
-    /** The piles (or .cp-board: up to five shared cards) take the height that is left on the table. Call after seats and words are drawn. */
+    /** The cards in the middle take the room that is left on the table. Call after seats and words are drawn. */
     function tcPhoneFit(section) {
       const mid = section.querySelector('.cp-middle');
       if (!mid || !mid.offsetParent) return;
-      // On short screens the count sits on the pile's corner instead of under it.
-      const count = mid.querySelector('.cp-count');
-      const words = count && getComputedStyle(count).position !== 'absolute' ? 38 : 14;
-      const w = Math.max(30, Math.min(112, Math.floor((mid.clientHeight - words) / 1.42), Math.floor(mid.classList.contains('cp-board') ? (mid.clientWidth - 20) / 5 : mid.clientWidth / 3.4)));
+      const shown = e => e.offsetWidth > 0 && getComputedStyle(e).position !== 'absolute';
+      let across, words = 14;
+      if (mid.classList.contains('cp-board')) {
+        const n = Math.max(4, mid.children.length);
+        across = (mid.clientWidth - 5 * (n - 1)) / n;
+        words = 6;
+      } else if (mid.classList.contains('cp-four')) {
+        across = (mid.clientWidth - 30) / 4;
+        const chip = mid.querySelector('.cp-fit');   // one above and one below each card
+        words = chip ? 2 * chip.offsetHeight + 14 : 58;
+      } else {
+        // What stands under a pile (count, take button) or, on short phones, beside it.
+        across = mid.clientWidth / 3.4;
+        mid.querySelectorAll('.cp-spot').forEach(spot => {
+          const beside = getComputedStyle(spot).flexDirection.startsWith('row');
+          const rest = Array.from(spot.children).filter(e => !e.classList.contains('cp-stack') && shown(e));
+          const size = rest.reduce((sum, e) => sum + 9 + (beside ? e.offsetWidth : e.offsetHeight), 0);
+          if (beside && size) across = Math.min(across, (mid.clientWidth - 14) / 2 - size - 8);
+          else if (size) words = Math.max(words, size + 16);
+        });
+      }
+      const w = Math.max(30, Math.min(112, Math.floor((mid.clientHeight - words) / 1.42), Math.floor(across)));
       section.style.setProperty('--cp-pile-w', w + 'px');
     }
 
@@ -234,7 +306,7 @@
       const cs = getComputedStyle(el);
       const width = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const n = opts.stack ? tcStackHand(cards).length : cards.length;
-      const plan = tcHandPlan(n, width, el.clientHeight, { fan: tcLayout() === 'fan' });
+      const plan = tcHandPlan(n, width, el.clientHeight, { fan: tcLayout() === 'fan', maxRows: n < 4 ? 1 : 4 });
       tcFlipHand(el, () => {
         el.innerHTML = renderHandRack(cards, { plan, stack: opts.stack, cardOpts: opts.cardOpts, emptyText: opts.emptyText });
       });
@@ -293,4 +365,171 @@
       el.classList.remove('cp-nudge');
       void el.offsetWidth;
       el.classList.add('cp-nudge');
+    }
+
+    // ----- Parts for one kind of game (how to use them: top of public/css/card-phone.css) -----
+
+    /**
+     * Cards shared by all (Hold'em) or the dealer's (Blackjack). null in cards is a face-down card.
+     * opts: slots (empty places up to this many). Only a card that is new comes in; the rest stand still.
+     */
+    function tcPhoneBoard(el, cards, opts) {
+      const want = cards.map(c => (c ? c.suit + c.rank : 'back'));
+      while (want.length < tcNum(opts && opts.slots)) want.push('');
+      const old = Array.from(el.children);
+      want.forEach((key, i) => {
+        const was = old[i];
+        // The colours are part of the picture, so switching them draws the card again.
+        const look = key + (tcFourColourOn ? '4' : '');
+        if (was && was.dataset.look === look) return;
+        const box = document.createElement('div');
+        box.innerHTML = key ? renderTableCard(cards[i], { facedown: !cards[i], dataId: '' }) : '<div class="tc-card tc-md tc-empty"></div>';
+        const card = box.firstChild;
+        card.dataset.look = look;
+        card.dataset.card = key;
+        if (key && !(was && was.dataset.card === key)) {
+          card.classList.add(was && was.dataset.card === 'back' ? 'cp-turned' : 'cp-came');
+          card.style.animationDelay = Math.max(0, i - old.filter(o => o.dataset.card).length) * 110 + 'ms';
+        }
+        if (was) was.replaceWith(card); else el.appendChild(card);
+      });
+      old.slice(want.length).forEach(e => e.remove());
+    }
+
+    /**
+     * Sjuan: the four suits. stacks: { h: 7, ... } the card on top of each.
+     * opts: mine(suit, rank) true lights the card that fits, gone(suit, rank) true when that card is on
+     * the table already (its room stays), onTap(suit), last (suit just played on)
+     */
+    function tcPhoneSuits(el, stacks, opts) {
+      opts = opts || {};
+      const fits = (suit, rank) => {
+        if (rank < 1 || rank > 13) return '<span class="cp-fit cp-fit-end">✓</span>';
+        const mine = opts.mine && opts.mine(suit, rank);
+        return '<span class="cp-fit' + (mine ? ' cp-fit-mine' : '') + (opts.gone && opts.gone(suit, rank) ? ' cp-fit-gone' : '') + '">' + renderCardChip({ suit, rank }) + '</span>';
+      };
+      el.innerHTML = ['h', 'd', 'c', 's'].map(suit => {
+        const rank = tcNum(stacks[suit]);
+        const hot = opts.mine && (opts.mine(suit, rank + 1) || opts.mine(suit, rank - 1));
+        return '<div class="cp-lane' + (hot ? ' cp-hot' : '') + (opts.last === suit ? ' cp-lane-last' : '') + '" data-suit="' + suit + '">' +
+          fits(suit, rank + 1) + '<div class="cp-stack">' + (opts.start && opts.start(suit) ? '<div class="tc-card tc-pile-top tc-suit-' + suit + ' cp-start"><b>' + tcRankLabel(rank) + '</b>' + tcSuitSvg(suit) + '</div>'
+            : renderTableCard({ id: 'stack-' + suit, suit, rank }, { dataId: '', className: 'tc-pile-top' })) + '</div>' + fits(suit, rank - 1) + '</div>';
+      }).join('');
+      el.onclick = e => {
+        const lane = e.target.closest('.cp-lane');
+        if (lane && opts.onTap) opts.onTap(lane.dataset.suit);
+      };
+    }
+
+    /**
+     * The bet panel. b: { value, min, max, step (of + and -), notch (of the slider, else step), label,
+     * chips: [{ label, to }], slider (true while raising), onChange(value) }. Its parts stay in place, so a slider under the thumb is never cut off.
+     */
+    function tcPhoneBet(el, b) {
+      el._bet = b;
+      if (!el.querySelector('.cp-bet')) {
+        el.innerHTML = '<div class="cp-bet"><button type="button" class="cp-step" data-dir="-1" aria-label="Less">−</button>' +
+          '<div class="cp-amount" role="status"><small></small><b></b></div>' +
+          '<button type="button" class="cp-step" data-dir="1" aria-label="More">+</button></div>' +
+          '<input type="range" class="cp-slider" aria-label="Amount"><div class="cp-chips"></div>';
+        const set = v => {
+          const now = el._bet;
+          const to = Math.max(now.min, Math.min(now.max, v));
+          if (to === now.value) return;
+          tcPhoneBet(el, Object.assign({}, now, { value: to }));
+          if (now.onChange) now.onChange(to);
+        };
+        el.addEventListener('click', e => {
+          const step = e.target.closest('.cp-step'), chip = e.target.closest('.cp-chip');
+          if (step) set(el._bet.value + step.dataset.dir * (el._bet.step || 10));
+          else if (chip) set(Number(chip.dataset.to));
+        });
+        el.querySelector('.cp-slider').addEventListener('input', e => {
+          // The last notch is always everything, also when the chips are no even number of steps.
+          const v = Number(e.target.value), now = el._bet, step = now.notch || now.step || 10;
+          set(v > now.max - step / 2 ? now.max : Math.round(v / step) * step);
+        });
+      }
+      const slider = el.querySelector('.cp-slider');
+      slider.hidden = !b.slider;
+      slider.min = b.min; slider.max = b.max; slider.step = 1;
+      if (Number(slider.value) !== b.value) slider.value = b.value;
+      slider.style.setProperty('--cp-fill', (b.max > b.min ? (b.value - b.min) / (b.max - b.min) * 100 : 100) + '%');
+      el.querySelector('.cp-amount small').textContent = b.label || 'Your bet';
+      el.querySelector('.cp-amount b').textContent = tcNum(b.value);
+      const steps = el.querySelectorAll('.cp-step');
+      steps[0].disabled = b.value <= b.min;
+      steps[1].disabled = b.value >= b.max;
+      const row = el.querySelector('.cp-chips');
+      const key = JSON.stringify(b.chips || []);
+      if (row.dataset.key !== key) {
+        row.dataset.key = key;
+        row.innerHTML = (b.chips || []).map((c, i) => '<button type="button" class="cp-chip cp-chip-' + (i % 6) + '" data-to="' + tcNum(c.to) + '">' + escapeHtml(String(c.label)) + '</button>').join('');
+      }
+      row.querySelectorAll('.cp-chip').forEach(c => c.classList.toggle('cp-chip-on', Number(c.dataset.to) === b.value));
+    }
+
+    /**
+     * My own hands side by side (Blackjack after a split; one hand takes the whole width).
+     * hands: [{ cards, value, note, live, kind: 'good' | 'bad' | '' }]
+     */
+    function tcPhoneHands(el, hands) {
+      el.classList.add('cp-hands');
+      const key = JSON.stringify(hands.map(h => h.cards.map(c => c && c.id)));
+      const same = el.dataset.key === key;   // only the words changed: no new arrivals
+      const known = new Set((el._ids || []));
+      el.dataset.key = key;
+      el.innerHTML = hands.map(h => '<div class="cp-one' + (h.live ? ' cp-hand-live' : '') + (h.kind ? ' cp-one-' + h.kind : '') + '"><div class="cp-one-cards"></div>' +
+        '<div class="cp-one-words"><b>' + escapeHtml(String(h.value == null ? '' : h.value)) + '</b><span>' + escapeHtml(h.note || '') + '</span></div></div>').join('');
+      el.querySelectorAll('.cp-one-cards').forEach((box, i) => {
+        const cards = hands[i].cards;
+        const plan = tcHandPlan(cards.length, box.clientWidth, box.clientHeight, { minStep: 18, maxRows: cards.length < 4 ? 1 : 3 });
+        box.innerHTML = renderHandRack(cards, { plan, emptyText: ' ', cardOpts: c => ({ className: !same && !known.has(c.id) ? 'cp-came' : '' }) });
+      });
+      el._ids = hands.flatMap(h => h.cards.map(c => c && c.id));
+    }
+
+    /** Melds marked in a hand: returns cardOpts for tcPhoneHand. ordered: as drawn; melds: [{ type, cards }] */
+    function tcPhoneMelds(ordered, melds) {
+      const of = {};
+      (melds || []).forEach((m, i) => (m.cards || []).forEach(c => { of[c.id] = { i, kind: m.type === 'run' ? 'run' : 'set' }; }));
+      return card => {
+        const m = of[card.id];
+        if (!m) return {};
+        const at = ordered.findIndex(c => c.id === card.id);
+        const before = at > 0 ? of[ordered[at - 1].id] : null;
+        return { meld: m.kind, className: before && before.i === m.i ? '' : 'cp-meld-first' };
+      };
+    }
+
+    /** The quieter button beside the main one. b: null (gone) or { label, action, kind: 'warn' | '', disabled } */
+    function tcPhoneSecond(id, b) {
+      const btn = document.getElementById(id);
+      btn.hidden = !b;
+      if (!b) return;
+      btn.textContent = b.label;
+      btn.dataset.action = b.action || '';
+      btn.disabled = !!b.disabled;
+      btn.classList.toggle('cp-warn', b.kind === 'warn');
+    }
+
+    /**
+     * The end, filling the table (the section also needs cp-over).
+     * e: { title, avatar (of the winner), rows: [{ place: 1, 2 ... or mark: any word, left: true (gave up, no
+     * place), name, note, me }] best first, foot (a small line under them) }
+     */
+    function tcPhoneEnd(el, e) {
+      const rows = e.rows || [];
+      el.classList.toggle('cp-end-few', rows.length < 4);
+      el.classList.toggle('cp-end-many', rows.length > 6);
+      const html = (e.avatar ? '<i class="cp-end-face">' + TC_CROWN + escapeHtml(String(e.avatar).trim()) + '</i>' : '') + '<p>' + escapeHtml(e.title) + '</p>' +
+        rows.map(r => '<div class="' + (r.place === 1 ? 'cp-first' : '') + (r.me ? ' cp-me' : '') + '"><span>' + escapeHtml(r.left ? '\u2013' : r.mark || (r.place ? tcNth(r.place) : '')) + '</span><span>' + escapeHtml(r.name) + '</span>' +
+          (r.left || r.note ? '<em>' + escapeHtml(r.left ? 'left' : r.note) + '</em>' : '') + '</div>').join('') + (e.foot ? '<small>' + escapeHtml(e.foot) + '</small>' : '');
+      if (el._html !== html) { el._html = html; el.innerHTML = html; }   // a redraw must not drop the crown again
+    }
+    /** The status line at the end says my own place; who won stands under it. */
+    function tcPhoneEndStatus(rows) {
+      const mine = rows.find(r => r.me);
+      if (!mine || !mine.place || rows.length < 2) return { text: 'Game over' };
+      return { text: (mine.place === 1 ? '\u{1F3C6} You came ' : 'You came ') + tcNth(mine.place), meta: rows.length + ' players', mode: mine.place === 1 ? 'act' : '' };
     }

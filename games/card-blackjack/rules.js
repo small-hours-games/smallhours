@@ -579,6 +579,7 @@ export default {
       nextReady,
       nextReadyCount,
       nextReadyTotal: humanIds.length,
+      left: state.players.filter(id => state.surrendered?.[id]),   // so the table does not wait for them
       winner,
       scores,
     };

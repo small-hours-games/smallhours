@@ -2,7 +2,55 @@
    From the top: .cp-status, .cp-table (.cp-seats, .cp-middle, .cp-say), .cp-mine (.cp-tools,
    .cp-own, .cp-side), .cp-hand, optional .cp-more, .cp-cta. The screen never scrolls: the hand
    and the button have fixed places, the table takes what is left.
-   --cp-game: the game's colour (table edge, whose turn). --cp-turn: my turn, the same everywhere. */
+   --cp-game: the game's colour (table edge, whose turn). --cp-turn: my turn, the same everywhere.
+
+   HOW TO BUILD A GAME ON IT (finished example: games/card-palace/client/)
+   <div class="section tc-screen cp-screen" id="xSection" style="--cp-game:#34d399">
+     <div class="cp-status" id="xStatus" role="status"></div>
+     <div class="cp-table" id="xTable">
+       <div class="cp-seats" id="xSeats"></div>
+       <div class="cp-big" id="xPot"></div>                 optional, one large value: Pot <b>480</b>
+       <div class="cp-middle ..."></div>                    one of the four middles below
+       <div class="cp-end" id="xEnd" hidden></div>
+       <div class="cp-say"><div id="xLog"></div><div class="cp-rule" id="xRule"></div></div>
+     </div>
+     <div class="cp-mine"> <div class="cp-tools">...</div> <div class="cp-note">Loose cards <b>11</b></div> <div class="cp-side">...</div> </div>
+     <div class="cp-hand" id="xHand"></div>
+     <div class="cp-more" id="xMore" hidden></div>          optional: bet panel, rows of buttons
+     <div class="cp-ctas"> <button class="tc-btn cp-cta2" id="xSecond" hidden></button>
+       <button class="tc-cta tc-cta-big cp-cta" id="xCta"></button> </div>    or .cp-cta alone
+   </div>
+   Order in render: tcFitScreen(id); tcPhoneStatus; tcPhoneSeats; middle and words; tools; show or
+   hide .cp-more; tcPhoneFit(section); tcPhoneHand or tcPhoneHands; tcSetCta; tcPhoneSecond.
+   Measuring comes after everything that takes room, or the cards get the wrong size.
+
+   MIDDLES
+   Two piles (Gin):   <div class="cp-middle cp-middle-2 cp-takes"> with two
+                      <div class="cp-spot"><div class="cp-stack"></div><span class="cp-count"></span>
+                      <button class="cp-take">Take card</button></div>. Off turn: button.disabled = true;
+                      it goes out of sight but keeps its room, so the piles stand still.
+                      A pile that can be tapped: cp-hot on its .cp-spot.
+   Shared cards:      <div class="cp-middle cp-board" id="b">, tcPhoneBoard(b, cards, { slots: 5 })
+   Dealer:            the same without slots; null is the face-down card; the value in .cp-big
+   Four suits:        <div class="cp-middle cp-four" id="f">, tcPhoneSuits(f, stacks, { mine, gone, onTap, last }). A thrown card:
+                      spot = f.querySelector('[data-suit="h"] .cp-stack'); tcThrowToPile(card, rect, spot, flick),
+                      and tcReleaseThrows(spot, looked up again) after the server's state is drawn
+   HANDS
+   Melds:             tcPhoneHand(el, ordered, { cardOpts: tcPhoneMelds(ordered, melds) }) or merge its result
+   Side by side:      tcPhoneHands(el, [{ cards, value: 18, note: 'Bet 50', live: true, kind: 'good'|'bad' }])
+   BETTING
+   Panel:             tcPhoneBet(more, { value, min, max, step, label, chips: [{ label: '50', to: 50 }],
+                      slider: raising, onChange: v => ... }). chips set the amount; it draws itself, the
+                      game only keeps the value and writes it on the main button.
+   Buttons in a row:  <div class="cp-more-row"><button class="tc-btn">Double</button>...</div>; a panel
+                      and a row side by side: two boxes inside .cp-more, the panel in its own <div>.
+   ENDING             section.classList.toggle('cp-over', true); tcPhoneEnd(end, { title, avatar, rows: [{ place: 1, name, note, me, left }] });
+                      the status line is tcPhoneEndStatus(rows): my own place
+   ONE MOVE AT A TIME const lock = tcMoveLock(redraw): lock.sent() after send, lock.answered() in render
+   DOUBLE TAPS        tcMoment(section, key, live) in every render: a tap meant for the old button does nothing
+   WATCHING           tcWatching(section, ids who play), before measuring; then the main button says TC_WATCHING
+   In reset():        delete tcArrivals.x, or the first cards of a rematch are marked NEW
+   Also: tcPhoneCall (a big moment), tcPhoneNudge (a refused card), tcPhoneDeal (the first cards). */
 .cp-screen {
   --cp-turn: #4ade80;
   --cp-hand-h: clamp(172px, 29dvh, 290px);
@@ -24,7 +72,7 @@
 .cp-mine { grid-area: mine; }
 .cp-hand { grid-area: hand; }
 .cp-more { grid-area: more; }
-.cp-cta { grid-area: cta; }
+.cp-cta, .cp-ctas { grid-area: cta; }
 
 /* My turn: green light along the edges and up from under the hand. Fades in once, then stands still. */
 .cp-screen::before {
@@ -76,8 +124,19 @@ body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top
 .cp-seat-chips .tc-chip { height: 19px; min-width: 18px; padding: 0 3px; font-size: 12.5px; border-radius: 5px; }
 .cp-seat-chips .tc-chip-back { min-width: 14px; padding: 0; }
 .cp-ranks .tc-chip-suit { display: none; }
-.cp-seat-tag { font-size: 12px; line-height: 19px; font-weight: 800; color: #a7f3d0; white-space: nowrap; }
+.cp-seat-tag { font-size: 12px; line-height: 19px; font-weight: 800; color: #a7f3d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-seat-turn { background: var(--cp-game, #facc15); color: #0b1530; }
+.cp-seat { position: relative; }
+.cp-mark { position: absolute; top: -7px; right: -4px; z-index: 1; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: #fff; color: #0b1530; font: 800 12px/1 'Plus Jakarta Sans', system-ui, sans-serif; }
+/* From five on a seat is too narrow for a face and a stake of four figures side by side. */
+.cp-seats-long .cp-seat { padding: 5px 2px 6px; }
+.cp-seats-long .cp-seat-head { flex-wrap: wrap; row-gap: 3px; column-gap: 3px; }
+.cp-seats-long .cp-seat-val { flex: 1 0 100%; justify-content: center; font-size: 14px; }
+.cp-seats-long .cp-mark { top: auto; bottom: -9px; right: auto; left: 50%; margin-left: -9px; }
+/* Six or seven others in one row: the number is enough, without the little card before it. */
+.cp-seats:is(.cp-seats-6, .cp-seats-7) .cp-seat-val .tc-chip { display: none; }
+.cp-seats:is(.cp-seats-6, .cp-seats-7) .cp-seat-head { gap: 2px; }
+.cp-seat-turn .cp-seat-tag { color: #0b1530; }
 .cp-seat-out { background: #0d1a3c; color: #a9b6d3; }
 /* One or two others have room for everything on one line. */
 .cp-seats-1 .cp-seat, .cp-seats-2 .cp-seat { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; text-align: left; justify-items: start; padding: 6px 10px; }
@@ -143,7 +202,7 @@ body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top
 .cp-end::before, .cp-end::after { content: ''; margin: auto; }   /* in the middle, and still scrolls from its top */
 .cp-end[hidden] { display: none; }
 .cp-end-face {
-  flex: none; align-self: center; width: clamp(64px, 17dvh, 136px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+  position: relative; flex: none; align-self: center; margin-top: 7dvh; width: clamp(64px, 17dvh, 136px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
   font: normal clamp(34px, 9dvh, 72px)/1 system-ui, sans-serif;
   background: radial-gradient(circle, #24407f 0 54%, #fff 55% 58%, transparent 59%), repeating-conic-gradient(from -11deg, #fff 0 22deg, var(--cp-game, #facc15) 22deg 60deg);
 }
@@ -152,7 +211,20 @@ body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top
 .cp-end div span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-end .cp-me { box-shadow: inset 0 0 0 2px #fff; }
 .cp-end em { flex: none; margin-left: auto; font-style: normal; font-size: 14px; font-variant-numeric: tabular-nums; }
-.cp-end div:first-of-type { background: var(--cp-game, #facc15); color: #0b1530; }
+.cp-end small { text-align: center; font-size: 13px; font-weight: 700; color: #dce3f2; }
+.cp-end div.cp-first { background: var(--cp-game, #facc15); color: #0b1530; }
+.cp-end-face svg { position: absolute; left: 50%; bottom: 86%; width: 74%; margin-left: -37%; }
+.cp-end-face svg { animation: cp-crown 0.7s 0.25s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+@keyframes cp-crown { from { opacity: 0; transform: translateY(-160%) rotate(-24deg); } }
+/* Two or three rows leave room: the winner takes it. */
+.cp-end-few .cp-end-face { width: clamp(74px, 25dvh, 230px); font-size: clamp(38px, 13.5dvh, 122px); }
+.cp-end-few p { margin: 8px 0 14px; font-size: 38px; }
+.cp-end-few div { padding: 15px 18px; font-size: 19px; }
+.cp-end-few em { font-size: 16px; }
+
+/* Somebody who came late only watches: no hand and no tools, the table gets their room. */
+.tc-screen.cp-screen.cp-watch:not(.cp-over).active { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "status" "table" "cta"; }
+.cp-watch > .cp-mine, .cp-watch > .cp-hand, .cp-watch > .cp-more { display: none; }
 
 /* ---------- My own table cards, tools on the left, extra moves on the right ---------- */
 .cp-mine { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; min-height: 44px; }
@@ -168,7 +240,7 @@ body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top
   position: relative; font: 700 12px/1.1 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 /* The thumb gets 44 px, though the button is drawn smaller. */
-.cp-tool::after { content: ''; position: absolute; inset: -2px -2.5px; }
+.cp-tool::after { content: ''; position: absolute; inset: -2px -3px; }
 .cp-tool:active { background: #1e3a8a; }
 .cp-tool svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .cp-suits { font: 700 17px/17px system-ui, sans-serif; }
@@ -176,7 +248,8 @@ body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top
 .cp-tool.tc-active .cp-suits em:first-child { color: #7ba2ff; }
 .cp-tool.tc-active .cp-suits em:last-child { color: #ff9a52; }
 .cp-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.cp-side .tc-btn { min-height: 40px; padding: 5px 9px; border-radius: 11px; font-size: 12.5px; line-height: 1.15; box-shadow: none; }
+.cp-side .tc-btn { position: relative; min-width: 44px; min-height: 40px; padding: 5px 9px; border-radius: 11px; font-size: 12.5px; line-height: 1.15; box-shadow: none; }
+.cp-side .tc-btn::after { content: ''; position: absolute; inset: -5px 0; }
 .cp-side .tc-btn-warn { background: #9f1239; color: #fff; }
 .cp-side .tc-btn.tc-active { background: var(--cp-game, #facc15); color: #0b1530; }
 .cp-side .tc-btn:disabled { opacity: 1; background: #13234a; color: #8fa0c6; }
@@ -204,7 +277,7 @@ body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top
 
 /* ---------- Main button: same place, same height, whatever it says ---------- */
 .tc-cta.tc-cta-big.cp-cta { margin: 0 0 5px; min-height: 54px; height: 54px; font-size: 20px; }
-.tc-cta.tc-cta-big.cp-cta:disabled { font-size: 16px; }
+.tc-cta.tc-cta-big.cp-cta:disabled { font-size: 16px; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }   /* "Waiting for" and a long name: two lines */
 
 /* Nothing to do now, only a way back (Palace: "Ready, tap to change"). */
 .tc-cta.tc-cta-big.cp-cta.cp-cta-quiet { background: #13234a; color: #fff; box-shadow: inset 0 0 0 2px #34467a; font-size: 17px; }
@@ -224,6 +297,102 @@ body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top
 .cp-hands > div { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px 4px; border-radius: 18px; background: #0f1e47; font: 700 16px/1.1 'Plus Jakarta Sans', system-ui, sans-serif; color: #fff; }
 .cp-hands > .cp-hand-live { box-shadow: inset 0 0 0 3px var(--cp-turn); }
 
+/* ---------- Parts for one kind of game ---------- */
+.cp-big { display: flex; align-items: baseline; justify-content: center; gap: 8px; font-size: 14px; line-height: 1; font-weight: 700; color: #dce3f2; }
+.cp-big b { font: 700 26px/1 'Fredoka', 'Plus Jakarta Sans', sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
+.cp-big:empty { display: none; }
+.cp-note { text-align: center; font-size: 13px; line-height: 1.2; font-weight: 700; color: #dce3f2; }
+.cp-note b { display: block; font: 700 25px/1.05 'Fredoka', 'Plus Jakarta Sans', sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
+.cp-own .cp-stack .tc-card { --tc-w: var(--cp-own-w); }
+
+/* No shared cards yet: the logo on the cloth. */
+.cp-board:empty::after { content: ''; width: 46%; max-width: 170px; height: 60px; background: url(/images/smallhours-logo.svg) center / contain no-repeat; opacity: 0.4; }
+
+/* Two piles, each with its green take button. */
+.cp-middle-2 .cp-stack { width: var(--cp-pile-w); height: calc(var(--cp-pile-w) * 1.42); }   /* loose or neat, both buttons on one line */
+.cp-take {
+  min-width: 112px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 14px;
+  background: #16a34a; color: #fff; box-shadow: 0 3px 0 #0b6b30; white-space: nowrap;
+  font: 700 17px/1 'Fredoka', 'Plus Jakarta Sans', sans-serif;
+}
+.cp-take:active { transform: translateY(2px); box-shadow: 0 1px 0 #0b6b30; }
+.cp-take:disabled { visibility: hidden; }
+
+/* Sjuan: what fits stands above and below each suit. */
+.cp-middle.cp-four { grid-template-columns: repeat(4, auto); justify-content: center; gap: 10px; }
+.cp-lane { display: flex; flex-direction: column; align-items: center; gap: 5px; border-radius: 14px; }
+/* The mark a suit starts from: not a card, so only an outline. */
+.tc-card.cp-start { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: rgba(5, 12, 40, 0.35); border: 2px dashed #dbe6ff; box-shadow: none; color: #fff; }
+.cp-start b { font: 700 calc(var(--tc-w) * 0.38) / 1 'Plus Jakarta Sans', system-ui, sans-serif; }
+.cp-start svg { width: calc(var(--tc-w) * 0.4); height: calc(var(--tc-w) * 0.4); fill: #e8efff; }
+.cp-lane-last .tc-card { box-shadow: 0 0 0 3px var(--cp-game, #facc15); }
+.cp-fit { height: 24px; min-width: 38px; display: grid; place-items: center; border-radius: 8px; color: #8fa0c6; font-size: 13px; font-weight: 800; }
+.cp-fit .tc-chip { height: 24px; min-width: 38px; font-size: 14px; border-radius: 7px; background: #0f1e47; color: #c3cee8; fill: #c3cee8; }
+.cp-fit .tc-chip-suit { width: 12px; height: 12px; }
+/* On the table already: it cannot come again, but its room stays. */
+.cp-fit-gone { visibility: hidden; }
+.cp-fit-mine { box-shadow: 0 0 0 3px var(--cp-turn); }
+.cp-fit-mine .tc-chip { background: #fff; color: var(--tc-black); fill: var(--tc-black); }
+.cp-fit-mine .tc-chip-red { color: var(--tc-red); fill: var(--tc-red); }
+
+/* The bet panel. */
+.cp-bet { display: grid; grid-template-columns: 58px minmax(0, 1fr) 58px; align-items: center; gap: 8px; }
+.cp-step { height: 52px; border: 0; border-radius: 15px; background: #1e3a8a; color: #fff; font: 700 30px/1 'Fredoka', 'Plus Jakarta Sans', sans-serif; }
+.cp-step:active { background: #2b4fb3; }
+.cp-step:disabled { color: #7f8fb8; background: #13234a; }
+.cp-amount { text-align: center; }
+.cp-amount small { display: block; font-size: 13px; line-height: 1; font-weight: 700; color: #c3cee8; }
+.cp-amount b { font: 700 38px/1 'Fredoka', 'Plus Jakarta Sans', sans-serif; font-variant-numeric: tabular-nums; }
+.cp-chips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; justify-items: center; }
+.cp-chips:empty { display: none; }
+.cp-chip {
+  width: 100%; max-width: 56px; aspect-ratio: 1; min-height: 44px; padding: 0; border: 0; border-radius: 50%; color: #fff;
+  font: 700 15px/1 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  background: radial-gradient(circle, var(--c) 0 55%, #fff 56% 59%, transparent 60%), repeating-conic-gradient(from -11deg, #fff 0 22deg, var(--c) 22deg 60deg);
+}
+.cp-chip-0 { --c: #1d4ed8; } .cp-chip-1 { --c: #0f766e; } .cp-chip-2 { --c: #b91c1c; }
+.cp-chip-3 { --c: #111827; } .cp-chip-4 { --c: #7e22ce; } .cp-chip-5 { --c: #a16207; }
+.cp-chip-on { box-shadow: 0 0 0 3px #0b1530, 0 0 0 6px var(--cp-turn); }
+.cp-chip:active { transform: translateY(2px); }
+.cp-more .cp-slider { -webkit-appearance: none; appearance: none; height: 44px; margin: 0; padding: 0; border: 0; outline: none; box-shadow: none; background: none; touch-action: none; }
+.cp-slider::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--cp-game, #facc15) var(--cp-fill, 0%), #24407f var(--cp-fill, 0%)); }
+.cp-slider::-moz-range-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--cp-game, #facc15) var(--cp-fill, 0%), #24407f var(--cp-fill, 0%)); }
+.cp-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 36px; height: 36px; margin-top: -12px; border-radius: 50%; border: 5px solid var(--cp-game, #facc15); background: #fff; }
+.cp-slider::-moz-range-thumb { box-sizing: border-box; width: 36px; height: 36px; border-radius: 50%; border: 5px solid var(--cp-game, #facc15); background: #fff; }
+
+/* My hands side by side. */
+.cp-screen:has(> .cp-hand.cp-hands) { --cp-hand-h: clamp(146px, 25dvh, 260px); }
+/* While the amount is being set the shared cards need the room more. */
+.cp-screen:has(.cp-slider:not([hidden])) { --cp-hand-h: clamp(112px, 19dvh, 200px); }
+.cp-one-cards { flex: 1; min-height: 0; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.cp-one-words { display: flex; align-items: baseline; justify-content: center; gap: 7px; white-space: nowrap; font-size: 14px; }
+.cp-one-words b { font: 700 24px/1 'Fredoka', 'Plus Jakarta Sans', sans-serif; font-variant-numeric: tabular-nums; }
+.cp-one-good .cp-one-words { color: #86efac; }
+.cp-one-bad .cp-one-words { color: #fda4af; }
+
+/* Melds in the hand: a ring round each card and one word on the first. */
+.cp-hand .tc-meld-set { box-shadow: 0 0 0 3px var(--tc-set), var(--tc-elev-1); }
+.cp-hand .tc-meld-run { box-shadow: 0 0 0 3px var(--tc-run), var(--tc-elev-1); }
+.cp-hand .tc-badge-set, .cp-hand .tc-badge-run { display: none; }
+.cp-meld-first::after {
+  position: absolute; left: 4px; top: -13px; z-index: 2; padding: 3px 7px; border-radius: 7px;
+  font: 800 12px/1 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+.cp-meld-first.tc-meld-set::after { content: 'Set'; background: var(--tc-set); color: #04231a; }
+.cp-meld-first.tc-meld-run::after { content: 'Run'; background: var(--tc-run); color: #2a1a00; }
+
+/* A card that comes to the board or a hand, and one that turns over. */
+.cp-came { animation: cp-came 0.42s cubic-bezier(0, 0, 0.2, 1) backwards; }
+.cp-turned { animation: cp-turned 0.36s ease-out backwards; }
+@keyframes cp-came { from { opacity: 0; translate: 0 -46px; scale: 0.7; } }
+@keyframes cp-turned { from { scale: 0.05 1; } }
+
+/* A second, quieter button beside the main one; the main one keeps its corner under the thumb. */
+.cp-ctas { display: flex; gap: 8px; align-items: stretch; }
+.cp-ctas .cp-cta { flex: 1 1 0; min-width: 0; width: auto; }
+.cp-ctas .cp-cta2 { flex: 0 0 33%; min-width: 0; margin: 0 0 5px; padding: 0 8px; border-radius: 16px; font: 700 17px/1.1 'Fredoka', 'Plus Jakarta Sans', sans-serif; background: #13234a; color: #fff; box-shadow: inset 0 0 0 2px #34467a; }
+.cp-ctas .cp-cta2.cp-warn { background: #7f1734; box-shadow: none; }
+
 /* The "Get ready" count covers the table: the cards wait in the deck until it is gone. */
 .cp-undealt .cp-pair, .cp-undealt .cp-hand .tc-card { opacity: 0; }
 
@@ -242,21 +411,47 @@ body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top
   .cp-spot { gap: 0; }
   .cp-swap .cp-count { display: none; }
   .cp-count { position: absolute; z-index: 4; bottom: -6px; left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 9px; background: #0b1530; font-size: 12px; }
+  /* Take buttons go beside their pile: under it there is no height for both. */
+  .cp-takes .cp-spot { flex-direction: row; gap: 9px; }
+  .cp-takes.cp-middle-2 { gap: 14px; }
+  /* Two short lines leave the piles their size. */
+  .cp-take { min-width: 0; width: 62px; min-height: 62px; padding: 0 4px; font-size: 16px; line-height: 1.15; white-space: normal; }
+  .cp-takes .cp-count { left: 0; transform: none; }
+  .cp-big b { font-size: 21px; }
+  .cp-step { height: 46px; }
+  .cp-amount b { font-size: 32px; }
+  .cp-chip { max-width: 48px; font-size: 13px; }
+  .cp-lane { gap: 3px; }
+  .cp-fit, .cp-fit .tc-chip { height: 21px; font-size: 13px; }
+  /* What fits already stands on every suit, so the line of words comes only for a refused card. */
+  .cp-four ~ .cp-say { position: absolute; left: 0; right: 0; bottom: 8px; z-index: 5; pointer-events: none; }
+  .cp-four ~ .cp-say .cp-rule:not(.cp-nudge) { display: none; }
+  /* While the amount is being set, the board matters more than the tools. */
+  .cp-screen:has(.cp-slider:not([hidden])) > .cp-mine { display: none; }
+  .cp-seats-long .cp-seat-av { display: none; }
+  .cp-seats-long .cp-seat-val { flex: 0 1 auto; font-size: 13px; }
+  .cp-more { gap: 5px; }
+  .cp-more .tc-btn { min-height: 44px; }
   .cp-seat, .cp-seats-1 .cp-seat, .cp-seats-2 .cp-seat { padding: 4px 5px 5px; }
   .cp-seat-av { font-size: 18px; }
   .cp-seats-3 .cp-seat { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 5px; row-gap: 2px; justify-items: start; }
   .cp-seats-3 .cp-seat-head { grid-row: 1 / 3; flex-direction: column; gap: 3px; }
   .cp-seats-4 .cp-seat-chips, .cp-seats-5 .cp-seat-chips, .cp-seats-6 .cp-seat-chips, .cp-seats-7 .cp-seat-chips { display: none; }
-  .cp-tool { height: 34px; gap: 0; }
+  .cp-mine { gap: 6px; }
+  .cp-tool { width: 37px; height: 34px; gap: 0; }
   .cp-tools { row-gap: 8px; }
-  .cp-tool::after { inset: -4px -2.5px; }
+  .cp-tool::after { inset: -5px -3.5px; }
   .cp-tool svg { width: 15px; height: 15px; }
   .cp-suits { font-size: 15px; line-height: 15px; }
   .cp-side .tc-btn { min-height: 34px; }
   .cp-end { gap: 5px; padding: 4px 6px; }
-  .cp-end-face { width: 74px; font-size: 38px; }
+  .cp-end-face { width: 104px; font-size: 54px; }
+  .cp-end-many .cp-end-face { width: 68px; font-size: 35px; margin-top: 34px; }
   .cp-end p { margin: 0 0 5px; font-size: 25px; }
   .cp-end div { padding: 6px 12px; font-size: 15px; }
+  .cp-end-few .cp-end-face { width: clamp(74px, 23dvh, 160px); font-size: clamp(38px, 12dvh, 84px); }
+  .cp-end-few p { margin: 4px 0 8px; font-size: 30px; }
+  .cp-end-few div { padding: 11px 14px; font-size: 17px; }
   .tc-cta.tc-cta-big.cp-cta, .tc-cta.tc-cta-big.cp-cta:disabled { min-height: 50px; height: 50px; }
 }
 
@@ -273,16 +468,22 @@ body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top
   body:has(.cp-screen.active) .toast-container { right: 57%; }
   .cp-tool { width: 38px; height: 40px; }
   .cp-tools { flex-wrap: nowrap; }
-  .cp-end { display: grid; grid-template-columns: 30% 1fr 1fr; align-content: center; align-items: center; gap: 8px; }
+  .cp-takes .cp-spot { flex-direction: column; }
+  .cp-take { width: auto; min-width: 100px; min-height: 40px; white-space: nowrap; }
+  .cp-takes .cp-count { bottom: 48px; left: 50%; transform: translateX(-50%); }
+  .cp-end { display: grid; grid-template-columns: 30% minmax(0, 1fr) minmax(0, 1fr); align-content: center; align-items: center; gap: 8px; }
   .cp-end::before, .cp-end::after { content: none; }
-  .cp-end-face { grid-area: 1 / 1 / 3 / 2; justify-self: center; }
+  .cp-end .cp-end-face { grid-area: 1 / 1 / 3 / 2; justify-self: center; margin-top: 40px; }
+  .cp-end small { grid-column: 1 / -1; }
   .cp-end p { grid-area: 3 / 1 / 4 / 2; margin: 0; }
+  .cp-end-few p { font-size: 25px; }
+  .cp-end-few div { grid-column: 2 / 4; }
   .tc-cta.tc-cta-big.cp-cta, .tc-cta.tc-cta-big.cp-cta:disabled { min-height: 46px; height: 46px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cp-screen::before { transition: none; }
-  .cp-turn::before, .cp-turn .cp-status, .cp-hand .tc-card.tc-new { animation: none; }
+  .cp-turn::before, .cp-turn .cp-status, .cp-hand .tc-card.tc-new, .cp-came, .cp-turned, .cp-end-face svg { animation: none; }
   .cp-call { animation: cp-call-still 1.9s linear both; transform: translate(-50%, -50%); }
 }
 @keyframes cp-call-still { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }

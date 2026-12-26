@@ -6,7 +6,7 @@ Every folder here is one game. The server finds them at startup, so adding a gam
 
 1. Copy `_template/` to `games/<id>/`, and set `id` in `index.js` to that same name. Rename the screen's ids and functions (`ex...`) so they do not clash with another game.
 2. Change the rules in `rules.js`, and keep its test passing.
-3. Change the screens in `client/`. Cards, hands, gestures and seats come from `public/js/table-cards*.js`.
+3. Change the screens in `client/`. The TV is the shared table `SH.cardTable` (guide at the top of `public/js/card-table.js`), the phone the shared card phone (guide at the top of `public/css/card-phone.css`); cards and gestures come from `public/js/table-cards.js`.
 4. Start the server. The game is in the lobby.
 
 Set `hidden: true` while a game has no screens.

@@ -24,10 +24,10 @@ export const AI_PERSONAS = [
         knock: ['Deadwood within tolerance. Knocking.', 'Optimal moment to knock.'],
         gin: ['Zero deadwood. Pure precision.', 'Gin. As modeled.'],
         undercut: ['Undercut detected. Thank you for the bonus.'],
-        drawDiscard: ['That card completes my sequence.'],
+        drawDiscard: ['One more data point.'],
       },
       holdem: {
-        raise: ['Adjusting pot odds upward.', 'Statistically, I like my hand.'],
+        raise: ['Adjusting pot odds upward.'],
         allIn: ['Maximum commitment. Run the simulation.'],
         fold: ['Negative EV. Folding.', 'Disengaging from this pot.'],
         win: ['Expected value realized.', 'Probability favours the patient.'],
@@ -94,7 +94,7 @@ export const AI_PERSONAS = [
         knock: ['I believe that concludes my research. Knock!', 'Low deadwood, just as taught.'],
         gin: ['A flawless Gin! Take notes, class.'],
         undercut: ['Ah! A classic undercut.'],
-        drawDiscard: ['Precisely the specimen I needed.'],
+        drawDiscard: ['Let us see what this one teaches us.'],
       },
       holdem: {
         raise: ['A measured wager.', 'Let us test your hypothesis.'],

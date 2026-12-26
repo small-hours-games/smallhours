@@ -3,7 +3,7 @@ let createDeck = defaultCreateDeck;
 export function configureRules(cards = {}) {
   if (cards.createDeck) createDeck = cards.createDeck;
 }
-import { evaluateBestHand } from './hand-eval.js';
+import { evaluateBestHand, handInWords } from './hand-eval.js';
 
 const STARTING_CHIPS = 1000;
 const SMALL_BLIND = 10;
@@ -40,6 +40,24 @@ function canAct(state, id) {
 
 function nonFoldedPlayers(state) {
   return state.activePlayers.filter(id => !state.folded[id]);
+}
+
+/**
+ * The pot in parts, only for the eyes: a player who is all in can win no more than each of the
+ * others has put in up to that amount, and what lies above it is a side pot. Everybody saw the bets.
+ */
+function potParts(state) {
+  const bets = state.totalHandBets || {};
+  const inHand = (state.activePlayers || []).filter(id => !state.folded?.[id]);
+  const caps = [...new Set(inHand.filter(id => state.allIn?.[id]).map(id => bets[id] || 0))].sort((a, b) => a - b);
+  const parts = [];
+  let from = 0;
+  for (const cap of [...caps, Infinity]) {
+    const amount = state.activePlayers.reduce((sum, id) => sum + Math.max(0, Math.min(bets[id] || 0, cap) - from), 0);
+    if (amount > 0) parts.push(amount);
+    from = cap;
+  }
+  return parts;
 }
 
 function settleFoldWin(state) {
@@ -82,6 +100,7 @@ function settleShowdown(state) {
   )].sort((a, b) => a - b);
 
   const payouts = Object.fromEntries(state.activePlayers.map(id => [id, 0]));
+  const pots = [];   // who won which part, for the screens
   const dealerIdx = state.activePlayers.indexOf(state.dealerId);
   let prevLevel = 0;
 
@@ -90,11 +109,13 @@ function settleShowdown(state) {
     prevLevel = level;
     let layerPot = 0;
     const eligible = [];
+    let paidIn = 0;
 
     for (const id of state.activePlayers) {
       const contrib = state.totalHandBets[id] || 0;
       if (contrib >= level) {
         layerPot += slice;
+        paidIn++;
         if (!state.folded[id]) eligible.push(id);
       }
     }
@@ -112,6 +133,12 @@ function settleShowdown(state) {
         layerWinners.push(id);
       }
     }
+
+    // Chips nobody could match just go back. Bets of folded players split no pot of their own.
+    const back = paidIn === 1;
+    const last = pots[pots.length - 1];
+    if (last && !back && last.players.join() === eligible.join()) last.amount += layerPot;
+    else pots.push({ amount: layerPot, players: eligible, winners: layerWinners, back });
 
     const share = Math.floor(layerPot / layerWinners.length);
     let remainder = layerPot % layerWinners.length;
@@ -154,6 +181,9 @@ function settleShowdown(state) {
       winners,
       revealedHands,
       handNames: Object.fromEntries(contenders.map(id => [id, evals[id].name])),
+      handWords: Object.fromEntries(contenders.map(id => [id, handInWords(evals[id])])),
+      bestCards: Object.fromEntries(contenders.map(id => [id, evals[id].cards.map(c => c.id)])),
+      pots,
     },
   };
 }
@@ -514,6 +544,8 @@ export default {
       turn: state.turn,
       board: state.board || [],
       pot: state.pot || 0,
+      pots: potParts(state),
+      surrendered: state.surrendered || {},
       currentBet: state.currentBet || 0,
       minRaise: state.minRaise || BIG_BLIND,
       chips: state.chips,

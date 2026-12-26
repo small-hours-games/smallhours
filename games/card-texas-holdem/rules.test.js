@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createTestGame, act, viewFor, isOver, processAction, checkEnd } from '../_sdk/index.js';
-import { evaluateBestHand } from './hand-eval.js';
+import { evaluateBestHand, handInWords } from './hand-eval.js';
 import holdem from './rules.js';
 import { chooseHoldemAction } from './bot.js';
 
@@ -123,5 +123,42 @@ describe("Texas Hold'em rules", () => {
     g2 = act(g2, 'forfeit', 'p1').game;
     expect(g2.state.phase).toBe('finished');
     expect(isOver(g2).winner).toBe('p2');
+  });
+
+  it('tells the screens the pots, the best five cards and the hand in words, without changing who gets what', () => {
+    let g = createTestGame(holdem, ['p1', 'p2', 'p3'], { hands: 2 });
+    g.state.chips = { p1: 100, p2: 290, p3: 980 };   // the blinds (10 and 20) are already on the table
+    while (g.state.phase === 'preflop') {
+      const id = g.state.turn;
+      const all = g.state.chips[id] + g.state.streetBets[id];
+      g = act(g, all > g.state.currentBet ? 'raise' : 'call', id, { to: all }).game;
+      if (g.state.phase === 'preflop') expect(viewFor(g, 'p1').pots.reduce((a, b) => a + b, 0)).toBe(g.state.pot);
+    }
+    const show = g.state.showdown;
+    expect(show.pots.map(p => p.amount)).toEqual([300, 400, 700]);
+    expect(show.pots.map(p => !!p.back)).toEqual([false, false, true]);
+    expect(show.pots[2].winners).toEqual(['p3']);
+    const open = new Set([...g.state.board, ...Object.values(show.revealedHands).flat()].map(x => x.id));
+    for (const id of ['p1', 'p2', 'p3']) {
+      expect(show.bestCards[id]).toHaveLength(5);
+      expect(show.bestCards[id].every(x => open.has(x))).toBe(true);
+      expect(show.handWords[id]).toBeTruthy();
+    }
+    expect(Object.values(g.state.chips).reduce((a, b) => a + b, 0)).toBe(1400);
+  });
+
+  it('says a hand in plain words', () => {
+    const words = (...cards) => handInWords(evaluateBestHand(cards));
+    expect(words(c(13), c(13, 'h'), c(4), c(4, 'd'), c(9), c(2, 'h'), c(7, 'c'))).toBe('Two pairs: kings and fours');
+    expect(words(c(14), c(2, 'h'), c(3, 'd'), c(4, 'c'), c(5), c(9, 'h'), c(11, 'd'))).toBe('Straight: up to the five');
+  });
+
+  it('a hand won by folding shows nobody\'s cards', () => {
+    let g = createTestGame(holdem, ['p1', 'p2', 'p3'], { hands: 3 });
+    const hands = JSON.parse(JSON.stringify(g.state.hands));
+    g = act(g, 'fold', g.state.turn).game;
+    g = act(g, 'fold', g.state.turn).game;
+    const seen = JSON.stringify(viewFor(g, 'p1').showdown);
+    for (const id of ['p2', 'p3']) for (const card of hands[id]) expect(seen).not.toContain('"' + card.id + '"');
   });
 });

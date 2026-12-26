@@ -32,9 +32,7 @@
       return 'Play ' + tcRankLabel(top) + ' or higher, or a 2 or 10';
     }
 
-    function shName(id) {
-      return (state.playerNames || {})[id] || (SH.aiPersona(id) || {}).name || 'Player';
-    }
+    const shName = SH.cardTableName;
 
     /** Three places on the cloth: a face-down card with a face-up one on it. */
     function shTableCards(p) {
@@ -63,7 +61,7 @@
         seat.out = true;
         seat.gone = place < 0;
         seat.value = place < 0 ? 'left the table' : 'safe';
-        seat.note = place < 0 ? { text: 'Gone', kind: 'calm' } : { text: ['1st', '2nd', '3rd'][place] || (place + 1) + 'th', sub: 'out of cards' };
+        seat.note = place < 0 ? { text: 'Gone', kind: 'calm' } : { text: SH.cardTableNth(place + 1), sub: 'out of cards' };
         seat.pose = { mood: 'calm', arm: 1, boost: 0.8 };
         return seat;
       }
@@ -110,7 +108,8 @@
         let wait = 0;
         if (ev.kind === 'blind-miss') {
           wait = t.toss('pile', ev.cards, from.rects, { flick: ev.flick, flip: true }) + 420;
-          t.shout('Oops!', 'bad', 'pile');
+          t.due(wait - 420, () => audio.play('place'));
+          t.moment('bust', 'Oops!', 'pile');
         }
         const free = t.hold('pile');
         t.place('pile', pile);
@@ -124,6 +123,7 @@
         return wait + TC_DRAW_MS;
       }
       const land = t.toss('pile', ev.cards || [], from.rects, { flick: ev.flick, flip: from.blind, max: ev.kind === 'burn' ? 7 : 5 });
+      if (from.blind) audio.play('flip');
       const drew = Math.max(0, tcNum(shLast && shLast.drawPileCount) - tcNum(msg.drawPileCount));
       if (drew && hand) {
         hand.all.slice(-drew).forEach((el, i) => t.fly(el, 'deck', { delay: land * 0.6 + i * 110 }));
@@ -134,12 +134,11 @@
       t.place('pile', pile);
       if (ev.kind !== 'burn') {
         t.due(land, free);
-        t.later(land, () => audio.play('place'));
+        t.due(land, () => audio.play('place'));
         return land;
       }
       t.later(land + 60, () => {
-        audio.play('deck_redraw');
-        t.shout('Burned!', 'burn', 'pile');
+        t.moment('burn', 'Burned!', 'pile');
         t.later(t.burn('pile'), free);
       });
       t.tell(shName(ev.by) + ' burned the pile');
@@ -150,24 +149,22 @@
       const order = msg.finishOrder || [];
       // When everybody else has left, the one still sitting there has won.
       const winner = order[0] || msg.winner || msg.loser;
-      const nth = i => ['Winner', '2nd', '3rd'][i] || (i + 1) + 'th';
+      const left = (msg.players || []).filter(p => p.playerId !== winner && !order.includes(p.playerId) && (p.isOut || p.playerId === msg.surrenderedBy)).map(p => p.playerId);
       t.finish({
         id: winner,
         title: winner ? shName(winner) + ' wins!' : 'Game over',
-        places: order.slice(1).map((id, i) => ({ id, label: nth(i + 1) })),
-        last: msg.loser && msg.loser !== winner ? { id: msg.loser, label: 'Palace keeper' } : null,
+        places: [...order.slice(1).map((id, i) => ({ id, label: SH.cardTableNth(i + 2) })), ...left.map(id => ({ id, label: 'left' }))],
+        // When the others left there is a winner, but nobody who lost.
+        last: msg.loser && msg.loser !== winner && !left.length ? { id: msg.loser, label: 'Palace keeper' } : null,
       });
-      audio.play('win');
     }
 
     function shReact(t, ev, msg) {
       const finish = msg.finishOrder || [];
       const newlyOut = finish.filter(id => !shOut.includes(id));
       shOut = finish.slice();
-      newlyOut.forEach(id => t.quip(id, 'out', finish.length));
-      if (!ev || newlyOut.includes(ev.by)) return;
-      const kind = { burn: 'burn', pickup: 'pickup', 'blind-miss': 'blind' }[ev.kind];
-      if (kind) setTimeout(() => { if (shLast && !shOver) t.quip(ev.by, kind, ev.seq); }, kind === 'burn' ? 900 : 350);
+      if (newlyOut.length) t.robotsReact('out', newlyOut, 'palace');
+      else if (ev && SH_BIG.includes(ev.kind)) t.robotsReact(ev.kind, ev.by, 'palace');
     }
 
     function renderShithead(msg) {
@@ -207,14 +204,11 @@
       else say();
       t.due(ms, rule);
       if (first && msg.phase === 'swap' && !shResumed) {
-        t.cover();
-        t.whenClear(() => {
-          const took = t.deal('deck', { sound: () => audio.play('draw') });
-          t.later(took, t.robots);
-        });
+        t.start('deck');
       } else if (!first && msg.phase === 'swap') {
         // A card changed places with one in the hand.
-        msg.players.forEach(p => made[p.playerId].table?.fresh.forEach(el => t.fly(el, 'seat:' + p.playerId + ':hand', { flip: true })));
+        const swapped = msg.players.flatMap(p => (made[p.playerId].table?.fresh || []).map(el => t.fly(el, 'seat:' + p.playerId + ':hand', { flip: true })));
+        if (swapped.length) audio.play('flip');
       }
       if (fresh || (msg.finishOrder || []).length !== shOut.length) shReact(t, fresh ? ev : null, msg);
       shLast = msg;
@@ -225,9 +219,7 @@
     }
 
     function shLeave() {
-      const content = document.getElementById('gameContent');
-      if (content && content._cardTable) content._cardTable.destroy();
-      if (SH.aiStage) SH.aiStage.reset();
+      SH.cardTableLeave();
       shLast = null;
     }
 

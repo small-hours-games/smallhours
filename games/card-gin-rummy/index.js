@@ -19,7 +19,14 @@ export default function defineGame(sdk) {
     tagline: 'build sets and runs',
     soloBlurb: 'Solo vs AI • Knock before Nova-7 does!',
     music: true,
-    ai: { default: 1, max: 1, choose: chooseGinAction },
+    // The TV gathers and deals the cards itself: a countdown would cover just that, and it
+    // came only when somebody tapped, not when the time between hands ran out.
+    roundCountdown: false,
+    ai: {
+      default: 1, max: 1, choose: chooseGinAction,
+      // A new hand is dealt on the TV first; every other move takes the usual pause.
+      delay: s => (s.phase === 'first_turn' && !s.lastEvent ? 4600 : undefined),
+    },
     privateKeys: ['canKnock', 'lastDrawnCardId'],
   };
 }

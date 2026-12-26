@@ -1,118 +1,80 @@
-/* Blackjack layout on phone & TV */
-.bj-pills { display: flex; gap: 6px; align-items: center; }
-.bj-table { flex: 1; display: flex; flex-direction: column; gap: 20px; justify-content: space-between; padding: 14px 12px; }
-.bj-dealer-zone { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.bj-cards { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
-.bj-my-hands { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
-.bj-hand-box { background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.bj-hand-active { border-color: #facc15; box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.3); }
-.bj-hand-meta { font-size: 0.85rem; color: #e2e8f0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; }
-.bj-empty, .bj-empty-hand { color: rgba(255, 255, 255, 0.65); font-size: 0.9rem; padding: 12px; text-align: center; }
-.bj-table .bj-dealer-zone .tc-card { --tc-w: clamp(74px, 19vw, 96px); }
-.bj-table .bj-my-hands .tc-card { --tc-w: clamp(92px, 24vw, 120px); }
-.bj-controls { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding: 10px 0 calc(6px + env(safe-area-inset-bottom)); }
-.bj-bet-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.bj-chip {
-  min-height: 48px; border-radius: 999px; border: 2px dashed rgba(255, 255, 255, 0.32);
-  font: 800 14px/1 ui-monospace, 'JetBrains Mono', monospace; color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 14px -6px rgba(0, 0, 0, 0.55);
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.bj-chip:active { transform: scale(0.95); }
-.bj-chip-10 { background: #0284c7; }
-.bj-chip-25 { background: #059669; }
-.bj-chip-50 { background: #e11d48; }
-.bj-chip-100 { background: #7c3aed; }
-.bj-chip-250 { background: #d97706; }
-.bj-chip-all { background: linear-gradient(135deg, #facc15, #ca8a04); color: #0b1530; border-color: rgba(11, 21, 48, 0.35); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
-.bj-chip-sel {
-  outline: 3px solid #facc15; outline-offset: 2px;
-  transform: translateY(-2px);
-  box-shadow: 0 0 18px rgba(250, 204, 21, 0.45);
-}
-.bj-adjust-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.bj-adjust-btn { min-height: 44px; min-width: 56px; padding: 0 12px; font-weight: 800; }
+/* Blackjack on the shared card table (TV) and the card phone: only what no other game has. */
 
-.bj-badge { font-size: 0.72rem; font-weight: 700; padding: 2px 6px; border-radius: 999px; text-transform: uppercase; }
-.bj-badge-win { background: #16a34a; color: #fff; }
-.bj-badge-push { background: #475569; color: #fff; }
-.bj-badge-lose { background: #dc2626; color: #fff; }
+/* ---------- TV ---------- */
+/* The value of a hand lies on its cards; under them there is no room. */
+.bj-tag {
+  position: absolute; z-index: 40; left: 50%; bottom: calc(7 * var(--s)); transform: translateX(-50%); white-space: nowrap;
+  padding: calc(3 * var(--s)) calc(12 * var(--s)) calc(4 * var(--s)); border-radius: 99px; background: #081027; color: #fff;
+  font: 700 max(calc(27 * var(--s)), calc(25 * var(--u))) / 1.1 'Fredoka', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+.bj-tag.is-good { background: #34d399; color: #06240f; }
+.bj-tag.is-bad { background: #e8364f; }
+.bj-tag.is-tie { background: #f4f7ff; color: #0b1530; }
+/* Two hands: the tag is as wide as a narrow pair of cards allows. */
+.is-h1 .bj-tag, .ct-lay:has(.is-h1) .bj-tag { padding-left: calc(8 * var(--s)); padding-right: calc(8 * var(--s)); font-size: max(calc(22 * var(--s)), calc(21 * var(--u))); }
+/* The bet lies on the side of the cards that faces the middle. */
+.bj .ct-cards.is-bet { order: 2; margin-bottom: calc(38 * var(--s)); align-self: flex-end; }
+.bj .is-mirror .ct-cards.is-bet { order: -1; }
+.bj-bet {
+  position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: calc(6 * var(--s)); white-space: nowrap;
+  font: 700 max(calc(26 * var(--s)), calc(25 * var(--u))) / 1 'Fredoka', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+/* A long number starts at the chips' edge by the cards and grows towards the middle. */
+.bj-bet.is-long { left: calc(-4 * var(--s)); transform: none; }
+.is-mirror .bj-bet.is-long { left: auto; right: calc(-4 * var(--s)); }
+.bj-tag, .is-chips:has(.bj-bet) { will-change: transform; }   /* see .ct-count in card-table.css */
+/* The deck keeps its place when the dealer takes more cards: room for two, more reach a little into the gaps. */
+.bj .ct-row.is-centred { grid-template-columns: minmax(0, 1fr) calc(var(--m) * 176 * 2.07) minmax(0, 1fr); }
+.bj-bet.is-good { color: #6ee7b7; }
+.bj-bet.is-bad { color: #fda4af; }
+.bj .ct-card .tc-card { box-shadow: calc(-2 * var(--u)) 0 0 rgba(11, 21, 48, 0.55), 0 calc(var(--tc-w) * 0.02) 0 rgba(0, 0, 0, 0.38); }   /* cards lie over each other: an edge between them */
+.bj .ct-card.is-lit .tc-card { box-shadow: 0 0 0 calc(4 * var(--u)) var(--c); }
+/* The line keeps its place when the clock comes under it. */
+.bj .ct-rule { align-items: flex-start; padding-top: calc(14 * var(--u)); }
+.bj .ct-place-dealer .ct-count { min-width: calc(76 * var(--u)); height: calc(76 * var(--u)); font-size: calc(44 * var(--u)); right: calc(-30 * var(--u)); bottom: calc(-22 * var(--u)); }
 
-/* Oval casino table on TV (matches Texas Hold'em) */
-.bj-tv {
-  background: radial-gradient(ellipse at 50% 45%, #161d2b 0%, #090d16 80%) !important;
-  justify-content: space-between;
-  gap: 14px;
+/* ---------- Phone ---------- */
+/* The bet step has no cards yet: the table shows my chips, and the hand's room goes to it. */
+.tc-screen.cp-screen.bj-betting.active { grid-template-rows: auto minmax(0, 1fr) auto 0 auto auto; }
+.bj-betting .cp-hand { display: none; }
+.bj-spot { flex: 1 1 0; min-height: 0; position: relative; }
+.bj-spot[hidden], .cp-over .bj-spot { display: none; }
+/* The place for the bet, stitched in the cloth. */
+.bj-spot::before {
+  content: ''; position: absolute; left: 50%; top: 50%; height: min(94%, 210px); aspect-ratio: 1; transform: translate(-50%, -50%);
+  border-radius: 50%; border: 2px dashed rgba(200, 218, 255, 0.4); background: rgba(5, 12, 40, 0.3) url(/images/smallhours-mark.svg) center / 40% no-repeat;
 }
-.bj-tv::before { display: none; }
-.bj-tv-arena {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  grid-template-columns: minmax(170px, auto) 1fr minmax(170px, auto);
-  grid-template-areas:
-    "top top top"
-    "left oval right"
-    "bottom bottom bottom";
-  align-items: center;
-  justify-items: center;
-  gap: 14px 18px;
-  flex: 1;
+.bj-spot .cp-chip {
+  position: absolute; left: 50%; top: 50%; width: 74px; max-width: none; height: 74px; min-height: 0;
+  transform: translate(calc(-50% + var(--x) * 80px), calc(-50% + 26px - var(--y) * 11px)); box-shadow: 0 4px 0 rgba(3, 8, 28, 0.6);
 }
-.bj-tv-row-top { grid-area: top; display: flex; justify-content: center; gap: 22px; flex-wrap: wrap; }
-.bj-tv-row-bottom { grid-area: bottom; display: flex; justify-content: center; gap: 22px; flex-wrap: wrap; }
-.bj-tv-col-left { grid-area: left; display: flex; flex-direction: column; gap: 14px; align-items: flex-end; }
-.bj-tv-col-right { grid-area: right; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
-
-.bj-tv-oval {
-  grid-area: oval;
-  position: relative;
-  box-sizing: border-box;
-  width: min(760px, 100%);
-  min-height: 310px;
-  padding: 32px 48px;
-  border-radius: 999px;
-  background-color: #0b4626;
-  background-image:
-    radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    radial-gradient(ellipse at 50% 45%, #166a3b 0%, #0b4626 65%, #062a16 100%);
-  background-size: 20px 20px, 100% 100%;
-  border: 14px solid #1d232e;
-  box-shadow:
-    inset 0 0 0 2px rgba(250, 204, 21, 0.25),
-    inset 0 18px 45px rgba(0, 0, 0, 0.55),
-    0 24px 50px -12px rgba(0, 0, 0, 0.85),
-    0 0 0 2px rgba(255, 255, 255, 0.08);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+.bj-extra small, .bj-play small { display: block; margin-top: 3px; font: 700 12px/1 'Plus Jakarta Sans', system-ui, sans-serif; }
+.bj-extra .tc-btn { min-height: 48px; flex-direction: column; gap: 0; font-size: 16px; }
+.bj-extra .tc-btn:disabled { opacity: 1; background: #13234a; color: #7f8fb8; }
+/* Hit and Stand stay in sight while the others play, and light up on my turn. */
+.bj-play .tc-cta.tc-cta-big.cp-cta:disabled { background: #13234a; color: #8fa0c6; box-shadow: inset 0 0 0 2px #24365f; }
+.bj-play .cp-cta { flex: 1 1 0; }
+/* My cards get more of the screen than the kit gives a hand with a row of buttons under it. */
+.cp-screen#blackjackSection { --cp-hand-h: clamp(148px, 29dvh, 290px); }
+.bj-play .tc-cta.tc-cta-big.cp-cta, .bj-play .tc-cta.tc-cta-big.cp-cta:disabled { height: 68px; min-height: 68px; font-size: 23px; line-height: 1; flex-direction: column; gap: 0; }
+.cp-ctas[hidden], .cp-more[hidden], .cp-cta[hidden], .cp-hand[hidden] { display: none; }
+@media (max-height: 740px) {
+  .bj-spot .cp-chip { width: 52px; height: 52px; transform: translate(calc(-50% + var(--x) * 58px), calc(-50% + 16px - var(--y) * 7px)); }
+  .bj-play .tc-cta.tc-cta-big.cp-cta, .bj-play .tc-cta.tc-cta-big.cp-cta:disabled { height: 58px; min-height: 58px; font-size: 21px; }
 }
-.bj-tv-oval::before {
-  content: '';
-  position: absolute; inset: 0; margin: auto;
-  width: 240px; height: 90px;
-  background: url(/images/smallhours-logo.svg) center / contain no-repeat;
-  opacity: 0.08; pointer-events: none;
+/* A short phone with all four buttons: the dealer's cards must stay easy to read too. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .cp-screen#blackjackSection:has(#bjPlay:not([hidden])) { --cp-hand-h: 150px; }
+  #blackjackSection .cp-mine { min-height: 34px; }
+  #blackjackSection .cp-note { display: flex; align-items: baseline; gap: 7px; }   /* on one line */
+  #blackjackSection .bj-extra .tc-btn { min-height: 44px; }
+  #blackjackSection .cp-hands > div { padding: 5px 4px 6px; gap: 4px; }
 }
-.bj-tv-dealer { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.bj-tv-dealer-pill { font-size: 1.15rem; font-weight: 700; background: rgba(0, 0, 0, 0.52); border: 1px solid rgba(250, 204, 21, 0.55); border-radius: 999px; padding: 6px 20px; color: #fef08a; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
-
-.bj-tv-seat {
-  position: relative;
-  background: rgba(16, 22, 34, 0.92);
-  border: 1.5px solid rgba(148, 163, 184, 0.28);
-  border-radius: 18px;
-  padding: 10px 14px;
-  min-width: 170px;
-  display: flex; flex-direction: column; gap: 8px; align-items: center;
-  box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.75);
+/* A phone on its side: all four buttons in one row, so that my cards get the height. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .tc-screen.cp-screen.bj-betting.active { grid-template-rows: auto auto 0 minmax(0, 1fr) auto; }
+  .bj-extra { grid-area: cta; justify-self: start; width: 38%; }
+  .bj-play { grid-area: cta; justify-self: end; width: 60%; }
+  .bj-extra .tc-btn { min-height: 58px; }
+  .bj-extra small { display: none; }
 }
-.bj-tv-seat-turn { border-color: #facc15; box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.65), 0 12px 28px -8px rgba(250, 204, 21, 0.35); }
-.bj-tv-seat-head { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 10px; font-size: 0.95rem; }
-.bj-tv-seat-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.bj-tv-avatar {
-  width: 32px; height: 32px; border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2);
-  display: inline-flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0;
-}
-.bj-tv-hand { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: 8px; }
-.bj-tv-hand-info { font-size: 0.8rem; color: #cbd5e1; display: flex; gap: 6px; align-items: center; }
-.bj-tv-bet-wait { font-size: 0.85rem; color: rgba(255, 255, 255, 0.7); padding: 10px 0; }

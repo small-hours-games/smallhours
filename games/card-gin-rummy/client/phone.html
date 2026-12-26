@@ -1,50 +1,39 @@
-    <!-- GIN RUMMY SECTION: card-table layout, see public/js/table-cards.js -->
-    <div class="section tc-screen" id="ginRummySection">
-      <div class="tc-topbar">
-        <div class="tc-status" id="grStatus"><span class="tc-dot" id="grStatusDot"></span><span id="grStatusText">Gin Rummy</span></div>
-        <span class="tc-pill" id="grOppPill"></span>
+    <!-- GIN RUMMY: the shared card phone (public/css/card-phone.css, tcPhone* in public/js/table-cards-phone.js) -->
+    <div class="section tc-screen cp-screen" id="ginRummySection" style="--cp-game:#fb7185">
+      <div class="cp-status" id="grStatus" role="status"></div>
+      <div class="cp-table" id="grTable">
+        <div class="cp-seats" id="grSeats"></div>
+        <div class="cp-middle cp-middle-2 cp-takes" id="grMiddle">
+          <div class="cp-spot" id="grStockWell">
+            <div class="cp-stack" id="grStockStack" onclick="grTapStack('stock')"></div>
+            <span class="cp-count" id="grStockCount"></span>
+            <button type="button" class="cp-take" id="grTakeStockBtn" onclick="grTapStack('stock')">Take card</button>
+          </div>
+          <div class="cp-spot" id="grDiscardWell">
+            <div class="cp-stack" id="grDiscardStack" onclick="grTapStack('discard')"></div>
+            <span class="cp-count" id="grDiscardCount"></span>
+            <button type="button" class="cp-take" id="grTakeDiscardBtn" onclick="grTapStack('discard')">Take card</button>
+          </div>
+        </div>
+        <div class="gin-sheet" id="grSheet" hidden></div>
+        <div class="cp-end" id="grEnd" hidden></div>
+        <div class="cp-say">
+          <div id="grLog"></div>
+          <div class="cp-rule" id="grRule"></div>
+        </div>
       </div>
-      <div class="tc-chips" id="grChips"></div>
-      <div class="tc-sheet" id="grSheet" hidden></div>
-      <div class="tc-table tc-felt" id="grTable">
-        <div class="tc-wells">
-          <div class="gr-well-col">
-            <button type="button" class="tc-well" id="grStockWell" onclick="grTapStack('stock')">
-              <span class="tc-well-label">Stock</span>
-              <div id="grStockStack"></div>
-              <span class="tc-count" id="grStockCount">0</span>
-              <span class="tc-well-hint" id="grStockHint"></span>
-            </button>
-            <button type="button" class="tc-btn gr-take-btn" id="grTakeStockBtn" onclick="grTapStack('stock')">Take card</button>
-          </div>
-          <div class="gr-well-col">
-            <button type="button" class="tc-well" id="grDiscardWell" onclick="grTapStack('discard')">
-              <span class="tc-well-label">Discard</span>
-              <div id="grDiscardStack"></div>
-              <span class="tc-count" id="grDiscardCount">0</span>
-              <span class="tc-well-hint" id="grDiscardHint"></span>
-            </button>
-            <button type="button" class="tc-btn gr-take-btn" id="grTakeDiscardBtn" onclick="grTapStack('discard')">Take card</button>
-          </div>
+      <div class="cp-mine">
+        <div class="cp-tools">
+          <button type="button" class="cp-tool" id="grSortBtn" onclick="grCycleSort()"></button>
+          <button type="button" class="cp-tool" id="grLayoutBtn" onclick="grToggleLayout()"></button>
+          <button type="button" class="cp-tool" id="grColoursBtn" onclick="tcToggleFourColour()"></button>
         </div>
-        <div id="grLog" class="tc-log-phone"></div>
+        <div class="cp-note" id="grLoose"></div>
+        <div class="cp-side"><div class="cp-note" id="grScore"></div></div>
       </div>
-      <div class="tc-hand-zone">
-        <div class="tc-hud-row">
-          <div class="tc-hud" id="grHud"></div>
-        </div>
-        <div class="tc-hand-area" id="grHand"></div>
-        <div class="tc-actionbar" id="grActionBar">
-          <div>
-            <button type="button" class="tc-btn" id="grSortBtn" onclick="grCycleSort()">Sort: melds</button>
-            <button type="button" class="tc-btn" id="grLayoutBtn" onclick="grToggleLayout()">2-Row</button>
-            <button type="button" class="tc-btn tc-btn-colours" id="grColoursBtn" onclick="tcToggleFourColour()" aria-pressed="false" title="Four-colour suits"><span class="tc-dot-c">♣</span><span class="tc-dot-d">♦</span></button>
-          </div>
-        </div>
-        <div class="tc-thumb-actions flex gap-2 mt-2" id="grSecondaryRow" hidden>
-          <button type="button" class="tc-btn tc-btn-lg flex-1 min-h-[44px]" id="grDeclineBtn" onclick="grAction('declineUpcard')" hidden>Decline Upcard</button>
-          <button type="button" class="tc-btn tc-btn-lg tc-btn-knock flex-1 min-h-[44px]" id="grKnockBtn" onclick="grAction('knock')" hidden>Knock</button>
-        </div>
-        <button type="button" class="tc-cta tc-cta-big" id="grCta" onclick="grCtaAction()">Gin Rummy</button>
+      <div class="cp-hand" id="grHand"></div>
+      <div class="cp-ctas">
+        <button type="button" class="tc-btn cp-cta2" id="grSecond" onclick="grAction(this.dataset.action)" hidden></button>
+        <button type="button" class="tc-cta tc-cta-big cp-cta" id="grCta" onclick="grCtaAction()">Gin Rummy</button>
       </div>
     </div>

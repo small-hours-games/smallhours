@@ -63,6 +63,7 @@ const sjuan = {
       deck,
       hands,
       stacks: initialStacks(),
+      laid: Object.fromEntries(SUITS.map(s => [s, []])),   // ranks played in each suit, in order: open cards, for the screens
       turn: order[0],
       round: 1,
       lastPlay: null,        // { playerId, card }
@@ -87,16 +88,17 @@ const sjuan = {
 
       const hands = { ...state.hands, [playerId]: hand.filter(c => c.id !== cardId) };
       const stacks = { ...state.stacks, [card.suit]: card.rank };
+      const laid = { ...state.laid, [card.suit]: [...(state.laid?.[card.suit] || []), card.rank] };
 
       // Out of cards?
       if (hands[playerId].length === 0) {
-        return { state: { ...state, hands, stacks, lastPlay: { playerId, card }, lastResult: { playerId, card, out: true }, phase: 'finished', winner: playerId }, events: [{ type: 'played', playerId, card }] };
+        return { state: { ...state, hands, stacks, laid, lastPlay: { playerId, card }, lastResult: { playerId, card, out: true }, phase: 'finished', winner: playerId }, events: [{ type: 'played', playerId, card }] };
       }
 
       // Next player's turn.
       const idxTurn = state.order.indexOf(playerId);
       const nextTurn = state.order[(idxTurn + 1) % state.order.length];
-      return { state: { ...state, hands, stacks, turn: nextTurn, round: state.round + 1, lastPlay: { playerId, card }, lastResult: { playerId, card, out: false } }, events: [{ type: 'played', playerId, card }] };
+      return { state: { ...state, hands, stacks, laid, turn: nextTurn, round: state.round + 1, lastPlay: { playerId, card }, lastResult: { playerId, card, out: false } }, events: [{ type: 'played', playerId, card }] };
     },
 
     // Draw a card if you can't (or don't want to) play.
@@ -155,12 +157,14 @@ const sjuan = {
       myHand: hand,
       myHandCount: hand.length,
       stacks: state.stacks,
+      laid: state.laid,
       turn: state.turn,
       isMyTurn: playerId === state.turn,
       round: state.round,
       deckCount: state.deck.length,
       lastPlay: state.lastPlay ? { playerId: state.lastPlay.playerId, card: cardView(state.lastPlay.card) } : null,
-      lastResult: state.lastResult,
+      // Everybody sees that a card was drawn, nobody sees which one.
+      lastResult: state.lastResult?.drew ? { ...state.lastResult, drew: true } : state.lastResult,
       handCounts: Object.fromEntries(state.players.map(p => [p, (state.hands[p] || []).length])),
       winner: state.winner,
     };

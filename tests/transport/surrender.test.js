@@ -91,6 +91,21 @@ describe('handleSurrender', () => {
     expect(hostEnd.winner).toBe('p3');
   });
 
+  it('does not count somebody who joined during the game: the last seated player wins', () => {
+    const ctx = makeMockCtx();
+    const room = makeRoom([
+      { id: 'p1', username: 'Alice' },
+      { id: 'p2', username: 'Bob' },
+      { id: 'late', username: 'Watching' },
+    ]);
+    room.game.state.players = ['p1', 'p2'];
+
+    handleSurrender({}, { playerId: 'p1' }, room, {}, ctx);
+
+    expect(room.endGame).toHaveBeenCalledTimes(1);
+    expect(ctx.broadcasts.find(m => m.type === 'GAME_STATE' && m.phase === 'finished').winner).toBe('p2');
+  });
+
   it('dispatches engine forfeit when a turn-holding human surrenders in 3-player Palace', () => {
     const ctx = makeMockCtx();
     const room = makeRoom([

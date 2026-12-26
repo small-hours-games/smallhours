@@ -215,6 +215,23 @@ describe('press-and-slide hand', () => {
     expect(kit.tcCardAt(snap, 160, 550).id).toBe('c');
   });
 
+  // A slow phone sees a quick tap late, after the hold time: it must pick, never rearrange the hand.
+  it('a finger that never moved picks its card, however long it was down', () => {
+    let hold;
+    const ctx = { Math, Object, String, Array, Date, navigator: {}, setTimeout: f => { hold = f; return 1; }, clearTimeout() {}, getComputedStyle: () => ({ transform: 'none' }),
+      window: { matchMedia: () => ({ matches: true }) }, document: { documentElement: null } };
+    runInNewContext(readFileSync(new URL('../../public/js/table-cards.js', import.meta.url), 'utf8'), ctx);
+    const el = { dataset: { cardId: 'a' }, style: {}, classList: { add() {}, remove() {} }, getBoundingClientRect: () => rect(0, 500), closest: () => el };
+    const on = {}, seen = [];
+    const box = { addEventListener: (t, f) => { on[t] = f; }, contains: () => true, querySelectorAll: () => [el], querySelector: () => el, setPointerCapture() {} };
+    ctx.attachHandGestures(box, { peek: true, onTap: id => seen.push('tap ' + id), onReorder: () => seen.push('reorder') });
+    const e = { pointerId: 1, pointerType: 'touch', clientX: 30, clientY: 550, timeStamp: 0, target: el };
+    on.pointerdown(e);
+    hold();
+    on.pointerup({ ...e, timeStamp: 900 });
+    expect(seen).toEqual(['tap a']);
+  });
+
   it('keeps the row when the finger drifts a little above or below it', () => {
     expect(kit.tcCardAt(snap, 60, 485).id).toBe('b');
     expect(kit.tcCardAt(snap, 60, 640).id).toBe('b');
@@ -236,11 +253,6 @@ describe('card tempo', () => {
     expect(kit.tcPileThrowMs(900, 1.2)).toBe(320);
     expect(kit.tcPileThrowMs(0, 2.4)).toBe(180);
   });
-
-  it('keeps the old off-screen throw quick too', () => {
-    expect(kit.tcThrowMs(2.4)).toBe(375);
-    expect(kit.tcThrowMs(6)).toBe(220);
-  });
 });
 
 describe('Palace hand order', () => {
@@ -257,5 +269,100 @@ describe('tcNewCardIds', () => {
 
   it('reports nothing without an earlier hand, so a deal does not count as a draw', () => {
     expect(kit.tcNewCardIds(null, [card(3, 's', 'a')])).toEqual([]);
+  });
+});
+
+describe('the parts of the card phone', () => {
+  const src = readFileSync(new URL('../../public/js/table-cards-phone.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../../public/css/card-phone.css', import.meta.url), 'utf8');
+  const part = (name, extra = {}) => {
+    const start = src.indexOf('    function ' + name + '(');
+    const ctx = Object.assign({ Object, Math, String, Number, tcNum: kit.tcNum, renderTableCard: kit.renderTableCard, renderCardChip: kit.renderCardChip, tcNth: kit.tcNth, TC_CROWN: kit.TC_CROWN,
+      escapeHtml: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') }, extra);
+    runInNewContext(src.slice(start, src.indexOf('\n    }\n', start) + 7), ctx);
+    return ctx[name];
+  };
+
+  it('two or three cards lie side by side, however small the box', () => {
+    for (const [w, h] of [[362, 60], [70, 90], [362, 245]]) expect(kit.tcHandPlan(2, w, h, { maxRows: 1 }).rows).toBe(1);
+    expect(kit.tcHandPlan(20, 362, 245).rows).toBeGreaterThan(1);
+  });
+
+  it('marks melds, with the word on the first card of each', () => {
+    const hand = [card(10, 's'), card(10, 'h'), card(10, 'd'), card(4, 'h'), card(5, 'h'), card(6, 'h'), card(1, 'c')];
+    const opts = hand.map(part('tcPhoneMelds')(hand, [{ type: 'set', cards: hand.slice(0, 3) }, { type: 'run', cards: hand.slice(3, 6) }]));
+    expect(opts.map(o => o.meld || '')).toEqual(['set', 'set', 'set', 'run', 'run', 'run', '']);
+    expect(opts.map(o => !!o.className)).toEqual([true, false, false, true, false, false, false]);
+  });
+
+  it('shows what fits on each suit, and no card past the ace or the king', () => {
+    const el = {};
+    part('tcPhoneSuits')(el, { h: 7, d: 13, c: 1, s: 9 }, { mine: (s, r) => s === 'h' && r === 8 });
+    const lanes = el.innerHTML.split('data-suit="').slice(1);
+    expect(lanes.map(l => l[0])).toEqual(['h', 'd', 'c', 's']);
+    expect(lanes[0]).toContain('cp-fit-mine');
+    expect(el.innerHTML.match(/cp-fit-end/g)).toHaveLength(2);
+    expect(el.innerHTML.match(/cp-fit-mine/g)).toHaveLength(1);
+  });
+
+  it('escapes names and notes at the seats and at the end', () => {
+    const el = {};
+    part('tcPhoneSeats')(el, [{ name: '<b>x', avatar: '', value: '<i>', mark: 'D', tag: '<u>' }]);
+    expect(el.innerHTML).not.toMatch(/<b>x|<i>|<u>/);
+    expect(el.innerHTML).toContain('cp-mark');
+    el.classList = { toggle() {} };
+    part('tcPhoneEnd')(el, { title: '<b>x', avatar: '<i>', rows: [{ name: '<b>x', note: '<u>', me: true }], foot: '<u>' });
+    expect(el.innerHTML).not.toMatch(/<b>x|<i>|<u>/);
+  });
+
+  it('a tap that comes right after live buttons changed meaning does nothing', () => {
+    let now = 1000;
+    const ctx = { Date: { now: () => now }, TC_TAP_SETTLE_MS: 450 }, section = {};
+    const btn = { closest: s => (s === '.cp-screen' ? section : btn) };
+    for (const name of ['tcMoment', 'tcTapTooSoon']) {
+      const start = src.indexOf('    function ' + name + '(');
+      runInNewContext(src.slice(start, src.indexOf('\n    }\n', start) + 7), ctx);
+    }
+    ctx.tcMoment(section, 'wait', false);
+    ctx.tcMoment(section, 'preflop', true);
+    expect(ctx.tcTapTooSoon(btn)).toBe(false);   // they were off before: this tap is meant
+    now += 5000;
+    ctx.tcMoment(section, 'preflop', true);
+    expect(ctx.tcTapTooSoon(btn)).toBe(false);
+    ctx.tcMoment(section, 'flop', true);
+    now += 200;
+    expect(ctx.tcTapTooSoon(btn)).toBe(true);
+    expect(ctx.tcTapTooSoon({ closest: () => null })).toBe(false);   // a card or a tool
+    now += 300;
+    expect(ctx.tcTapTooSoon(btn)).toBe(false);
+    for (const g of ['palace', 'gin-rummy', 'sjuan', 'blackjack', 'texas-holdem']) {
+      const code = readFileSync(new URL('../../games/card-' + g + '/client/phone.js', import.meta.url), 'utf8');
+      expect(code).toContain('tcMoment(');
+      expect(code).toContain('tcWatching(');
+    }
+  });
+
+  it('the slider of the bet panel has its own, finer notches', () => {
+    expect(src).toContain('now.notch || now.step');
+    expect(readFileSync(new URL('../../games/card-texas-holdem/client/phone.js', import.meta.url), 'utf8')).toContain('step: 20, notch: 10');
+  });
+
+  it('gives five or more seats with long numbers their own narrow shape', () => {
+    const el = {};
+    const draw = part('tcPhoneSeats');
+    const seats = n => Array.from({ length: n }, () => ({ name: 'A', value: 1240 }));
+    draw(el, seats(5));
+    expect(el.className).toContain('cp-seats-long');
+    draw(el, seats(4));
+    expect(el.className).not.toContain('cp-seats-long');
+    draw(el, seats(5).map(s => ({ ...s, value: 9, cards: true })));
+    expect(el.className).not.toContain('cp-seats-long');
+  });
+
+  it('documents every part where the builders look', () => {
+    for (const name of ['tcPhoneBoard', 'tcPhoneSuits', 'tcPhoneBet', 'tcPhoneHands', 'tcPhoneMelds', 'tcPhoneSecond', 'tcPhoneEnd']) {
+      expect(css.slice(0, css.indexOf('.cp-screen {'))).toContain(name);
+      expect(src).toContain('function ' + name + '(');
+    }
   });
 });

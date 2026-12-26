@@ -1,6 +1,12 @@
 import rules, { configureRules } from './rules.js';
 import { chooseHoldemAction, configureBot } from './bot.js';
 
+// The TV shows a new hand being dealt, or bets going to the pot and new cards, before the next AI move.
+const showMs = state => {
+  if (Object.values(state.acted || {}).some(Boolean)) return undefined;
+  return state.board?.length ? 2_300 : 2_600;
+};
+
 export default function defineGame(sdk) {
   if (sdk?.cards) configureRules(sdk.cards);
   if (sdk?.bots) configureBot(sdk.bots);
@@ -21,7 +27,7 @@ export default function defineGame(sdk) {
     music: true,
     roundCountdown: false,
     phases: { showdown: 30_000 },
-    ai: { default: 3, max: 5, choose: chooseHoldemAction },
+    ai: { default: 3, max: 5, choose: chooseHoldemAction, delay: showMs },
     privateKeys: ['myHand', 'myToCall', 'myMinRaiseTo', 'myMaxBetTo', 'myCanCheck'],
   };
 }

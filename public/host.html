@@ -703,6 +703,7 @@
 
     // --- Render: Game ---
     function showGameView(msg) {
+      try { audio.init(); } catch {}   // the sounds are there before the first card
       SH.game(state.gameType)?.onEnter?.(msg);
       if (mascotDuel) mascotDuel.setLobbyActive(false);
       placePartyChat(true);
@@ -962,7 +963,7 @@
           lobbyMusic.setActive(true);
           if (mascotDuel) mascotDuel.setLobbyActive(true);
           reloadIfIdle();
-        }, 4000);
+        }, game?.endMs || 4000);
       } else if (msg.phase === 'lobby') {
         clearGameScreen();
         state.gameType = null;

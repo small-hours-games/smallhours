@@ -1,27 +1,29 @@
-    <div class="section tc-screen" id="holdemSection">
-      <div class="tc-topbar">
-        <div class="tc-status" id="thStatus"><span class="tc-dot" id="thStatusDot"></span><span id="thStatusText"></span></div>
-        <div class="th-pills">
-          <span class="tc-pill tc-mono" id="thHandPill"></span>
-          <span class="tc-pill tc-mono" id="thChipsPill"></span>
+    <!-- TEXAS HOLD'EM: the shared card phone (public/css/card-phone.css, tcPhone* in public/js/table-cards-phone.js) -->
+    <div class="section tc-screen cp-screen" id="holdemSection" style="--cp-game:#2dd4bf">
+      <div class="cp-status" id="thStatus" role="status"></div>
+      <div class="cp-table" id="thTable">
+        <div class="cp-seats" id="thSeats"></div>
+        <div class="cp-big" id="thPot"></div>
+        <div class="cp-middle cp-board" id="thBoard"></div>
+        <div class="cp-end" id="thEnd" hidden></div>
+        <div class="cp-say"><div class="cp-rule" id="thRule"></div></div>
+      </div>
+      <div class="cp-mine">
+        <div class="cp-tools"><button type="button" class="cp-tool" id="thColoursBtn" onclick="tcToggleFourColour()"></button></div>
+        <div class="cp-note" id="thChips"></div>
+        <div class="cp-side"><button type="button" class="tc-btn" id="thPeekBtn" onclick="thTogglePin()"></button></div>
+      </div>
+      <div class="cp-hand th-hole" id="thHoleCards"
+           onpointerdown="thPeekStart(event)" onpointerup="thPeekEnd()" onpointercancel="thPeekEnd()"></div>
+      <div class="cp-more" id="thMore">
+        <div class="th-bet" id="thBet" hidden></div>
+        <div class="th-raise-row">
+          <button type="button" class="tc-btn" id="thCancelBtn" onclick="thOpenRaise(false)" hidden>Cancel</button>
+          <button type="button" class="tc-btn th-raise" id="thRaiseBtn" onclick="thRaiseTap()">Raise</button>
         </div>
       </div>
-      <div class="tc-table tc-felt th-table">
-        <div class="th-pot-row">
-          <span class="tc-pill tc-mono th-pot-pill" id="thPotPill">Pot 0</span>
-          <span class="tc-pill tc-mono" id="thStreetPill">Preflop</span>
-        </div>
-        <div class="th-board" id="thBoard"></div>
-        <div class="th-showdown" id="thShowdown"></div>
+      <div class="cp-ctas">
+        <button type="button" class="tc-btn cp-cta2" id="thFoldBtn" onclick="thArmOrSend('fold', 'fold')">Fold</button>
+        <button type="button" class="tc-cta tc-cta-big cp-cta" id="thCta" onclick="thCtaAction()"></button>
       </div>
-      <div class="th-hole-zone">
-        <div class="th-hole-head">
-          <div class="th-hole-label" id="thHoleLabel">Your hole cards</div>
-          <button type="button" class="tc-btn th-peek-btn" id="thPeekBtn" onclick="thTogglePin()">Hide</button>
-        </div>
-        <div class="th-hole-cards" id="thHoleCards"
-             onpointerdown="thPeekStart(event)" onpointerup="thPeekEnd()"
-             onpointercancel="thPeekEnd()" onpointerleave="thPeekEnd()"></div>
-      </div>
-      <div class="th-controls" id="thControls"></div>
     </div>

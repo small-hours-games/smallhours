@@ -305,8 +305,11 @@ export function handleSurrender(ws, meta, room, _msg, ctx) {
   if (!room.surrendered) room.surrendered = new Set();
   room.surrendered.add(meta.playerId);
 
+  // Somebody who joined during the game only watches: they cannot win it.
+  const seated = room.game.state?.players;
+  const plays = id => !Array.isArray(seated) || seated.some(p => (p?.id ?? p) === id);
   const remainingHumanIds = [...room.players.entries()]
-    .filter(([id, p]) => id !== meta.playerId && p.connected && !room.surrendered.has(id))
+    .filter(([id, p]) => id !== meta.playerId && plays(id) && p.connected && !room.surrendered.has(id))
     .map(([id]) => id);
   const botCount = (room.bots || []).length;
 

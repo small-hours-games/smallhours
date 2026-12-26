@@ -1,6 +1,28 @@
-/* Sjuan: the four suits, side by side. */
-.sj-board { display: flex; justify-content: center; gap: 8px; }
-.sj-board .tc-card { --tc-w: min(68px, calc((100vw - 64px) / 4)); }
-.sj-deck { position: absolute; width: 0; height: 0; left: 50%; top: 0; overflow: visible; visibility: hidden; }
-.tc-tv .sj-board { gap: 20px; }
-.tc-tv .sj-board .tc-card { --tc-w: 128px; }
+/* Sjuan on the TV (tv.js): a place on the cloth for each suit, and the small cards that say what
+   comes next. The cards themselves are the shared table's. */
+.sj-lane { position: absolute; top: 0; width: var(--tc-w); height: 100%; }
+.sj-lane::before {
+  content: ''; position: absolute; left: calc(-6 * var(--m)); right: calc(-6 * var(--m)); top: calc(var(--tc-w) * 0.31); bottom: calc(var(--tc-w) * 0.31); border-radius: calc(var(--tc-w) * 0.15);
+  border: calc(2 * var(--u)) solid rgba(200, 218, 255, 0.26); background: rgba(5, 12, 40, 0.28);
+}
+.sj-next { --h: calc(var(--m) * 1.28); position: absolute; z-index: 20; left: 50%; top: 0; }
+.sj-next b { font: 700 calc(24 * var(--u)) / calc(34 * var(--h)) 'Fredoka', system-ui, sans-serif; color: #dbe6ff; }
+/* The seven a suit starts from: stitched in the cloth, bright while the next card is built on it. */
+.sj-start {
+  position: absolute; inset: calc(var(--tc-w) * 0.78) 0 auto; height: calc(var(--tc-w) * 1.42); padding: calc(var(--tc-w) * 0.05) calc(var(--tc-w) * 0.09); border-radius: calc(var(--tc-w) * 0.09);
+  display: flex; flex-direction: column; justify-content: space-between; border: calc(2.5 * var(--u)) dashed rgba(200, 218, 255, 0.45); color: #a9b9e0; fill: #a9b9e0;
+}
+.sj-start b { font: 700 calc(var(--tc-w) * 0.3) / 1 'Plus Jakarta Sans', system-ui, sans-serif; }
+.sj-start svg { width: calc(var(--tc-w) * 0.46); height: calc(var(--tc-w) * 0.46); align-self: center; }
+.sj-start.is-next { border-color: #f4f7ff; color: #fff; fill: #e8efff; }
+.sj-start.is-next.is-h { fill: #fb7185; } .sj-start.is-next.is-d { fill: #fb923c; } .sj-start.is-next.is-c { fill: #60a5fa; }
+.sj-next, .sj-rank { will-change: transform; }   /* they lie over cards: see .ct-count in card-table.css */
+/* The number at the foot of a card that lies under the bright one, on that card's own shade. */
+.sj-rank {
+  position: absolute; left: calc(var(--tc-w) * 0.05); width: calc(var(--tc-w) * 0.42); height: calc(var(--tc-w) * 0.36); z-index: 20; padding-left: calc(var(--tc-w) * 0.03);
+  background: #959cb0; color: #232a45; font: 700 calc(var(--tc-w) * 0.35) / 1 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing: -0.05em;
+}
+.sj-rank.tc-suit-h { color: #7d1130; } .sj-rank.tc-suit-d { color: #8a3c14; } .sj-rank.tc-suit-c { color: #1c3796; }
+
+/* Sjuan on the phone (phone.js). */
+#sjDeckWell { position: relative; border: 0; padding: 0; background: none; color: inherit; }

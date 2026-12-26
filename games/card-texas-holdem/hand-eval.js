@@ -87,7 +87,7 @@ export function evaluateFive(cards) {
 
 export function evaluateBestHand(cards) {
   if (cards.length < 5) return null;
-  if (cards.length === 5) return evaluateFive(cards);
+  if (cards.length === 5) return { ...evaluateFive(cards), cards: [...cards] };
 
   let best = null;
   const n = cards.length;
@@ -97,11 +97,32 @@ export function evaluateBestHand(cards) {
         for (let d = c + 1; d < n - 1; d++) {
           for (let e = d + 1; e < n; e++) {
             const ev = evaluateFive([cards[a], cards[b], cards[c], cards[d], cards[e]]);
-            if (!best || ev.score > best.score) best = ev;
+            if (!best || ev.score > best.score) best = { ...ev, cards: [cards[a], cards[b], cards[c], cards[d], cards[e]] };
           }
         }
       }
     }
   }
   return best;
+}
+
+const RANK_WORDS = { 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 11: 'jack', 12: 'queen', 13: 'king', 14: 'ace' };
+const SUIT_WORDS = { h: 'hearts', d: 'diamonds', c: 'clubs', s: 'spades' };
+const one = rank => RANK_WORDS[rank] || String(rank);
+const many = rank => (rank === 6 ? 'sixes' : one(rank) + 's');
+
+/** A hand as people say it: "Two pairs: kings and fours". Takes what evaluateBestHand returned. */
+export function handInWords(ev) {
+  const [a, b] = ev.tiebreakers;
+  switch (ev.category) {
+    case 8: return ev.name === 'Royal Flush' ? 'Royal flush' : `Straight flush: up to the ${one(a)}`;
+    case 7: return `Four ${many(a)}`;
+    case 6: return `Full house: ${many(a)} and ${many(b)}`;
+    case 5: return `Flush: all ${SUIT_WORDS[ev.cards?.[0]?.suit] || 'one suit'}`;
+    case 4: return `Straight: up to the ${one(a)}`;
+    case 3: return `Three ${many(a)}`;
+    case 2: return `Two pairs: ${many(a)} and ${many(b)}`;
+    case 1: return `Pair of ${many(a)}`;
+    default: return `Highest card: ${one(a)}`;
+  }
 }

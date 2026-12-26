@@ -25,9 +25,9 @@
   }
 
   /** Returns aim(from, to, u, quiet): from and to are { x, y } in u; to = null puts it out. */
-  function light(canvas, color) {
+  function light(canvas, color, soon) {
     var angle = null, st = canvas.style;
-    paint(canvas, color);
+    (soon || function (fn) { fn(); })(function () { paint(canvas, color); });   // some 40 ms on a TV
     return function (from, to, u, quiet) {
       canvas.classList.toggle('is-on', !!to);
       if (!to) return;

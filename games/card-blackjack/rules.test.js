@@ -138,4 +138,12 @@ describe('Blackjack rules', () => {
     expect(g3.state.phase).toBe('finished');
     expect(isOver(g3).winner).toBe('p2');
   });
+
+  it('says who has left, so that the table does not wait for them', () => {
+    let g = createTestGame(blackjack, ['p1', 'p2', 'p3'], { rounds: 3 });
+    expect(viewFor(g, 'p1').left).toEqual([]);
+    g = act(g, 'forfeit', 'p2').game;
+    expect(viewFor(g, 'p1').left).toEqual(['p2']);
+    expect(viewFor(g, 'p1').nextReadyTotal).toBe(2);
+  });
 });

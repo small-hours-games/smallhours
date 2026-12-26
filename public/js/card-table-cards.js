@@ -58,10 +58,16 @@
     });
   }
 
-  function make(item) {
+  /** soon(fn): while a table is being built its cards get their pictures a few at a time. o.lazy in
+   *  show(): not before they fly (card-table-motion.js), or when that flight is hurried. */
+  function make(item, soon) {
     var el = document.createElement('div');
     el.className = 'ct-card';
-    el.innerHTML = renderTableCard(item.card || null, { facedown: !item.card, dataId: '', meld: item.meld });
+    el._fill = function () {
+      el._fill = null;
+      el.innerHTML = renderTableCard(item.card || null, { facedown: !item.card, dataId: '', meld: item.meld });
+    };
+    if (soon) soon(function () { if (el._fill) el._fill(); }); else el._fill();
     return el;
   }
 
@@ -78,8 +84,9 @@
     el.style.height = 'calc(var(--tc-w) * ' + lay.h.toFixed(3) + ')';
     var all = items.map(function (it, i) {
       var c = have[it.key], look = (it.card ? 'up' : 'down') + (it.meld || '');
-      if (c && c._look !== look) { c.remove(); c = null; }
-      if (!c) { c = make(it); c._look = look; fresh.push(c); }
+      if (c && (c._look !== look || c._gone)) {   // turned over, or swept away and now back
+        c.remove(); c = null; }
+      if (!c) { c = make(it, o.lazy ? function () {} : o.soon); c._look = look; fresh.push(c); }
       var p = lay.at[i];
       var tf = 'translate(calc(var(--tc-w) * ' + p.x.toFixed(3) + '), calc(var(--tc-w) * ' + p.y.toFixed(3) + ')) rotate(' + p.r.toFixed(1) + 'deg)';
       if (c._tf !== tf) { c.style.transform = tf; c._tf = tf; }
@@ -95,6 +102,81 @@
     return { fresh: fresh, all: all };
   }
 
+  /** Load the pictures of the whole deck ahead, one per call of soon, so no card is ever blank when it turns. */
+  var warm = {};
+  function warmFaces(soon) {
+    if (typeof Image === 'undefined') return;
+    'hsdc'.split('').forEach(function (suit) {
+      for (var rank = 1; rank <= 13; rank++) (function (url) {
+        if (warm[url]) return;
+        soon(function () { if (!warm[url]) { warm[url] = new Image(); warm[url].src = url; } });
+      })(tcFaceUrl({ suit: suit, rank: rank }));
+    });
+  }
+
+  /**
+   * The page's Tailwind script builds its whole style sheet again each time a class name it has
+   * never seen turns up, and the browser then works out every element anew: on a TV that was most
+   * of the stutter when a table was built and dealt. It remembers names, so all of ours are shown
+   * to it once, in the lobby, on an element nobody sees.
+   */
+  function announce() {
+    var names = { ct: 1 };
+    Array.prototype.forEach.call(document.styleSheets, function (sheet) {
+      if (!/card-table|table-cards|ai-|\/games\/card-/.test(sheet.href || '')) return;
+      try { JSON.stringify(Array.prototype.map.call(sheet.cssRules, function (r) { return r.cssText; })).replace(/\.([a-z][\w-]*)(?=[\s.,:>{)[+~])/gi, function (_, n) { names[n] = 1; }); } catch (e) { /* another site's sheet */ }
+    });
+    // Names without a rule of their own, and those the page adds when a game starts.
+    ('is-up is-out is-tall is-late is-hot is-good is-dealer is-calm is-win has-dealer ct-bubble is-side ct-chip is-fly tc-chip tc-chip-h tc-chip-d tc-chip-c tc-chip-s tc-chip-suit tc-md tc-red tc-suit-h tc-suit-d tc-suit-c tc-suit-s tc-idx-suit tc-cidx tc-cidx-tall tc-cidx-ten is-hand is-table is-bet ct-place-deck ct-place-pile ct-place-history ct-place-board ct-place-pot ct-place-dealer ' +
+      'in-game game-immersive rc-go toast-exit score-panel-title score-panel-meta score-entry score-rank score-name score-value rank-gold rank-silver rank-bronze inline-player-avatar ai-bubble ai-bubble-out ai-intro ai-intro-face ai-intro-lost ai-intro-name ai-intro-rig ai-robot ai-seat-rig ai-seat-slot ai-stage').split(' ').forEach(function (n) { names[n] = 1; });
+    (typeof SH_AI === 'undefined' ? [] : SH_AI).forEach(function (p) { names['ai-robot-' + p.entrance] = names['ai-intro-' + p.entrance] = 1; });
+    var el = document.createElement('i');
+    el.hidden = true;
+    el.style.display = 'none';
+    el.className = Object.keys(names).join(' ');
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 0);
+  }
+  if (typeof document !== 'undefined' && root.addEventListener) root.addEventListener('load', function () { setTimeout(announce, 300); });
+
+  /* ---------- Chips lying in stacks ---------- */
+  var KINDS = [[500, '#8b5cf6'], [100, '#1f2f5c'], [25, '#17915a'], [10, '#2c6be0'], [5, '#e8364f'], [1, '#7c8db0']];
+  var SPLIT = { 500: [100, 100, 100, 100, 100], 100: [25, 25, 25, 25], 25: [10, 10, 5], 10: [5, 5], 5: [1, 1, 1, 1, 1] };
+  var TALL = 5, MOST = 15;
+
+  /** The chips for an amount, largest first. More money always looks like at least as much. */
+  function chipsFor(amount) {
+    var left = Math.max(0, Math.round(tcNum(amount))), out = [];
+    if (!left) return out;
+    var want = Math.min(MOST, Math.round(1 + 2.4 * Math.log(left) / Math.LN10));
+    KINDS.forEach(function (k) { while (left >= k[0] && out.length < want) { out.push(k[0]); left -= k[0]; } });
+    while (out.length < want) {
+      var at = out.findIndex(function (v) { return SPLIT[v]; });
+      if (at < 0) break;
+      out.splice.apply(out, [at, 1].concat(SPLIT[out[at]]));
+      out.sort(function (a, b) { return b - a; });
+    }
+    return out.slice(0, want);
+  }
+  function chipColor(v) { return (KINDS.find(function (k) { return k[0] === v; }) || KINDS[4])[1]; }
+
+  /** Show an amount as stacks of chips in an element (--tc-w is one chip). Its chips are reused. */
+  function chips(el, amount) {
+    var list = chipsFor(amount), have = el._chips || (el._chips = []), stacks = Math.ceil(list.length / TALL);
+    el.style.width = 'calc(var(--tc-w) * ' + Math.max(1, 1 + (stacks - 1) * 0.94).toFixed(2) + ')';
+    el.style.height = 'calc(var(--tc-w) * 1.6)';
+    list.forEach(function (v, i) {
+      var c = have[i];
+      if (!c) { c = have[i] = document.createElement('i'); c.className = 'ct-chip'; el.appendChild(c); }
+      var x = Math.floor(i / TALL) * 0.94, y = 0.6 - (i % TALL) * 0.15;
+      c.hidden = false;
+      if (c._v !== v) { c._v = v; c.style.setProperty('--chip', chipColor(v)); }
+      c.style.transform = 'translate(calc(var(--tc-w) * ' + x.toFixed(2) + '), calc(var(--tc-w) * ' + y.toFixed(2) + '))';
+    });
+    for (var i = list.length; i < have.length; i++) have[i].hidden = true;
+    return list.length;
+  }
+
   root.SH = root.SH || {};
-  root.SH.cardTableCards = { show: show, lay: LAY, items: toItems };
+  root.SH.cardTableCards = { show: show, lay: LAY, items: toItems, warm: warmFaces, chips: chips, chipsFor: chipsFor, chipColor: chipColor };
 })(typeof window !== 'undefined' ? window : globalThis);

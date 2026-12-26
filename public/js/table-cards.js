@@ -44,6 +44,11 @@ function tcNum(value) {
   return isFinite(n) ? n : 0;
 }
 
+/** A place in words, the same on the TV and the phone: 1st, 2nd, 3rd, 4th. */
+function tcNth(n) { return n + (['', 'st', 'nd', 'rd'][n] || 'th'); }
+/** The winner's crown. */
+var TC_CROWN = '<svg viewBox="0 0 120 80" aria-hidden="true"><path d="M12 66 4 20l28 20L60 4l28 36 28-20-8 46z" fill="#facc15" stroke="#7a5a05" stroke-width="3" stroke-linejoin="round"/><path d="M14 68h92v9H14z" fill="#eab308" stroke="#7a5a05" stroke-width="3"/><circle cx="60" cy="46" r="7" fill="#e8364f"/><circle cx="32" cy="52" r="5" fill="#38bdf8"/><circle cx="88" cy="52" r="5" fill="#a78bfa"/></svg>';
+
 function tcRankLabel(rank) {
   return TC_RANK_LABELS[rank] || String(rank == null ? '' : rank);
 }
@@ -197,15 +202,6 @@ function orderHand(hand, mode, order, melds) {
   return cards.sort(byRankThenSuit);
 }
 
-/** Map of cardId -> 'set' | 'run' from a meld list ([{ type, cards }]). */
-function tcMeldMap(melds) {
-  var map = {};
-  (melds || []).forEach(function (m) {
-    (m.cards || []).forEach(function (c) { map[c.id] = m.type === 'run' ? 'run' : 'set'; });
-  });
-  return map;
-}
-
 /**
  * Group an ordered hand into stacks of the same rank, in order of first appearance.
  * Returns [{ card, cards }] where card is the one shown on top.
@@ -239,14 +235,14 @@ function tcStackUnder(slot, cardOpts, size, sized) {
 /**
  * The biggest hand that fits a box: card width, rows and steps for n cards in width x height px.
  * Counts what sticks out: the swing of the outer fan cards, a picked card's lift, a lowered card.
- * opts: fan (curved rows), max (widest card), minStep (px of each covered card left for the thumb)
+ * opts: fan (curved rows), max (widest card), maxRows (4), minStep (px of each covered card left for the thumb)
  */
 function tcHandPlan(n, width, height, opts) {
   opts = opts || {};
   var fan = opts.fan !== false;
   var minStep = opts.minStep || 30;
   var up = 18, down = 8, best = null;
-  for (var rows = 1; rows <= Math.min(4, Math.max(1, n)); rows++) {
+  for (var rows = 1; rows <= Math.min(opts.maxRows || 4, Math.max(1, n)); rows++) {
     var per = Math.ceil(n / rows);
     var tilt = per > 1 ? (fan ? Math.min(13, per * 2.2) : 0) : 0;
     var a = tilt / 2 * Math.PI / 180;
@@ -269,8 +265,9 @@ function tcHandPlan(n, width, height, opts) {
   }
   // Nothing fits comfortably (a tiny screen): the smallest card, as tight as it takes.
   if (!best) {
-    var each = Math.ceil(n / 3);
-    best = { w: 40, rows: Math.min(3, n), perRow: each, step: each > 1 ? Math.min(32, (width - 40) / (each - 1)) : 0, tilt: 0, drop: 0, low: 0, rowStep: 38, width: width, score: 0 };
+    var most = Math.min(3, n, opts.maxRows || 3);
+    var each = Math.ceil(n / most);
+    best = { w: 40, rows: most, perRow: each, step: each > 1 ? Math.min(32, (width - 40) / (each - 1)) : 0, tilt: 0, drop: 0, low: 0, rowStep: 38, width: width, score: 0 };
   }
   return best;
 }
@@ -421,11 +418,6 @@ function tcFlightMs(speed) {
 function tcPileThrowMs(distance, speed) {
   var base = 150 + distance * 0.35;
   return Math.round(Math.max(180, Math.min(320, base * (2.4 / Math.max(1.2, Math.min(6, speed || 2.4))) ** 0.5)));
-}
-
-/** Time for a thrown card to leave the top of the phone. */
-function tcThrowMs(speed) {
-  return Math.round(Math.max(220, Math.min(520, 900 / speed))) * TC_FLIGHT_SLOWDOWN;
 }
 
 function tcHandCard(container, id) {
@@ -672,6 +664,11 @@ function attachHandGestures(container, handlers) {
     if (cancelled) return;
     var h = container._tcHandlers || {};
     if (d.mode === 'reorder') {
+      // Held but never moved (or a slow phone that saw a quick tap late): a pick, not a move.
+      if (!d.moved) {
+        if (h.onTap) h.onTap(d.id);
+        return;
+      }
       if (h.onReorder) {
         var drop = findDropTarget(d, e.clientX, e.clientY);
         if (drop.id) h.onReorder(d.id, drop.id);
@@ -869,24 +866,6 @@ function tcGhost(card, rect, facedown) {
 }
 
 /**
- * Phone: the thrown card leaves through the top edge at once, before the server answers.
- * rect: where the finger let go; flick: { vx, vy } in viewport heights per second.
- */
-function tcThrowOff(card, rect, flick) {
-  if (!rect || !card || typeof document === 'undefined') return;
-  var ghost = tcGhost(card, rect);
-  var vx = (flick && flick.vx) || 0;
-  var speed = Math.max(1.2, Math.min(6, -((flick && flick.vy) || -2.5)));
-  var dur = tcReducedMotion() ? 160 : tcThrowMs(speed);
-  var drift = Math.max(-160, Math.min(160, vx * 60));
-  var anim = ghost.animate([
-    { transform: 'translate(0, 0) rotate(0deg)', opacity: 1 },
-    { transform: 'translate(' + drift.toFixed(0) + 'px, ' + (-(rect.bottom + 60)).toFixed(0) + 'px) rotate(' + (drift / 6).toFixed(1) + 'deg) scale(0.92)', opacity: 0.85 },
-  ], { duration: dur, easing: 'cubic-bezier(.3, .1, .4, 1)', fill: 'forwards' });
-  anim.onfinish = function () { ghost.remove(); };
-}
-
-/**
  * Phone: the thrown card flies into the phone's own play pile at once (before the server
  * answers) and lands at the tilt the pile will draw it with. It stays there until the
  * server's state has been drawn (tcReleaseThrows), so the pile never shows it twice or
@@ -908,7 +887,7 @@ function tcThrowToPile(card, rect, pileEl, flick, index, under) {
   var dx = rect.left + rect.width / 2 - (to.left + w / 2);
   var dy = rect.top + rect.height / 2 - (to.top + to.height / 2);
   var dur = tcReducedMotion() ? 120 : tcPileThrowMs(Math.hypot(dx, dy), speed);
-  var tilt = tcPileTilt(card.id);
+  var tilt = top.classList.contains('tc-pile') ? tcPileTilt(card.id) : { rot: 0, dx: 0, dy: 0 };
   var land = 'translate(' + tilt.dx.toFixed(1) + 'px, ' + tilt.dy.toFixed(1) + 'px) rotate(' + (tilt.rot * (under ? 1 : 0.4)).toFixed(1) + 'deg)';
   var spin = Math.max(-40, Math.min(40, vx * 14)) + (index || 0) * 6;
   var anim = ghost.animate([
@@ -974,102 +953,6 @@ function tcFlipHand(container, render) {
     el.animate([{ translate: dx.toFixed(1) + 'px ' + dy.toFixed(1) + 'px' }, { translate: '0px 0px' }],
       { duration: TC_SLIDE_MS, easing: 'cubic-bezier(0.2, 0, 0.2, 1)' });
   });
-}
-
-/**
- * TV: fly a card from a seat to the pile and land it at its pile tilt.
- * fromRect: the seat; pileEl: the pile box; ev: the move event (seed, flick).
- * Faster throws fly faster (tcFlightMs). opts.burn: flare and vanish on landing.
- * A new flight hurries the ones still in the air, so the table never falls behind.
- */
-var tcActiveFlights = [];
-function tcFlyIn(card, fromRect, pileEl, ev, opts) {
-  opts = opts || {};
-  if (!card || !fromRect || !pileEl || typeof document === 'undefined') return null;
-  // The pile box is one card's layout size (tilts are transforms), already zoomed on the TV.
-  var to = pileEl.getBoundingClientRect();
-  var w = to.width;
-  var h = w * 1.42;
-  var cx = to.left + to.width / 2;
-  var cy = to.top + to.height / 2;
-  var rnd = tcRandom((ev && ev.seed) || 7);
-  var flick = (ev && ev.flick) || {};
-  var speed = Math.hypot(flick.vx || 0, flick.vy || 0) || 2.4;
-  var dur = tcReducedMotion() ? 200 : tcFlightMs(speed);
-  var side = Math.max(-80, Math.min(80, (flick.vx || 0) * 30));
-  var sx = fromRect.left + fromRect.width / 2 + side;
-  var sy = fromRect.top + fromRect.height / 2;
-  var tilt = tcPileTilt(card.id);
-  var end = opts.burn ? tilt.rot : tilt.rot * 0.4;
-  var spin = (rnd() * 2 - 1) * 60 + side;
-  var ghost = tcGhost(card, { left: cx - w / 2, top: cy - h / 2, width: w });
-  var dx = (sx - cx).toFixed(0);
-  var dy = (sy - cy).toFixed(0);
-  var land = 'translate(' + tilt.dx.toFixed(1) + 'px, ' + tilt.dy.toFixed(1) + 'px) rotate(' + end.toFixed(1) + 'deg)';
-  // The even easing and the fixed-length squash keep a slow flight readable from start to end.
-  var squash = Math.min(0.4, 320 / dur);
-  var frames = [
-    { transform: 'translate(' + dx + 'px, ' + dy + 'px) rotate(' + spin.toFixed(0) + 'deg) scale(1.4)', opacity: 0, offset: 0, easing: 'cubic-bezier(.4, 0, .3, 1)' },
-    { opacity: 1, offset: Math.min(0.1, 120 / dur) },
-    { transform: land + ' scale(1)', offset: 1 - squash },
-    { transform: land + ' scale(1.05, 0.95)', offset: 1 - squash / 2 },
-    { transform: land + ' scale(1)', opacity: 1, offset: 1 },
-  ];
-  tcActiveFlights.forEach(function (a) { a.playbackRate = 8; });
-  var anim = ghost.animate(frames, { duration: dur, fill: 'forwards' });
-  tcActiveFlights.push(anim);
-  anim.onfinish = function () {
-    tcActiveFlights.splice(tcActiveFlights.indexOf(anim), 1);
-    if (opts.burn && !tcReducedMotion()) {
-      ghost.classList.add('tc-flight-burn');
-      var burn = ghost.animate([
-        { transform: land + ' scale(1)', opacity: 1, filter: 'brightness(1)' },
-        { transform: land + ' scale(1.25)', opacity: 0, filter: 'brightness(2.2)' },
-      ], { duration: 520, easing: 'ease-in', fill: 'forwards' });
-      burn.onfinish = function () { ghost.remove(); if (opts.onDone) opts.onDone(); };
-      return;
-    }
-    ghost.remove();
-    if (opts.onDone) opts.onDone();
-  };
-  return anim;
-}
-
-/** TV: a picked-up pile slides from the pile to the seat as a few face-down cards. */
-function tcSweepTo(fromEl, toRect, count) {
-  if (!fromEl || !toRect || typeof document === 'undefined' || tcReducedMotion()) return;
-  var from = fromEl.getBoundingClientRect();
-  var w = Math.min(from.width, 90);
-  var n = Math.min(4, Math.max(1, tcNum(count)));
-  for (var i = 0; i < n; i++) {
-    var ghost = tcGhost(null, { left: from.left + from.width / 2 - w / 2, top: from.top + from.height / 2 - w * 0.71, width: w }, true);
-    var dx = (toRect.left + toRect.width / 2) - (from.left + from.width / 2);
-    var dy = (toRect.top + toRect.height / 2) - (from.top + from.height / 2);
-    var a = ghost.animate([
-      { transform: 'translate(0, 0) rotate(' + (i * 7 - 10) + 'deg)', opacity: 1 },
-      { transform: 'translate(' + dx.toFixed(0) + 'px, ' + dy.toFixed(0) + 'px) rotate(' + (i * 4) + 'deg) scale(0.6)', opacity: 0 },
-    ], { duration: TC_DRAW_MS, delay: i * 140, easing: 'cubic-bezier(.5, 0, .2, 1)', fill: 'both' });
-    a.onfinish = (function (g) { return function () { g.remove(); }; })(ghost);
-  }
-}
-
-/** TV: a single drawn card flies from a pile/stock to a player's seat. */
-function tcFlyFromPile(card, fromEl, toRect, opts) {
-  opts = opts || {};
-  if (!fromEl || !toRect || typeof document === 'undefined' || tcReducedMotion()) return null;
-  var source = fromEl.querySelector('.tc-top, .tc-pile-top, .tc-card') || fromEl;
-  var from = source.getBoundingClientRect();
-  if (!from.width) return null;
-  var w = from.width;
-  var ghost = tcGhost(opts.facedown || !card ? null : card, { left: from.left, top: from.top, width: w }, !!(opts.facedown || !card));
-  var dx = (toRect.left + toRect.width / 2) - (from.left + from.width / 2);
-  var dy = (toRect.top + toRect.height / 2) - (from.top + from.height / 2);
-  var anim = ghost.animate([
-    { transform: 'translate(0, 0) rotate(0deg) scale(1)', opacity: 1 },
-    { transform: 'translate(' + dx.toFixed(0) + 'px, ' + dy.toFixed(0) + 'px) rotate(' + (dx >= 0 ? 10 : -10) + 'deg) scale(0.68)', opacity: 0 },
-  ], { duration: TC_DRAW_MS, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'both' });
-  anim.onfinish = function () { ghost.remove(); if (opts.onDone) opts.onDone(); };
-  return anim;
 }
 
 /**

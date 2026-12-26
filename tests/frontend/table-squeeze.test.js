@@ -29,8 +29,8 @@ describe('squeezing the card table to fit', () => {
 });
 
 describe('Palace final standings on the phone', () => {
-  const ctx = { state: { playerId: 'p2' } };
-  runInNewContext(fn(src('public/js/table-cards-phone.js'), 'tcName') + fn(src('games/card-palace/client/phone.js'), 'shStandingsText'), ctx);
+  const ctx = { state: { playerId: 'p2' }, SH: { aiPersona: () => null } };
+  runInNewContext(src('public/js/table-cards.js') + ['tcName', 'tcAvatar'].map(n => fn(src('public/js/table-cards-phone.js'), n)).join('') + fn(src('games/card-palace/client/phone.js'), 'shEndState'), ctx);
   const msg = {
     playerNames: { p1: 'Anna', p2: 'Bo', p3: 'Cy' },
     players: [{ playerId: 'p1' }, { playerId: 'p2' }, { playerId: 'p3' }],
@@ -38,6 +38,6 @@ describe('Palace final standings on the phone', () => {
   };
 
   it('lists the places and names the one left with the palace', () => {
-    expect(ctx.shStandingsText(msg)).toBe('🥇 Cy  ·  🥈 Anna  ·  💩 You');
+    expect(ctx.shEndState(msg).rows.map(r => [r.place || r.mark, r.name])).toEqual([[1, 'Cy'], [2, 'Anna'], ['💩', 'You']]);
   });
 });

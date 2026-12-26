@@ -11,7 +11,8 @@
 //        alwaysScoreboard (show it even before the game has scores),
 //        immersive (the game fills the whole TV: no top bar, side scoreboard or chat;
 //        it must show scores, winner and calls inside its own picture, and it keeps
-//        running for the 4 seconds after the end before onLeave is called).
+//        running for the 4 seconds after the end before onLeave is called),
+//        endMs (another time than those 4 seconds before the lobby comes back).
 // Phone:  ownEnding (the game shows its own places and a way back to the lobby, so the page's
 //        "Match Complete" sheet stays away).
 var SH_PLUGINS = {};

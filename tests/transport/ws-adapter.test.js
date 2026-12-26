@@ -902,7 +902,7 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     expect(env.room.game).not.toBeNull();
   });
 
-  it('emits ROUND_COUNTDOWN when Gin Rummy advances to hand 2', async () => {
+  it('deals the next Gin Rummy hand without a countdown', async () => {
     vi.useFakeTimers();
     env = makeEnv();
     const a = connectPlayer(env, 'Alice');
@@ -928,7 +928,7 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     a._sent.length = 0;
     a.emit('message', JSON.stringify({ type: 'GAME_ACTION', action: { type: 'nextHand' } }));
     expect(env.room.game.state.handNumber).toBe(2);
-    expect(a._sent.find(m => m.type === 'ROUND_COUNTDOWN')).toMatchObject({ seconds: 3, round: 2, gameType: 'gin-rummy' });
+    expect(a._sent.some(m => m.type === 'ROUND_COUNTDOWN')).toBe(false); // the TV sweeps the table and deals itself
   });
 
   it('allows a joined player to change their nickname via SET_USERNAME', () => {

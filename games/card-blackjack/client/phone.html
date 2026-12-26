@@ -1,17 +1,28 @@
-    <div class="section tc-screen" id="blackjackSection">
-      <div class="tc-topbar">
-        <div class="tc-status" id="bjStatus"><span class="tc-dot" id="bjStatusDot"></span><span id="bjStatusText"></span></div>
-        <div class="bj-pills">
-          <span class="tc-pill tc-mono" id="bjRoundPill"></span>
-          <span class="tc-pill tc-mono" id="bjChipsPill"></span>
-        </div>
+    <!-- BLACKJACK: the shared card phone (public/css/card-phone.css, tcPhone* in public/js/table-cards-phone.js) -->
+    <div class="section tc-screen cp-screen" id="blackjackSection" style="--cp-game:#34d399">
+      <div class="cp-status" id="bjStatus" role="status"></div>
+      <div class="cp-table" id="bjTable">
+        <div class="cp-seats" id="bjSeats"></div>
+        <div class="cp-big" id="bjDealer"></div>
+        <div class="cp-middle cp-board" id="bjBoard"></div>
+        <div class="bj-spot" id="bjSpot" aria-hidden="true"></div>
+        <div class="cp-end" id="bjEnd" hidden></div>
+        <div class="cp-say"><div class="cp-rule" id="bjRule"></div></div>
       </div>
-      <div class="tc-table tc-felt bj-table">
-        <div class="bj-dealer-zone">
-          <span class="tc-well-label">Dealer <b class="tc-mono" id="bjDealerTotal"></b></span>
-          <div class="bj-cards" id="bjDealerCards"></div>
-        </div>
-        <div class="bj-my-hands" id="bjMyHands"></div>
+      <div class="cp-mine">
+        <div class="cp-tools"><button type="button" class="cp-tool" id="bjColoursBtn" onclick="tcToggleFourColour()"></button></div>
+        <div class="cp-note">Your chips <b id="bjChips"></b></div>
+        <div class="cp-side"></div>
       </div>
-      <div class="bj-controls" id="bjControls"></div>
+      <div class="cp-hand" id="bjHands"></div>
+      <div class="cp-more" id="bjBet" hidden></div>
+      <div class="cp-more cp-more-row bj-extra" id="bjExtra" hidden>
+        <button type="button" class="tc-btn" id="bjDouble" onclick="bjAct('double')">Double<small>twice the bet, one card</small></button>
+        <button type="button" class="tc-btn" id="bjSplit" onclick="bjAct('split')">Split<small>make two hands</small></button>
+      </div>
+      <div class="cp-ctas bj-play" id="bjPlay" hidden>
+        <button type="button" class="tc-cta tc-cta-big cp-cta tc-cta-gin" id="bjHit" onclick="bjAct('hit')">Hit<small>one more card</small></button>
+        <button type="button" class="tc-cta tc-cta-big cp-cta" id="bjStand" onclick="bjAct('stand')">Stand<small>stop here</small></button>
+      </div>
+      <button type="button" class="tc-cta tc-cta-big cp-cta" id="bjCta" onclick="bjCtaAction()"></button>
     </div>

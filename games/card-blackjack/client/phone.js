@@ -1,177 +1,278 @@
-// Blackjack on the phone.
+// Blackjack on the phone: the shared card phone. A bet step, then Hit and Stand under the thumb.
 
-    state.bjBetAmount = 50;
-    state.bjLastBet = null;
+    Object.assign(state, { bjBetAmount: 50, bjLastMsg: null, bjRevealAt: 0, bjRevealTimer: null, bjTick: null });
 
+    const bjEl = id => document.getElementById(id);
+
+    // One move at a time: the buttons are locked from the tap until the server has answered.
+    const bjLock = tcMoveLock(() => bjRedraw());
     function bjSend(type, payload) {
+      if (bjLock.pending()) return;
       send({ type: 'GAME_ACTION', action: { type, ...(payload || {}) } });
+      bjLock.sent();
+      if (state.bjLastMsg) bjButtons(bjShown(state.bjLastMsg));
+    }
+    function bjAct(type) { bjSend(type); }
+
+    function bjIsOver(msg) { return msg.phase === 'settled' || msg.phase === 'finished'; }
+    function bjGone(msg, id) { return (msg.left || []).includes(id); }
+    function bjBetOf(seat) { return seat.hands.length ? seat.hands.reduce((s, h) => s + tcNum(h.bet), 0) : tcNum(seat.pendingBet); }
+    function bjPaid(seat) { return seat.hands.reduce((s, h) => s + tcNum(h.payout), 0); }
+
+    /**
+     * While the TV turns the dealer's cards the phone must not give the result away: until then it
+     * shows the table as it was, with the hands done.
+     */
+    function bjShown(msg) {
+      if (!bjIsOver(msg) || Date.now() >= state.bjRevealAt) return msg;
+      const before = seat => seat && ({ ...seat, chips: seat.chips - bjPaid(seat), hands: seat.hands.map(h => ({ ...h, outcome: null, payout: 0 })) });
+      return { ...msg, phase: 'dealer', turn: null, isMyTurn: false, mySeat: before(msg.mySeat),
+        seats: Object.fromEntries(Object.entries(msg.seats || {}).map(([id, s]) => [id, before(s)])),
+        dealer: { cards: msg.dealer.cards.slice(0, 1), hiddenHole: true, total: bjUpValue(msg.dealer.cards[0]) } };
+    }
+    function bjUpValue(card) { return card.rank === 1 ? 11 : Math.min(10, tcNum(card.rank)); }
+    /** How long the TV needs for the dealer (the same steps as in tv.js). */
+    function bjDealerMs(msg, dealt) {
+      const n = msg.dealer.cards.length;
+      const pace = msg.phase === 'finished' ? Math.min(0.75, 1500 / (900 + 460 * (n - 2))) : 1;
+      return (dealt ? 380 + 220 * (msg.players.length + 1) : 380) + (1060 + 460 * (n - 2)) * pace;
     }
 
-    function bjStatusText(msg) {
-      if (msg.phase === 'finished') {
-        return msg.winner === state.playerId ? 'You won the table!' : tcName(msg.winner, msg) + ' won!';
+    /** The value of a hand in words: an ace that can still be 1 or 11 gives two. */
+    function bjValue(hand) {
+      if (hand.status === 'blackjack') return 'Blackjack';
+      if (hand.soft && hand.total < 21 && hand.status === 'active') return (hand.total - 10) + ' or ' + tcNum(hand.total);
+      return String(tcNum(hand.total));
+    }
+    /** How one hand went: { text, kind }. */
+    function bjResult(hand) {
+      if (hand.outcome === 'blackjack' || hand.outcome === 'win') return { text: 'Won +' + tcNum(hand.payout - hand.bet), kind: 'good' };
+      if (hand.outcome === 'push') return { text: 'Tie, bet back', kind: '' };
+      if (hand.outcome === 'bust' || hand.status === 'busted') return { text: hand.total > 21 ? 'Bust \u2212' + tcNum(hand.bet) : 'Lost \u2212' + tcNum(hand.bet), kind: 'bad' };
+      if (hand.outcome === 'lose') return { text: 'Lost \u2212' + tcNum(hand.bet), kind: 'bad' };
+      return { text: 'Bet ' + tcNum(hand.bet), kind: '' };
+    }
+
+    function bjStatus(msg) {
+      const round = 'Round ' + tcNum(msg.round) + ' of ' + tcNum(msg.maxRounds), seat = msg.mySeat;
+      if (msg.phase === 'finished') return tcPhoneEndStatus(bjEndRows(msg));
+      // Only watching: the button says that, so the status tells how the round goes.
+      if (!seat || bjGone(msg, state.playerId)) return { text: msg.phase === 'betting' ? 'The others bet' : msg.phase === 'playing' ? tcName(msg.turn, msg) + '\u2019s turn' : msg.phase === 'dealer' ? 'Dealer\u2019s turn' : 'The round is over', meta: round };
+      if (msg.phase === 'betting') return seat.betPlaced ? { text: 'Your bet is in', meta: round } : { text: 'Place your bet', meta: round, mode: 'act' };
+      if (msg.phase === 'dealer') return { text: 'Dealer\u2019s turn', meta: round };
+      if (msg.phase === 'settled') {
+        const net = bjPaid(seat) - bjBetOf(seat), natural = seat.hands.some(h => h.outcome === 'blackjack');
+        return { text: net > 0 ? (natural ? 'Blackjack! ' : '') + 'You won ' + net : net < 0 ? 'You lost ' + -net : 'Tie: you get your bet back', meta: round, mode: net > 0 ? 'act' : '' };
       }
+      if (msg.isMyTurn) return { text: 'Your turn', meta: seat.hands.length > 1 ? (msg.activeHandIndex ? 'Second hand' : 'First hand') : round, mode: 'turn' };
+      return { text: tcName(msg.turn, msg) + '\u2019s turn', meta: round };
+    }
+
+    function bjSeats(msg) {
+      const others = (msg.players || []).filter(id => id !== state.playerId);
+      const tight = others.length > 4;   // seven narrow seats: only the number
+      const say = (long, short) => (tight ? short : long);
+      tcPhoneSeats(bjEl('bjSeats'), others.map(id => {
+        const s = msg.seats[id], gone = bjGone(msg, id), net = bjPaid(s) - bjBetOf(s);
+        let tag = gone ? 'Left' : '';
+        if (!gone && msg.phase === 'betting') tag = s.betPlaced ? say('Bet ', '') + tcNum(s.pendingBet) : say('Betting\u2026', '\u2026');
+        else if (!gone && msg.phase === 'settled') tag = (msg.nextReady || {})[id] ? say('\u2713 Ready', '\u2713') : net > 0 ? say('Won ', '+') + net : net < 0 ? say('Lost ', '\u2212') + -net : 'Tie';
+        else if (!gone) tag = s.hands.map(h => (h.status === 'busted' ? 'Bust' : h.status === 'blackjack' ? say('Blackjack', '21!') : bjValue(h))).join(' \u00b7 ');
+        return { name: tcName(id, msg), avatar: tcAvatar(id), value: tcNum(s.chips), turn: msg.phase === 'playing' && msg.turn === id, out: gone, tag };
+      }));
+    }
+
+    function bjRuleText(msg) {
       if (msg.phase === 'betting') {
-        return msg.mySeat?.betPlaced ? 'Waiting for other bets…' : 'Place your bet';
+        const all = (msg.players || []).filter(id => !bjGone(msg, id)), wait = all.filter(id => !msg.seats[id].betPlaced);
+        const others = wait.filter(id => id !== state.playerId);
+        if (others.length && others.length < 3 && all.length > 1) return 'Waiting for ' + others.map(id => tcName(id, msg)).join(' and ');
+        return all.length > 1 ? (all.length - wait.length) + ' of ' + all.length + ' have bet' : 'Get closer to 21 than the dealer';
       }
-      if (msg.phase === 'settled') return 'Round ' + msg.round + ' settled';
-      if (msg.isMyTurn) return 'Your turn!';
-      return tcName(msg.turn, msg) + "'s turn";
-    }
-
-    function bjOutcomeLabel(hand) {
-      if (hand.outcome === 'blackjack') return '<span class="bj-badge bj-badge-win">Blackjack! +' + tcNum(hand.payout - hand.bet) + '</span>';
-      if (hand.outcome === 'win') return '<span class="bj-badge bj-badge-win">Win +' + tcNum(hand.bet) + '</span>';
-      if (hand.outcome === 'push') return '<span class="bj-badge bj-badge-push">Push</span>';
-      if (hand.outcome === 'bust') return '<span class="bj-badge bj-badge-lose">Bust</span>';
-      if (hand.outcome === 'lose') return '<span class="bj-badge bj-badge-lose">Lose</span>';
-      if (hand.status === 'blackjack') return '<span class="bj-badge bj-badge-win">Blackjack!</span>';
-      if (hand.status === 'busted') return '<span class="bj-badge bj-badge-lose">Bust</span>';
-      if (hand.status === 'stood') return '<span class="bj-badge bj-badge-push">Stood</span>';
+      if (msg.phase === 'settled') {
+        const left = msg.timeLeft == null ? null : Math.max(0, Math.ceil((state.bjEndsAt - Date.now()) / 1000));
+        return tcNum(msg.nextReadyCount) + ' of ' + tcNum(msg.nextReadyTotal) + ' ready' + (left == null ? '' : ' \u00b7 goes on in ' + left);
+      }
+      // On a short phone the dealer's cards need the room more than the hint does. On my turn or not: the cards keep their size.
+      if (msg.phase === 'playing' && window.innerHeight > 740) return 'Get close to 21, but not over';
       return '';
     }
 
-    function bjRenderDealer(msg) {
-      const cardsEl = document.getElementById('bjDealerCards');
-      const totalEl = document.getElementById('bjDealerTotal');
-      const d = msg.dealer || { cards: [] };
-      if (!d.cards || !d.cards.length) {
-        cardsEl.innerHTML = '<span class="bj-empty">Waiting for bets</span>';
-        totalEl.textContent = '';
-        return;
-      }
-      let html = d.cards.map(c => renderTableCard(c, { size: 'md', dataId: '' })).join('');
-      if (d.hiddenHole) {
-        html += renderTableCard(null, { size: 'md', facedown: true, dataId: '' });
-      }
-      cardsEl.innerHTML = html;
-      totalEl.textContent = d.hiddenHole ? d.total + ' + ?' : d.isBusted ? d.total + ' BUST' : String(d.total);
+    function bjTable(msg) {
+      const d = msg.dealer || { cards: [] }, cards = d.cards || [], betting = msg.phase === 'betting';
+      bjEl('bjDealer').innerHTML = cards.length ? (d.isBlackjack ? 'Dealer has <b>Blackjack</b>' : d.isBusted ? 'Dealer is over 21 <b>' + tcNum(d.total) + '</b>' : (d.hiddenHole ? 'Dealer shows' : 'Dealer has') + ' <b>' + tcNum(d.total) + '</b>') : '';
+      bjEl('bjBoard').hidden = betting || !cards.length;
+      bjEl('bjSpot').hidden = !betting;
+      if (betting) bjDrawSpot(msg);
+      if (cards.length) tcPhoneBoard(bjEl('bjBoard'), d.hiddenHole ? cards.concat([null]) : cards);
+      else bjEl('bjBoard').innerHTML = '';
+      const rule = bjRuleText(msg);
+      if (bjEl('bjRule').textContent !== rule) bjEl('bjRule').textContent = rule;
+      bjEl('bjChips').textContent = msg.mySeat ? tcNum(msg.mySeat.chips) : '';
+      bjEl('bjChips').parentElement.hidden = !msg.mySeat;
     }
 
-    function bjRenderHands(msg) {
-      const wrap = document.getElementById('bjMyHands');
+    /** My bet as chips on the cloth: it grows as I choose. */
+    function bjDrawSpot(msg) {
       const seat = msg.mySeat;
-      if (!seat || !seat.hands || !seat.hands.length) {
-        const betInfo = seat && seat.betPlaced ? 'Bet placed: ' + tcNum(seat.pendingBet) : 'Pick a bet below';
-        wrap.innerHTML = '<div class="bj-empty-hand">' + escapeHtml(betInfo) + '</div>';
-        return;
-      }
-      wrap.innerHTML = seat.hands.map((hand, idx) => {
-        const isActive = msg.isMyTurn && idx === msg.activeHandIndex;
-        const cardsHtml = hand.cards.map(c => renderTableCard(c, { size: 'lg', dataId: '' })).join('');
-        const meta = 'Total <b class="tc-mono">' + hand.total + (hand.soft ? ' (soft)' : '') + '</b> · Bet <b class="tc-mono">' + tcNum(hand.bet) + '</b>';
-        return '<div class="bj-hand-box' + (isActive ? ' bj-hand-active' : '') + '">' +
-          '<div class="bj-cards">' + cardsHtml + '</div>' +
-          '<div class="bj-hand-meta">' + meta + ' ' + bjOutcomeLabel(hand) + '</div>' +
-        '</div>';
-      }).join('');
+      const amount = !seat ? 0 : seat.betPlaced ? tcNum(seat.pendingBet) : state.bjBetAmount;
+      const chips = [];
+      let left = amount;
+      // Coins of a fifth or less, so that every bet is a pile and not one chip.
+      [[250, 4], [100, 3], [50, 2], [25, 1], [10, 0], [5, 5], [1, 5]].forEach(([v, look]) => { while ((v <= amount / 4 || v === 1) && left >= v && chips.length < 12) { chips.push(look); left -= v; } });
+      bjEl('bjSpot').innerHTML = chips.map((look, i) => '<i class="cp-chip cp-chip-' + look + '" style="--x:' + (Math.floor(i / 6) - (chips.length > 6 ? 0.5 : 0)) + ';--y:' + (i % 6) + '"></i>').join('');
     }
 
-    function bjRenderControls(msg) {
-      const el = document.getElementById('bjControls');
-      const seat = msg.mySeat || { chips: 0 };
+    function bjButtons(msg) {
+      const seat = msg.mySeat, playing = !!seat && !bjGone(msg, state.playerId), busy = bjLock.pending();
+      const betting = playing && msg.phase === 'betting' && !seat.betPlaced;
+      const alive = playing && msg.phase === 'playing' && seat.hands.some(h => h.status === 'active');
+      const ready = !!(msg.nextReady || {})[state.playerId];
+      // Every new card is a new question: a double tap on Hit must not take two unseen.
+      const cards = alive ? seat.hands.reduce((n, h) => n + h.cards.length, 0) : 0;
+      tcMoment(bjEl('blackjackSection'), [msg.phase, msg.round, betting, alive && msg.isMyTurn, msg.activeHandIndex, cards, ready].join(),
+        betting || msg.phase === 'settled' || msg.phase === 'finished' || (alive && msg.isMyTurn));
 
-      if (msg.phase === 'betting') {
-        if (seat.betPlaced) {
-          el.innerHTML = '<button type="button" class="tc-cta tc-cta-big" disabled>Waiting for table…</button>';
-          return;
-        }
-        const maxBet = seat.chips;
-        const minBet = Math.min(10, maxBet);
-        if (state.bjBetAmount > maxBet) state.bjBetAmount = maxBet;
-        if (state.bjBetAmount < minBet) state.bjBetAmount = minBet;
-        const presets = [10, 25, 50, 100, 250].filter(v => v <= maxBet);
-        const presetBtns = presets.map(v =>
-          '<button type="button" class="bj-chip bj-chip-' + v + (state.bjBetAmount === v ? ' bj-chip-sel' : '') + '" onclick="bjPickBet(' + v + ')">' + v + '</button>'
-        ).join('') + '<button type="button" class="bj-chip bj-chip-all' + (state.bjBetAmount === maxBet ? ' bj-chip-sel' : '') + '" onclick="bjPickBet(' + maxBet + ')">All-In</button>';
-
-        const canRepeat = state.bjLastBet && state.bjLastBet >= minBet && state.bjLastBet <= maxBet && state.bjLastBet !== state.bjBetAmount;
-        const adjustRow =
-          '<div class="bj-adjust-row">' +
-            '<button type="button" class="tc-btn bj-adjust-btn" onclick="bjAdjustBet(-10)"' + (state.bjBetAmount <= minBet ? ' disabled' : '') + '>−10</button>' +
-            '<button type="button" class="tc-btn bj-adjust-btn" onclick="bjAdjustBet(10)"' + (state.bjBetAmount >= maxBet ? ' disabled' : '') + '>+10</button>' +
-            '<button type="button" class="tc-btn bj-adjust-btn" onclick="bjAdjustBet(25)"' + (state.bjBetAmount >= maxBet ? ' disabled' : '') + '>+25</button>' +
-            (canRepeat ? '<button type="button" class="tc-btn tc-active bj-adjust-btn" onclick="bjPickBet(' + tcNum(state.bjLastBet) + ')">Repeat ' + tcNum(state.bjLastBet) + '</button>' : '') +
-          '</div>';
-
-        el.innerHTML =
-          '<div class="bj-bet-row">' + presetBtns + '</div>' +
-          adjustRow +
-          '<button type="button" class="tc-cta tc-cta-big" onclick="bjPlaceBet()">Deal Hand · Bet ' + tcNum(state.bjBetAmount) + '</button>';
+      bjEl('bjBet').hidden = !betting;
+      const slider = bjEl('bjBet').querySelector('.cp-slider');
+      if (slider) slider.hidden = !betting;   // the kit makes room for a slider in use
+      bjEl('bjExtra').hidden = bjEl('bjPlay').hidden = !alive;
+      bjEl('bjCta').hidden = alive;
+      if (alive) {
+        const off = !msg.isMyTurn || busy;
+        bjEl('bjHit').disabled = bjEl('bjStand').disabled = off;
+        bjEl('bjDouble').disabled = off || !msg.myCanDouble;
+        bjEl('bjSplit').disabled = off || !msg.myCanSplit;
         return;
       }
-
-      if (msg.phase === 'playing') {
-        if (!msg.isMyTurn) {
-          el.innerHTML = '<button type="button" class="tc-cta tc-cta-big" disabled>Waiting for ' + escapeHtml(tcName(msg.turn, msg)) + '…</button>';
-          return;
-        }
-        el.innerHTML =
-          '<div class="tc-btn-grid">' +
-            '<button type="button" class="tc-btn tc-btn-lg tc-btn-gin" onclick="bjSend(\'hit\')">Hit</button>' +
-            '<button type="button" class="tc-btn tc-btn-lg tc-btn-gold" onclick="bjSend(\'stand\')">Stand</button>' +
-            (msg.myCanDouble ? '<button type="button" class="tc-btn tc-btn-lg tc-active" onclick="bjSend(\'double\')">Double 2×</button>' : '') +
-            (msg.myCanSplit ? '<button type="button" class="tc-btn tc-btn-lg" onclick="bjSend(\'split\')">Split</button>' : '') +
-          '</div>';
-        return;
-      }
-
-      if (msg.phase === 'settled') {
-        const amReady = !!(msg.nextReady && msg.nextReady[state.playerId]);
-        const readyCount = msg.nextReadyCount != null ? msg.nextReadyCount : 0;
-        const readyTotal = msg.nextReadyTotal != null ? msg.nextReadyTotal : 1;
-        const readyLabel = amReady
-          ? 'Ready ✓ (' + readyCount + '/' + readyTotal + ') — Tap to Cancel'
-          : 'Ready for Next Round (' + readyCount + '/' + readyTotal + ')';
-        el.innerHTML =
-          '<button type="button" class="tc-cta tc-cta-big' + (amReady ? ' tc-cta-gin' : '') + '" onclick="bjSend(\'readyNextRound\')">' + readyLabel + '</button>' +
-          (msg.timeLeft != null ? '<p class="tc-auto-next">Goes on by itself after 30 seconds</p>' : '');
-        return;
-      }
-
-      el.innerHTML = '<button type="button" class="tc-cta tc-cta-big" disabled>Game over</button>';
+      if (betting) bjDrawBet(seat);
+      const cta = msg.phase === 'finished' ? { label: 'Back to lobby', action: 'toLobby' }
+        : !playing ? { label: TC_WATCHING, disabled: true }
+        : betting ? { label: 'Bet ' + tcNum(state.bjBetAmount), action: 'placeBet', disabled: busy }
+        : msg.phase === 'betting' ? { label: 'Waiting for the others\u2026', disabled: true }
+        : msg.phase === 'dealer' ? { label: 'The dealer plays\u2026', disabled: true }
+        : msg.phase === 'settled' ? (ready ? { label: 'Ready \u2713 Tap to change', action: 'readyNextRound', quiet: true, disabled: busy } : { label: 'Next round', action: 'readyNextRound', disabled: busy })
+        : { label: 'Waiting for ' + tcName(msg.turn, msg) + '\u2026', disabled: true };
+      tcSetCta('bjCta', cta);
+    }
+    function bjCtaAction() {
+      const action = bjEl('bjCta').dataset.action;
+      if (action === 'placeBet') bjPlaceBet();
+      else if (action === 'readyNextRound') bjSend('readyNextRound');
+      else if (action === 'toLobby') returnToLobby();
     }
 
-    function bjPickBet(amount) {
-      state.bjBetAmount = amount;
-      if (state.bjLastMsg) bjRenderControls(state.bjLastMsg);
+    function bjDrawBet(seat) {
+      const max = tcNum(seat.chips), min = Math.min(10, max);
+      state.bjBetAmount = Math.max(min, Math.min(max, state.bjBetAmount));
+      const chips = [10, 25, 50, 100, 250].filter(v => v < max).map(v => ({ label: String(v), to: v })).concat([{ label: 'All', to: max }]);
+      tcPhoneBet(bjEl('bjBet'), { value: state.bjBetAmount, min, max, step: 10, label: 'Your bet, of ' + max, chips, slider: true, onChange: v => {
+        // The slider stops at fives: nobody wants to bet 137.
+        state.bjBetAmount = v === max || v === min ? v : Math.round(v / 5) * 5;
+        if (!state.bjLastMsg) return;
+        bjButtons(state.bjLastMsg);
+        bjDrawSpot(state.bjLastMsg);
+      } });
     }
-
-    function bjAdjustBet(delta) {
-      const maxBet = state.bjLastMsg?.mySeat?.chips ?? state.bjBetAmount;
-      const minBet = Math.min(10, maxBet);
-      state.bjBetAmount = Math.max(minBet, Math.min(maxBet, state.bjBetAmount + delta));
-      if (state.bjLastMsg) bjRenderControls(state.bjLastMsg);
-    }
-
     function bjPlaceBet() {
-      state.bjLastBet = state.bjBetAmount;
-      bjSend('placeBet', { amount: state.bjBetAmount });
+      const amount = state.bjBetAmount;
+      bjSend('placeBet', { amount });
+    }
+
+    function bjHands(msg) {
+      const seat = msg.mySeat, el = bjEl('bjHands');
+      const hands = (seat && !bjGone(msg, state.playerId) && seat.hands) || [];
+      if (!hands.length) {
+        el.classList.remove('cp-hands');
+        el.innerHTML = '<div class="tc-rack-empty">' + (!seat || bjGone(msg, state.playerId) ? TC_WATCHING : 'You get your cards when everybody has bet') + '</div>';
+        el.dataset.key = '';
+        el._ids = [];
+        return;
+      }
+      tcPhoneHands(el, hands.map((h, i) => {
+        const r = bjResult(h);
+        return { cards: h.cards, value: bjValue(h), note: r.text, kind: r.kind, live: hands.length > 1 && msg.isMyTurn && i === msg.activeHandIndex };
+      }));
+    }
+
+    function bjEndRows(msg) {
+      const chips = id => tcNum(((msg.seats || {})[id] || {}).chips), pts = msg.sessionPoints || {};
+      const gone = id => bjGone(msg, id) || id === msg.surrenderedBy;
+      const order = (msg.players || []).slice().sort((a, b) => (b === msg.winner) - (a === msg.winner) || gone(a) - gone(b) || chips(b) - chips(a));
+      // The same number of chips is the same place; the winner stands alone.
+      return order.map((id, i) => ({ me: id === state.playerId, place: i ? 1 + order.findIndex((o, at) => at > 0 && chips(o) === chips(id)) : 1, left: gone(id), name: tcAvatar(id) + (id === state.playerId ? 'You' : tcName(id, msg)),
+        note: chips(id) + (tcNum(pts[id]) ? ' \u00b7 +' + tcNum(pts[id]) : ' chips') }));
+    }
+    function bjEnding(msg) {
+      const rows = bjEndRows(msg);
+      tcPhoneEnd(bjEl('bjEnd'), {
+        title: rows.length === 1 ? 'You end with ' + tcNum(((msg.seats || {})[state.playerId] || {}).chips) + ' chips' : msg.winner === state.playerId ? 'You win!' : tcName(msg.winner, msg) + ' wins!',
+        avatar: tcAvatar(msg.winner) || '\u{1F642}',
+        rows,
+      });
+    }
+
+    function bjDraw(real) {
+      const msg = bjShown(real), section = bjEl('blackjackSection'), over = msg.phase === 'finished';
+      tcFitScreen('blackjackSection');
+      section.classList.toggle('cp-over', over);
+      tcWatching(section, msg.players || []);
+      section.classList.toggle('bj-betting', msg.phase === 'betting' && !!msg.mySeat && !msg.mySeat.betPlaced);
+      bjEl('bjEnd').hidden = !over;
+      tcPhoneStatus(section, bjEl('bjStatus'), bjStatus(msg));
+      tcBuzz('bjWasTurn', !!msg.isMyTurn);
+      bjSeats(msg);
+      bjTable(msg);
+      if (over) { bjEl('bjBoard').hidden = true; bjEl('bjDealer').innerHTML = ''; bjEnding(msg); }
+      tcPhoneTool('bjColoursBtn', 'colours', 'Suits', 'Four-colour suits');
+      tcSyncColoursBtn('bjColoursBtn');
+      bjButtons(msg);
+      if (over) return;
+      bjHands(msg);
+      tcPhoneFit(section);
     }
 
     function renderBlackjackState(msg) {
+      const prev = state.bjLastMsg;
+      bjLock.answered();
+      clearTimeout(state.bjRevealTimer);
+      clearInterval(state.bjTick);
+      if (msg.timeLeft != null) state.bjEndsAt = Date.now() + msg.timeLeft * 1000;
+      const settles = !!prev && bjIsOver(msg) && !bjIsOver(prev) && !msg.surrenderedBy && ((msg.dealer || {}).cards || []).length > 1;
+      if (settles) state.bjRevealAt = Date.now() + bjDealerMs(msg, prev.phase === 'betting');
+      else if (!bjIsOver(msg) || !prev) state.bjRevealAt = 0;
       state.bjLastMsg = msg;
-      tcFitScreen('blackjackSection');
-      const active = (msg.phase === 'betting' && !msg.mySeat?.betPlaced) || !!msg.isMyTurn || (msg.phase === 'settled' && !(msg.nextReady && msg.nextReady[state.playerId]));
-      document.getElementById('blackjackSection')?.classList.toggle('tc-my-turn-glow', active);
-      tcSetStatus('bj', bjStatusText(msg), active);
-      tcBuzz('bjWasTurn', !!msg.isMyTurn);
-      document.getElementById('bjRoundPill').textContent = 'R' + msg.round + '/' + msg.maxRounds;
-      document.getElementById('bjChipsPill').textContent = tcNum(msg.mySeat?.chips ?? 0) + ' chips';
-      bjRenderDealer(msg);
-      bjRenderHands(msg);
-      bjRenderControls(msg);
+      bjDraw(msg);
+      const wait = state.bjRevealAt - Date.now();
+      if (bjIsOver(msg) && wait > 0) state.bjRevealTimer = setTimeout(() => { bjRedraw(); bjCall(msg); }, wait);
+      else if (prev && msg.phase === 'playing') bjCall(msg, prev);
+      if (msg.phase === 'settled' && msg.timeLeft != null) state.bjTick = setInterval(() => { bjEl('bjRule').textContent = bjRuleText(bjShown(msg)); }, 500);
     }
+
+    /** My own big moments, once each. */
+    function bjCall(msg, prev) {
+      const hands = (msg.mySeat || {}).hands || [];
+      if (msg.phase === 'finished') { if (navigator.vibrate) navigator.vibrate([40, 50, 80]); return; }
+      const was = (((prev || {}).mySeat || {}).hands || []).map(h => h.status);
+      const fresh = s => hands.some((h, i) => h.status === s && was[i] !== s);
+      if (msg.phase === 'settled') {
+        if (hands.some(h => h.outcome === 'blackjack')) tcPhoneCall(bjEl('bjTable'), 'Blackjack!', 'good');
+      } else if (fresh('blackjack')) tcPhoneCall(bjEl('bjTable'), 'Blackjack!', 'good');
+      else if (fresh('busted')) tcPhoneCall(bjEl('bjTable'), 'Bust: over 21', 'bad');
+    }
+
+    function bjRedraw() { if (state.bjLastMsg) bjDraw(state.bjLastMsg); }
 
     SH.registerGame('blackjack', {
       section: 'blackjackSection',
+      ownEnding: true,
       render: renderBlackjackState,
-      redraw() { if (state.bjLastMsg) renderBlackjackState(state.bjLastMsg); },
+      redraw: bjRedraw,
       reset() {
-        state.bjBetAmount = 50;
-        state.bjLastBet = null;
-        state.bjLastMsg = null;
-        document.getElementById('blackjackSection')?.classList.remove('tc-my-turn-glow');
+        bjLock.answered();
+        clearTimeout(state.bjRevealTimer);
+        clearInterval(state.bjTick);
+        Object.assign(state, { bjBetAmount: 50, bjLastMsg: null, bjRevealAt: 0, bjWasTurn: false });
       },
     });
     if (SH.aliasGame) SH.aliasGame('card-blackjack', 'blackjack');
