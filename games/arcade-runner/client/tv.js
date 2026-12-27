@@ -206,7 +206,7 @@
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
-    const governor = S.createFrameGovernor(pixels => S.fit(renderer, camera, container, pixels));
+    const governor = S.createFrameGovernor(pixels => S.fit(renderer, camera, container, pixels), 1);
     S.fit(renderer, camera, container, governor.pixels());
     // For the few plain materials; road, city and runners bring their own light.
     scene.add(new THREE.HemisphereLight(0xdbeafe, 0x3b3480, 2.2));
