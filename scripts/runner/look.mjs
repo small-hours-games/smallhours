@@ -7,6 +7,8 @@
 //   ... --do "SH_X.y()"        runs this in the page before each picture (sim = the race, app = the stage)
 //   ... --burst 6 --every 0.1  six pictures, 0.1 s apart, from each place, on one sheet
 //   ... --tv                   the lighter shaders a TV gets
+//   ... --serve 3977           no pictures: the race runs by itself in real time on this port, and window.report() in the page
+//                              says how many frames came late in each part of it (scripts/runner/tv.mjs opens it on a real TV)
 // It prints draw calls, triangles and textures for every picture, and every error in the page.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -30,15 +32,15 @@ const page0 = `<!doctype html><meta charset="utf-8"><link href="https://fonts.go
 <div id="gameContent"></div><script>var SH_AI = ${JSON.stringify(publicPersonas())};
 var state = { playerNames: { p1: 'Niklas', p2: 'Maja', p3: 'Olle', p4: 'Sam' }, playerAvatars: { p1: '🦊', p2: '🐧', p3: '🐸', p4: '🦁' } }, sent = [];
 function send(m) { sent.push(m); }
-(() => {                                   // the page's clock and its frames are ours
+${argv.includes('--serve') ? '' : `(() => {                                   // the page's clock and its frames are ours
   let now = 1000, frames = []; const real = performance.now.bind(performance);
   let seed = ${Number(opt('seed', 1)) * 7919 + 13};
   Math.random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   performance.now = () => now; window.realNow = real;
   window.requestAnimationFrame = f => { frames.push(f); return frames.length; }; window.cancelAnimationFrame = () => {};
   window.frame = dt => { now += dt * 1000; const f = frames; frames = []; for (const x of f) x(now); };
-})();
-</script>${[...shared, ...list('lib'), ...list('tv-lib'), '/game/tv.js'].map(s => `<script src="${s}"></script>`).join('')}`;
+})();`}
+</script>${[...shared, ...list('lib'), ...list('tv-lib'), '/game/tv.js'].map(s => `<script src="${s}"></script>`).join('')}${argv.includes('--serve') ? `<script>(${live.toString()})()</script>` : ''}`;
 
 const TYPES = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', html: 'text/html', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2' };
 const server = http.createServer((q, r) => {
@@ -48,7 +50,13 @@ const server = http.createServer((q, r) => {
   const file = p.startsWith('/game/') ? path.join(CLIENT, p.slice(6)) : p.startsWith('/games/runner/') ? path.join(CLIENT, p.slice(14)) : path.join(PUBLIC, p);
   try { r.end(fs.readFileSync(file)); } catch { r.statusCode = 404; r.end(); }
 });
-await new Promise(done => server.listen(0, '127.0.0.1', done));
+await new Promise(done => server.listen(Number(opt('serve', 0)), '127.0.0.1', done));
+
+// The race by itself, in real time, for a real screen.
+if (argv.includes('--serve')) {
+  console.log(`http://localhost:${server.address().port}/?tv=1`);
+  await new Promise(() => {});
+}
 
 const find = (dir, end) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []).map(d => path.join(dir, d, end)).find(fs.existsSync);
 const { chromium } = createRequire(find(path.join(os.homedir(), '.npm/_npx'), 'node_modules/playwright-core') + '/')(find(path.join(os.homedir(), '.npm/_npx'), 'node_modules/playwright-core'));
@@ -126,3 +134,48 @@ try {
   }
 } catch (e) { failed = true; console.log('FAILED', e.message); } finally { await browser.close(); server.close(); }
 process.exit(failed ? 1 : 0);
+
+/** Runs in the page: a race that steers itself, and a note of every frame. ?pixels= holds the resolution, ?length= ?people= ?bots=, ?from= metres to begin at */
+function live() {
+  const q = new URLSearchParams(location.search), n = (k, or) => Number(q.get(k) || or), notes = [];
+  document.getElementById('gameContent').style.cssText = 'width:100vw;height:100vh';
+  if (q.get('pixels')) SH.stage3d.createFrameGovernor = () => ({ pixels: () => n('pixels'), tick() {} });
+  const players = Array.from({ length: n('people', 1) }, (_, i) => 'p' + (i + 1)).concat(Array.from({ length: n('bots', 3) }, (_, i) => 'bot_' + (i + 1)));
+  const t0 = performance.now(), took = {};
+  const time = (o, k, name) => { const f = o && o[k]; if (f) o[k] = function (...a) { const t = performance.now(), r = f.apply(this, a); took[name] = Math.round((took[name] || 0) + performance.now() - t); return r; }; };
+  for (const k of Object.keys(window)) if (k.startsWith('SH_RUNNER_') && window[k] && k !== 'SH_RUNNER_RACE') { time(window[k], 'create', k.slice(10)); time(window[k], 'createRunnerWorld', 'whole world'); }
+  for (const [k, d] of Object.entries(window.SH_RUNNER_DISTRICTS)) time(d, 'build', k);
+  SH.loadThree().then(THREE => {             // the first pictures: what goes to the graphics chip
+    const P = WebGLRenderingContext.prototype, G = WebGL2RenderingContext.prototype;
+    for (const c of [P, G]) for (const k of ['linkProgram', 'getProgramParameter', 'getProgramInfoLog', 'getShaderInfoLog', 'texImage2D', 'texSubImage2D', 'generateMipmap', 'bufferData', 'drawElements', 'readPixels']) time(c, k, 'gl.' + k);
+  });
+  SH.game('runner').render({ type: 'GAME_STATE', game: 'runner', phase: 'playing', players, scores: {}, lengthM: n('length', 1500), ...(q.get('from') && { progress: { distance: n('from'), seq: 1 } }) });
+  const race = window.SH_RUNNER_RACE;
+  let last = 0, built = 0;
+  const step = now => {
+    requestAnimationFrame(step);
+    const s = window.__runner && window.__runner.sim;
+    if (s) {
+      if (!built) built = now - t0;
+      const r0 = s.race;
+      if (r0.phase === 'ready') for (const p of s.people) if (!p.ready && s.clock > 3) race.command(r0, p.id, 'jump');
+      if (r0.phase === 'run') for (const p of s.people) {
+        const next = r0.path.find(k => k.at > r0.distance - 1), d = next && p.down <= 0 ? next.lane - p.lane : 0;
+        if (d && Math.random() < 0.15) race.command(r0, p.id, d < 0 ? 'left' : 'right');
+      }
+      if (last) notes.push(now - last, r0.phase === 'run' ? r0.distance : r0.phase === 'finale' || r0.phase === 'over' ? 1e6 : -1);
+    }
+    last = now;
+  };
+  requestAnimationFrame(step);
+  window.report = () => {
+    const parts = new Map(), c = window.__runner.app.renderer.domElement;
+    for (let i = 0; i < notes.length; i += 2) {
+      const m = notes[i + 1], k = m < 0 ? 'start' : m >= 1e6 ? 'end' : 'm' + Math.floor(m / 150) * 150;
+      const p = parts.get(k) || parts.set(k, { n: 0, ms: 0, late: 0, worst: 0 }).get(k);
+      p.n += 1; p.ms += notes[i]; p.worst = Math.max(p.worst, notes[i]);
+      if (notes[i] > 21) p.late += 1;
+    }
+    return { size: c.width + 'x' + c.height, builtMs: Math.round(built), took, phase: window.__runner.sim.race.phase, podium: window.__runner.sim.podium, parts: [...parts].map(([k, p]) => `${k}: ${(1000 * p.n / p.ms).toFixed(1)} fps, late ${p.late}/${p.n}, worst ${Math.round(p.worst)} ms`) };
+  };
+}
