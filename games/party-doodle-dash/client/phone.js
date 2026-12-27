@@ -115,23 +115,23 @@
     const mine = msg.solved?.[me()];
     const sec = $('doodleDashSection');
     sec.dataset.phase = mine && msg.phase === 'draw' ? 'solved' : msg.phase;
-    $('ddRound').textContent = msg.round ? `Round ${msg.round}/${msg.rounds}` : 'Doodle Dash';
-    $('ddScore').textContent = `${msg.scores?.[me()] ?? 0} pts`;
-    $('ddAskLabel').textContent = msg.phase === 'reveal' ? 'It was' : 'Draw';
-    $('ddWord').textContent = msg.word || '…';
+    $('ddRound').textContent = msg.round ? tr('Round {n}', { n: `${msg.round}/${msg.rounds}` }) : 'Doodle Dash';
+    $('ddScore').textContent = tr('{n} pts', { n: msg.scores?.[me()] ?? 0 });
+    $('ddAskLabel').textContent = msg.phase === 'reveal' ? tr('It was') : tr('Draw');
+    $('ddWord').textContent = tr(msg.word) || '…';
     const cover = $('ddCover');
     const says = $('ddSays');
     if (msg.phase === 'word') {
-      cover.textContent = 'Get ready…';
-      says.textContent = `Show me: ${msg.word}`;
+      cover.textContent = tr('Get ready…');
+      says.textContent = tr('Show me: {word}', { word: tr(msg.word) });
     } else if (msg.phase === 'draw') {
       cover.textContent = mine ? `+${mine.points}` : '';
-      says.textContent = mine ? `${msg.word}! Got it in ${mine.seconds} s` : DoodleDraw.says(msg.guesses?.[me()]);
+      says.textContent = mine ? tr('{word}! Got it in {s} s', { word: tr(msg.word), s: mine.seconds }) : DoodleDraw.says(msg.guesses?.[me()]);
     } else if (msg.phase === 'reveal') {
-      cover.textContent = mine ? `+${mine.points}` : 'Time’s up';
+      cover.textContent = mine ? `+${mine.points}` : tr('Time’s up');
       const g = msg.guesses?.[me()];
-      says.textContent = mine ? `${msg.word}! Got it in ${mine.seconds} s`
-        : g && g.chance >= 0.2 ? `I thought it was ${g.word}` : 'I could not tell what that was';
+      says.textContent = mine ? tr('{word}! Got it in {s} s', { word: tr(msg.word), s: mine.seconds })
+        : g && g.chance >= 0.2 ? tr('I thought it was {word}', { word: tr(g.word) }) : tr('I could not tell what that was');
     } else {
       cover.textContent = '';
       says.textContent = '';
@@ -206,8 +206,8 @@
       const rounds = config.rounds || 6;
       const seconds = config.seconds || 20;
       return '<div class="grid grid-cols-3 gap-2">' +
-        [4, 6, 8].map(n => option('rounds', n, n + ' rounds', rounds === n)).join('') +
-        [15, 20, 30].map(n => option('seconds', n, n + ' s to draw', seconds === n)).join('') + '</div>';
+        [4, 6, 8].map(n => option('rounds', n, tr('{n} rounds', { n }), rounds === n)).join('') +
+        [15, 20, 30].map(n => option('seconds', n, tr('{n} s to draw', { n }), seconds === n)).join('') + '</div>';
     },
   });
 })();

@@ -8,16 +8,16 @@
   const act = action => send({ type: 'GAME_ACTION', action });
 
   function sub(msg) {
-    if (msg.myPart === 'watcher') return 'You join in the next game.';
+    if (msg.myPart === 'watcher') return tr('You join in the next game.');
     switch (msg.phase) {
-      case 'write': return msg.myLie ? `Your lie: "${msg.myLie}". You can change it until time is up.` : 'Fill the gap with a lie the others will believe.';
-      case 'pick': return msg.myPick != null ? 'You can still change your mind.' : 'Which one is true?';
+      case 'write': return msg.myLie ? tr('Your lie: "{lie}". You can change it until time is up.', { lie: msg.myLie }) : tr('Fill the gap with a lie the others will believe.');
+      case 'pick': return msg.myPick != null ? tr('You can still change your mind.') : tr('Which one is true?');
       case 'reveal': {
         const mine = msg.options[msg.myOption];
         const found = msg.options[msg.myPick]?.truth;
         const fooled = mine?.pickedBy.length || 0;
-        return [found ? 'You found the truth!' : msg.myPick == null ? 'You did not pick.' : 'You fell for a lie.',
-          fooled ? `Your lie fooled ${fooled}.` : ''].join(' ').trim();
+        return [found ? tr('You found the truth!') : msg.myPick == null ? tr('You did not pick.') : tr('You fell for a lie.'),
+          fooled ? tr('Your lie fooled {n}.', { n: fooled }) : ''].join(' ').trim();
       }
       default: return '';
     }
@@ -25,14 +25,14 @@
 
   function body(msg) {
     if (msg.phase === 'pick') {
-      return '<div class="bq-options" role="group" aria-label="Answers">' + msg.options.map((o, i) => {
+      return '<div class="bq-options" role="group" aria-label="' + tr('Answers') + '">' + msg.options.map((o, i) => {
         const own = i === msg.myOption;
-        return `<button type="button" class="tc-btn tc-btn-lg${msg.myPick === i ? ' tc-active' : ''}" aria-pressed="${msg.myPick === i}" data-pick="${i}"${own || msg.myPart === 'watcher' ? ' disabled' : ''}>${escapeHtml(o.text)}${own ? ' (yours)' : ''}</button>`;
+        return `<button type="button" class="tc-btn tc-btn-lg${msg.myPick === i ? ' tc-active' : ''}" aria-pressed="${msg.myPick === i}" data-pick="${i}"${own || msg.myPart === 'watcher' ? ' disabled' : ''}>${escapeHtml(o.text)}${own ? ' ' + tr('(yours)') : ''}</button>`;
       }).join('') + '</div>';
     }
     if (msg.phase === 'reveal') {
       const truth = msg.options.find(o => o.truth);
-      return `<p class="bq-truth"><span>The truth</span>${escapeHtml(truth.text)}</p><p class="bq-gain">+${msg.gained?.[state.playerId] ?? 0}</p>`;
+      return `<p class="bq-truth"><span>${tr('The truth')}</span>${escapeHtml(truth.text)}</p><p class="bq-gain">+${msg.gained?.[state.playerId] ?? 0}</p>`;
     }
     return '';
   }
@@ -40,12 +40,12 @@
   function paint() {
     const msg = bq.msg;
     if (!msg) return;
-    $('bqRound').textContent = msg.round ? `Round ${msg.round}/${msg.rounds}` : 'Bluff Quiz';
-    $('bqScore').textContent = `${msg.scores?.[state.playerId] ?? 0} pts`;
-    $('bqFact').textContent = msg.phase === 'ready' ? 'Get ready to lie!' : msg.phase === 'finished' ? 'Game over' : msg.text.replace('____', '______');
-    $('bqSub').textContent = msg.phase === 'ready' ? 'You get an odd but true fact with a gap. Make up an answer that fools the others.' : sub(msg);
+    $('bqRound').textContent = msg.round ? tr('Round {n}', { n: `${msg.round}/${msg.rounds}` }) : 'Bluff Quiz';
+    $('bqScore').textContent = tr('{n} pts', { n: msg.scores?.[state.playerId] ?? 0 });
+    $('bqFact').textContent = msg.phase === 'ready' ? tr('Get ready to lie!') : msg.phase === 'finished' ? tr('Game Over') : msg.text.replace('____', '______');
+    $('bqSub').textContent = msg.phase === 'ready' ? tr('You get an odd but true fact with a gap. Make up an answer that fools the others.') : sub(msg);
     $('bqForm').hidden = msg.phase !== 'write' || msg.myPart === 'watcher';
-    $('bqSend').textContent = msg.myLie ? 'Change my lie' : 'Send my lie';
+    $('bqSend').textContent = msg.myLie ? tr('Change my lie') : tr('Send my lie');
     const html = body(msg);
     if (bq.html !== html) $('bqBody').innerHTML = bq.html = html;
     tick();
@@ -107,7 +107,7 @@
     lobbyOptions(config) {
       return '<div class="grid grid-cols-3 gap-2">' + [3, 5, 8].map(n =>
         `<button onclick="setGameOption({ rounds: ${n} })" aria-pressed="${(config.rounds || 5) === n}" class="p-2.5 rounded-xl border-2 text-xs font-extrabold transition ${
-          (config.rounds || 5) === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${n} rounds</button>`).join('') + '</div>';
+          (config.rounds || 5) === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${tr('{n} rounds', { n })}</button>`).join('') + '</div>';
     },
   });
 })();

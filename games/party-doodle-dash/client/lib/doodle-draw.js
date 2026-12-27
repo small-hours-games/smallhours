@@ -50,10 +50,10 @@ var DoodleDraw = (function () {
 
   // What the AI says about a drawing: { word, chance } or nothing yet.
   function says(guess, solved) {
-    if (solved) return 'Got it!';
+    if (solved) return tr('Got it!');
     if (!guess) return '…';
     if (guess.chance < 0.2) return 'Hmm…';
-    return guess.word + (guess.chance < 0.5 ? '?' : '!');
+    return tr(guess.word) + (guess.chance < 0.5 ? '?' : '!');
   }
 
   return { decode: decode, paint: paint, says: says };

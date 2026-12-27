@@ -149,6 +149,11 @@ function plausibleAlternatives(tracks, track, kind, rng) {
   return distinctOthers([...shuffle(preferred, rng), ...shuffle(shortlist, rng)], correct, kind);
 }
 
+const ASK = {
+  en: { artist: 'Who is the artist?', title: "What's the song called?" },
+  sv: { artist: 'Vem är artisten?', title: 'Vad heter låten?' },
+};
+
 /**
  * Turn playlist tracks into quiz-shaped questions (same shape as OpenTrivia ones,
  * plus `media`). Alternates "artist" and "title" questions; distractors are other
@@ -160,7 +165,8 @@ function plausibleAlternatives(tracks, track, kind, rng) {
  *   offset: question number to continue the artist/title alternation from
  * @returns {Array}
  */
-export function buildMusicQuestions(tracks, amount, { usedIds = new Set(), category = 'Music', rng = Math.random, offset = 0 } = {}) {
+export function buildMusicQuestions(tracks, amount, { usedIds = new Set(), category = 'Music', rng = Math.random, offset = 0, language = 'en' } = {}) {
+  const ask = ASK[language] || ASK.en;
   // Give every playable song a turn, rather than restricting each game to hits.
   const fresh = tracks.filter(t => !usedIds.has('dz_' + t.id));
   const pool = shuffle([...new Map(fresh.map(t => [t.id, t])).values()], rng);
@@ -170,8 +176,8 @@ export function buildMusicQuestions(tracks, amount, { usedIds = new Set(), categ
     if (questions.length >= amount) break;
     const title = cleanTitle(track.title);
     const options = {
-      artist: { question: 'Who is the artist?', correct: track.artist, others: plausibleAlternatives(tracks, track, 'artist', rng) },
-      title: { question: "What's the song called?", correct: title, others: plausibleAlternatives(tracks, track, 'title', rng) },
+      artist: { question: ask.artist, correct: track.artist, others: plausibleAlternatives(tracks, track, 'artist', rng) },
+      title: { question: ask.title, correct: title, others: plausibleAlternatives(tracks, track, 'title', rng) },
     };
     // A title that names the artist ("Taylor Swift – Taylor's Song") gives itself away: ask the artist instead.
     if (mainArtist(track.artist).length >= 3 && titleKey(title).includes(mainArtist(track.artist))) options.title.others = [];
@@ -187,6 +193,7 @@ export function buildMusicQuestions(tracks, amount, { usedIds = new Set(), categ
       incorrect_answers: q.others.slice(0, 3),
       category,
       difficulty: 'medium',
+      ...(language !== 'en' && ASK[language] ? { language } : {}),
       media: { preview: track.preview, cover: track.cover, artist: track.artist, title },
     });
   }

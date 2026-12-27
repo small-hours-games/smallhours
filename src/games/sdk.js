@@ -8,6 +8,7 @@ import { createGame, processAction, getView, checkEnd } from '../engine/engine.j
 import { fetchQuestions } from '../fetcher/cached-fetcher.js';
 import { warmQuizNarration } from '../fetcher/cached-narration.js';
 import { enrichQuestionsWithImages } from '../fetcher/cached-question-images.js';
+import { translateQuestions, questionsFor } from '../fetcher/question-translations.js';
 import { musicPlaylists, fetchPlaylistTracks, buildMusicQuestions } from '../fetcher/deezer.js';
 import { createQuizEngine, quizEngine, PHASE_DURATIONS, seededShuffle, easierFirst } from './quiz-engine.js';
 
@@ -30,6 +31,8 @@ export function createPlatformSdk(overrides = {}) {
       fetchQuestions,
       warmQuizNarration,
       enrichQuestionsWithImages,
+      translateQuestions,
+      questionsFor,
       musicPlaylists,
       fetchPlaylistTracks,
       buildMusicQuestions,

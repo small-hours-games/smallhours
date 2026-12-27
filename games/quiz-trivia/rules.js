@@ -8,11 +8,15 @@ import {
 let fetchQuestions = defaultSdk.content.fetchQuestions;
 let warmQuizNarration = defaultSdk.content.warmQuizNarration;
 let enrichQuestionsWithImages = defaultSdk.content.enrichQuestionsWithImages;
+let translateQuestions = defaultSdk.content.translateQuestions;
+let questionsFor = defaultSdk.content.questionsFor;
 
 export function configureRules(content = {}) {
   if (content.fetchQuestions) fetchQuestions = content.fetchQuestions;
   if (content.warmQuizNarration) warmQuizNarration = content.warmQuizNarration;
   if (content.enrichQuestionsWithImages) enrichQuestionsWithImages = content.enrichQuestionsWithImages;
+  if (content.translateQuestions) translateQuestions = content.translateQuestions;
+  if (content.questionsFor) questionsFor = content.questionsFor;
 }
 
 const EASY_POOL_SIZE = 50;
@@ -51,22 +55,27 @@ const quiz = {
     // Every question gets its turn before any comes again: unseen ones first (easy, medium,
     // then hard), after them the one that was shown longest ago.
     const level = q => ({ easy: 0, medium: 1 }[q.difficulty] ?? 2);
-    const ordered = [...unused.sort((a, b) => level(a) - level(b)), ...repeats];
+    const { language = 'en' } = config;
+    const ordered = await questionsFor([...unused.sort((a, b) => level(a) - level(b)), ...repeats], language, amount);
     // A few spares: a question the AI review turned down is swapped for the next one.
-    const shortlist = await enrichQuestionsWithImages(ordered.slice(0, amount + SPARE_QUESTIONS));
-    const approved = shortlist.filter(q => q?.review?.ok !== false);
-    // Never fewer questions because of the review: fall back to the turned-down ones last.
-    const enriched = [...approved, ...shortlist.filter(q => q?.review?.ok === false)].slice(0, amount);
+    // Another language needs more: some questions only work in English.
+    const spares = language === 'en' ? SPARE_QUESTIONS : 2 * SPARE_QUESTIONS;
+    const reviewed = await enrichQuestionsWithImages(ordered.slice(0, amount + spares));
+    // The review and the pictures need the English words, so translating comes after them.
+    const shortlist = language === 'en' ? reviewed : await translateQuestions(reviewed, language);
+    // Never fewer questions because of the review or the translation: what fell short comes last.
+    const shortfall = q => (q?.review?.ok === false ? 2 : 0) + ((q?.language || 'en') === language ? 0 : 1);
+    const enriched = [...shortlist].sort((a, b) => shortfall(a) - shortfall(b)).slice(0, amount);
     if (enriched.length === 0) {
       throw new Error('No questions available for this category');
     }
     if (process.env.ELEVENLABS_API_KEY || process.env.GEMINI_API_KEY) {
       await Promise.race([
-        warmQuizNarration(enriched.slice(0, 1), { maxRetries: 0 }),
+        warmQuizNarration(enriched.slice(0, 1), { maxRetries: 0, language }),
         new Promise(resolve => setTimeout(resolve, 3500)),
       ]).catch(() => {});
     }
-    warmQuizNarration(enriched).catch(() => {});
+    warmQuizNarration(enriched, { language }).catch(() => {});
     return {
       config: { ...config, questions: enriched },
       trackIds: enriched.map(q => q.id),

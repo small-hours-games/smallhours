@@ -242,6 +242,7 @@ export function publicGames(games = listGames()) {
     hasUi: g.hasUi !== undefined ? Boolean(g.hasUi) : (!isGameDefaultHidden(g) || Boolean(g.hasClientFiles) || getVisibilityOverride(g) === true),
     blurb: g.blurb,
     ...(g.tagline ? { tagline: g.tagline } : {}),
+    ...(g.taglineSv ? { taglineSv: g.taglineSv } : {}),
     ...(g.about ? { about: g.about } : {}),
     ...(g.aboutSv ? { aboutSv: g.aboutSv } : {}),
     // The version in the address: a TV or phone that kept an older picture asks for the new one.

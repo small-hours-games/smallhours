@@ -50,6 +50,7 @@
   <link rel="stylesheet" href="/css/lobby-show.css">
   <link rel="stylesheet" href="/css/arcade-lobby.css">
   <link rel="stylesheet" href="/css/tv-app.css">
+  <link rel="stylesheet" href="/css/settings.css">
   <!-- game-styles -->
   <link rel="icon" type="image/svg+xml" href="/images/smallhours-icon.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="/images/smallhours-favicon.png">
@@ -69,6 +70,7 @@
       <div class="flex items-center gap-2">
         <button id="muteBtn" onclick="toggleMute()" class="text-sm font-semibold px-3 py-1.5 rounded-lg text-slate-600 bg-white border border-sky-200 hover:bg-sky-50 transition">🔊 Sound</button>
         <button type="button" id="hostFullscreenBtn" onclick="toggleHostFullscreen()" aria-label="Full screen" aria-pressed="false" hidden class="text-sm font-semibold px-2.5 py-1.5 rounded-lg text-slate-600 bg-white border border-sky-200 hover:bg-sky-50 transition items-center justify-center"><i class="fa-solid fa-expand"></i></button>
+        <button type="button" id="settingsBtn" onclick="settings.open()" aria-label="Settings" aria-haspopup="dialog" class="settings-btn text-sm font-semibold px-2.5 py-1.5 rounded-lg text-slate-600 bg-white border border-sky-200 hover:bg-sky-50 transition"><i class="fa-solid fa-gear"></i></button>
       </div>
     </div>
   </header>
@@ -176,6 +178,9 @@
   <script src="/js/table-cards.js"></script>
   <script src="/js/table-cards-tv.js"></script>
   <script src="/js/game-api.js"></script>
+  <script src="/js/i18n.js"></script>
+  <script src="/js/lang-sv.js"></script>
+  <script src="/js/settings.js"></script>
   <script src="/js/input-link.js"></script>
   <script src="/js/get-ready.js"></script>
   <script src="/js/avatars.js"></script>
@@ -256,7 +261,7 @@
       if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !lobbyShow?.state().stage) return;
       e.preventDefault();
       setShowDelay(showDelay + (e.key === 'ArrowUp' ? 20 : -20));
-      showToast('Sound delay: ' + showDelay + ' ms');
+      showToast(tr('Sound delay: {ms} ms', { ms: showDelay }));
     });
     const mascotDuel = typeof createMascotDuel === 'function' ? createMascotDuel() : null;
     document.addEventListener('pointerdown', () => lobbyMusic.retry());
@@ -287,7 +292,7 @@
     let isQuiet = false;   // the TV app is in the background: silent, whatever the button says
     function toggleMute() {
       isMuted = !isMuted;
-      document.getElementById('muteBtn').textContent = isMuted ? '\uD83D\uDD07 Muted' : '\uD83D\uDD0A Sound';
+      SH.say(document.getElementById('muteBtn'), isMuted ? '🔇 Muted' : '🔊 Sound');
       applySound();
     }
     function syncLobbyMusic() {
@@ -333,12 +338,16 @@
       btn.classList.toggle('inline-flex', show);
       const on = isHostFullscreen();
       btn.setAttribute('aria-pressed', String(on));
-      btn.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+      btn.setAttribute('aria-label', on ? tr('Leave full screen') : tr('Full screen'));
       btn.querySelector('i').className = 'fa-solid ' + (on ? 'fa-compress' : 'fa-expand');
     }
     document.addEventListener('fullscreenchange', syncHostFullscreenBtn);
     document.addEventListener('webkitfullscreenchange', syncHostFullscreenBtn);
     syncHostFullscreenBtn();
+
+    // The cogwheel: language and board style, for the whole room (public/js/settings.js)
+    const settings = SH.createSettings({ send, ready: () => state.ws?.readyState === WebSocket.OPEN && !!state.lobby });
+    if (!TV_MODE) document.addEventListener('keydown', e => settings.key(e));   // on a TV the remote's script asks it
 
     // The remote control, sleep, and the Android TV app (public/js/tv-app.js)
     const tvApp = TV_MODE ? SH.createTvApp({
@@ -355,6 +364,7 @@
       canEndGame: () => !!state.lobby?.game || (!!state.gameType && state.gameState?.phase !== 'finished'),
       endGame: () => { if (state.ws?.readyState === 1) state.ws.send(JSON.stringify({ type: 'END_GAME' })); },
       arrowsBusy: () => !!lobbyShow?.state().stage,
+      settings,
     }) : null;
     if (tvApp) {
       SH.tvBack = () => tvApp.back();   // the app asks on Back: did that close something?
@@ -386,13 +396,13 @@
       if (!state.code || state.code.length !== 4) {
         if (TV_MODE) { location.replace('/tv'); return; }
         document.querySelector('.host-main').innerHTML =
-          '<div class="card text-center" style="max-width:400px;"><h2>Invalid Room</h2><p class="mt-2 text-secondary">No valid room code in URL.</p><a href="/" class="btn btn-primary mt-2">Go Home</a></div>';
+          '<div class="card text-center" style="max-width:400px;"><h2>' + tr('Invalid Room') + '</h2><p class="mt-2 text-secondary">' + tr('No valid room code in URL.') + '</p><a href="/" class="btn btn-primary mt-2">' + tr('Go Home') + '</a></div>';
         return;
       }
 
       const codeEl = document.getElementById('roomCode');
       codeEl.innerHTML = [...state.code].map(c => '<span>' + escapeHtml(c) + '</span>').join('');
-      codeEl.setAttribute('aria-label', 'Room code ' + [...state.code].join(' '));
+      codeEl.setAttribute('aria-label', tr('Room code {code}', { code: [...state.code].join(' ') }));
 
       const joinUrl = window.location.origin + '/player/' + state.code;
       document.getElementById('joinUrl').textContent = joinUrl.replace(/^https?:\/\//, '');
@@ -492,12 +502,12 @@
       // The TV app has nobody to press refresh, so it keeps trying (every 30 s at most)
       if (state.reconnectAttempts >= state.maxReconnect && !TV_MODE) {
         setConnectionStatus('disconnected', 'Connection lost');
-        showToast('Connection lost. Please refresh the page.', 'error');
+        showToast(tr('Connection lost. Please refresh the page.'), 'error');
         return;
       }
       const delay = Math.min(1000 * Math.pow(2, state.reconnectAttempts), 30000);
       state.reconnectAttempts++;
-      setConnectionStatus('reconnecting', 'Reconnecting (' + state.reconnectAttempts + ')...');
+      setConnectionStatus('reconnecting', 'Reconnecting ({n})...', { n: state.reconnectAttempts });
       clearTimeout(state.reconnectTimer);
       state.reconnectTimer = setTimeout(connect, delay);
     }
@@ -508,12 +518,23 @@
       }
     }
 
+    // What this TV used last goes to a new room, unless somebody there has already chosen.
+    // Read before the room's own settings arrive and are remembered in their place.
+    const lastSettings = SH.lastSettings();
+    let settingsSent = false;
+    function bringBackSettings() {
+      if (settingsSent) return;
+      settingsSent = true;
+      if (lastSettings.language !== 'en' || lastSettings.simpleTiles) send({ type: 'SET_ROOM_SETTINGS', settings: lastSettings, restore: true });
+    }
+
     // --- Message handling ---
     function handleMessage(msg) {
       if (!IDLE_IGNORED.has(msg.type)) { lobbyIdle.activity(); tvApp?.life(); }
       switch (msg.type) {
         case 'DISPLAY_OK':
-          showToast('Connected as host', 'success');
+          showToast(tr('Connected as host'), 'success');
+          bringBackSettings();
           lobbyMusic.reload();
           fetch('/api/lobby-idle').then(r => r.json()).then(c => lobbyIdle.configure(c)).catch(() => {});
           break;
@@ -545,6 +566,8 @@
         case 'LOBBY_UPDATE':
           hideRoundCountdownUI();
           state.lobby = msg.state || msg;
+          SH.applySettings(state.lobby);
+          settings.sync();
           syncLobbyMusic();
           if (!state.lobby.game) gameMusic.setActive(false);
           state.players = state.lobby.players || [];
@@ -564,11 +587,11 @@
           break;
 
         case 'PLAYER_JOINED':
-          showToast(msg.name + ' joined!', 'success');
+          showToast(tr('{name} joined!', { name: msg.name }), 'success');
           break;
 
         case 'PLAYER_REMOVED':
-          showToast(msg.name + ' left', 'info');
+          showToast(tr('{name} left', { name: msg.name }), 'info');
           break;
 
         case 'MINI_GAME_STARTING':
@@ -595,11 +618,11 @@
           hideRoundCountdownUI();
           state.gameState = null;
           returnToLobby({ phase: 'lobby' });
-          showToast(msg.byTv ? 'Game ended from the TV' : (msg.username || 'Player') + ' surrendered — returned to lobby', 'info');
+          showToast(msg.byTv ? tr('Game ended from the TV') : tr('{name} surrendered — returned to lobby', { name: msg.username || tr('Player') }), 'info');
           break;
 
         case 'PLAYER_SURRENDERED':
-          showToast((msg.username || 'Player') + ' surrendered', 'info');
+          showToast(tr('{name} surrendered', { name: msg.username || tr('Player') }), 'info');
           break;
 
         case 'GAME_STATE':
@@ -624,11 +647,11 @@
           break;
 
         case 'CHAT_MESSAGE':
-          addChatMessage(msg.username || msg.name || 'Player', msg.text, msg.avatar);
+          addChatMessage(msg.username || msg.name || tr('Player'), msg.text, msg.avatar);
           break;
 
         case 'SERVER_RESTARTING':
-          showToast('Server restarting, please wait...', 'error');
+          showToast(tr('Server restarting, please wait...'), 'error');
           break;
 
         case 'ERROR':
@@ -637,7 +660,7 @@
             clearTimeout(state.reconnectTimer);
             location.replace(TV_MODE ? '/tv' : '/');
           }
-          if (msg.startFailed) showToast(msg.message, 'error');
+          if (msg.startFailed) showToast(SH.trMessage(msg.message), 'error');
           break;
 
         default:
@@ -660,7 +683,7 @@
     function renderPlayers() {
       const grid = document.getElementById('playerGrid');
       const online = state.players.filter(p => p.connected !== false).length;
-      document.getElementById('playerCount').textContent = online + ' in lobby';
+      document.getElementById('playerCount').textContent = tr('{n} in lobby', { n: online });
       // A full room gets smaller faces in more rows, so everyone who joined fits on the TV.
       const total = state.players.length;
       grid.classList.toggle('is-crowded', total > 8);
@@ -668,7 +691,7 @@
 
       const seats = shSeats(state.players);
       // Free seats keep inviting people in while the first row has room.
-      for (let i = total; i < 8; i++) seats.push('<li class="lobby-seat is-free"><span class="seat-face">+</span><b>Scan to join</b></li>');
+      for (let i = total; i < 8; i++) seats.push('<li class="lobby-seat is-free"><span class="seat-face">+</span><b>' + tr('Scan to join') + '</b></li>');
       setSwayHtml(grid, seats.join(''));
     }
 
@@ -682,16 +705,16 @@
       let total, drawn;
 
       if (lobby.votingActive) {
-        title.textContent = 'Pick a quiz topic';
-        hint.textContent = 'Vote on your phone. The quiz starts when everyone has voted.';
+        title.textContent = tr('Pick a quiz topic');
+        hint.textContent = tr('Vote on your phone. The quiz starts when everyone has voted.');
         const tallies = lobby.voteTallies || {};
         total = Object.values(tallies).reduce((s, n) => s + n, 0);
         drawn = shTopics({ topics: lobby.availableCategories, tallies });
       } else {
-        title.textContent = lobby.pot ? 'Tonight\'s pot game' : 'Pick the next game';
+        title.textContent = lobby.pot ? tr('Tonight\'s pot game') : tr('Pick the next game');
         hint.textContent = lobby.pot
-          ? 'Pay in and tap Ready. It starts when everyone who paid is ready, at least ' + lobby.pot.minPlayers + '.'
-          : 'Vote on your phone. The game starts when everyone has voted.';
+          ? tr('Pay in and tap Ready. It starts when everyone who paid is ready, at least {n}.', { n: lobby.pot.minPlayers })
+          : tr('Vote on your phone. The game starts when everyone has voted.');
         total = Object.keys(lobby.gameSuggestions || {}).length;
         drawn = shCabinets({ suggestions: lobby.gameSuggestions, players: state.players, leadingGame: lobby.leadingGame, only: lobby.pot && lobby.pot.gameType });
       }
@@ -699,8 +722,8 @@
       list.innerHTML = drawn.html;
       const vote = lobby.vote;
       document.getElementById('voteCount').textContent = vote && vote.total
-        ? vote.voted + ' of ' + vote.total + (lobby.pot && !lobby.votingActive ? ' ready' : ' voted')
-        : total + ' vote' + (total === 1 ? '' : 's');
+        ? tr(lobby.pot && !lobby.votingActive ? '{n} of {total} ready' : '{n} of {total} voted', { n: vote.voted, total: vote.total })
+        : total === 1 ? tr('1 vote') : tr('{n} votes', { n: total });
       renderStartCountdown(lobby, title, hint);
     }
 
@@ -710,9 +733,9 @@
       state.startTicker = null;
       const topic = lobby.votingActive && (lobby.availableCategories || []).find(c => c.id === lobby.leadingCategory);
       const type = lobby.pot ? lobby.pot.gameType : lobby.leadingGame;
-      const name = topic ? shCategoryLabel(topic.name) : type ? shGame(type).label : 'The game';
+      const name = topic ? tr(shCategoryLabel(topic.name)) : type ? shGame(type).label : tr('The game');
       if (lobby.starting) {
-        title.textContent = 'Starting…';
+        title.textContent = tr('Starting…');
         hint.textContent = '';
         return;
       }
@@ -720,13 +743,13 @@
       if (!countdown) return;
       SH.fetchFigures(type, state.players.map(p => p.avatar));   // on their way before the game opens
       const endsAt = performance.now() + countdown.secondsLeft * 1000;
-      title.innerHTML = escapeHtml(name) + ' starts in <b class="start-countdown"></b>';
+      title.innerHTML = tr('{game} starts in', { game: escapeHtml(name) }) + ' <b class="start-countdown"></b>';
       const num = title.querySelector('.start-countdown');
       const tick = () => { num.textContent = Math.max(0, Math.ceil((endsAt - performance.now()) / 1000)); };
       tick();
       state.startTicker = setInterval(tick, 200);
-      hint.textContent = (countdown.tie ? 'It was a tie, so it was drawn at random. ' : '') +
-        (countdown.mode === 'majority' ? 'Not voted yet? There is still time.' : '');
+      hint.textContent = (countdown.tie ? tr('It was a tie, so it was drawn at random.') + ' ' : '') +
+        (countdown.mode === 'majority' ? tr('Not voted yet? There is still time.') : '');
     }
 
     function placePartyChat(inGame) {
@@ -761,7 +784,7 @@
 
       const info = shGame(msg.gameType);
       // A game named after the brand ("Small Hours Tennis") shows the logo in place of those words.
-      const title = info.title || info.label || '';
+      const title = tr(info.title || info.label || '');
       const branded = /^small ?hours\s+(.+)$/i.exec(title);
       document.getElementById('gameTitle').innerHTML = branded
         ? '<img class="game-title-logo" src="/images/smallhours-logo.svg" alt="Smallhours"><span>' + escapeHtml(branded[1]) + '</span>'
@@ -811,8 +834,8 @@
       const num = document.getElementById('roundCountdownNum');
       if (!ov || !lbl || !num) return;
       const info = shGame(gameType);
-      const unit = (info.roundUnit || (gameType === 'gin-rummy' || gameType === 'card-gin-rummy' ? 'Hand' : 'Round')) + ' ';
-      lbl.textContent = (round && round > 1 ? unit + round : info.label) + ' — Get Ready';
+      const unit = info.roundUnit || (gameType === 'gin-rummy' || gameType === 'card-gin-rummy' ? 'Hand' : 'Round');
+      lbl.textContent = tr('{what} — Get Ready', { what: round && round > 1 ? tr(unit + ' {n}', { n: round }) : info.label });
       let left = Math.max(1, Number(seconds) || 3);
       const show = (val, go) => {
         num.classList.remove('rc-go');
@@ -837,7 +860,7 @@
       num.classList.remove('rc-go');
       void num.offsetWidth;
       num.classList.add('rc-go');
-      num.textContent = 'GO!';
+      num.textContent = tr('GO!');
       clearTimeout(roundCountdownHideTimer);
       roundCountdownHideTimer = setTimeout(() => { ov.hidden = true; }, 350);
     }
@@ -913,7 +936,7 @@
       const names = msg.playerNames || {};
       const scores = msg.scores || {};
       const ids = Object.keys(scores);
-      const status = (msg.phase === 'finished') ? 'Done' : 'Playing';
+      const status = (msg.phase === 'finished') ? tr('Done') : tr('Playing');
       const custom = SH.game(gameType)?.scoreboard?.(msg, { names, ids, scores }) || {};
       // By default scores are accumulated points, higher = better.
       const entries = custom.entries || ids.slice().sort((a, b) => scores[b] - scores[a]).map((id, i) => ({
@@ -930,7 +953,7 @@
       const list = document.getElementById('scoreList');
       const { roundLabel, status, entries } = getScoreboardData(msg, gameType);
 
-      let header = '<h3 class="score-panel-title neon">Live Scores</h3>';
+      let header = '<h3 class="score-panel-title neon">' + tr('Live Scores') + '</h3>';
       const meta = [];
       if (roundLabel) meta.push(roundLabel);
       if (status) meta.push(status);
@@ -940,7 +963,7 @@
 
       const rows = entries.map(e => {
         const rankClass = e.rank === 1 ? 'rank-gold' : e.rank === 2 ? 'rank-silver' : e.rank === 3 ? 'rank-bronze' : '';
-        const outBadge = e.isOut ? ' <span class="score-out-badge">OUT</span>' : '';
+        const outBadge = e.isOut ? ' <span class="score-out-badge">' + tr('OUT') + '</span>' : '';
         return '<div class="score-entry card' + (e.isOut ? ' is-out' : '') + '" data-player-id="' + escapeHtml(e.id) + '">' +
           '<span class="score-rank ' + rankClass + '">' + e.rank + '</span>' +
           '<span class="score-name">' + playerAvatarHtml(e.id) + escapeHtml(e.name) + outBadge + '</span>' +
@@ -981,8 +1004,8 @@
       gameMusic.setActive(false);
       if (msg.phase === 'finished') {
         if (msg.winner && !showsWinner) {
-          const name = (state.playerNames || {})[msg.winner] || 'Someone';
-          showToast(name + ' wins!', 'success');
+          const name = (state.playerNames || {})[msg.winner] || tr('Someone');
+          showToast(tr('{name} wins!', { name }), 'success');
           spawnConfetti();
         }
         // Show final state for a few seconds then return to lobby
@@ -1025,7 +1048,7 @@
       const container = document.getElementById('chatMessages');
       const el = document.createElement('div');
       el.className = 'chat-msg';
-      el.innerHTML = '<span class="author"><span class="chat-avatar" aria-hidden="true">' + escapeHtml(avatar || '💬') + '</span> ' + escapeHtml(name || 'Player') + '</span><span class="chat-text">' + escapeHtml(text) + '</span>';
+      el.innerHTML = '<span class="author"><span class="chat-avatar" aria-hidden="true">' + escapeHtml(avatar || '💬') + '</span> ' + escapeHtml(name || tr('Player')) + '</span><span class="chat-text">' + escapeHtml(text) + '</span>';
       container.appendChild(el);
       container.scrollTop = container.scrollHeight;
 
@@ -1036,10 +1059,10 @@
     }
 
     // --- UI Helpers ---
-    function setConnectionStatus(status, text) {
+    function setConnectionStatus(status, text, values) {
       const el = document.getElementById('connStatus');
       el.className = 'connection-status ' + status;
-      document.getElementById('connText').textContent = text;
+      SH.say(document.getElementById('connText'), text, values);
     }
 
     function showToast(message, type) {
@@ -1084,7 +1107,7 @@
         el.setAttribute('aria-live', 'polite');
         document.body.appendChild(el);
       }
-      document.getElementById('joinStep3').textContent = 'Pay in on your phone';
+      document.getElementById('joinStep3').textContent = tr('Pay in on your phone');
       const p = String(pot.payee || '');
       const payee = /^123\d{7}$/.test(p) ? p.slice(0, 3) + ' ' + p.slice(3, 6) + ' ' + p.slice(6, 8) + ' ' + p.slice(8)
         : /^07\d{8}$/.test(p) ? p.slice(0, 3) + '-' + p.slice(3, 6) + ' ' + p.slice(6, 8) + ' ' + p.slice(8) : p;
@@ -1095,12 +1118,13 @@
           '<div class="pot-tv-win"><span class="face">' + escapeHtml(r.avatar) + '</span>' +
           '<div class="name">' + (medals[r.place - 1] || '') + ' ' + escapeHtml(r.username) + '</div>' +
           '<div class="amount">' + r.amount + ' kr' + (r.paidOut ? ' ✓' : '') + '</div></div>').join('');
-        html = '<div class="pot-tv-text">💰 The <b>' + pot.result.pot + ' kr</b> pot goes to</div><div class="pot-tv-wins">' + wins + '</div>';
+        html = '<div class="pot-tv-text">💰 ' + tr('The {amount} pot goes to', { amount: '<b>' + pot.result.pot + ' kr</b>' }) + '</div><div class="pot-tv-wins">' + wins + '</div>';
         el.classList.add('is-result');
       } else {
         const paid = Object.values(pot.players || {}).filter(p => p.paid).length;
         html = '<span class="pot-tv-size">💰 ' + pot.potSize + ' kr</span><span class="pot-tv-text">' +
-          ('<b>' + pot.stake + ' kr</b> to play · ' + paid + ' paid in<br>Pay on your phone, or to <b>' + escapeHtml(payee) + '</b></span>' +
+          (tr('{amount} to play · {n} paid in', { amount: '<b>' + pot.stake + ' kr</b>', n: paid }) + '<br>' +
+          tr('Pay on your phone, or to {number}', { number: '<b>' + escapeHtml(payee) + '</b>' }) + '</span>' +
           // Swish's official logo, unedited, alone on a white plate (Swish brand guidelines).
           '<span class="pot-tv-swish"><img src="https://images.ctfassets.net/zrqoyh8r449h/5dYSjiUWZq3ITy9acKxDGq/b11b197ae975131489c79311f0f9abeb/Swish_Logo_Secondary_Light_BG_P3.png?w=480" alt="Swish" onerror="this.replaceWith(document.createTextNode(\'Swish\'))"></span>');
         el.classList.remove('is-result');

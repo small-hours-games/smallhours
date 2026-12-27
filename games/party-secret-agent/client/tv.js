@@ -4,7 +4,7 @@
 (function () {
   let sa = null;
 
-  const name = (msg, id) => escapeHtml(state.playerNames?.[id] || msg.playerNames?.[id] || 'Player');
+  const name = (msg, id) => escapeHtml(state.playerNames?.[id] || msg.playerNames?.[id] || tr('Player'));
 
   function avatar(id) {
     const av = (state.playerAvatars || {})[id];
@@ -14,14 +14,14 @@
   function headline(msg) {
     const who = id => name(msg, id);
     switch (msg.phase) {
-      case 'peek': return ['Look at your phone', 'Everyone gets the same word, except the agent. Hold the card to look.'];
-      case 'clue': return [`${who(msg.speaker)}, give a clue`, 'One clue out loud, then tap Done.'];
-      case 'talk': return ['Who is the agent?', 'Talk it over. The vote starts soon.'];
-      case 'vote': return ['Vote now', 'Point out the agent on your phone.'];
-      case 'guess': return [`${who(msg.agent)} was the agent!`, 'Can they guess the word?'];
+      case 'peek': return [tr('Look at your phone'), tr('Everyone gets the same word, except the agent. Hold the card to look.')];
+      case 'clue': return [tr('{name}, give a clue', { name: who(msg.speaker) }), tr('One clue out loud, then tap Done.')];
+      case 'talk': return [tr('Who is the agent?'), tr('Talk it over. The vote starts soon.')];
+      case 'vote': return [tr('Vote now'), tr('Point out the agent on your phone.')];
+      case 'guess': return [tr('{name} was the agent!', { name: who(msg.agent) }), tr('Can they guess the word?')];
       default: {
-        const how = !msg.caught ? 'got away!' : msg.guess === msg.word ? 'was caught, but guessed the word!' : 'was caught!';
-        return [`${who(msg.agent)} ${how}`, `The word was <b>${escapeHtml(msg.word)}</b>`];
+        const how = !msg.caught ? '{name} got away!' : msg.guess === msg.word ? '{name} was caught, but guessed the word!' : '{name} was caught!';
+        return [tr(how, { name: who(msg.agent) }), tr('The word was {word}', { word: `<b>${escapeHtml(msg.word)}</b>` })];
       }
     }
   }
@@ -30,13 +30,13 @@
     const done = msg.phase === 'reveal' || msg.phase === 'finished';
     const against = done ? Object.entries(msg.votes || {}).filter(([, t]) => t === id).map(([from]) => from) : [];
     const spoke = msg.phase === 'clue' && i < msg.turn;
-    const mark = msg.phase === 'vote' ? (msg.voted.includes(id) ? 'Voted' : '…') : spoke ? 'Done' : '';
+    const mark = msg.phase === 'vote' ? (msg.voted.includes(id) ? tr('Voted') : '…') : spoke ? tr('Done') : '';
     const cls = [msg.speaker === id && 'sa-now', msg.agent === id && 'sa-agent', spoke && 'sa-spoke'].filter(Boolean).join(' ');
     return `<div class="sa-tile ${cls}">
       <div class="sa-tile-av">${avatar(id)}</div>
       <div class="sa-tile-name">${name(msg, id)}</div>
       <div class="sa-tile-foot">${done
-        ? `<span>${against.length ? `${against.length} vote${against.length > 1 ? 's' : ''}` : ''}</span><b>+${msg.gained?.[id] ?? 0}</b>`
+        ? `<span>${against.length ? tr(against.length > 1 ? '{n} votes' : '1 vote', { n: against.length }) : ''}</span><b>+${msg.gained?.[id] ?? 0}</b>`
         : `<span>${mark}</span>`}</div>
     </div>`;
   }
@@ -54,7 +54,7 @@
     const [title, sub] = headline(msg);
     content.innerHTML = `
       <div class="sa-tv" data-phase="${msg.phase}">
-        <div class="sa-tv-top"><span>Topic: <b>${escapeHtml(msg.topic)}</b></span><span class="sa-tv-time tc-mono" id="saTvTime"></span></div>
+        <div class="sa-tv-top"><span>${tr('Topic: {name}', { name: `<b>${escapeHtml(msg.topic)}</b>` })}</span><span class="sa-tv-time tc-mono" id="saTvTime"></span></div>
         <h2 class="sa-tv-title">${title}</h2>
         <p class="sa-tv-sub">${sub}</p>
         ${msg.phase === 'guess' ? `<div class="sa-tv-words">${msg.choices.map(w => `<span>${escapeHtml(w)}</span>`).join('')}</div>` : ''}
@@ -71,7 +71,7 @@
       sa = null;
     },
     scoreboard(msg) {
-      return { roundLabel: msg.round ? `Round ${msg.round}/${msg.rounds}` : '' };
+      return { roundLabel: msg.round ? tr('Round {n}', { n: `${msg.round}/${msg.rounds}` }) : '' };
     },
   });
 })();

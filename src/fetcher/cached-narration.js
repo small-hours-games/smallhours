@@ -10,17 +10,29 @@ const pending = new Map();
 
 export const QUIZ_INTRO_TEXT = 'Welcome to the Small Hours Quiz Challenge! Here we go... 3, 2, 1!';
 export const MUSIC_QUIZ_INTRO_TEXT = 'Welcome to the Small Hours Music Quiz! Listen closely... 3, 2, 1!';
-export const formatRevealText = (answer) => `The answer is... ${answer}!`;
+// The TV asks for exactly these texts: keep them in step with games/quiz-trivia/client/lib/quiz-narrator.js.
+const LINES = {
+  en: { quiz: QUIZ_INTRO_TEXT, music: MUSIC_QUIZ_INTRO_TEXT, reveal: answer => `The answer is... ${answer}!` },
+  sv: {
+    quiz: 'Välkommen till frågesporten i Small Hours! Då kör vi... 3, 2, 1!',
+    music: 'Välkommen till musikquizet i Small Hours! Lyssna noga... 3, 2, 1!',
+    reveal: answer => `Rätt svar är... ${answer}!`,
+  },
+};
+const linesFor = language => LINES[language] || LINES.en;
+export const introText = (kind, language) => linesFor(language)[kind === 'music' ? 'music' : 'quiz'];
+export const formatRevealText = (answer, language) => linesFor(language).reveal(answer);
+const INTROS = new Set(Object.values(LINES).flatMap(l => [l.quiz, l.music]));
 
 // ElevenLabs costs credits per character and /api/tts is open to anyone, so it only speaks lines
 // that a game on this server prepared. Any other text gets Google's voice.
 const PREPARED_MAX = 5000;
-const prepared = new Set([QUIZ_INTRO_TEXT, MUSIC_QUIZ_INTRO_TEXT]);
+const prepared = new Set(INTROS);
 function notePrepared(text) {
   prepared.add(text);
   if (prepared.size > PREPARED_MAX) {
     for (const old of prepared) {
-      if (old === QUIZ_INTRO_TEXT || old === MUSIC_QUIZ_INTRO_TEXT) continue;
+      if (INTROS.has(old)) continue;
       prepared.delete(old);
       break;
     }
@@ -130,7 +142,7 @@ function splitTextChunks(text, maxLen = 180) {
  * Server-side fallback TTS when Gemini's quota (429) or prepaid credit (402) is used up.
  * Produces an MP3 buffer that is cached on disk in data/audio/tts_<id>.mp3.
  */
-export async function synthesizeFallbackSpeech(text) {
+export async function synthesizeFallbackSpeech(text, language) {
   try {
     const chunks = splitTextChunks(text, 180);
     if (!chunks.length) {
@@ -139,7 +151,7 @@ export async function synthesizeFallbackSpeech(text) {
     const buffers = [];
     for (const chunk of chunks) {
       const q = encodeURIComponent(chunk);
-      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en-GB&q=${q}`;
+      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${language === 'sv' ? 'sv' : 'en-GB'}&q=${q}`;
       const res = await fetch(url);
       if (!res.ok) {
         return { ok: false, error: { code: 'FALLBACK_TTS_ERROR', message: `HTTP ${res.status}` } };
@@ -203,7 +215,7 @@ export async function getNarration(text, options = {}) {
     // has said no, so the real voice takes over as soon as the quota is back.
     if (needsBasicVoice(result.error)) {
       try { await access(mp3Path); noteVoice('basic', result.error); return { ok: true, id, cached: true, fallback: true }; } catch { /* make one */ }
-      const fallback = await synthesizeFallbackSpeech(text);
+      const fallback = await synthesizeFallbackSpeech(text, options.language);
       if (fallback.ok) {
         await mkdir(AUDIO_DIR, { recursive: true });
         await writeFile(mp3Path, fallback.audioData);
@@ -233,20 +245,20 @@ export async function warmQuizNarration(questions, options = {}) {
 
   const tasks = [];
   if (questions.some(q => q && !q.media)) {
-    tasks.push({ text: QUIZ_INTRO_TEXT, style: 'game-show' });
+    tasks.push({ text: introText('quiz', options.language), language: options.language, style: 'game-show' });
   }
   if (questions.some(q => q && q.media)) {
-    tasks.push({ text: MUSIC_QUIZ_INTRO_TEXT, style: 'game-show' });
+    tasks.push({ text: introText('music', options.language), language: options.language, style: 'game-show' });
   }
 
   for (const question of questions) {
     if (!question) continue;
     if (!question.media && question.question) {
-      tasks.push({ text: question.question, style: 'game-show' });
+      tasks.push({ text: question.question, language: question.language, style: 'game-show' });
     }
     const answer = question.correct_answer ?? question.correctAnswer;
     if (answer != null) {
-      tasks.push({ text: formatRevealText(answer), style: 'game-show-reveal' });
+      tasks.push({ text: formatRevealText(answer, question.language), language: question.language, style: 'game-show-reveal' });
     }
   }
 
@@ -258,7 +270,7 @@ export async function warmQuizNarration(questions, options = {}) {
   async function runTask(task) {
     let attempt = 0;
     while (attempt <= maxRetries && !stopped) {
-      const result = await getNarration(task.text, { style: task.style });
+      const result = await getNarration(task.text, { style: task.style, language: task.language });
       if (result.ok) return;
       if (isPermanentError(result.error)) { stopped = true; return; }
       if (!isTemporaryError(result.error)) return; // Skip this text, keep preparing the rest.

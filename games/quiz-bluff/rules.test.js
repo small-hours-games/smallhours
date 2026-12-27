@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import defineGame from './index.js';
 import { MAX_LIE, MIN_OPTIONS, plain, isTruth } from './rules.js';
 import { FACTS } from './facts.js';
+import { FACTS_SV } from './facts-sv.js';
 import { defaultSdk, createTestGame, act, viewFor, isOver, manifestProblem } from '../_sdk/index.js';
 
 const manifest = defineGame(defaultSdk);
@@ -20,12 +21,20 @@ describe('bluff quiz', () => {
   it('has facts with one gap, and fakes that are neither true nor doubled', () => {
     expect(FACTS.length).toBeGreaterThanOrEqual(50);
     expect(new Set(FACTS.map(f => f.text)).size).toBe(FACTS.length);
-    for (const f of FACTS) {
+    expect(FACTS_SV.length).toBeGreaterThanOrEqual(45);
+    expect(new Set(FACTS_SV.map(f => f.text)).size).toBe(FACTS_SV.length);
+    for (const f of [...FACTS, ...FACTS_SV]) {
       expect(f.text.split('____'), f.text).toHaveLength(2);
       expect(f.truth.length).toBeLessThanOrEqual(MAX_LIE);
       expect(new Set(f.fakes.map(plain)).size, f.text).toBe(3);
       expect(f.fakes.some(t => isTruth(f, t)), f.text).toBe(false);
     }
+  });
+
+  it('plays Swedish facts in a Swedish room', () => {
+    expect(FACTS_SV).toContain(fact(start(undefined, { language: 'sv' })));
+    expect(FACTS).toContain(fact(start(undefined, { language: 'en' })));
+    expect(isTruth(FACTS_SV[0], 'En enhörning')).toBe(true);
   });
 
   it('sees through capitals, articles, accents and plurals, but keeps short words apart', () => {

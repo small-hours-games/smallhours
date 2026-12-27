@@ -1,6 +1,16 @@
 // One TV host voice per countdown/question/reveal. Stale requests never play over a new phase.
 const QUIZ_INTRO_TEXT = 'Welcome to the Small Hours Quiz Challenge! Here we go... 3, 2, 1!';
 const MUSIC_QUIZ_INTRO_TEXT = 'Welcome to the Small Hours Music Quiz! Listen closely... 3, 2, 1!';
+// The server prepares exactly these lines (LINES in src/fetcher/cached-narration.js): keep them in step.
+const QUIZ_HOST_LINES = {
+  en: { quiz: QUIZ_INTRO_TEXT, music: MUSIC_QUIZ_INTRO_TEXT, reveal: answer => 'The answer is... ' + answer + '!' },
+  sv: {
+    quiz: 'Välkommen till frågesporten i Small Hours! Då kör vi... 3, 2, 1!',
+    music: 'Välkommen till musikquizet i Small Hours! Lyssna noga... 3, 2, 1!',
+    reveal: answer => 'Rätt svar är... ' + answer + '!',
+  },
+};
+const quizHostLines = language => QUIZ_HOST_LINES[language] || QUIZ_HOST_LINES.en;
 // How long a slow clip may take before the browser voice reads instead.
 const QUIZ_VOICE_WAIT_MS = { countdown: 2000, question: 3000, reveal: 2400 };
 
@@ -18,17 +28,20 @@ function createQuizNarrator(onSpeaking = () => {}) {
   function introKeyFor(gameType) {
     return gameType === 'music-quiz' ? 'music-quiz' : 'quiz';
   }
-  function introTextFor(introKey) {
-    return introKey === 'music-quiz' ? MUSIC_QUIZ_INTRO_TEXT : QUIZ_INTRO_TEXT;
+  function introTextFor(introKey, language) {
+    return quizHostLines(language)[introKey === 'music-quiz' ? 'music' : 'quiz'];
   }
-  function browserVoice(text, requestRevision, isCountdown) {
+  // One ready clip per game and language.
+  const clipKey = (introKey, language) => introKey + (language === 'sv' ? ':sv' : '');
+  function browserVoice(text, requestRevision, isCountdown, language) {
     if (requestRevision !== revision || muted || Date.now() >= expiresAt ||
         typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') return;
     const utterance = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
-    const english = voices.filter(voice => /^en[-_]/i.test(voice.lang));
-    utterance.voice = english.find(voice => /Google UK English Male|Microsoft Ryan|Microsoft Guy|Daniel|Ryan|Alex/i.test(voice.name)) || english[0] || null;
-    utterance.lang = utterance.voice?.lang || 'en-GB';
+    const swedish = language === 'sv';
+    const fitting = voices.filter(voice => (swedish ? /^sv\b|^sv[-_]/i : /^en[-_]/i).test(voice.lang));
+    utterance.voice = fitting.find(voice => /Google UK English Male|Microsoft Ryan|Microsoft Guy|Daniel|Ryan|Alex/i.test(voice.name)) || fitting[0] || null;
+    utterance.lang = utterance.voice?.lang || (swedish ? 'sv-SE' : 'en-GB');
     utterance.rate = isCountdown ? 1.15 : 1.02;
     utterance.pitch = 0.94;
     utterance.onstart = () => { if (requestRevision === revision) onSpeaking(true); };
@@ -95,9 +108,10 @@ function createQuizNarrator(onSpeaking = () => {}) {
       const isCountdown = msg.phase === 'countdown';
       const introKey = introKeyFor(msg.gameType);
       // Let the song itself ask the Music Quiz question.
-      const text = isCountdown ? introTextFor(introKey)
+      const language = isCountdown ? msg.language : q?.language;
+      const text = isCountdown ? introTextFor(introKey, language)
         : msg.phase === 'question' && !q?.media ? q?.text
-        : msg.phase === 'reveal' && msg.correctAnswer != null ? 'The answer is... ' + msg.correctAnswer + '!' : null;
+        : msg.phase === 'reveal' && msg.correctAnswer != null ? quizHostLines(language).reveal(msg.correctAnswer) : null;
       if (!text) { stop(); return; }
       const key = isCountdown ? 'countdown:' + introKey : (q?.id || q?.text || '') + ':' + msg.phase;
       if (key === currentKey) return;
@@ -107,7 +121,7 @@ function createQuizNarrator(onSpeaking = () => {}) {
       expiresAt = Date.now() + phaseDurationSec * 1000;
       if (muted) return;
       const requestRevision = revision;
-      const preparedIntro = isCountdown ? introClips[introKey] : null;
+      const preparedIntro = isCountdown ? introClips[clipKey(introKey, language)] : null;
       if (preparedIntro) {
         // Already loaded, so the voice starts with the countdown instead of after a download.
         preparedIntro.currentTime = 0;
@@ -119,18 +133,18 @@ function createQuizNarrator(onSpeaking = () => {}) {
         waitTimer = setTimeout(() => {
           waitTimer = null;
           replaced = true;
-          browserVoice(text, requestRevision, isCountdown);
+          browserVoice(text, requestRevision, isCountdown, language);
         }, QUIZ_VOICE_WAIT_MS[msg.phase] || QUIZ_VOICE_WAIT_MS.question);
       }
       const useBrowserVoice = () => {
         if (replaced || requestRevision !== revision) return;
         clearWait();
-        browserVoice(text, requestRevision, isCountdown);
+        browserVoice(text, requestRevision, isCountdown, language);
       };
       const style = msg.phase === 'reveal' ? 'game-show-reveal' : 'game-show';
       fetch('/api/tts', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, style }),
+        body: JSON.stringify({ text, style, language }),
       }).then(async response => {
         if (!response.ok) { useBrowserVoice(); return; }
         const data = await response.json();
@@ -139,13 +153,13 @@ function createQuizNarrator(onSpeaking = () => {}) {
         startClip(new Audio(data.url), requestRevision, isCountdown);
       }).catch(useBrowserVoice); // Keep the game moving if the provider is unavailable.
     },
-    prepareIntro(gameType = 'quiz') {
-      const introKey = introKeyFor(gameType);
+    prepareIntro(gameType = 'quiz', language) {
+      const introKey = clipKey(introKeyFor(gameType), language);
       if (introClips[introKey] || introLoading[introKey]) return;
       introLoading[introKey] = true;
       fetch('/api/tts', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: introTextFor(introKey), style: 'game-show' }),
+        body: JSON.stringify({ text: introTextFor(introKeyFor(gameType), language), style: 'game-show', language }),
       }).then(response => (response.ok ? response.json() : null)).then(data => {
         if (!data?.url) return;
         const audio = new Audio(data.url);

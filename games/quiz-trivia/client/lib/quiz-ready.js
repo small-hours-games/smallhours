@@ -11,7 +11,7 @@ function startQuizReadyCountdown(elementId, timeLeft) {
     const el = document.getElementById(elementId);
     if (!el) { stopQuizReadyCountdown(); return; }
     const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    el.textContent = seconds ? String(seconds) : 'Go!';
+    el.textContent = seconds ? String(seconds) : tr('Go!');
     if (!seconds) stopQuizReadyCountdown();
   };
   quizReadyInterval = setInterval(tick, 100);

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runInNewContext } from './page-context.js';
 
 const playerHtml = readFileSync(new URL('../../public/player.html', import.meta.url), 'utf8');
 const playerCss = readFileSync(new URL('../../public/css/player.css', import.meta.url), 'utf8');

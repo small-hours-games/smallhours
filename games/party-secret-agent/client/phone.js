@@ -5,25 +5,25 @@
   const sa = { msg: null, endsAt: null, timer: null, open: false, sent: null };
   const $ = id => document.getElementById(id);
   const act = action => send({ type: 'GAME_ACTION', action });
-  const name = id => (id === state.playerId ? 'You' : sa.msg?.playerNames?.[id] || 'Player');
+  const name = id => (id === state.playerId ? tr('You') : sa.msg?.playerNames?.[id] || tr('Player'));
 
   function text(msg) {
     const mine = msg.speaker === state.playerId;
     const agent = msg.myRole === 'agent';
     switch (msg.phase) {
-      case 'peek': return ['Look at your word', 'Hold the card, and keep it to yourself. One of you is the agent.'];
+      case 'peek': return [tr('Look at your word'), tr('Hold the card, and keep it to yourself. One of you is the agent.')];
       case 'clue': return mine
-        ? ['Your turn!', 'Say one clue out loud. Not too easy, or the agent will work it out.']
-        : [`${name(msg.speaker)} gives a clue`, 'Listen closely. Does it fit the word?'];
-      case 'talk': return ['Talk it over', 'Who sounded unsure? You vote in a moment.'];
-      case 'vote': return ['Who is the agent?', msg.myVote ? 'You can still change your mind.' : 'Tap the one you suspect.'];
+        ? [tr('Your turn!'), tr('Say one clue out loud. Not too easy, or the agent will work it out.')]
+        : [tr('{name} gives a clue', { name: name(msg.speaker) }), tr('Listen closely. Does it fit the word?')];
+      case 'talk': return [tr('Talk it over'), tr('Who sounded unsure? You vote in a moment.')];
+      case 'vote': return [tr('Who is the agent?'), msg.myVote ? tr('You can still change your mind.') : tr('Tap the one you suspect.')];
       case 'guess': return agent
-        ? ['You were caught!', 'Guess the word for 2 points.']
-        : [`${name(msg.agent)} ${msg.agent === state.playerId ? 'were' : 'was'} the agent`, 'One last chance to guess the word…'];
-      case 'reveal': return [`The word was ${msg.word}`, msg.agent === state.playerId
-        ? (msg.caught ? 'They caught you.' : 'You got away with it!')
-        : `${name(msg.agent)} was the agent${msg.caught ? '.' : ' and got away!'}`];
-      default: return ['Game over', ''];
+        ? [tr('You were caught!'), tr('Guess the word for 2 points.')]
+        : [tr('{name} was the agent', { name: name(msg.agent) }), tr('One last chance to guess the word…')];
+      case 'reveal': return [tr('The word was {word}', { word: msg.word }), msg.agent === state.playerId
+        ? (msg.caught ? tr('They caught you.') : tr('You got away with it!'))
+        : tr(msg.caught ? '{name} was the agent.' : '{name} was the agent and got away!', { name: name(msg.agent) })];
+      default: return [tr('Game Over'), ''];
     }
   }
 
@@ -34,9 +34,9 @@
 
   function body(msg) {
     const plays = msg.myRole !== 'watcher';
-    if (msg.phase === 'clue' && msg.speaker === state.playerId) return '<button type="button" class="tc-btn tc-btn-lg sa-main" data-done="1">Done, next player</button>';
-    if (msg.phase === 'vote' && plays) return buttons(msg.players.filter(id => id !== state.playerId).map(id => [id, name(id)]), msg.myVote, 'vote', 'Players');
-    if (msg.phase === 'guess' && msg.agent === state.playerId) return buttons(msg.choices.map(w => [w, w]), sa.sent, 'guess', 'Words');
+    if (msg.phase === 'clue' && msg.speaker === state.playerId) return '<button type="button" class="tc-btn tc-btn-lg sa-main" data-done="1">' + tr('Done, next player') + '</button>';
+    if (msg.phase === 'vote' && plays) return buttons(msg.players.filter(id => id !== state.playerId).map(id => [id, name(id)]), msg.myVote, 'vote', tr('Players'));
+    if (msg.phase === 'guess' && msg.agent === state.playerId) return buttons(msg.choices.map(w => [w, w]), sa.sent, 'guess', tr('Words'));
     if (msg.phase === 'reveal' && plays) return `<p class="sa-gain">+${msg.gained?.[state.playerId] ?? 0}</p>`;
     return '';
   }
@@ -48,10 +48,10 @@
     if (msg.myRole === 'watcher') sa.open = false;
     card.disabled = msg.myRole === 'watcher';
     card.classList.toggle('sa-open', sa.open);
-    $('saTopic').textContent = `Topic: ${msg.topic}`;
-    $('saWord').textContent = !sa.open ? '• • •' : msg.myRole === 'agent' ? 'You are the agent!' : msg.myWord;
-    $('saHold').textContent = msg.myRole === 'watcher' ? 'You join in the next game'
-      : !sa.open ? 'Hold to look' : msg.myRole === 'agent' ? 'Blend in, and work out the word' : 'This is the word';
+    $('saTopic').textContent = tr('Topic: {name}', { name: msg.topic });
+    $('saWord').textContent = !sa.open ? '• • •' : msg.myRole === 'agent' ? tr('You are the agent!') : msg.myWord;
+    $('saHold').textContent = msg.myRole === 'watcher' ? tr('You join in the next game')
+      : !sa.open ? tr('Hold to look') : msg.myRole === 'agent' ? tr('Blend in, and work out the word') : tr('This is the word');
   }
 
   function paint() {
@@ -59,8 +59,8 @@
     if (!msg) return;
     const [title, sub] = text(msg);
     $('secretAgentSection').dataset.phase = msg.phase;
-    $('saRound').textContent = `Round ${msg.round}/${msg.rounds}`;
-    $('saScore').textContent = `${msg.scores?.[state.playerId] ?? 0} pts`;
+    $('saRound').textContent = tr('Round {n}', { n: `${msg.round}/${msg.rounds}` });
+    $('saScore').textContent = tr('{n} pts', { n: msg.scores?.[state.playerId] ?? 0 });
     $('saTitle').textContent = title;
     $('saSub').textContent = sub;
     paintCard();
@@ -122,7 +122,7 @@
     lobbyOptions(config) {
       return '<div class="grid grid-cols-3 gap-2">' + [2, 3, 5].map(n =>
         `<button onclick="setGameOption({ rounds: ${n} })" aria-pressed="${(config.rounds || 3) === n}" class="p-2.5 rounded-xl border-2 text-xs font-extrabold transition ${
-          (config.rounds || 3) === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${n} rounds</button>`).join('') + '</div>';
+          (config.rounds || 3) === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${tr('{n} rounds', { n })}</button>`).join('') + '</div>';
     },
   });
 })();

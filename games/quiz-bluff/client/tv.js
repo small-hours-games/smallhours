@@ -3,7 +3,7 @@
 (function () {
   let bq = null;
 
-  const name = (msg, id) => escapeHtml(state.playerNames?.[id] || msg.playerNames?.[id] || 'Player');
+  const name = (msg, id) => escapeHtml(state.playerNames?.[id] || msg.playerNames?.[id] || tr('Player'));
   const names = (msg, ids) => ids.map(id => name(msg, id)).join(', ');
 
   function avatar(id) {
@@ -12,7 +12,7 @@
   }
 
   function fact(msg) {
-    if (msg.phase === 'ready') return 'Get ready to lie!';
+    if (msg.phase === 'ready') return tr('Get ready to lie!');
     const [before, after] = msg.text.split('____').map(escapeHtml);
     const truth = msg.options?.find(o => o.truth);
     return `${before}<span class="bq-gap">${truth ? escapeHtml(truth.text) : '&nbsp;'}</span>${after}`;
@@ -24,7 +24,7 @@
     const cols = n <= 4 ? n : n <= 6 ? 3 : n <= 8 ? 4 : 5;
     return `<div class="bq-tv-options${n > 8 ? ' bq-many' : ''}" style="--cols:${cols}">` + msg.options.map(o => {
       if (!open) return `<div class="bq-opt"><b>${escapeHtml(o.text)}</b></div>`;
-      const by = o.truth ? 'The truth' : o.authors.length ? `Lie by ${names(msg, o.authors)}` : 'Our own lie';
+      const by = o.truth ? tr('The truth') : o.authors.length ? tr('Lie by {names}', { names: names(msg, o.authors) }) : tr('Our own lie');
       return `<div class="bq-opt ${o.truth ? 'bq-true' : 'bq-lie'}"><b>${escapeHtml(o.text)}</b><small>${by}</small>
         <span class="bq-pickers">${o.pickedBy.map(id => `<i title="${name(msg, id)}">${avatar(id)}</i>`).join('')}</span></div>`;
     }).join('') + '</div>';
@@ -56,7 +56,7 @@
     if (!content) return;
     content.innerHTML = `
       <div class="bq-tv${msg.options?.length > 8 ? ' bq-full' : ''}" data-phase="${msg.phase}">
-        <div class="bq-tv-top"><span>${SUB[msg.phase] || ''}</span><span class="bq-tv-time tc-mono" id="bqTvTime"></span></div>
+        <div class="bq-tv-top"><span>${tr(SUB[msg.phase] || '')}</span><span class="bq-tv-time tc-mono" id="bqTvTime"></span></div>
         <h2 class="bq-tv-fact">${fact(msg)}</h2>
         ${msg.options ? options(msg) : ''}
         ${people(msg)}
@@ -72,7 +72,7 @@
       bq = null;
     },
     scoreboard(msg) {
-      return { roundLabel: msg.round ? `Round ${msg.round}/${msg.rounds}` : '' };
+      return { roundLabel: msg.round ? tr('Round {n}', { n: `${msg.round}/${msg.rounds}` }) : '' };
     },
   });
 })();

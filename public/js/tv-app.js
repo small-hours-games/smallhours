@@ -37,7 +37,8 @@
 
   /**
    * @param {object} host
-   *   muted(), toggleMute(), setQuiet(on), playing(), canEndGame(), endGame(), arrowsBusy()
+   *   muted(), toggleMute(), setQuiet(on), playing(), canEndGame(), endGame(), arrowsBusy(),
+   *   settings (SH.createSettings; may be missing)
    */
   function createTvApp(host, { doc = root.document, bridge = root.SHTv, now = Date.now } = {}) {
     const info = tvAppInfo(bridge, root.navigator?.userAgent);
@@ -72,10 +73,10 @@
     }
     const find = what => keys.find(b => b.dataset.do === what);
     function label() {
-      find('sound').textContent = host.muted() ? '🔇 Sound is off' : '🔊 Sound is on';
+      find('sound').textContent = host.muted() ? tr('🔇 Sound is off') : tr('🔊 Sound is on');
       const end = find('end');
       if (end) {
-        end.textContent = sure ? 'Press OK again to end it' : '⏹ End the game';
+        end.textContent = sure ? tr('Press OK again to end it') : tr('⏹ End the game');
         end.classList.toggle('is-sure', sure);
       }
     }
@@ -88,19 +89,19 @@
       bar = doc.createElement('div');
       bar.className = 'tv-menu';
       bar.setAttribute('role', 'dialog');
-      bar.setAttribute('aria-label', 'TV menu');
+      bar.setAttribute('aria-label', tr('TV menu'));
       const row = add(bar, 'div', 'tv-menu-row');
       keys = [];
-      for (const what of ['sound', ...(host.canEndGame() ? ['end'] : []), 'privacy', 'close']) {
+      for (const what of ['sound', ...(host.settings ? ['settings'] : []), ...(host.canEndGame() ? ['end'] : []), 'privacy', 'close']) {
         const button = add(row, 'button', '');
         button.type = 'button';
         button.dataset.do = what;
-        button.textContent = what === 'privacy' ? 'Privacy policy' : 'Close';
+        button.textContent = what === 'privacy' ? tr('Privacy policy') : what === 'settings' ? tr('⚙ Settings') : tr('Close');
         button.addEventListener('click', () => press(what));
         keys.push(button);
       }
       const version = info?.versionCode ? ' · app ' + info.versionName : '';
-      add(bar, 'p', '').textContent = 'Everything else happens on the phones · smallhours.se/privacy' + version;
+      add(bar, 'p', '').textContent = tr('Everything else happens on the phones') + ' · smallhours.se/privacy' + version;
       doc.body.appendChild(bar);
       label();
       keys[0].focus();
@@ -117,6 +118,7 @@
     function press(what) {
       stayOpen();
       if (what === 'close') { close(); return; }
+      if (what === 'settings') { close(); host.settings.open(); return; }
       if (what === 'privacy') { close(); showPolicy(); return; }
       if (what === 'sound') { host.toggleMute(); sure = false; }
       if (what === 'end') {
@@ -136,7 +138,7 @@
         for (const link of page.querySelectorAll('main a')) link.removeAttribute('href');   // a TV has nowhere to go
         mine.appendChild(doc.importNode(page.querySelector('main'), true));
       } catch {
-        mine.textContent = 'Read it on your phone: smallhours.se/privacy';
+        mine.textContent = tr('Read it on your phone: smallhours.se/privacy');
       }
     }
     function closePolicy() {
@@ -157,7 +159,7 @@
     /** The remote's Menu button: opens the menu, or closes what is open. */
     function menu() {
       life();
-      if (!closePolicy() && !close()) open();
+      if (!closePolicy() && !host.settings?.close() && !close()) open();
     }
 
     function onKey(e) {
@@ -175,6 +177,16 @@
         e.stopPropagation();
         if (upDown) policy.scrollTop += (e.key === 'ArrowDown' ? 0.6 : -0.6) * policy.clientHeight;
         else if (!e.repeat && (ok || e.key === 'Escape')) closePolicy();
+        return;
+      }
+      // The settings dialog is open: the arrows move in it, OK presses its button.
+      if (host.settings?.isOpen()) {
+        if (host.settings.key(e)) { e.stopPropagation(); return; }
+        if (ok) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) doc.activeElement?.click();
+        }
         return;
       }
       if (!bar) {
@@ -204,7 +216,7 @@
       const note = doc.querySelector('.invite-foot');
       if (!note) return;
       note.id = 'tvUpdate';
-      note.textContent = 'New TV app ' + latest.versionName + ': open ' + DOWNLOAD + ' in Downloader';
+      root.SH.say(note, 'New TV app {version}: open {address} in Downloader', { version: latest.versionName, address: DOWNLOAD });
     }
 
     function start() {
@@ -219,7 +231,7 @@
       checkUpdate(() => fetch('/download/smallhours-tv.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)));
     }
 
-    return { start, life, checkAwake, checkUpdate, onKey, close, menu, back: () => closePolicy() || close(), isApp: !!info, get isOpen() { return !!bar; } };
+    return { start, life, checkAwake, checkUpdate, onKey, close, menu, back: () => closePolicy() || !!host.settings?.close() || close(), isApp: !!info, get isOpen() { return !!bar; } };
   }
 
   SH.createTvApp = createTvApp;

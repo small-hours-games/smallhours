@@ -244,7 +244,7 @@
   margin: 0; padding: 0; border: 0; color: #fff; font-family: 'Fredoka', system-ui, sans-serif; font-size: calc(20 * var(--u)); font-weight: 700; line-height: 1.2;
 }
 .host-screen #lobbyChatMount .messages { margin-top: calc(6 * var(--u)); gap: calc(6 * var(--u)); padding: 0; overflow: hidden; }
-.host-screen #lobbyChatMount .messages:empty::before { content: 'Say hello from your phone.'; color: var(--night-muted); font-size: calc(15 * var(--u)); font-weight: 600; }
+.host-screen #lobbyChatMount .messages:empty::before { content: var(--say-hello, 'Say hello from your phone.'); color: var(--night-muted); font-size: calc(15 * var(--u)); font-weight: 600; }
 .host-screen:not(.in-game) #lobbyChatMount .chat-msg { padding: 0; border: 0; background: none; color: #dce3f2; font-size: calc(15 * var(--u)); font-weight: 600; line-height: 1.3; }
 .host-screen:not(.in-game) #lobbyChatMount .chat-msg .author { display: inline; margin: 0 calc(5 * var(--u)) 0 0; color: var(--night-sun); font-size: 1em; }
 .host-screen:not(.in-game) #lobbyChatMount .chat-msg .chat-text { display: inline; padding: 0; border: 0; background: none; color: inherit; }
@@ -348,3 +348,20 @@
 .phone-players .pot-mark { position: absolute; top: -7px; left: -8px; font-size: 16px; line-height: 1; }
 @media (prefers-reduced-motion: reduce) { .phone-screen :is(#voteList, #categoryList).phone-lobby .lobby-game-option { transition: none; } }
 @media (max-width: 359px) { .phone-lobby .cabinet-sign p, .phone-lobby.has-4 .cabinet-sign p { display: none; } }
+
+/* --- The simple board (the cogwheel, js/settings.js): every tile is one colour with words on it.
+   No picture, no icon, no shading, and no light bulbs over the sections. The rules carry the
+   weight of the ones above, so they win on the TV and the phones alike. --- */
+.simple-tiles .cabinet-bulbs { display: none; }
+:is(.host-screen:not(.in-game) #hostVotes, .phone-screen :is(#voteList, #categoryList).phone-lobby):is(.is-cabinets, .is-topics) .lobby-game-option.is-plain {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto; align-items: center; gap: 0 calc(10 * var(--u)); padding: calc(8 * var(--u)) calc(14 * var(--u)); box-shadow: none;
+}
+:is(.host-screen:not(.in-game) #hostVotes, .phone-screen :is(#voteList, #categoryList).phone-lobby):is(.is-cabinets, .is-topics) .lobby-game-option.is-plain.is-selected { box-shadow: 0 0 0 calc(4 * var(--u)) #fff; }
+.phone-lobby .lobby-game-option.is-plain :is(.tile-text, .tile-votes) { grid-area: auto; align-self: center; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby:is(.is-cabinets, .is-topics) .lobby-game-option.is-plain { min-height: 66px; }
+/* Two tiles beside each other on a phone: the count goes under the words, in space that is kept free for it. */
+.phone-screen :is(#voteList, #categoryList).phone-lobby.is-topics .lobby-game-option.is-plain,
+.phone-screen :is(#voteList, #categoryList).phone-lobby.is-cabinets .is-big .lobby-game-option.is-plain { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 4px; padding: 12px; min-height: 146px; }
+.phone-screen :is(#voteList, #categoryList).phone-lobby.is-topics .lobby-game-option.is-plain { min-height: 96px; }
+.phone-lobby:is(.is-topics, .is-cabinets) .is-plain:is(.is-big *, .is-topics *) .tile-text { align-self: start; }
+.phone-lobby:is(.is-topics, .is-cabinets) .is-plain:is(.is-big *, .is-topics *) .tile-votes { align-self: end; justify-self: end; }

@@ -23,10 +23,15 @@ function shSections(games) {
   })).filter(s => s.games.length);
 }
 
+/** "beat the pile", in the room's language. */
+function shTagline(g) {
+  return (SH.settings().language === 'sv' && g.taglineSv) || g.tagline;
+}
+
 /** "2–6 players, beat the pile" */
 function shTileText(g) {
   if (!g.tagline) return g.blurb || '';
-  return (g.min === g.max ? g.min : g.min + '–' + g.max) + ' players, ' + g.tagline;
+  return tr('{n} players, {what}', { n: g.min === g.max ? g.min : g.min + '–' + g.max, what: shTagline(g) });
 }
 
 // Emoji for an OpenTrivia category name (featured: Music, Geography).
@@ -60,10 +65,12 @@ var SH_TOPIC_COLORS = ['#38bdf8', '#a78bfa', '#fb7185', '#facc15', '#34d399', '#
 function shLobbyTile(t) {
   const color = /^#[0-9a-f]{6}$/i.test(t.color || '') ? ' style="--game-color:' + t.color + '"' : '';
   const tag = t.attrs ? 'button' : 'div';
-  const flag = t.mine ? '✓ Your vote' : t.leading ? 'Most picked' : '';
-  return '<' + tag + ' class="lobby-game-option' + (t.tile ? ' has-picture' : '') + ((t.attrs ? t.mine : t.leading) ? ' is-selected' : '') + '" data-game="' + escapeHtml(t.type) + '"' +
+  const flag = t.mine ? tr('✓ Your vote') : t.leading ? tr('Most picked') : '';
+  // The simple board: the game's colour and its words, no picture and no icon.
+  const plain = SH.settings().simpleTiles;
+  return '<' + tag + ' class="lobby-game-option' + (plain ? ' is-plain' : t.tile ? ' has-picture' : '') + ((t.attrs ? t.mine : t.leading) ? ' is-selected' : '') + '" data-game="' + escapeHtml(t.type) + '"' +
     (t.attrs ? ' aria-pressed="' + !!t.mine + '" ' + t.attrs : '') + color + '>' +
-    '<span class="tile-art" aria-hidden="true">' + (t.tile ? '<img src="' + escapeHtml(t.tile) + '" alt="">' : escapeHtml(t.art)) + '</span>' +
+    (plain ? '' : '<span class="tile-art" aria-hidden="true">' + (t.tile ? '<img src="' + escapeHtml(t.tile) + '" alt="">' : escapeHtml(t.art)) + '</span>') +
     '<span class="tile-text"><span class="lobby-game-name">' + escapeHtml(t.label) + '</span>' +
       (t.text ? '<span class="lobby-game-description">' + escapeHtml(t.text) + '</span>' : '') + '</span>' +
     '<span class="tile-votes">' + (t.faces || []).map(f => '<span class="tile-voter">' + escapeHtml(f) + '</span>').join('') +
@@ -86,7 +93,7 @@ function shCabinets(o) {
       const n = s.games.length;
       const size = n <= 2 ? 'is-big' : n === 3 ? 'is-roomy' : n > 12 ? 'is-dense is-double' : n > 6 ? 'is-dense' : '';
       return '<section class="cabinet ' + size + (lit ? ' is-lit' : '') + '" style="--sign:' + s.color + '">' +
-        '<div class="cabinet-sign"><i class="cabinet-bulbs" aria-hidden="true"></i><h3>' + s.title + '</h3><p>' + s.hint + '</p></div>' +
+        '<div class="cabinet-sign"><i class="cabinet-bulbs" aria-hidden="true"></i><h3>' + tr(s.title) + '</h3><p>' + tr(s.hint) + '</p></div>' +
         '<div class="cabinet-games">' + s.games.map(g => shLobbyTile(Object.assign({
           type: g.type, tile: g.tile, art: g.icon, label: g.label, text: shTileText(g), color: g.theme && g.theme.color,
           count: (voters[g.type] || []).length, leading: g.type === o.leadingGame,
@@ -105,7 +112,7 @@ function shTopics(o) {
     html: topics.map((c, i) => {
       const count = tallies[c.id] || 0;
       return shLobbyTile(Object.assign({
-        type: 'category', art: shCategoryIcon(c.name), label: shCategoryLabel(c.name), color: SH_TOPIC_COLORS[i % SH_TOPIC_COLORS.length],
+        type: 'category', art: shCategoryIcon(c.name), label: tr(shCategoryLabel(c.name)), color: SH_TOPIC_COLORS[i % SH_TOPIC_COLORS.length],
         count, leading: count > 0 && count === lead,
       }, o.vote && o.vote(c)));
     }).join(''),
@@ -123,8 +130,8 @@ function shSeats(players, o) {
     '<li class="lobby-seat' + (i === 0 && (p.sessionScore || 0) > 0 ? ' is-score-leader' : '') + (p.connected === false ? ' is-offline' : '') +
       (opts.me && p.playerId === opts.me ? ' is-me' : '') + '">' +
       '<span class="seat-face"><span class="lobby-avatar-glyph">' + escapeHtml(p.avatar || '🎮') + '</span>' +
-        (p.voted ? '<span class="seat-voted">✓</span>' : waiting && p.connected !== false ? '<span class="seat-voted is-waiting" title="Has not voted">…</span>' : '') +
+        (p.voted ? '<span class="seat-voted">✓</span>' : waiting && p.connected !== false ? '<span class="seat-voted is-waiting" title="' + tr('Has not voted') + '">…</span>' : '') +
         (opts.mark ? opts.mark(p) : '') + '</span>' +
       '<b>' + escapeHtml(p.username || p.name) + '</b>' +
-      (anyScore ? '<small>' + (p.sessionScore || 0) + ' pts</small>' : '') + '</li>');
+      (anyScore ? '<small>' + tr('{n} pts', { n: p.sessionScore || 0 }) + '</small>' : '') + '</li>');
 }

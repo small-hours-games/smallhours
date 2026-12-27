@@ -11,12 +11,12 @@
       <div class="dd-tv" data-phase="word">
         <div class="dd-tv-top">
           <span class="dd-tv-round tc-mono" id="ddTvRound"></span>
-          <div class="dd-tv-ask"><span id="ddTvLabel">Draw</span><b id="ddTvWord"></b></div>
+          <div class="dd-tv-ask"><span id="ddTvLabel"></span><b id="ddTvWord"></b></div>
           <span class="dd-tv-time tc-mono" id="ddTvTime"></span>
         </div>
         <div class="dd-tv-clock"><div id="ddTvClock"></div></div>
         <div class="dd-tv-grid" id="ddTvGrid"></div>
-        <div class="dd-tv-credit">The AI learned to guess from Google's Quick, Draw! dataset (CC BY 4.0)</div>
+        <div class="dd-tv-credit">${tr("The AI learned to guess from Google's Quick, Draw! dataset (CC BY 4.0)")}</div>
       </div>`;
     dd.cards = {};
   }
@@ -55,9 +55,9 @@
     dd.total = (msg.timeTotal || 0) * 1000;
     root.dataset.phase = msg.phase;
     root.dataset.count = Math.min(8, (msg.players || []).length);
-    document.getElementById('ddTvRound').textContent = msg.round ? `Round ${msg.round} / ${msg.rounds}` : '';
-    document.getElementById('ddTvLabel').textContent = msg.phase === 'reveal' ? 'It was' : msg.phase === 'word' ? 'Get ready to draw' : 'Draw';
-    document.getElementById('ddTvWord').textContent = msg.word || '';
+    document.getElementById('ddTvRound').textContent = msg.round ? tr('Round {n}', { n: `${msg.round} / ${msg.rounds}` }) : '';
+    document.getElementById('ddTvLabel').textContent = msg.phase === 'reveal' ? tr('It was') : msg.phase === 'word' ? tr('Get ready to draw') : tr('Draw');
+    document.getElementById('ddTvWord').textContent = tr(msg.word || '');
 
     const names = state.playerNames || msg.playerNames || {};
     const grid = document.getElementById('ddTvGrid');
@@ -74,8 +74,8 @@
       c.el.querySelector('.dd-card-name').textContent = names[id] || id;
       c.el.querySelector('.dd-card-score').textContent = msg.scores?.[id] ?? 0;
       c.el.querySelector('.dd-card-stamp').textContent = solved ? `+${solved.points}` : '';
-      c.el.querySelector('.dd-card-guess').textContent = solved ? `${msg.word}! ${solved.seconds} s`
-        : msg.phase === 'reveal' ? (guess && guess.chance >= 0.2 ? `${guess.word}?` : 'No idea')
+      c.el.querySelector('.dd-card-guess').textContent = solved ? `${tr(msg.word)}! ${solved.seconds} s`
+        : msg.phase === 'reveal' ? (guess && guess.chance >= 0.2 ? `${tr(guess.word)}?` : tr('No idea'))
           : DoodleDraw.says(guess);
       const text = msg.drawings?.[id] || '';
       if (text !== c.drawn || c.canvas.width < 2) {
@@ -94,7 +94,7 @@
       dd = null;
     },
     scoreboard(msg) {
-      return { roundLabel: msg.round ? `Round ${msg.round}/${msg.rounds}` : '' };
+      return { roundLabel: msg.round ? tr('Round {n}', { n: `${msg.round}/${msg.rounds}` }) : '' };
     },
   });
 })();

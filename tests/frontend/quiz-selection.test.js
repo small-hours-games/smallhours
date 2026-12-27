@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runInNewContext } from './page-context.js';
 
 function loadRenderer(file, name, next, context) {
   const source = readFileSync(new URL('../../games/quiz-trivia/client/' + file, import.meta.url), 'utf8');

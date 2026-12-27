@@ -59,7 +59,7 @@
 
       // Header line: "Question X of Y"
       const headerText = (msg.currentQuestion != null && msg.totalQuestions)
-        ? 'Question ' + (msg.currentQuestion + 1) + ' of ' + msg.totalQuestions
+        ? tr('Question {n} of {total}', { n: msg.currentQuestion + 1, total: msg.totalQuestions })
         : '';
       const roundPill = document.getElementById('quizRoundPill');
       if (roundPill) {
@@ -70,13 +70,13 @@
         timerContainer.style.display = 'none';
         timerText.classList.add('quiz-ready-number');
         startQuizReadyCountdown('quizTimerText', msg.timeLeft);
-        questionEl.textContent = headerText || 'Get ready!';
+        questionEl.textContent = headerText || tr('Get ready!');
         grid.innerHTML = '';
         powerupsEl.style.display = 'none';
       } else if (msg.phase === 'between') {
         timerContainer.style.display = 'none';
         timerText.textContent = '';
-        questionEl.textContent = 'Next up: ' + headerText;
+        questionEl.textContent = tr('Next up: {what}', { what: headerText });
         grid.innerHTML = '';
         powerupsEl.style.display = 'none';
       } else if (msg.phase === 'question') {
@@ -154,16 +154,16 @@
       let tone = '';
       if (msg.phase === 'question' && msg.myPossiblePoints) {
         const p = msg.myPossiblePoints;
-        html = '<span class="quiz-points-line">Answered in ' + p.seconds.toFixed(1) + ' s. If you\'re right: <b>' + p.points + ' points</b></span>';
+        html = '<span class="quiz-points-line">' + tr('Answered in {s} s. If you\'re right:', { s: p.seconds.toFixed(1) }) + ' <b>' + tr('{n} points', { n: p.points }) + '</b></span>';
       } else if (msg.phase === 'reveal') {
         const mine = (msg.roundResults || {})[state.playerId];
         if (mine) {
           tone = ' is-right';
           html = '<span class="quiz-points-total">+' + mine.points + '</span>' +
-            '<span class="quiz-points-line">' + mine.base + ' correct + ' + mine.speed + ' speed' + (mine.double ? ', doubled' : '') + '</span>' +
-            '<span class="quiz-points-line">Answered in ' + mine.seconds.toFixed(1) + ' s</span>';
+            '<span class="quiz-points-line">' + tr('{base} correct + {speed} speed', { base: mine.base, speed: mine.speed }) + (mine.double ? ', ' + tr('doubled') : '') + '</span>' +
+            '<span class="quiz-points-line">' + tr('Answered in {s} s', { s: mine.seconds.toFixed(1) }) + '</span>';
         } else if (msg.roundResults) {
-          html = '<span class="quiz-points-line">' + (answered ? 'Not this one. No points.' : 'No answer in time. No points.') + '</span>';
+          html = '<span class="quiz-points-line">' + (answered ? tr('Not this one. No points.') : tr('No answer in time. No points.')) + '</span>';
         }
       }
       box.className = 'quiz-points' + tone;
@@ -175,7 +175,7 @@
     function updateQuizWorth(secondsLeft) {
       const left = state.quizTotal ? Math.min(1, secondsLeft / state.quizTotal) : 0;
       const points = Math.round(500 + 500 * left) * (state.pendingPowerup === 'double' ? 2 : 1);
-      document.getElementById('quizWorth').innerHTML = 'Answer now for <b>' + points + '</b> points';
+      document.getElementById('quizWorth').innerHTML = tr('Answer now for {n} points', { n: '<b>' + points + '</b>' });
     }
 
     // --- Question countdown (bar + seconds), ticked locally from the server's time left ---
@@ -269,10 +269,10 @@
 
     function musicBtnHtml() {
       const [icon, label, tone] = state.musicBlocked
-        ? ['fa-play', 'Tap to hear', 'bg-sky-600 text-white shadow-md shadow-sky-600/30']
+        ? ['fa-play', tr('Tap to hear'), 'bg-sky-600 text-white shadow-md shadow-sky-600/30']
         : state.musicMuted
-          ? ['fa-volume-xmark', 'Muted', 'bg-slate-200 text-slate-600']
-          : ['fa-volume-high', 'Sound on', 'bg-sky-100 text-sky-700'];
+          ? ['fa-volume-xmark', tr('Muted'), 'bg-slate-200 text-slate-600']
+          : ['fa-volume-high', tr('Sound on'), 'bg-sky-100 text-sky-700'];
       return '<button id="musicBtn" onclick="toggleMusicMute()" aria-label="' + label + '" class="shrink-0 w-16 h-16 rounded-2xl flex flex-col items-center justify-center gap-0.5 font-bold transition active:scale-95 ' + tone + '">' +
         '<i class="fa-solid ' + icon + ' text-2xl"></i><span class="text-[10px] leading-none">' + label + '</span></button>';
     }
@@ -304,7 +304,7 @@
         box.innerHTML =
           (media.cover ? '<img src="' + escapeHtml(media.cover) + '" alt="" class="w-16 h-16 rounded-xl object-cover shadow-md border border-slate-200">' : '') +
           '<div class="min-w-0 flex-1">' +
-            '<div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 mb-0.5">&#127925; Answer Track</div>' +
+            '<div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 mb-0.5">&#127925; ' + tr('Answer Track') + '</div>' +
             '<div class="font-extrabold text-base text-slate-900 truncate">' + escapeHtml(media.title) + '</div>' +
             '<div class="text-xs font-semibold text-slate-600 truncate">' + escapeHtml(media.artist) + '</div>' +
           '</div>' +
@@ -313,15 +313,15 @@
         const blocked = typeof state !== 'undefined' && state.musicBlocked;
         const muted = typeof state !== 'undefined' && state.musicMuted;
         const audioCue = blocked
-          ? 'Tap button to hear on phone · TV playing'
+          ? tr('Tap button to hear on phone · TV playing')
           : muted
-            ? 'Phone muted · Playing on TV'
-            : 'Playing on TV & Phone';
+            ? tr('Phone muted · Playing on TV')
+            : tr('Playing on TV & Phone');
         box.innerHTML =
           '<div class="flex-1 min-w-0">' +
             '<div class="flex items-center gap-2">' +
-              '<span class="font-extrabold text-sm text-slate-800">&#127911; Listen &amp; Guess</span>' +
-              (msg.question.category ? '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-extrabold truncate">' + escapeHtml(msg.question.category) + '</span>' : '') +
+              '<span class="font-extrabold text-sm text-slate-800">&#127911; ' + tr('Listen & Guess') + '</span>' +
+              (msg.question.category ? '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-extrabold truncate">' + escapeHtml(tr(msg.question.category)) + '</span>' : '') +
             '</div>' +
             '<div class="text-[11px] font-semibold text-sky-700 mt-0.5 truncate">' + audioCue + '</div>' +
             '<div class="flex items-end gap-1.5 h-6 mt-1.5">' +

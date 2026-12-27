@@ -25,6 +25,7 @@ function fakeDocument() {
 const window = {};
 let document;
 new Function('window', code)(window);
+window.SH.say = (el, text, values) => { el.textContent = globalThis.tr(text, values); };
 const { createTvApp, tvAwake, tvAppInfo, tvNeedsUpdate } = window.SH;
 
 const MIN = 60_000;
@@ -65,6 +66,27 @@ describe('TV remote menu', () => {
     key('Enter');
     expect(host.toggleMute).toHaveBeenCalledTimes(1);
     expect(texts()[0]).toContain('off');
+  });
+
+  it('opens the settings, and gives them the arrows and OK until they close', () => {
+    let open = false;
+    const settings = { open: vi.fn(() => { open = true; }), close: vi.fn(() => { const was = open; open = false; return was; }), isOpen: () => open, key: vi.fn(e => e.key.startsWith('Arrow')) };
+    const { app, key } = setup({ settings });
+    key('Enter');
+    key('ArrowRight');
+    key('Enter');
+    expect(settings.open).toHaveBeenCalledTimes(1);
+    expect(app.isOpen).toBe(false);
+    key('ArrowDown');
+    expect(settings.key).toHaveBeenCalledTimes(1);
+    const pressed = document.createElement('button');
+    pressed.addEventListener('click', vi.fn());
+    document.activeElement = pressed;
+    key('Enter');
+    expect(pressed.clicks[0]).toHaveBeenCalledTimes(1);
+    expect(app.isOpen).toBe(false);
+    expect(app.back()).toBe(true);   // the app's Back button closes them
+    expect(app.back()).toBe(false);
   });
 
   it('ends a game only after a second OK, and forgets the first when you move away', () => {

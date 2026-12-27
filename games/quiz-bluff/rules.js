@@ -4,6 +4,7 @@
 //   reveal  who wrote what, who fell for it, and the points
 // The truth and the authors stay on the server until the reveal.
 import { FACTS } from './facts.js';
+import { FACTS_SV } from './facts-sv.js';
 
 export const ROUNDS = 5;
 export const MAX_LIE = 40;
@@ -28,14 +29,14 @@ function shuffled(items, rand) {
   return out;
 }
 
-/** "The  Unicorns!" and "unicorn" are the same answer. */
+/** "The  Unicorns!" and "unicorn" are the same answer; so are "en enhörning" and "enhörning". */
 export function plain(text) {
   return String(text ?? '')
     .normalize('NFD').replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-    .replace(/^(a|an|the|its|his|her|their) (?=.)/, '')
+    .replace(/^(a|an|the|its|his|her|their|en|ett) (?=.)/, '')
     .replace(/(?<=\p{L}{3})s$/u, '');
 }
 
@@ -113,7 +114,7 @@ export default {
       rounds,
       players: ids,
       scores: Object.fromEntries(ids.map(id => [id, 0])),
-      schedule: shuffled(FACTS, rand).slice(0, rounds).map(fact => ({
+      schedule: shuffled(config.language === 'sv' ? FACTS_SV : FACTS, rand).slice(0, rounds).map(fact => ({
         fact, fakes: shuffled(fact.fakes, rand), mix: Math.floor(rand() * 2 ** 32),
       })),
       lies: {},     // playerId -> text

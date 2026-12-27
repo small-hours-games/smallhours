@@ -19,7 +19,7 @@ export function configureRules(content = {}) {
 // Songs need longer than trivia to recognise; the 30 s clip runs on through the reveal
 const PHASE_DURATIONS = { ...QUIZ_DURATIONS, question: 20000 };
 
-export function buildMixedQuestions(genres, amount, usedIds, rng = Math.random) {
+export function buildMixedQuestions(genres, amount, usedIds, rng = Math.random, language = 'en') {
   const taken = new Set(usedIds);
   const questions = [];
   let previous = null;
@@ -36,7 +36,7 @@ export function buildMixedQuestions(genres, amount, usedIds, rng = Math.random) 
     for (const genre of cycle) {
       if (questions.length >= amount) break;
       const [q] = buildMusicQuestions(genre.tracks, 1, {
-        usedIds: taken, category: genre.playlist.name, rng, offset: questions.length,
+        usedIds: taken, category: genre.playlist.name, rng, offset: questions.length, language,
       });
       if (!q) continue;
       taken.add(q.id);
@@ -54,6 +54,7 @@ const musicQuiz = {
 
   async prepare(config, { usedQuestionIds }) {
     const amount = config.questionCount || 10;
+    const { language = 'en' } = config;
 
     // Fresh tracks every game: Deezer preview URLs expire after ~30 minutes
     const results = await Promise.all(musicPlaylists().map(async playlist => ({
@@ -68,19 +69,20 @@ const musicQuiz = {
       throw new Error(`Failed to load music: ${firstError}`);
     }
 
-    const selected = buildMixedQuestions(genres, amount, usedQuestionIds);
+    const selected = buildMixedQuestions(genres, amount, usedQuestionIds, Math.random, language);
     const excluded = new Set([...usedQuestionIds, ...selected.map(q => q.id)]);
     for (const id of usedQuestionIds) {
       if (selected.length >= amount) break;
       if (selected.some(q => q.id === id)) continue;
       excluded.delete(id);
-      const extra = buildMixedQuestions(genres, 1, excluded);
+      const extra = buildMixedQuestions(genres, 1, excluded, Math.random, language);
       if (extra.length) {
         const genre = genres.find(g => g.tracks.some(t => 'dz_' + t.id === extra[0].id));
         const [question] = buildMusicQuestions(genre.tracks, 1, {
           usedIds: new Set(genre.tracks.filter(t => 'dz_' + t.id !== extra[0].id).map(t => 'dz_' + t.id)),
           category: genre.playlist.name,
           offset: selected.length,
+          language,
         });
         selected.push(question);
         excluded.add(question.id);
@@ -92,11 +94,11 @@ const musicQuiz = {
 
     if (selected.length > 0 && (process.env.ELEVENLABS_API_KEY || process.env.GEMINI_API_KEY)) {
       await Promise.race([
-        warmQuizNarration(selected.slice(0, 1), { maxRetries: 0 }),
+        warmQuizNarration(selected.slice(0, 1), { maxRetries: 0, language }),
         new Promise(resolve => setTimeout(resolve, 3500)),
       ]).catch(() => {});
     }
-    warmQuizNarration(selected).catch(() => {});
+    warmQuizNarration(selected, { language }).catch(() => {});
 
     return {
       config: { ...config, questions: selected, questionDuration: PHASE_DURATIONS.question },

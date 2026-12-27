@@ -9,6 +9,7 @@
 // server only through myWord/myRole until the vote is over: never put them in an event
 // or a shared field, because the TV gets those.
 import { TOPICS } from './words.js';
+import { TOPICS_SV } from './words-sv.js';
 
 export const ROUNDS = 3;
 export const CHOICES = 6;
@@ -33,10 +34,10 @@ function shuffled(items, rand) {
 }
 
 /** All rounds are drawn at the start: no topic twice, and clue order differs each round. */
-function drawRounds(ids, count, rand) {
-  const topics = shuffled(Object.keys(TOPICS), rand).slice(0, count);
+function drawRounds(ids, count, rand, words) {
+  const topics = shuffled(Object.keys(words), rand).slice(0, count);
   return topics.map(topic => {
-    const choices = shuffled(TOPICS[topic], rand).slice(0, CHOICES);
+    const choices = shuffled(words[topic], rand).slice(0, CHOICES);
     return {
       topic,
       choices,
@@ -118,7 +119,8 @@ function shared(state) {
 export default {
   setup({ players, config = {} }) {
     const ids = players.map(p => (typeof p === 'string' ? p : (p.id ?? p.playerId)));
-    const max = Object.keys(TOPICS).length;
+    const words = config.language === 'sv' ? TOPICS_SV : TOPICS;
+    const max = Object.keys(words).length;
     const rounds = Number.isInteger(config.rounds) && config.rounds > 0 && config.rounds <= max ? config.rounds : ROUNDS;
     const rand = config.seed != null ? seeded(config.seed) : Math.random;
     const phaseDurations = { ...MS };
@@ -127,7 +129,7 @@ export default {
       players: ids,
       rounds,
       scores: Object.fromEntries(ids.map(id => [id, 0])),
-      schedule: drawRounds(ids, rounds, rand),
+      schedule: drawRounds(ids, rounds, rand, words),
       phaseDurations,
     }, 1);
   },

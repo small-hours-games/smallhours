@@ -22,6 +22,7 @@ export default function defineGame(sdk) {
     max: 6,
     blurb: '2–6 players • Beat the pile, don’t be last!',
     tagline: 'beat the pile',
+    taglineSv: 'bli av med korten först',
     about: 'Match or beat the top card, empty your hand, and don’t be the last one holding cards.',
     aboutSv: 'Matcha eller slå det översta kortet, töm handen och bli inte sist kvar med kort.',
     soloBlurb: 'Solo vs AI • Beat the bots, don’t be last!',

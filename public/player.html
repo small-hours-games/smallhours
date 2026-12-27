@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="/css/table-cards.css">
   <link rel="stylesheet" href="/css/card-phone.css">
   <link rel="stylesheet" href="/css/get-ready.css">
+  <link rel="stylesheet" href="/css/settings.css">
   <!-- game-styles -->
   <link rel="icon" type="image/svg+xml" href="/images/smallhours-icon.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="/images/smallhours-favicon.png">
@@ -55,6 +56,9 @@
         <button type="button" id="myAvatarBtn" onclick="openAvatarPicker()" aria-label="Change your nickname or avatar" class="my-avatar-chip min-h-[44px] flex items-center gap-1.5 bg-white border border-sky-200 rounded-full pl-1.5 pr-2.5 py-1 min-w-0">
           <span class="text-lg leading-none shrink-0" id="myAvatar" aria-hidden="true">&#128056;</span>
           <span class="text-xs font-bold text-slate-700 truncate max-w-[7.5rem]" id="myName">Player</span>
+        </button>
+        <button type="button" id="settingsBtn" onclick="settings.open()" hidden aria-label="Settings" aria-haspopup="dialog" class="fullscreen-btn w-11 h-11 min-w-[44px] min-h-[44px] rounded-full items-center justify-center shrink-0">
+          <i class="fa-solid fa-gear text-sm" aria-hidden="true"></i>
         </button>
       </div>
     </div>
@@ -237,6 +241,9 @@
   <script src="/js/table-cards.js"></script>
   <script src="/js/table-cards-phone.js"></script>
   <script src="/js/game-api.js"></script>
+  <script src="/js/i18n.js"></script>
+  <script src="/js/lang-sv.js"></script>
+  <script src="/js/settings.js"></script>
   <script src="/js/input-link.js"></script>
   <script src="/js/motion-access.js"></script>
   <script src="/js/get-ready.js"></script>
@@ -261,8 +268,8 @@
       const num = document.getElementById('roundCountdownNum');
       if (!ov || !lbl || !num) return;
       const info = shGame(gameType);
-      const unit = (info.roundUnit || (gameType === 'gin-rummy' || gameType === 'card-gin-rummy' ? 'Hand' : 'Round')) + ' ';
-      lbl.textContent = (round && round > 1 ? unit + round : info.label) + ' — Get Ready';
+      const unit = info.roundUnit || (gameType === 'gin-rummy' || gameType === 'card-gin-rummy' ? 'Hand' : 'Round');
+      lbl.textContent = tr('{what} — Get Ready', { what: round && round > 1 ? tr(unit + ' {n}', { n: round }) : info.label });
       let left = Math.max(1, Number(seconds) || 3);
       const show = (val, go) => {
         num.classList.remove('rc-go');
@@ -287,7 +294,7 @@
       num.classList.remove('rc-go');
       void num.offsetWidth;
       num.classList.add('rc-go');
-      num.textContent = 'GO!';
+      num.textContent = tr('GO!');
       clearTimeout(roundCountdownHideTimer);
       roundCountdownHideTimer = setTimeout(() => { ov.hidden = true; }, 350);
     }
@@ -334,7 +341,7 @@
       btn.classList.toggle('flex', show);
       const on = isFullscreen();
       btn.setAttribute('aria-pressed', String(on));
-      btn.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+      btn.setAttribute('aria-label', on ? tr('Leave full screen') : tr('Full screen'));
       btn.querySelector('i').className = 'fa-solid ' + (on ? 'fa-compress' : 'fa-expand') + ' text-sm';
     }
     document.addEventListener('fullscreenchange', syncFullscreenBtn);
@@ -364,8 +371,8 @@
       const iPhone = /iPhone|iPod/.test(navigator.userAgent) && !canFullscreen();
       let text = '';
       if (!isInstalledApp() && !appHintDismissed()) {
-        if (installPrompt) text = 'Install Smallhours on this phone for full screen and a home-screen icon.';
-        else if (iPhone) text = 'Full screen on iPhone: tap Share, then “Add to Home Screen”, and open Smallhours from there.';
+        if (installPrompt) text = tr('Install Smallhours on this phone for full screen and a home-screen icon.');
+        else if (iPhone) text = tr('Full screen on iPhone: tap Share, then “Add to Home Screen”, and open Smallhours from there.');
       }
       document.getElementById('appHintText').textContent = text;
       action.hidden = !installPrompt;
@@ -404,7 +411,7 @@
         const owner = owners[a];
         const mine = a === myAvatar;
         return '<button type="button" class="avatar-option' + (mine ? ' is-mine' : '') + '" data-avatar="' + a + '"' +
-          ' aria-pressed="' + mine + '"' + (owner ? ' disabled aria-label="' + escapeHtml(a + ' taken by ' + owner) + '"' : ' aria-label="' + a + '"') +
+          ' aria-pressed="' + mine + '"' + (owner ? ' disabled aria-label="' + escapeHtml(tr('{avatar} taken by {name}', { avatar: a, name: owner })) + '"' : ' aria-label="' + a + '"') +
           ' onclick="pickAvatar(this.dataset.avatar)">' + a + (owner ? '<span class="avatar-owner">' + escapeHtml(owner.slice(0, 8)) + '</span>' : '') + '</button>';
       }).join('');
     }
@@ -451,7 +458,7 @@
       const input = document.getElementById('nicknameInput');
       const username = (input ? input.value : '').trim().slice(0, 20);
       if (!username) {
-        showToast('Please enter a nickname', 'error');
+        showToast(tr('Please enter a nickname'), 'error');
         return;
       }
       if (username === state.name) return;
@@ -474,6 +481,10 @@
       roomNotFound: false,
     };
 
+    // The cogwheel: language and board style, for the whole room (public/js/settings.js)
+    const settings = SH.createSettings({ send, ready: () => !!state.playerId && state.ws?.readyState === WebSocket.OPEN });
+    document.addEventListener('keydown', e => settings.key(e));
+
     // --- Init ---
     (function init() {
       const pathParts = window.location.pathname.split('/');
@@ -490,9 +501,9 @@
       if (!state.code || state.code.length !== 4) {
         document.querySelector('.player-main').innerHTML =
           '<div class="device-screen bg-sky-100 border-4 border-white rounded-[2.5rem] p-6 text-center space-y-3">' +
-          '<h2 class="font-display text-2xl font-bold text-slate-800">Invalid Room</h2>' +
-          '<p class="text-sm text-slate-500">No valid room code in the link.</p>' +
-          '<a href="/" class="inline-block py-3 px-6 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl shadow-md shadow-sky-600/30">Go Home</a></div>';
+          '<h2 class="font-display text-2xl font-bold text-slate-800">' + tr('Invalid Room') + '</h2>' +
+          '<p class="text-sm text-slate-500">' + tr('No valid room code in the link.') + '</p>' +
+          '<a href="/" class="inline-block py-3 px-6 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl shadow-md shadow-sky-600/30">' + tr('Go Home') + '</a></div>';
         return;
       }
 
@@ -586,13 +597,13 @@
       if (state.roomNotFound) return;
       if (state.reconnectAttempts >= state.maxReconnect) {
         setConnectionStatus('disconnected', 'Connection lost');
-        showToast('Connection lost. Please refresh.', 'error');
+        showToast(tr('Connection lost. Please refresh.'), 'error');
         return;
       }
       // Quick first tries with jitter, capped at 5 s: in a living room the server is right there.
       const delay = Math.round(Math.min(500 * Math.pow(2, state.reconnectAttempts), 5000) * (0.5 + Math.random() * 0.5));
       state.reconnectAttempts++;
-      setConnectionStatus('reconnecting', 'Reconnecting (' + state.reconnectAttempts + ')...');
+      setConnectionStatus('reconnecting', 'Reconnecting ({n})...', { n: state.reconnectAttempts });
       clearTimeout(state.reconnectTimer);
       state.reconnectTimer = setTimeout(connect, delay);
     }
@@ -649,7 +660,7 @@
       if (msg.t) {
         state.rtt = Math.round(performance.now() - msg.t);
         const conn = document.getElementById('connStatus');
-        if (conn) conn.title = 'Round trip ' + state.rtt + ' ms';
+        if (conn) conn.title = tr('Round trip {ms} ms', { ms: state.rtt });
       }
     }
 
@@ -699,6 +710,7 @@
             if (state.reconnectToken) localStorage.setItem('sh_reconnect_' + state.code, state.reconnectToken);
           } catch { /* keep the token in memory when storage is unavailable */ }
           state.playerId = msg.playerId;
+          showSettingsBtn();
           setTimeout(flushOutbox, 0);   // moves that got no answer before the line dropped
           state.myIndex = msg.index ?? 0;
           if (Array.isArray(msg.avatarPool)) AVATAR_POOL = msg.avatarPool;
@@ -714,7 +726,7 @@
             try { seen = !!localStorage.getItem('sh_avatar_seen'); } catch { /* ignore */ }
             if (!seen && !saved) setTimeout(() => { if (!state.gameType) openAvatarPicker(); }, 600);
           }
-          if (!state.joinedOnce) showToast('Joined room ' + state.code, 'success');   // not on every reconnect
+          if (!state.joinedOnce) showToast(tr('Joined room {code}', { code: state.code }), 'success');   // not on every reconnect
           state.joinedOnce = true;
           break;
 
@@ -725,7 +737,7 @@
           break;
 
         case 'POT_ERROR':
-          showToast(msg.message || 'Could not save the number', 'error');
+          showToast(SH.trMessage(msg.message || 'Could not save the number'), 'error');
           potClearPaying();
           renderPotPanel();
           break;
@@ -746,7 +758,7 @@
           state.potStatus = msg.status;
           if (['DECLINED', 'ERROR', 'CANCELLED'].includes(msg.status)) {
             potClearPaying();
-            showToast(msg.status === 'DECLINED' ? 'Swish declined the payment' : 'The payment was not completed', 'error');
+            showToast(msg.status === 'DECLINED' ? tr('Swish declined the payment') : tr('The payment was not completed'), 'error');
           }
           renderPotPanel();
           break;
@@ -761,12 +773,14 @@
           state.name = msg.username;
           document.getElementById('myName').textContent = msg.username;
           try { localStorage.setItem('sh_player_name', msg.username); } catch { /* ignore */ }
-          showToast('Nickname updated', 'success');
+          showToast(tr('Nickname updated'), 'success');
           break;
 
         case 'LOBBY_UPDATE': {
           hideRoundCountdownUI();
           const lobbyState = msg.state || msg;
+          SH.applySettings(lobbyState);
+          settings.sync();
           state.players = lobbyState.players || [];
           state.playerNames = state.playerNames || {};
           state.players.forEach(p => { state.playerNames[p.playerId] = p.username; });
@@ -808,7 +822,7 @@
           state.gameType = msg.gameType;
           SH.game(msg.gameType)?.onEnter?.();
           showSection(getGameSectionId(msg.gameType));
-          showToast('Game starting!', 'success');
+          showToast(tr('Game starting!'), 'success');
           break;
 
         case 'ROUND_COUNTDOWN':
@@ -820,21 +834,21 @@
           break;
 
         case 'SURRENDER_LOBBY':
-          returnToLobby(msg.byTv ? 'The game was ended from the TV' : (msg.username || 'Player') + ' surrendered — returned to lobby');
+          returnToLobby(msg.byTv ? tr('The game was ended from the TV') : tr('{name} surrendered — returned to lobby', { name: msg.username || tr('Player') }));
           break;
 
         case 'PLAYER_SURRENDERED':
           if (msg.playerId === state.playerId) {
-            returnToLobby('You surrendered — returned to lobby');
+            returnToLobby(tr('You surrendered — returned to lobby'));
           } else {
-            showToast((msg.username || 'Player') + ' surrendered', 'info');
+            showToast(tr('{name} surrendered', { name: msg.username || tr('Player') }), 'info');
           }
           break;
 
         case 'GAME_STATE':
           if (msg.ack) clearOutbox(msg.ack);
           if (msg.phase === 'finished' && msg.surrenderedBy === state.playerId) {
-            returnToLobby('You surrendered — returned to lobby');
+            returnToLobby(tr('You surrendered — returned to lobby'));
             break;
           }
           handleGameState(msg);
@@ -845,11 +859,11 @@
           break;
 
         case 'TV_GONE':
-          showToast('The TV is gone. The room closes soon.', 'error');
+          showToast(tr('The TV is gone. The room closes soon.'), 'error');
           break;
 
         case 'TV_BACK':
-          showToast('The TV is back', 'success');
+          showToast(tr('The TV is back'), 'success');
           break;
 
         case 'ERROR':
@@ -869,12 +883,12 @@
             const me = (state.players || []).find(p => p.playerId === state.playerId);
             if (me) setMyAvatar(me.avatar);
           }
-          showToast(msg.message || 'An error occurred', 'error');
+          showToast(SH.trMessage(msg.message || 'An error occurred'), 'error');
           SH.game(state.gameType)?.redraw?.();
           break;
 
         case 'CHAT_MESSAGE':
-          addChatMessage(msg.username || msg.name || 'Player', msg.text, msg.avatar);
+          addChatMessage(msg.username || msg.name || tr('Player'), msg.text, msg.avatar);
           break;
 
         default:
@@ -898,8 +912,8 @@
         // A game with ownEnding shows its places itself, with "Back to lobby" on its main button.
         if (SH.game(state.gameType)?.ownEnding) return;
         if (msg.winner && !wasOver) {
-          const wName = (state.playerNames && state.playerNames[msg.winner]) || 'Winner';
-          showToast(wName + ' wins!', 'success');
+          const wName = (state.playerNames && state.playerNames[msg.winner]) || tr('Winner');
+          showToast(tr('{name} wins!', { name: wName }), 'success');
         }
         showGameOverBanner(msg);
         return;
@@ -948,8 +962,8 @@
       const list = document.getElementById('gameOverStandings');
       if (!banner || !title || !list) return;
       const names = msg.playerNames || state.playerNames || {};
-      const winnerName = msg.winner ? (names[msg.winner] || 'Player') : null;
-      title.textContent = winnerName ? (msg.winner === state.playerId ? 'You win!' : winnerName + ' wins!') : 'Game Over';
+      const winnerName = msg.winner ? (names[msg.winner] || tr('Player')) : null;
+      title.textContent = winnerName ? (msg.winner === state.playerId ? tr('You win!') : tr('{name} wins!', { name: winnerName })) : tr('Game Over');
       const scores = msg.scores || {};
       const pts = msg.sessionPoints || {};
       const ids = Object.keys(scores).length ? Object.keys(scores) : Object.keys(pts);
@@ -958,10 +972,10 @@
         const isWin = id === msg.winner || i === 0;
         const label = names[id] || id;
         const isMe = id === state.playerId;
-        const pDelta = pts[id] ? ('+' + pts[id] + ' lobby pts') : '';
+        const pDelta = pts[id] ? tr('+{n} lobby pts', { n: pts[id] }) : '';
         const val = scores[id] != null ? String(scores[id]) : '';
         return '<div class="game-over-row' + (isWin ? ' is-winner' : '') + '">' +
-          '<span>' + (i + 1) + '. ' + escapeHtml(label) + (isMe ? ' (You)' : '') + '</span>' +
+          '<span>' + (i + 1) + '. ' + escapeHtml(label) + (isMe ? ' ' + tr('(You)') : '') + '</span>' +
           '<span class="text-xs text-amber-200">' + escapeHtml([val, pDelta].filter(Boolean).join(' · ')) + '</span>' +
         '</div>';
       }).join('');
@@ -978,6 +992,13 @@
       if (!banner) return;
       banner.classList.remove('is-open');
       banner.hidden = true;
+    }
+
+    // Only a player can change the room, so the cogwheel comes with the seat.
+    function showSettingsBtn() {
+      const btn = document.getElementById('settingsBtn');
+      btn.hidden = false;
+      btn.classList.add('flex');
     }
 
     function returnToLobby(toastMsg) {
@@ -1046,14 +1067,14 @@
 
     function gameBlurb(g) {
       if (!playsVsAi(g)) return shTileText(g);
-      return g.tagline ? 'Solo vs AI, ' + g.tagline : g.soloBlurb;
+      return g.tagline ? tr('Solo vs AI, {what}', { what: shTagline(g) }) : g.soloBlurb;
     }
 
     function gameBlocker(g) {
-      if (!g.hasUi) return 'Soon';
+      if (!g.hasUi) return tr('Soon');
       const n = connectedCount();
-      if (n < g.min && !playsVsAi(g)) return g.min + '+ players';
-      if (n > g.max) return 'Max ' + g.max;
+      if (n < g.min && !playsVsAi(g)) return tr('{n}+ players', { n: g.min });
+      if (n > g.max) return tr('Max {n}', { n: g.max });
       return null;
     }
 
@@ -1145,7 +1166,7 @@
     function saveSwishNumber() {
       const input = document.getElementById('potSwishInput');
       const number = (input?.value || '').trim();
-      if (!number) { showToast('Enter your Swish number', 'error'); return; }
+      if (!number) { showToast(tr('Enter your Swish number'), 'error'); return; }
       send({ type: 'POT_SET_SWISH', number, potKey: potKey() });
     }
 
@@ -1164,12 +1185,13 @@
       if (!pot) { panel.hidden = true; panel.innerHTML = ''; panel._html = ''; lobby.classList.remove('pot-locked'); return; }
       panel.hidden = false;
       const mine = pot.players?.[state.playerId] || {};
-      const runner = pot.hosted ? 'host' : 'admin';   // who confirms payments and pays out
+      const who = tr(pot.hosted ? 'host' : 'admin');   // who confirms payments and pays out
+      const Who = who[0].toUpperCase() + who.slice(1);
       // Until they have paid, a pot room shows only the way in.
       lobby.classList.toggle('pot-locked', !mine.paid && pot.status !== 'settled');
       if (mine.paid && potIsPaying()) {
         potClearPaying();
-        showToast('Payment received — you are in! 🎉', 'success');
+        showToast(tr('Payment received — you are in! 🎉'), 'success');
         if (state.potPayment) {
           state.potPayment = null;
           try { history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ }
@@ -1178,10 +1200,10 @@
       const game = shGame(pot.gameType);
       const winnersPct = 100 - pot.bankPct;
       const pct = [50, 30, 15].map(p => Math.round(p / 95 * winnersPct * 10) / 10);
-      let html = '<div class="pot-head"><span class="pot-title">💰 Pot room</span>' +
+      let html = '<div class="pot-head"><span class="pot-title">💰 ' + tr('Pot room') + '</span>' +
         '<span class="pot-size">' + pot.potSize + ' kr</span></div>' +
-        '<p class="pot-rules">' + game.icon + ' ' + escapeHtml(game.label) + ' · ' + pot.stake + ' kr to play · ' +
-        '1st ' + pct[0] + '% · 2nd ' + pct[1] + '% · 3rd ' + pct[2] + '%</p>';
+        '<p class="pot-rules">' + game.icon + ' ' + escapeHtml(game.label) + ' · ' + tr('{n} kr to play', { n: pot.stake }) + ' · ' +
+        tr('1st {a}% · 2nd {b}% · 3rd {c}%', { a: pct[0], b: pct[1], c: pct[2] }) + '</p>';
 
       if (pot.status === 'settled' && pot.result) {
         const rows = pot.result.results.filter(r => r.amount > 0).sort((a, b) => a.place - b.place).map(r =>
@@ -1191,39 +1213,41 @@
         const me = pot.result.results.find(r => r.playerId === state.playerId);
         html += '<ul class="pot-wins">' + rows + '</ul>' +
           '<p class="pot-note">' + (me && me.amount > 0
-            ? (me.paidOut ? 'Your ' + me.amount + ' kr is on its way to Swish •• ' + escapeHtml(state.potLast2 || '') + '.' : 'You won ' + me.amount + ' kr! The ' + runner + ' sends it by Swish.')
-            : 'The ' + runner + ' pays the winners by Swish.') + '</p>';
+            ? (me.paidOut ? tr('Your {n} kr is on its way to Swish •• {last}.', { n: me.amount, last: escapeHtml(state.potLast2 || '') })
+              : tr('You won {n} kr! The {who} sends it by Swish.', { n: me.amount, who, Who }))
+            : tr('The {who} pays the winners by Swish.', { who, Who })) + '</p>';
       } else if (pot.status === 'running') {
-        html += '<p class="pot-note">Game on — ' + pot.potSize + ' kr in the pot.</p>';
+        html += '<p class="pot-note">' + tr('Game on — {n} kr in the pot.', { n: pot.potSize }) + '</p>';
       } else if (!state.potLast2 || state.potEditing) {
-        html += '<label class="pot-label" for="potSwishInput">Your Swish number — winnings go here</label>' +
+        html += '<label class="pot-label" for="potSwishInput">' + tr('Your Swish number — winnings go here') + '</label>' +
           '<div class="pot-row"><input id="potSwishInput" class="pot-input" type="tel" inputmode="tel" autocomplete="tel" placeholder="070-123 45 67" maxlength="20" onkeydown="if(event.key===\'Enter\')saveSwishNumber()">' +
-          '<button class="pot-btn" onclick="saveSwishNumber()">Save</button></div>' +
-          '<p class="pot-note">Only the room\'s ' + runner + ' sees the full number. This phone remembers it for the next pot.</p>';
+          '<button class="pot-btn" onclick="saveSwishNumber()">' + tr('Save') + '</button></div>' +
+          '<p class="pot-note">' + tr('Only the room\'s {who} sees the full number. This phone remembers it for the next pot.', { who }) + '</p>';
       } else if (!mine.paid && potIsPaying()) {
         const manual = state.potMode === 'manual' || state.potStatus === 'WAITING_FOR_ADMIN';
         html += '<div class="pot-wait"><span class="pot-spinner" aria-hidden="true"></span>' +
-          '<p class="pot-wait-title">' + (manual ? 'Waiting for the ' + runner + ' to see your payment' : 'Checking your payment…') + '</p>' +
+          '<p class="pot-wait-title">' + (manual ? tr('Waiting for the {who} to see your payment', { who }) : tr('Checking your payment…')) + '</p>' +
           '<p class="pot-note">' + (manual
-            ? 'You get in as soon as the ' + runner + ' confirms your ' + pot.stake + ' kr.'
-            : 'You get in as soon as Swish confirms your ' + pot.stake + ' kr.') + '</p></div>' +
-          (state.potPayLink ? '<a class="pot-pay is-secondary" href="' + escapeHtml(state.potPayLink) + '">Open Swish again</a>' : '') +
-          '<p class="pot-note">Didn\'t pay? <button class="pot-link" onclick="potClearPaying();renderPotPanel()">Start over</button></p>';
+            ? tr('You get in as soon as the {who} confirms your {n} kr.', { who, n: pot.stake })
+            : tr('You get in as soon as Swish confirms your {n} kr.', { n: pot.stake })) + '</p></div>' +
+          (state.potPayLink ? '<a class="pot-pay is-secondary" href="' + escapeHtml(state.potPayLink) + '">' + tr('Open Swish again') + '</a>' : '') +
+          '<p class="pot-note">' + tr('Didn\'t pay?') + ' <button class="pot-link" onclick="potClearPaying();renderPotPanel()">' + tr('Start over') + '</button></p>';
       } else if (!mine.paid) {
-        html += '<p class="pot-gate">Pay <b>' + pot.stake + ' kr</b> to join this room.</p>' +
-          '<button class="pot-pay pot-pay-swish" onclick="startPotPayment()" aria-label="Pay ' + pot.stake + ' kr with Swish">' +
-            '<span>Pay ' + pot.stake + ' kr with</span>' + swishLogoHtml() + '</button>' +
-          '<p class="pot-note">Swish opens with the amount filled in. When you have paid, you come back here and are let in.</p>' +
-          '<details class="pot-manual"><summary>Paying from another phone?</summary><p class="pot-note">Pay ' + pot.stake + ' kr with Swish to <b>' + escapeHtml(formatPayee(pot.payee)) + '</b> with the message <b>' + escapeHtml(potPayMessage()) + '</b>, then tap “I have paid”.</p>' +
-          '<button class="pot-link" onclick="state.potMode=\'manual\';potMarkPaying();checkPotPayment();renderPotPanel()">I have paid</button></details>' +
-          '<p class="pot-note">Winnings go to Swish •• ' + escapeHtml(state.potLast2) + ' · <button class="pot-link" onclick="editSwishNumber()">change</button></p>';
+        html += '<p class="pot-gate">' + tr('Pay {amount} to join this room.', { amount: '<b>' + pot.stake + ' kr</b>' }) + '</p>' +
+          '<button class="pot-pay pot-pay-swish" onclick="startPotPayment()" aria-label="' + tr('Pay {n} kr with Swish', { n: pot.stake }) + '">' +
+            '<span>' + tr('Pay {n} kr with', { n: pot.stake }) + '</span>' + swishLogoHtml() + '</button>' +
+          '<p class="pot-note">' + tr('Swish opens with the amount filled in. When you have paid, you come back here and are let in.') + '</p>' +
+          '<details class="pot-manual"><summary>' + tr('Paying from another phone?') + '</summary><p class="pot-note">' +
+            tr('Pay {n} kr with Swish to {number} with the message {message}, then tap “I have paid”.', { n: pot.stake, number: '<b>' + escapeHtml(formatPayee(pot.payee)) + '</b>', message: '<b>' + escapeHtml(potPayMessage()) + '</b>' }) + '</p>' +
+          '<button class="pot-link" onclick="state.potMode=\'manual\';potMarkPaying();checkPotPayment();renderPotPanel()">' + tr('I have paid') + '</button></details>' +
+          '<p class="pot-note">' + tr('Winnings go to Swish •• {last}', { last: escapeHtml(state.potLast2) }) + ' · <button class="pot-link" onclick="editSwishNumber()">' + tr('change') + '</button></p>';
       } else {
-        html += '<p class="pot-paid">✓ You are in. Good luck!</p>' +
-          '<p class="pot-note">Winnings go to Swish •• ' + escapeHtml(state.potLast2) + '.</p>';
+        html += '<p class="pot-paid">' + tr('✓ You are in. Good luck!') + '</p>' +
+          '<p class="pot-note">' + tr('Winnings go to Swish •• {last}', { last: escapeHtml(state.potLast2) }) + '.</p>';
       }
       if (pot.status === 'collecting') {
         const paid = Object.values(pot.players || {}).filter(p => p.paid).length;
-        html += '<p class="pot-count">' + paid + ' paid in · at least ' + pot.minPlayers + ' needed</p>';
+        html += '<p class="pot-count">' + tr('{n} paid in · at least {min} needed', { n: paid, min: pot.minPlayers }) + '</p>';
       }
       if (panel._html === html) return;
       // Keep what the player is typing when the lobby updates under them.
@@ -1246,7 +1270,7 @@
       });
       drawInto('voteList', drawn);
       const title = document.getElementById('voteTitle');
-      if (title) title.textContent = state.pot ? 'Tonight\'s pot game' : 'Pick the next game';
+      if (title) title.textContent = state.pot ? tr('Tonight\'s pot game') : tr('Pick the next game');
     }
 
     // Only when something changed: a redraw under a thumb would lose the tap.
@@ -1276,27 +1300,27 @@
     function voteStatusHtml(pick) {
       const { voted, total } = state.vote || { voted: 0, total: 0 };
       const ready = !!state.pot && !state.votingActive;
-      const verb = ready ? 'ready' : 'voted';
+      const tally = tr(ready ? '{n} of {total} ready' : '{n} of {total} voted', { n: voted, total });
       const iVoted = !!state.players.find(p => p.playerId === state.playerId)?.voted;
-      const ask = ready ? 'Tap Ready when you want to start.'
-        : state.votingActive ? 'Tap a topic: your vote means you are ready.' : 'Tap a game: your vote means you are ready.';
+      const ask = ready ? tr('Tap Ready when you want to start.')
+        : state.votingActive ? tr('Tap a topic: your vote means you are ready.') : tr('Tap a game: your vote means you are ready.');
       let title, note;
       if (state.starting) {
-        title = 'Starting…';
-        note = 'Getting everything ready.';
+        title = tr('Starting…');
+        note = tr('Getting everything ready.');
       } else if (state.countdown) {
-        title = pick + ' starts in <b class="vote-countdown-num">' + countdownNow() + '</b>';
-        note = state.countdown.mode === 'majority' ? voted + ' of ' + total + ' ' + verb + '. ' + (iVoted ? 'The rest can still vote.' : ask)
-          : state.countdown.tie ? 'It was a tie, so it was drawn at random.'
-          : total === 1 ? 'Tap your pick again to stop.' : 'Everyone has ' + (ready ? 'tapped Ready.' : 'voted.');
-        if (state.countdown.tie && state.countdown.mode === 'majority') note = 'A tie, drawn at random. ' + note;
+        title = tr('{game} starts in', { game: pick }) + ' <b class="vote-countdown-num">' + countdownNow() + '</b>';
+        note = state.countdown.mode === 'majority' ? tally + '. ' + (iVoted ? tr('The rest can still vote.') : ask)
+          : state.countdown.tie ? tr('It was a tie, so it was drawn at random.')
+          : total === 1 ? tr('Tap your pick again to stop.') : ready ? tr('Everyone has tapped Ready.') : tr('Everyone has voted.');
+        if (state.countdown.tie && state.countdown.mode === 'majority') note = tr('A tie, drawn at random.') + ' ' + note;
       } else {
-        title = voted + ' of ' + total + ' ' + verb;
-        note = iVoted ? 'The game starts when everyone is ready.' : ask;
+        title = tally;
+        note = iVoted ? tr('The game starts when everyone is ready.') : ask;
       }
       return '<div class="vote-status' + (state.countdown ? ' is-counting' : '') + '" role="status"><div class="vote-status-title">' + title + '</div>' +
         '<div class="vote-status-note">' + note + '</div>' +
-        (state.countdown && total === 1 ? '<button onclick="startNow()" class="start-game-cta"><i class="fa-solid fa-play"></i> <span>Start now</span></button>' : '') + '</div>';
+        (state.countdown && total === 1 ? '<button onclick="startNow()" class="start-game-cta"><i class="fa-solid fa-play"></i> <span>' + tr('Start now') + '</span></button>' : '') + '</div>';
     }
 
     function startNow() {
@@ -1317,7 +1341,7 @@
         if (state.pot.status === 'collecting') {
           html = voteStatusHtml(leader.icon + ' ' + escapeHtml(leader.label));
           if (!state.votingActive) html += '<button onclick="toggleReady()" aria-pressed="' + !!mine?.ready + '" class="start-game-cta">' +
-            '<span>' + (mine?.ready ? '✓ Ready (tap to undo)' : 'Ready') + '</span></button>';
+            '<span>' + (mine?.ready ? tr('✓ Ready (tap to undo)') : tr('Ready')) + '</span></button>';
         }
       } else {
         html = voteStatusHtml(leader ? leader.icon + ' ' + escapeHtml(leader.label) : '');
@@ -1336,12 +1360,12 @@
         const cast = (typeof SH_AI !== 'undefined' ? SH_AI : []);
         const faces = n => cast.length ? cast.slice(0, n).map(p => p.avatar).join('') : '\u{1F916} ' + n;
         const who = cast.slice(0, seats).map(p => escapeHtml(p.avatar + ' ' + p.name)).join(', ');
-        html += '<div class="ai-seat-picker"><span class="ai-seat-label">AI opponents</span><div class="grid grid-cols-4 gap-2">' +
+        html += '<div class="ai-seat-picker"><span class="ai-seat-label">' + tr('AI opponents') + '</span><div class="grid grid-cols-4 gap-2">' +
           Array.from({ length: leader.aiMax }, (_, i) => i + 1).map(n =>
-          '<button onclick="setGameOption({ bots: ' + n + ' })" aria-pressed="' + (seats === n) + '" aria-label="' + n + ' AI opponent' + (n > 1 ? 's' : '') + '" class="ai-seat-btn p-2 rounded-xl border-2 text-sm font-extrabold transition ' +
+          '<button onclick="setGameOption({ bots: ' + n + ' })" aria-pressed="' + (seats === n) + '" aria-label="' + tr(n > 1 ? '{n} AI opponents' : '{n} AI opponent', { n }) + '" class="ai-seat-btn p-2 rounded-xl border-2 text-sm font-extrabold transition ' +
           (seats === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700') + '">' +
           faces(n) + '</button>').join('') + '</div>' +
-          (who ? '<p class="ai-seat-cast">vs ' + who + '</p>' : '') + '</div>';
+          (who ? '<p class="ai-seat-cast">' + tr('vs {names}', { names: who }) + '</p>' : '') + '</div>';
       }
       return html + (SH.game(leader.type)?.lobbyOptions?.(state.gameOptions) || '');
     }
@@ -1365,11 +1389,11 @@
     // --- Players & current score ---
     function renderLobbyPlayers() {
       const potMark = p => !state.pot || state.pot.status === 'settled' ? ''
-        : state.pot.players?.[p.playerId]?.paid ? '<span class="pot-mark" title="Paid in">💰</span>' : '<span class="pot-mark is-waiting" title="Not paid yet">⏳</span>';
+        : state.pot.players?.[p.playerId]?.paid ? '<span class="pot-mark" title="' + tr('Paid in') + '">💰</span>' : '<span class="pot-mark is-waiting" title="' + tr('Not paid yet') + '">⏳</span>';
       const html = shSeats(state.players, { me: state.playerId, mark: potMark }).join('');
       for (const [list, count] of [['lobbyPlayers', 'lobbyPlayerCount'], ['categoryPlayers', 'categoryPlayerCount']]) {
         setSwayHtml(document.getElementById(list), html);
-        document.getElementById(count).textContent = connectedCount() + ' in lobby';
+        document.getElementById(count).textContent = tr('{n} in lobby', { n: connectedCount() });
       }
     }
 
@@ -1383,7 +1407,7 @@
       }));
 
       const lead = cats.find(c => c.id === state.leadingCategory);
-      document.getElementById('categoryStart').innerHTML = voteStatusHtml(lead ? shCategoryIcon(lead.name) + ' ' + escapeHtml(shCategoryLabel(lead.name)) : 'The quiz');
+      document.getElementById('categoryStart').innerHTML = voteStatusHtml(lead ? shCategoryIcon(lead.name) + ' ' + escapeHtml(tr(shCategoryLabel(lead.name))) : tr('The quiz'));
 
     }
 
@@ -1397,9 +1421,9 @@
     function shareRoom() {
       const url = window.location.origin + '/player/' + state.code;
       if (navigator.share) {
-        navigator.share({ title: 'Join my Small Hours game!', text: 'Room code: ' + state.code, url });
+        navigator.share({ title: tr('Join my Small Hours game!'), text: tr('Room code: {code}', { code: state.code }), url });
       } else if (navigator.clipboard) {
-        navigator.clipboard.writeText(url).then(() => showToast('Link copied!', 'success'));
+        navigator.clipboard.writeText(url).then(() => showToast(tr('Link copied!'), 'success'));
       }
     }
 
@@ -1415,17 +1439,17 @@
       const container = document.getElementById('lobbyChatMessages');
       const el = document.createElement('div');
       el.className = 'chat-msg';
-      el.innerHTML = '<span class="author"><span class="chat-avatar" aria-hidden="true">' + escapeHtml(avatar || '💬') + '</span> ' + escapeHtml(name || 'Player') + '</span><span class="chat-text">' + escapeHtml(text) + '</span>';
+      el.innerHTML = '<span class="author"><span class="chat-avatar" aria-hidden="true">' + escapeHtml(avatar || '💬') + '</span> ' + escapeHtml(name || tr('Player')) + '</span><span class="chat-text">' + escapeHtml(text) + '</span>';
       container.appendChild(el);
       container.scrollTop = container.scrollHeight;
       while (container.children.length > 50) container.removeChild(container.firstChild);
     }
 
     // --- UI Helpers ---
-    function setConnectionStatus(status, text) {
+    function setConnectionStatus(status, text, values) {
       const el = document.getElementById('connStatus');
       el.className = 'connection-status ' + status;
-      document.getElementById('connText').textContent = text;
+      SH.say(document.getElementById('connText'), text, values);
     }
 
     function showToast(message, type) {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runInNewContext } from './page-context.js';
 import { publicGames, listGames } from '../../src/games/registry.js';
 import { resetVisibilityCacheForTest } from '../../src/games/visibility.js';
 const read = file => readFileSync(new URL('../../public/' + file, import.meta.url), 'utf8');

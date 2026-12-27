@@ -17,6 +17,7 @@ export default function defineGame() {
     max: 4,
     blurb: 'Dev tool • Records real table tennis strokes, 3 minutes',
     tagline: 'record your strokes',
+    taglineSv: 'spela in dina slag',
     music: false,
     roundCountdown: false,
   };

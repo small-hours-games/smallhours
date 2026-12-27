@@ -1,6 +1,7 @@
 // Small Hours - Room Management
 // Each room represents a lobby where players gather and play mini-games.
 
+import { DEFAULT_SETTINGS } from './room-settings.js';
 import { createGame, processAction, getView, checkEnd } from '../engine/engine.js';
 import { AI_PERSONAS } from '../engine/bots/personas.js';
 import { getGame, listGames, resolveGameId } from '../games/registry.js';
@@ -101,7 +102,9 @@ export class Room {
     this.game = null;
     this.createdAt = Date.now();
     this.lastActivity = Date.now();
-    this.language = 'en';
+    this.language = DEFAULT_SETTINGS.language;        // what everyone shares (room-settings.js)
+    this.simpleTiles = DEFAULT_SETTINGS.simpleTiles;
+    this.settingsChosen = false;         // somebody here picked them; a TV's old choice no longer counts
     this.gameSuggestions = new Map();
     this.usedQuestionIds = new Set();
     this.categoryVotes = new Map();      // Map<playerId, categoryId>
@@ -348,6 +351,18 @@ export class Room {
     return true;
   }
 
+  /** Language and board style, for the whole room. Returns true when something changed. */
+  setSettings({ language = this.language, simpleTiles = this.simpleTiles }, { restore = false } = {}) {
+    if (restore && this.settingsChosen) return false;
+    if (!restore) this.settingsChosen = true;
+    if (language === this.language && simpleTiles === this.simpleTiles) return false;
+    this.language = language;
+    this.simpleTiles = simpleTiles;
+    this.stateVersion += 1;
+    this.lastActivity = Date.now();
+    return true;
+  }
+
   /** The options the leading game starts with; alone, that includes the AI seats. */
   optionsFor(gameType) {
     const config = { ...this.gameOptions.get(gameType) };
@@ -435,6 +450,7 @@ export class Room {
       starting: this.startingGame,
       countdown: null,
       language: this.language,
+      simpleTiles: this.simpleTiles,
       observerCount: this.observers.size,
     };
     if (this.autoStart && !this.game) {
@@ -481,7 +497,8 @@ export class Room {
     const bots = AI_PERSONAS.slice(0, botCount).map((p, i) => ({ playerId: `bot_${i + 1}`, username: p.name, avatar: p.avatar }));
     playerIds.push(...bots.map(b => b.playerId));
 
-    let gameConfig = { ...config };
+    // The language is the room's, never a phone's: options from a phone can't set it.
+    let gameConfig = { ...config, language: this.language };
 
     // Let the game definition prepare its own config (fetch questions, load files, etc.)
     if (entry.prepare) {

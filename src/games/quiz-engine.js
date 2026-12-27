@@ -99,6 +99,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
         questionStartTime: null,
         questionDuration: config.questionDuration || defaultQuestionDuration,
         round: 0,
+        ...(config.language ? { language: config.language } : {}),   // the host's intro on the TV
       };
     },
 
@@ -320,6 +321,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
         myPowerups: state.powerups[playerId] ? { ...state.powerups[playerId] } : {},
         myStreak: state.streaks[playerId] || 0,
         round: state.round,
+        ...(state.language ? { language: state.language } : {}),
       };
 
       if (state.phase === 'question' || state.phase === 'reveal') {
@@ -335,6 +337,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
             answers,
             category: question.category,
             difficulty: question.difficulty,
+            ...(question.language ? { language: question.language } : {}),
           };
 
           // The picture shows the answer, so it only goes out with the reveal: a picture

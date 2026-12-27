@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import { runInNewContext } from 'node:vm';
+import { runInNewContext } from './page-context.js';
 
 // The real scoreboard code: the TV page's default, with each game's own scoreboard().
 const read = file => fs.readFileSync(new URL('../../' + file, import.meta.url), 'utf8');

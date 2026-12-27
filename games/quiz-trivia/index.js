@@ -18,6 +18,7 @@ export default function defineGame(sdk) {
     max: 20,
     blurb: 'Trivia challenge • Pick a topic & race the clock',
     tagline: 'pick a topic and race the clock',
+    taglineSv: 'välj ämne och tävla mot klockan',
     about: 'Vote for a topic, answer on your phone, and hear a host read the questions aloud.',
     aboutSv: 'Rösta på ett ämne, svara på mobilen och hör en programledare läsa frågorna högt.',
     music: true,

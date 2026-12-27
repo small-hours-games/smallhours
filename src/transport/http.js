@@ -200,6 +200,7 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
     const result = await getNarration(text, {
       voice: req.body.voice || undefined,
       style,
+      language: req.body.language === 'sv' ? 'sv' : undefined,   // for the basic voice; the others hear it from the text
     });
     if (!result.ok) {
       res.status(502).json({ error: result.error.message });

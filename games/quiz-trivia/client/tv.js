@@ -1,7 +1,7 @@
 // Quiz on the TV (Music Quiz reuses it).
 
     const quizNarrator = createQuizNarrator(speaking => SH.duckMusic(speaking));
-    quizNarrator.prepareIntro();
+    quizNarrator.prepareIntro('quiz', SH.lastSettings().language);
     document.addEventListener('pointerdown', () => quizNarrator.retry());
     document.addEventListener('keydown', () => quizNarrator.retry());
 
@@ -45,7 +45,7 @@
       const btn = document.createElement('button');
       btn.id = 'soundUnlock';
       btn.className = 'fixed top-20 left-1/2 -translate-x-1/2 z-[1400] px-6 py-3 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-2xl shadow-lg shadow-sky-600/30 flex items-center gap-2';
-      btn.innerHTML = '<i class="fa-solid fa-volume-high"></i> Tap to enable sound';
+      btn.innerHTML = '<i class="fa-solid fa-volume-high"></i> ' + tr('Tap to enable sound');
       btn.onclick = () => {
         if (musicAudio) musicAudio.play().catch(() => {});
         hideSoundUnlock();
@@ -68,9 +68,9 @@
         '</div>';
       }
       const genre = msg.question.category
-        ? '<div class="text-center"><span class="inline-block px-4 py-1 rounded-full bg-sky-100 border border-sky-200 text-sky-800 font-bold text-lg">Genre: ' + escapeHtml(msg.question.category) + '</span></div>'
+        ? '<div class="text-center"><span class="inline-block px-4 py-1 rounded-full bg-sky-100 border border-sky-200 text-sky-800 font-bold text-lg">' + tr('Genre: {name}', { name: escapeHtml(tr(msg.question.category)) }) + '</span></div>'
         : '';
-      return genre + '<div class="flex items-end justify-center gap-2 h-12 my-1" aria-label="Song playing">' +
+      return genre + '<div class="flex items-end justify-center gap-2 h-12 my-1" aria-label="' + tr('Song playing') + '">' +
         [8, 14, 10, 16, 6, 12, 9, 15, 7].map((h, i) =>
           '<span class="w-3 rounded-full ' + (i % 2 ? 'bg-sky-600 animate-pulse' : 'bg-sky-400 animate-bounce') + '" style="height:' + (h * 3) + 'px;animation-delay:' + (i * 90) + 'ms"></span>'
         ).join('') +
@@ -129,15 +129,15 @@
 
       // Progress indicator ("Question 3 of 10")
       if (msg.currentQuestion != null && msg.totalQuestions) {
-        roundInfo.textContent = 'Question ' + (msg.currentQuestion + 1) + ' of ' + msg.totalQuestions;
+        roundInfo.textContent = tr('Question {n} of {total}', { n: msg.currentQuestion + 1, total: msg.totalQuestions });
       }
 
       if (msg.phase === 'countdown') {
         timerContainer.style.display = 'none';
         content.innerHTML = '<div class="quiz-display countdown-phase">' +
-          '<div class="quiz-question-text">Get ready!</div>' +
-          '<div class="quiz-ready-number" id="quizReadyNumber" role="timer" aria-label="Quiz starts in">5</div>' +
-          '<div class="quiz-countdown-text">First question coming up...</div>' +
+          '<div class="quiz-question-text">' + tr('Get ready!') + '</div>' +
+          '<div class="quiz-ready-number" id="quizReadyNumber" role="timer" aria-label="' + tr('Quiz starts in') + '">5</div>' +
+          '<div class="quiz-countdown-text">' + tr('First question coming up...') + '</div>' +
           '</div>';
         startQuizReadyCountdown('quizReadyNumber', msg.timeLeft);
         return;
@@ -147,8 +147,8 @@
         timerContainer.style.display = 'none';
         const nextQ = (msg.currentQuestion != null ? msg.currentQuestion + 1 : '?');
         content.innerHTML = '<div class="quiz-display between-phase">' +
-          '<div class="quiz-question-text">Next up: Question ' + nextQ + '</div>' +
-          '<div class="quiz-between-text">Get ready for the next round...</div>' +
+          '<div class="quiz-question-text">' + tr('Next up: Question {n}', { n: nextQ }) + '</div>' +
+          '<div class="quiz-between-text">' + tr('Get ready for the next round...') + '</div>' +
           '</div>';
         return;
       }
@@ -165,7 +165,7 @@
         const labels = ['A', 'B', 'C', 'D'];
         const neonColors = ['var(--neon-red)', 'var(--neon-blue)', 'var(--neon-green)', 'var(--neon-orange)'];
         (q.answers || []).forEach((a, i) => {
-          html += '<button class="answer-btn answer-' + labels[i].toLowerCase() + '" style="background:' + neonColors[i] + '" data-index="' + i + '" aria-label="Answer ' + labels[i] + ': ' + escapeHtml(a) + '">' +
+          html += '<button class="answer-btn answer-' + labels[i].toLowerCase() + '" style="background:' + neonColors[i] + '" data-index="' + i + '" aria-label="' + tr('Answer {letter}: {text}', { letter: labels[i], text: escapeHtml(a) }) + '">' +
             '<span class="answer-label">' + labels[i] + '.</span>' +
             '<span class="answer-text">' + escapeHtml(a) + '</span>' +
           '</button>';
@@ -205,16 +205,16 @@
         const neonColors = ['var(--neon-red)', 'var(--neon-blue)', 'var(--neon-green)', 'var(--neon-orange)'];
         (q.answers || []).forEach((a, i) => {
           const isCorrect = i === msg.correctIndex;
-          const mark = isCorrect ? '<span class="answer-mark correct" aria-label="Correct answer">&#9989;</span>' : '<span class="answer-mark incorrect" aria-label="Incorrect">&#10060;</span>';
+          const mark = isCorrect ? '<span class="answer-mark correct" aria-label="' + tr('Correct answer') + '">&#9989;</span>' : '<span class="answer-mark incorrect" aria-label="' + tr('Incorrect') + '">&#10060;</span>';
           const correctClass = isCorrect ? ' correct' : ' incorrect';
           const names = msg.playerNames || state.playerNames || {};
           const guesses = Object.entries(msg.playerAnswers || {})
             .filter(([, answer]) => answer === a)
             .map(([pid]) => '<span class="answer-player' + (pid === fastest ? ' is-fastest' : '') + '">' + playerAvatarHtml(pid) +
-              '<span>' + escapeHtml(names[pid] || 'Player') + '</span>' + pointsHtml(results[pid], pid === fastest) + '</span>');
+              '<span>' + escapeHtml(names[pid] || tr('Player')) + '</span>' + pointsHtml(results[pid], pid === fastest) + '</span>');
           const guessHtml = '<span class="answer-guesses">' +
-            (guesses.length ? guesses.join(' ') : 'No guesses') + '</span>';
-          html += '<button class="answer-btn answer-' + labels[i].toLowerCase() + correctClass + '" style="background:' + (isCorrect ? 'var(--neon-green)' : neonColors[i]) + '" disabled aria-disabled="true" aria-label="' + (isCorrect ? 'Correct answer: ' : 'Incorrect: ') + escapeHtml(a) + '">' +
+            (guesses.length ? guesses.join(' ') : tr('No guesses')) + '</span>';
+          html += '<button class="answer-btn answer-' + labels[i].toLowerCase() + correctClass + '" style="background:' + (isCorrect ? 'var(--neon-green)' : neonColors[i]) + '" disabled aria-disabled="true" aria-label="' + (isCorrect ? tr('Correct answer') : tr('Incorrect')) + ': ' + escapeHtml(a) + '">' +
             '<span class="answer-label">' + labels[i] + '.</span>' +
             '<span class="answer-text">' + escapeHtml(a) + '</span>' +
             mark + guessHtml +
@@ -231,7 +231,7 @@
     function pointsHtml(result, isFastest) {
       if (!result) return '';
       return ' <b class="answer-points">+' + result.points + '</b>' +
-        '<span class="answer-time">' + (result.double ? '×2, ' : '') + result.seconds.toFixed(1) + ' s' + (isFastest ? ', fastest' : '') + '</span>';
+        '<span class="answer-time">' + (result.double ? '×2, ' : '') + result.seconds.toFixed(1) + ' s' + (isFastest ? ', ' + tr('fastest') : '') + '</span>';
     }
 
     // The side scoreboard climbs from the old totals to the new ones. Only text changes, no layers.
@@ -264,13 +264,13 @@
 
     SH.registerGame('quiz', {
       render: renderQuiz,
-      onEnter() { quizNarrator.stop(); quizNarrator.prepareIntro(state.gameType); },
+      onEnter() { quizNarrator.stop(); quizNarrator.prepareIntro(state.gameType, SH.settings().language); },
       onLeave() { quizNarrator.stop(); stopTotals(); totals.questionId = null; },
       onMute(muted) {
         quizNarrator.setMuted(muted);
         if (musicAudio) musicAudio.muted = muted;
       },
       scoreboard(msg) {
-        return msg.totalQuestions ? { roundLabel: 'Question ' + ((msg.currentQuestion || 0) + 1) + ' / ' + msg.totalQuestions } : {};
+        return msg.totalQuestions ? { roundLabel: tr('Question {n} / {total}', { n: (msg.currentQuestion || 0) + 1, total: msg.totalQuestions }) } : {};
       },
     });

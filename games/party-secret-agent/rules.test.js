@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import defineGame from './index.js';
 import { CHOICES, isCaught } from './rules.js';
 import { TOPICS } from './words.js';
+import { TOPICS_SV } from './words-sv.js';
 import { defaultSdk, createTestGame, act, viewFor, isOver, manifestProblem } from '../_sdk/index.js';
 
 const manifest = defineGame(defaultSdk);
@@ -21,7 +22,8 @@ describe('secret agent', () => {
   it('has a valid, hidden manifest and words without doubles', () => {
     expect(manifestProblem(manifest, 'party-secret-agent')).toBeNull();
     expect(manifest.hidden).toBe(true);
-    for (const words of Object.values(TOPICS)) {
+    expect(Object.keys(TOPICS_SV)).toHaveLength(Object.keys(TOPICS).length);
+    for (const words of [...Object.values(TOPICS), ...Object.values(TOPICS_SV)]) {
       expect(words.length).toBeGreaterThanOrEqual(CHOICES);
       expect(new Set(words).size).toBe(words.length);
     }

@@ -549,6 +549,14 @@
     }
     document.getElementById('pot-stake').addEventListener('input', renderPotTerms);
 
+    // A room opened from the Swedish page starts in Swedish: the TV page brings this choice along (js/i18n.js).
+    if (document.documentElement.lang === 'sv') {
+      document.addEventListener('click', e => {
+        if (!e.target.closest?.('a[href="/tv"], #potCreateBtn')) return;
+        try { localStorage.setItem('sh_language', 'sv'); } catch { /* storage blocked: the cogwheel is there */ }
+      }, true);
+    }
+
     document.getElementById('potCreateForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('potCreateBtn');

@@ -7,6 +7,7 @@ import * as lobbyHandlers from './handlers/lobby.js';
 import * as gameHandlers from './handlers/game.js';
 import * as chatHandlers from './handlers/chat.js';
 import * as voteHandlers from './handlers/vote.js';
+import { handleSetRoomSettings } from './handlers/settings.js';
 import { getHostView } from './host-view.js';
 import { nextBotAction } from '../engine/bots/index.js';
 import { getGame } from '../games/registry.js';
@@ -490,6 +491,7 @@ export function setupWebSocket(server, manager) {
     'SET_READY',
     'SUGGEST_GAME',
     'SET_GAME_OPTIONS',
+    'SET_ROOM_SETTINGS',
     'START_NOW',
     'SET_AVATAR',
     'SET_USERNAME',
@@ -541,6 +543,9 @@ export function setupWebSocket(server, manager) {
         break;
       case 'SET_GAME_OPTIONS':
         lobbyHandlers.handleSetGameOptions(ws, meta, room, msg, ctx);
+        break;
+      case 'SET_ROOM_SETTINGS':
+        handleSetRoomSettings(ws, meta, room, msg, ctx);
         break;
       case 'START_NOW':
         lobbyHandlers.handleStartNow(ws, meta, room, msg, ctx);
