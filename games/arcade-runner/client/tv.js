@@ -1,7 +1,7 @@
 // Midnight Runner on the TV: the runners, the camera, the calls, the sounds, and the way to the
 // phones and the server. The race itself (road, obstacles, lives, points, AI) is in lib/race.js; the
 // picture is put together in tv-lib/world.js from the files beside it; the runners' bodies are in
-// tv-lib/figures.js, the camera in tv-lib/view.js, the messages for the phones in tv-lib/wire.js.
+// tv-lib/figures.js, what they stand on at the end in tv-lib/podium.js, the camera in tv-lib/view.js, the messages for the phones in tv-lib/wire.js.
 //
 // The TV runs the race and tells the server how it stands every two seconds (raceProgress) and how
 // it ended (reportRaceEnd). A TV that is loaded again picks the race up from the last of those.
@@ -10,8 +10,6 @@
 
   const { createRace, tick: tickRace, command, zOf, rank, snapshot, restore, retire, LANE_W, T } = window.SH_RUNNER_RACE;
   const WIRE = window.SH_RUNNER_WIRE;
-  // The winner in the middle with the next two beside: x, z of each place.
-  const PODIUM = [[0, 0], [-2.4, -1], [2.4, -1.2]];
 
   const CHECKPOINT_S = 2.0;     // how often the server hears how the race stands
   const RESULT_RETRY_S = 1.5;
@@ -22,9 +20,12 @@
   const WS_MAX_PER_S = 24;      // the server takes 30 messages a second from one page
   const STAGGER_MS = 250;       // between the first offers to the phones
   const REELS = 1.0;            // of the time nothing can hurt a runner: seen whole first, blinking after
-  const RUN_OUT_S = 1.3;        // after the line they run on for a moment, then the three stand still
+  const RUN_OUT_S = 1.3;        // after the line they run on for a moment, then they climb the steps
   const BOARD_S = 2.0;          // the results come this long after the end
   const FANFARE_MS = 900;
+  const TURN_S = 0.13;          // when the count begins they turn to the road one after the other, this far apart
+  const DROP_M = 6.5;           // whoever comes back drops in from this high, out of the top of the picture
+  const SIGN_AFTER_S = 0.55;    // the sign that counts a knocked-down runner back in comes when the fall has been seen
   const GOLD = '#facc15', SKY = '#38bdf8', ROSE = '#fb7185', GREEN = '#4ade80';
   const MILESTONE = { 25: 'Quarter way', 50: 'Halfway!', 75: 'Last quarter' };
 
@@ -168,7 +169,7 @@
     return msg.winner != null ? [msg.winner] : [];
   }
 
-  function buildRunner(THREE, scene, who, kind) {
+  function buildRunner(THREE, scene, who, kind, isBot) {
     const color = SH.avatarMeta(who.avatar).rim;
     const body = window.SH_RUNNER_FIGURES.create(THREE, who, kind, color);
     const mark = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2), SH.toon.groundMark(THREE, color));
@@ -177,13 +178,28 @@
     mark.renderOrder = 5.5;
     const badge = threeApp.hud.createBadge();
     scene.add(body.group, mark, badge.group);
+    // Only people look for themselves on the road; an AI runner is simply back.
+    const sign = isBot ? null : window.SH_RUNNER_PODIUM.comeback(THREE, SH.avatarDataUrl ? SH.avatarDataUrl(who.avatar) : null, color);
+    if (sign) scene.add(sign.mesh);
+    threeApp.bodies.push(body);
     return {
-      body, mark, badge, color, glow: 0, slot: -1,
-      at: { x: 0, y: 0, z: 0, up: 0, vx: 0, pace: 0, rate: 1, mood: '', jumping: false, front: false },
+      body, mark, badge, sign, color, slot: -1, fromX: 0, fromY: 0, fromZ: 0, landed: false, drop: 0, dropV: 0, backX: 0, backLane: 0,
+      at: { x: 0, y: 0, z: 0, up: 0, vx: 0, pace: 0, rate: 1, mood: '', jumping: false, front: false, greet: false, sorry: false },
     };
   }
 
-  function initThreeScene(THREE, container, msg, first, cast, kinds, players) {
+  /** Three seconds of a race that nobody sees: the browser reads and compiles that code now, and not in the frame of "Go!". */
+  function rehearse(players, length) {
+    const race = createRace(players, { on() {}, length });
+    race.phase = 'run';
+    for (let i = 0; i < 90; i++) tickRace(race, 1 / 30);
+  }
+
+  /** Lets the page draw, and hear the server, between two parts of the work. */
+  const breath = () => new Promise(go => setTimeout(go, 0));
+
+  /** Builds the stage part by part. False when everybody left meanwhile: cleanupRunner() has put it away then. */
+  async function initThreeScene(THREE, container, first, cast, kinds, players, progress) {
     const S = SH.stage3d;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 260);
@@ -196,10 +212,44 @@
     scene.add(new THREE.HemisphereLight(0xdbeafe, 0x3b3480, 2.2));
     scene.add(camera);            // the results board hangs on it
 
-    const lengthM = Number(first.lengthM || msg.lengthM) || 2400;
-    const world = window.SH_RUNNER_WORLD.createRunnerWorld(THREE, { scene, renderer, camera, laneW: LANE_W, length: lengthM });
-    threeApp = { THREE, scene, camera, renderer, world, hud: world.hud, view: window.SH_RUNNER_VIEW.create(THREE, camera), governor, lastDrawnAt: 0 };
+    const lengthM = Number(first.lengthM || lastMsg.lengthM) || 2400;
+    const app = threeApp = { THREE, scene, camera, renderer, world: null, hud: null, view: window.SH_RUNNER_VIEW.create(THREE, camera), governor, lastDrawnAt: 0, bodies: [], podium: null };
+    const W = window.SH_RUNNER_WORLD, parts = W.steps(THREE, { scene, renderer, camera, laneW: LANE_W, length: lengthM }), many = W.STEPS + players.length + 7;
+    let done = 0;
+    const pause = async () => { progress(Math.min(0.99, ++done / many)); await breath(); return threeApp === app; };
+    for (let s = parts.next(); ; s = parts.next()) {
+      if (s.done) { app.world = s.value; app.hud = app.world.hud; break; }
+      if (!await pause()) { parts.return(); return false; }
+    }
+    const rigs = [];
+    app.podium = window.SH_RUNNER_PODIUM.create(THREE, app.world.kit);
+    for (let i = 0; i < players.length; i++) {
+      if (!await pause()) return false;
+      rigs.push(buildRunner(THREE, scene, cast[i], kinds[i], isBotId(players[i])));
+    }
+    if (!await pause()) return false;
+    rehearse(players, lengthM);
+    if (!await pause()) return false;
+    const world = app.world;
+    // Compile every shader and send every picture to the chip now: the first gem, the finish gate and the
+    // podium must not make the race stutter. The shaders are made beside the page where the chip can do that.
+    showHidden(rigs, true);
+    if (renderer.compileAsync) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera);
+    if (threeApp !== app) return false;
+    // Then a few things at a time: all geometry and pictures in one frame froze the page.
+    const waiting = scene.children.filter(o => o.visible && o !== camera && !o.isLight), some = Math.ceil(waiting.length / 4);
+    for (const o of waiting) o.visible = false;
+    for (let i = 0; i < waiting.length; i += some) {
+      for (let k = i; k < i + some && k < waiting.length; k++) waiting[k].visible = true;
+      renderer.render(scene, camera);
+      for (let k = i; k < i + some && k < waiting.length; k++) waiting[k].visible = false;
+      if (!await pause()) return false;
+    }
+    for (const o of waiting) o.visible = true;
+    showHidden(rigs, false);
 
+    // The newest message counts: a surrender may have come while this was built.
+    const msg = lastMsg;
     const finished = msg.phase === 'finished';
     const race = createRace(players, { on: onRace, length: lengthM });
     const seq = msg.progress && Number.isInteger(msg.progress.seq) ? msg.progress.seq : 0;
@@ -208,13 +258,13 @@
       run: Math.random().toString(36).slice(2, 8).padEnd(6, '0'), seq, evId: 0,
       clock: 0, stateAt: 0, checkAt: 0, windAt: 0, noteN: -1, dz: 0,
       ticking: !finished, result: null, resultAt: 0, done: false, doneMsg: null,
-      won: null, podium: false, podiumAt: 0, boardAt: 0, boarded: false, sang: false,
+      won: null, podium: false, podiumAt: 0, standAt: 0, standing: 0, boardAt: 0, boarded: false, sang: false,
       warm: 2, warmAt: 0.5,
     };
     players.forEach((id, i) => {
       const r = race.runners[id], name = nameFor(id, msg);
-      r.rig = buildRunner(THREE, scene, cast[i], kinds[i]);
-      r.fall = r.sideX = r.backZ = r.stack = 0;
+      r.rig = rigs[i];
+      r.fall = r.sideX = r.backZ = 0;
       // What this phone was last told, on each line; nothing for an AI runner.
       r.tx = r.isBot ? null : { v: 0, cur: {}, dc: {}, ws: {}, dcAt: -1, wsAt: -1 };
       r.rig.body.group.position.set(r.x, 0, 0);
@@ -224,10 +274,6 @@
     });
     world.hud.setPlayers(sim.signRows);
     window.__runner = { get sim() { return sim; }, get app() { return threeApp; } };
-
-    // Compile every shader and send every picture to the chip now: the first gem, the finish gate
-    // and the results must not make the race stutter. The winner's fine meshes are in that picture too.
-    warmFrame(true);
 
     if (finished) {
       onFinished(msg);                            // loaded into a race that is already over
@@ -245,17 +291,23 @@
       if (threeApp) S.fit(threeApp.renderer, threeApp.camera, container, threeApp.governor.pixels());
     };
     window.addEventListener('resize', resizeHandler);
+    resizeHandler();
+    return true;
+  }
+
+  /** Everything that waits hidden is shown, or put back out of sight. */
+  function showHidden(rigs, on) {
+    for (const g of rigs) { g.body.showAll(on); if (g.sign) g.sign.mesh.visible = on; }
+    threeApp.podium.warm(on);
+    threeApp.world.warm(on);
   }
 
   /** One picture with everything in it that waits hidden. Nobody sees it: the real frame is drawn right after. */
-  function warmFrame(compile) {
-    const { renderer, scene, camera, world } = threeApp, list = sim.list;
-    for (let i = 0; i < list.length; i++) list[i].rig.body.showAll(true);
-    world.warm(true);
-    if (compile) renderer.compile(scene, camera);
+  function warmFrame() {
+    const { renderer, scene, camera } = threeApp, rigs = sim.list.map(r => r.rig);
+    showHidden(rigs, true);
     renderer.render(scene, camera);
-    world.warm(false);
-    for (let i = 0; i < list.length; i++) list[i].rig.body.showAll(false);
+    showHidden(rigs, false);
   }
 
   /** What happens in the race: first the picture (every part of it hears everything), then the sound and the phones. */
@@ -277,9 +329,9 @@
         break;
       case 'go':
         hud.call('Go!', GREEN, 0.8, true);
-        snd('go');
+        timers.push(setTimeout(() => snd('go'), 0));   // right after this frame, which has the whole road to lay
         tellAll('go');
-        sendProgress();
+        sim.checkAt = sim.clock + 0.25;            // the first checkpoint can wait: this frame has enough to do
         break;
       case 'jump': case 'lane': case 'land': case 'slide': snd(what, by(r)); break;
       case 'near': snd('near', by(r)); tell(r, 'near', undefined, true); break;
@@ -309,7 +361,10 @@
         break;
       case 'up':
         r.fall = 0;
-        r.backZ = 9;                               // it runs back in from behind
+        r.sideX = r.backZ = 0;
+        r.rig.drop = DROP_M;                       // from above, onto the spot its sign has shown
+        r.rig.dropV = 0;
+        if (r.rig.sign) r.rig.sign.hide();
         body.rise();
         snd('respawn', by(r));
         tell(r, 'up');
@@ -398,7 +453,7 @@
   function celebrate(order, runOut) {
     if (!sim || sim.won) return;
     sim.won = order;
-    for (let i = 0; i < order.length && i < PODIUM.length; i++) {
+    for (let i = 0; i < order.length && i < window.SH_RUNNER_PODIUM.SPOTS.length; i++) {
       const r = own(sim.runners, order[i]);
       if (r && (i === 0 || !gaveUp(r))) r.rig.slot = i;   // whoever gave up does not stand beside the winner
     }
@@ -409,24 +464,34 @@
     else stand();
   }
 
-  /** The race is put away and the best three stand still, facing the camera. */
+  /** The race is put away; the best three climb the steps, and a fourth stands beside them and claps. */
   function stand() {
     if (sim.podium) return;
     sim.podium = true;
     sim.ticking = false;
     returnItems();
-    const hud = threeApp.hud, best = own(sim.runners, sim.won[0]);
+    sim.standAt = sim.clock;
+    const hud = threeApp.hud, best = own(sim.runners, sim.won[0]), SPOTS = threeApp.podium.SPOTS;
     for (let i = 0; i < sim.list.length; i++) {
       const r = sim.list[i];
-      r.flash = 0;
-      if (r.rig.slot < 0) continue;
-      r.rig.body.rise();
-      r.rig.at.x = r.x + r.sideX;
-      r.rig.at.z = r.backZ;
+      const g = r.rig, seen = r.alive && r.down <= 0;
+      r.flash = r.down = 0;                        // nobody lies on the road any more, also not in the standings
+      if (g.sign) g.sign.hide();
+      if (g.slot < 0) continue;
+      sim.standing = Math.max(sim.standing, g.slot + 1);
+      g.body.rise();
+      // From where it was seen last; whoever lay on the road jumps in beside its own step
+      g.fromX = seen ? r.x + r.sideX : SPOTS[g.slot][0] * 1.4;
+      g.fromY = seen ? r.y + g.drop : 0;
+      g.fromZ = seen ? r.backZ : 1.5;
+      g.drop = 0;
+      g.landed = false;
+      g.mark.scale.set(0.8, 1, 0.8);
     }
+    threeApp.podium.show(Math.min(3, sim.standing));
     if (best) {
       best.rig.body.win();
-      hud.champion(best.id, PODIUM[0][0], 3.25, 0.6);
+      hud.champion(best.id);
     } else {
       hud.call('Race over', GOLD, 60);
     }
@@ -442,6 +507,9 @@
       const r = sim.list[i], v = own(msg.scores, r.id);
       if (typeof v === 'number' && Number.isFinite(v)) r.score = v;
     }
+    // Whoever gave up is out in the standings too: the race itself never heard of it when the server ended it.
+    for (let i = 0; i < sim.list.length; i++) if (gaveUp(sim.list[i])) sim.signRows[i].out = true;
+    threeApp.hud.setPlayers(sim.signRows);
     if (sim.won) updateSigns(true);
     if (!sim.won) celebrate(WIRE.orderFrom(msg, rank(sim.race)), false);
     // A race that ended at the line runs out by itself; one that the server ended stops here.
@@ -502,6 +570,7 @@
     if (sim.won && !sim.boarded && sim.clock >= sim.boardAt) showResults();
     threeApp.world.update(dt, sim.dz, sim);
     spreadInLanes(dt);
+    if (sim.podium) threeApp.podium.update(sim.clock - sim.standAt);
     for (let i = 0; i < sim.list.length; i++) animateRunner(sim.list[i], dt);
     threeApp.view.update(dt, sim, sim.won || !running() ? 0 : fast());
 
@@ -522,7 +591,7 @@
     if (sim.warm > 0 && (sim.warmAt -= dt) <= 0 && race.phase !== 'run') {
       sim.warm -= 1;
       sim.warmAt = 1.2;
-      warmFrame(false);
+      warmFrame();
     }
 
     const now = performance.now();
@@ -531,85 +600,121 @@
     threeApp.lastDrawnAt = now;
   }
 
-  /** Runners may share a lane. Only the picture spreads them out; collisions still use the lane. */
+  /** Runners may share a lane. Only the picture spreads them out; collisions still use the lane. A person keeps the
+   *  place where things are met, near the camera, and the AI runners go ahead of it and to the sides: nobody who holds
+   *  a phone has a robot's back in front of the own one. */
   function spreadInLanes(dt) {
-    const list = sim.list, ease = Math.min(1, dt * 9), slow = Math.min(1, dt * 3.2);
+    const list = sim.list, ease = Math.min(1, dt * 9);
     for (let a = 0; a < list.length; a++) {
       const r = list[a];
       if (!r.alive || r.down > 0) continue;
-      let i = 0, n = 0;
+      let i = 0, people = 0, bots = 0;             // i: how many of its own kind have a seat before it
       for (let b = 0; b < list.length; b++) {
         const o = list[b];
-        if (!o.alive || o.down > 0 || o.lane !== r.lane) continue;
-        if (b < a) i += 1;
-        n += 1;
+        // A person whose sign counts it back in has its place already
+        if (!o.alive || (o.down > 0 ? !o.rig.sign || !o.rig.sign.mesh.visible || o.rig.backLane !== r.lane : o.lane !== r.lane)) continue;
+        if (o.isBot) bots += 1; else people += 1;
+        if (b < a && o.isBot === r.isBot) i += 1;
       }
-      r.sideX += ((i - (n - 1) / 2) * (n > 2 ? 0.62 : 0.95) - r.sideX) * ease;
-      r.backZ += (i * 1.0 - r.backZ) * (r.backZ > 1.6 ? slow : ease);   // from far behind: it is seen running back in
-      r.stack += (i * 0.95 - r.stack) * ease;   // a whole badge, with its combo and letter rows, clear of the one below
+      let x, z;
+      if (!r.isBot || !people) {
+        const n = r.isBot ? bots : people;
+        x = (i - (n - 1) / 2) * (n > 2 ? 0.62 : 0.95);
+        z = i;
+        if (!r.isBot && bots === 1 && n === 1) x = -ASIDE[0] * 0.35;
+      } else {
+        x = ASIDE[i % 3] * (bots === 1 ? 0.75 : 1);
+        z = -1.1 - i * 0.9;
+      }
+      r.sideX += (x - r.sideX) * ease;
+      r.backZ += (z - r.backZ) * ease;
     }
+  }
+  const ASIDE = [0.95, -0.95, 0];                  // where the AI runners go in a person's lane
+
+  /** The lane in which a knocked-down runner will be back: what race.js will find clear in `left` seconds. */
+  function backLane(race, left) {
+    const at = race.distance + race.speed * left;
+    for (let i = 0; i < race.path.length; i++) if (race.path[i].at > at) return race.path[i].lane;
+    return race.safe;
   }
 
   function animateRunner(r, dt) {
-    const { body, mark, badge, at } = r.rig;
+    const { body, mark, badge, at, color, sign } = r.rig;
     r.flash = Math.max(0, r.flash - dt * 4);
     body.flash(r.flash * 0.7);
 
-    if (sim.podium) {                              // the best three stand still; the others are gone
-      const slot = r.rig.slot;
+    if (sim.podium) {                              // up on the steps in one leap each; whoever gave up is gone
+      const g = r.rig, slot = g.slot;
       badge.group.visible = false;
       mark.visible = body.group.visible = slot >= 0;
       if (slot < 0) return;
-      const ease = Math.min(1, dt * 5);
-      at.x += (PODIUM[slot][0] - at.x) * ease;
-      at.z += (PODIUM[slot][1] - at.z) * ease;
-      at.y = at.up = at.vx = at.pace = 0;
+      const to = threeApp.podium.SPOTS[slot], k = Math.max(0, Math.min(1, (sim.clock - sim.standAt - 0.12 - slot * 0.09) / 0.62)), glide = k * k * (3 - 2 * k);
+      at.x = g.fromX + (to[0] - g.fromX) * glide;
+      at.z = g.fromZ + (to[2] - g.fromZ) * glide;
+      at.y = g.fromY + (to[1] - g.fromY) * k + Math.sin(k * Math.PI) * 1.5;
+      if (k === 1 && !g.landed) { g.landed = true; body.on('land'); }
+      at.up = at.vx = at.pace = at.slide = at.jet = at.vy = at.power = 0;
       at.rate = 1;
-      at.jumping = false;
+      at.jumping = at.greet = false;
       at.mood = slot === 0 ? 'win' : 'ready';
       at.front = slot > 0;
+      at.sorry = slot === 2;
       body.move(dt, at);
-      mark.position.set(at.x, 0.05, at.z);
+      mark.position.set(at.x, k === 1 ? to[1] + 0.03 : 0.05, at.z);
+      mark.material.uniforms.uSide.value.set(color);
       mark.material.uniforms.uLift.value = 0;
       return;
     }
 
     if (!r.alive || r.down > 0) {                  // knocked down, or out of the race for good
       r.fall += dt;
-      mark.visible = badge.group.visible = false;
+      badge.group.visible = mark.visible = false;
       body.fall(dt, r.fall, r.x + r.sideX, r.y, false);
+      if (!sign) return;
+      if (!r.alive || r.fall < SIGN_AFTER_S || !running()) { sign.hide(); return; }
+      // Where to look: its face, its ring and the seconds, on the lane where it will be back
+      r.rig.backLane = backLane(sim.race, r.down);
+      const x = r.rig.backLane * LANE_W;
+      if (!sign.mesh.visible) r.rig.backX = x;
+      r.rig.backX += (x - r.rig.backX) * Math.min(1, dt * 10);
+      sign.set(r.rig.backX, 0, 0.4, r.down, r.fall - SIGN_AFTER_S);
+      mark.visible = true;
+      mark.position.set(r.rig.backX, 0.05, 0);
+      mark.material.uniforms.uLift.value = 3;
       return;
     }
 
     // Whoever was hit is seen reeling first, and blinks after that for as long as nothing can hurt it.
     body.group.visible = r.invuln <= 0 || r.invuln > REELS || Math.floor(r.invuln * 14) % 2 === 0;
     mark.visible = badge.group.visible = true;
-    const phase = sim.race.phase, moving = running(), px = r.x + r.sideX, pz = r.backZ;
-    at.x = px; at.y = r.y; at.z = pz;
-    at.up = Math.max(0, r.y - r.floor);
+    const g = r.rig, race = sim.race, phase = race.phase, moving = running(), px = r.x + r.sideX, pz = r.backZ;
+    if (g.drop > 0) {                              // back in the race: it falls in from above
+      g.dropV += 34 * dt;
+      g.drop -= g.dropV * dt;
+      if (g.drop <= 0) { g.drop = 0; body.on('land'); threeApp.world.fx.on('land', r); }
+    }
+    at.x = px; at.y = r.y + g.drop; at.z = pz;
+    at.up = Math.max(0, at.y - r.floor);
     at.vx = r.vx;
-    at.jumping = r.jumping;
+    at.jumping = r.jumping || g.drop > 0;
     at.slide = r.slide || 0;                      // seconds left of a slide under something
     at.jet = r.jet || 0;                          // seconds left in the air on a jet pack
-    at.vy = r.vy; at.down = 0; at.power = r.power;
+    at.vy = g.drop > 0 ? -g.dropV : r.vy; at.power = r.power;
     at.pace = moving ? 1 : 0;
-    at.rate = 0.75 + sim.race.speed * 0.022 * (moving ? 1 : 0.4);
+    at.rate = 0.75 + race.speed * 0.022 * (moving ? 1 : 0.4);
     at.mood = phase === 'count' || (phase === 'ready' && r.ready) ? 'ready' : '';
-    at.front = false;
+    at.front = at.sorry = false;
+    // They wait with their faces to the camera, and turn to the road one after the other
+    at.greet = phase === 'ready' || (phase === 'count' && race.distance < 1 && T.COUNT_S - race.count < TURN_S * (r.seat + 0.5));
     body.move(dt, at);
 
-    // The ring under a runner: its own colour, gold and wide in a Rush, sky blue while the magnet pulls.
-    const glow = r.power > 0 ? 2 : r.magnet ? 1 : 0;
-    if (glow !== r.rig.glow) {
-      r.rig.glow = glow;
-      mark.material.uniforms.uSide.value.set(glow === 2 ? GOLD : glow === 1 ? SKY : r.rig.color);
-    }
-    const size = glow === 2 ? 1.12 : 0.8;
-    mark.scale.x += (size - mark.scale.x) * Math.min(1, dt * 8);
+    // The ring under a runner is always its own colour, for that is how people find themselves; wider in a Rush.
+    mark.scale.x += ((r.power > 0 ? 1.12 : 0.8) - mark.scale.x) * Math.min(1, dt * 8);
     mark.scale.z = mark.scale.x;
     mark.position.set(px, r.floor + 0.05, pz);
     mark.material.uniforms.uLift.value = at.up;
-    badge.group.position.set(px, r.y + 2.95 + r.stack, pz + 0.2);
+    badge.group.position.set(px, at.y + 2.95, pz + 0.2);
     badge.set(r.lives, r.gems, r.letters, r.combo);
   }
 
@@ -626,7 +731,9 @@
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
       world.setScore(i, Math.min(T.MAX_SCORE, Math.round(r.score)));
-      world.setPlace(i, r.alive ? r.place : 0);
+      // At the end the order is the one that was settled: somebody who gave up may have been ahead in the race
+      const at = last && sim.won ? sim.won.indexOf(r.id) + 1 : r.place;
+      world.setPlace(i, r.alive && !sim.signRows[i].out ? at : 0);
     }
     if (last) world.setNote(race.phase === 'finale' ? 'Finish!' : 'Race over');
     else world.setSpeed(running() ? Math.round(race.speed * 4) : 0, Math.max(0, Math.round(race.length - race.distance)));
@@ -664,7 +771,8 @@
       loadThree().then(async THREE => {
         const kinds = await figures.load(THREE, cast);
         if (document.getElementById('rnStage') !== stage || !lastMsg) return;     // everybody left while it loaded
-        initThreeScene(THREE, stage, lastMsg, msg, cast, kinds, players);
+        const built = await initThreeScene(THREE, stage, msg, cast, kinds, players, share => { if (note) note.textContent = `Rolling out the night road… ${Math.round(share * 100)} %`; });
+        if (!built) return;
         note?.remove();
         startLoop();
         // One offer at a time: four at once made the phones' first seconds stutter.
@@ -692,8 +800,8 @@
     link.close();
     snd('stop');
     SH.stage3d.dispose(threeApp);
-    threeApp?.world.dispose();
-    for (const r of sim?.list || []) r.rig?.body.dispose();
+    threeApp?.world?.dispose();                    // not there yet when everybody left while it was built
+    for (const body of threeApp?.bodies || []) body.dispose();
     if (window.__runner) delete window.__runner;
     threeApp = null;
     sim = null;

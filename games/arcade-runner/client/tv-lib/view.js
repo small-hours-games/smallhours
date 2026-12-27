@@ -1,8 +1,10 @@
 // Midnight Runner: where the camera is.
-//   ready, count   it glides past the faces, round and up over the runners to behind them, and creeps closer until "Go!"
+//   ready          low in front of all runners, who have turned round to it; the street and the start gate behind them
+//   count          they turn to the road, and it rises straight up to where the race is seen from. It is there by "2"
+//                  (it always looks along the road: the city is only built to be seen that way)
 //   run            low and close behind; it swings along with the people in the race, sinks and widens with the speed
 //   finish         down beside the runners while they run out, as if time went slower
-//   podium         the best three, slowly from side to side
+//   podium         the runners on their steps, slowly from side to side
 // Whoever holds a phone must see all five lanes and what comes: every effect here is small, soft and short.
 // Nothing is made in update().
 (function () {
@@ -10,40 +12,22 @@
   // slow: at the start of the race; quick: at top speed
   const RUN = { y: 6.15, z: 9.6, fov: 57, quickY: -0.45, quickZ: -0.4, quickFov: 9, lookY: 0.9, lookZ: -23 };
   const MARK = { y: 5.0, z: 8.7, fov: 49, lookY: 1.5, lookZ: -14 };          // the last second before "Go!"
-  const PODIUM = { x: 0.9, y: 3.3, z: 8.8, lookY: 3.1, fov: 46 };
+  const PODIUM = { x: 0.9, y: 3.0, z: 10.6, lookX: 0, lookY: 3.0, fov: 46 };
+  const PODIUM4 = { ...PODIUM, x: 1.5, z: 11.6, lookX: 0.8, lookY: 3.2 };           // a fourth stands beside the steps
   const CEILING = 8.3;          // nothing hangs lower than 9.5 m over the road
-  const OPEN_S = 3.6;           // from the first picture; the shortest way to "Go!" takes 4.2 s
-  // The opening: second, place, where it looks, fov. First the face of whoever holds a phone (x counts from there), then all of
-  // them, then up and over. It looks down on them, for the city ends 14 m behind their backs: the upper edge must stay under that.
-  const OPENING = [
-    [0.0, 1.4, 3.8, -4.1, 0.0, 1.20, 0.2, 31],
-    [0.7, 0.9, 4.2, -4.8, 0.0, 1.05, 0.1, 31],
-    [1.55, 1.0, 6.6, -8.9, 0.0, 0.40, -1.0, 37],
-    [2.45, 5.2, 7.9, -1.2, 0.5, 0.9, -1.2, 55],
-    [2.95, 3.1, 7.3, 6.0, 0.3, 1.2, -7.0, 58],
-    [3.6, 0.0, RUN.y, RUN.z, 0.0, RUN.lookY, RUN.lookZ, RUN.fov],
-  ];
+  // Before the start: how far from the runners at least, and how much of the road's width each side of them needs
+  const WAIT = { y: 1.75, z: 7.8, fov: 38, lookY: 1.9, lookZ: -14, side: 1.75, nearer: 1.5 };
+  const RISE_S = 1.05;          // from the faces to behind the runners
 
   function create(THREE, camera) {
-    const base = new THREE.Vector3(0, RUN.y, RUN.z), look = new THREE.Vector3(0, RUN.lookY, RUN.lookZ), key = new Float32Array(7);
+    const base = new THREE.Vector3(0, RUN.y, RUN.z), look = new THREE.Vector3(0, RUN.lookY, RUN.lookZ);
     const punch = [0, 0], dip = [0, 0], sway = [0, 0];                         // springs: value, speed
-    let fov = RUN.fov, shake = 0, lead = 0, wasMid = 0, open = 0, opened = false, begun = false, side = 1, finaleAt = 0, podiumAt = 0, spread = 0;
+    let fov = RUN.fov, shake = 0, lead = 0, wasMid = 0, waited = 0, rise = 0, begun = false, resumed = false, wx = 0, wz = 0, side = 1, finaleAt = 0, podiumAt = 0, spread = 0;
 
     function spring(x, dt, stiff, damp) {
       for (let t = dt; t > 1e-6; t -= 0.012) { const h = t < 0.012 ? t : 0.012; x[1] += (-x[0] * stiff - x[1] * damp) * h; x[0] += x[1] * h; }
       return x[0];
     }
-    /** A smooth way through the places of the opening (Catmull-Rom, for times that are not evenly spread). */
-    function opening(t) {
-      let i = 0;
-      while (i < OPENING.length - 2 && t > OPENING[i + 1][0]) i++;
-      const a = OPENING[i], b = OPENING[i + 1], p = OPENING[i ? i - 1 : 0], n = OPENING[i + 2] || b, d = b[0] - a[0], u = Math.min(1, (t - a[0]) / d), u2 = u * u, u3 = u2 * u;
-      for (let k = 0; k < 7; k++) {
-        const ma = i ? (b[k + 1] - p[k + 1]) / (b[0] - p[0]) * d : (b[k + 1] - a[k + 1]) * 0.8, mb = n === b ? 0 : (n[k + 1] - a[k + 1]) / (n[0] - a[0]) * d;
-        key[k] = (2 * u3 - 3 * u2 + 1) * a[k + 1] + (u3 - 2 * u2 + u) * ma + (3 * u2 - 2 * u3) * b[k + 1] + (u3 - u2) * mb;
-      }
-    }
-
     return {
       CAMERA: RUN,
       on(what, r) {
@@ -98,22 +82,31 @@
         if (sim.podium) {
           podiumAt += dt;
           const a = Math.sin(podiumAt * 0.32) * 0.26 * Math.min(1, podiumAt / 3) * side;
-          x = PODIUM.x * Math.cos(a) + Math.sin(a) * PODIUM.z; z = PODIUM.z * Math.cos(a); y = PODIUM.y;
-          lx = 0; ly = PODIUM.lookY; lz = 0; want = PODIUM.fov; ease = Math.min(1, dt * 2.9);
+          const P = sim.standing > 3 ? PODIUM4 : PODIUM;
+          x = P.x * Math.cos(a) + Math.sin(a) * P.z; z = P.z * Math.cos(a); y = P.y;
+          lx = P.lookX; ly = P.lookY; lz = 0; want = P.fov; ease = Math.min(1, dt * 2.9);
         } else if (phase === 'finale' && sim.won) {
           if (!finaleAt) side = mid > 0.5 ? -1 : 1;
           finaleAt += dt;
           x = mid * 0.4 + side * (2.4 + finaleAt * 0.9); y = 2.5; z = 7.6 + spread; lx = mid * 0.8; ly = 1.75; lz = -3; want = 47; ease = Math.min(1, dt * 2.7);
           roll = -side * 0.03 * Math.min(1, finaleAt);
         } else if (phase === 'ready' || phase === 'count') {
-          if (!begun) { begun = true; opened = race.distance > 1 || sim.clock > 1; }       // a race picked up again starts behind them
-          if (!opened) {
-            open += dt;
-            opening(open);
-            const near = 1 - Math.min(1, Math.max(0, open - 0.7) / 0.85), hero = mid * near * near * (3 - 2 * near);
-            x = key[0] + hero; y = key[1]; z = key[2]; lx = key[3] + hero; ly = key[4]; lz = key[5]; want = key[6]; ease = 1;
-            roll = Math.sin(Math.min(1, open / OPEN_S) * Math.PI) * 0.035;
-            if (open >= OPEN_S) opened = true;
+          if (!begun) { begun = true; resumed = race.distance > 1 || sim.clock > 1; }       // a race picked up again starts behind them
+          if (!resumed) {
+            if (phase === 'ready') {
+              // Everybody is in the picture, from the first moment and as long as it lasts, whichever lanes they stand in
+              let lo = 9, hi = -9;
+              for (let i = 0; i < all.length; i++) if (all[i].alive) { lo = Math.min(lo, all[i].x); hi = Math.max(hi, all[i].x); }
+              if (lo > hi) lo = hi = 0;
+              const half = Math.tan(WAIT.fov * Math.PI / 360) * camera.aspect, far = Math.max(WAIT.z, ((hi - lo) / 2 + WAIT.side) / half + 0.6), k = waited ? Math.min(1, dt * 4) : 1;
+              wx += ((lo + hi) / 2 - wx) * k; wz += (far - wz) * k;
+              waited += dt;
+            } else rise += dt;
+            const near = Math.exp(-waited * 0.9) * WAIT.nearer, drift = Math.sin(waited * 0.35) * 0.55, u = Math.min(1, rise / RISE_S), k = u * u * (3 - 2 * u);
+            // It starts a little further away and glides in; then it goes slowly from side to side
+            const X = wx + drift, Z = wz + near;
+            x = X + (mid * 0.2 - X) * k; y = WAIT.y + (MARK.y - WAIT.y) * k; z = Z + (MARK.z - Z) * k;
+            lx = wx + drift * 0.3; lx += (mid * 0.14 - lx) * k; ly = WAIT.lookY + (MARK.lookY - WAIT.lookY) * k; lz = WAIT.lookZ; want = WAIT.fov + (MARK.fov - WAIT.fov) * k; ease = 1;
           } else if (phase === 'count' && race.count < 1.9) {
             x = mid * 0.2; y = MARK.y; z = MARK.z; ly = MARK.lookY; lz = MARK.lookZ; want = MARK.fov; ease = Math.min(1, dt * 2.0);
           }

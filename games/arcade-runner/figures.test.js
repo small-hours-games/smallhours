@@ -74,6 +74,29 @@ describe('the runners of Midnight Runner', () => {
     f.dispose();
   });
 
+  it('wait with their faces to the camera and turn to the road when the count begins', async () => {
+    const cast = [{ avatar: '\u{1F98A}', persona: null }], [kind] = await window.SH_RUNNER_FIGURES.load(THREE, cast);
+    const f = window.SH_RUNNER_FIGURES.create(THREE, cast[0], kind, '#ffffff'), turn = f.group.children[0].children[0];
+    const shown = () => { const out = []; f.group.traverseVisible(x => { if (x.isMesh) out.push(x); }); return out; };
+    for (let k = 0; k < 60; k++) f.move(1 / 60, at({ pace: 0, greet: true }));
+    expect(Math.abs(turn.rotation.y)).toBeLessThan(0.05);
+    f.on('ready');
+    for (let k = 0; k < 60; k++) f.move(1 / 60, at({ pace: 0, greet: true, mood: 'ready' }));
+    expect(Math.abs(turn.rotation.y)).toBeLessThan(0.05);
+    for (let k = 0; k < 60; k++) f.move(1 / 60, at({ pace: 0, mood: 'ready' }));
+    expect(turn.rotation.y).toBeCloseTo(Math.PI, 1);
+    // After "Go!" the light mesh takes over, and no frame does the work of many
+    const fine = shown()[0], moves = SH.characterMoves, real = moves.animate;
+    let most = 0, n = 0;
+    moves.animate = (...a) => { n += 1; return real(...a); };
+    f.on('go');
+    for (let k = 0; k < 60; k++) { n = 0; f.move(1 / 60, at()); most = Math.max(most, n); }
+    moves.animate = real;
+    expect(shown()).not.toContain(fine);
+    expect(most).toBeLessThanOrEqual(2);
+    f.dispose();
+  });
+
   /** How far up and down the picture of it reaches, without what gives way (tail, ears, antenna, arms). */
   function reach(f) {
     let mesh;
@@ -166,16 +189,37 @@ describe('the camera of Midnight Runner', () => {
       expect(f.at(0, 0, -60).y).toBeLessThan(0.6);
     }
   });
+  it('holds every runner in the picture from the first moment, and looks along the road all the time', () => {
+    for (const xs of [[0], [-2.2, 2.2], [-4.4, 4.4], [-2.2, 0, 2.2], [-4.4, -2.2, 2.2, 4.4], [2.2, 4.4]]) {
+      const f = film(xs.map(x => runner({ x })), 'ready'), ahead = new THREE.Vector3();
+      for (let t = 0; t < 15; t += 0.25) {
+        f.go(t ? 0.25 : 1 / 60, 0);
+        for (const x of xs) for (const [dx, y] of [[-0.9, 0], [0.9, 0], [-0.9, 2.6], [0.9, 2.6]]) {
+          const p = f.at(x + dx, y, 0);
+          expect(Math.abs(p.x), `${x} of ${xs}, ${t} s`).toBeLessThan(0.98);
+          expect(p.y).toBeLessThan(0.72);            // under the standings
+          expect(p.y).toBeGreaterThan(-0.9);
+        }
+        expect(f.camera.position.y).toBeLessThan(3); // eye to eye, not from above
+        expect(f.camera.getWorldDirection(ahead).z).toBeLessThan(-0.95);
+      }
+    }
+  });
   it('is behind the runners and still well before "Go!"', () => {
     const f = film([runner({ x: -4.4 }), runner({ x: 4.4 })], 'ready');
-    f.go(0.1, 0);
-    expect(f.camera.position.z).toBeLessThan(-3);          // their faces first
-    f.go(1.1, 0);
+    f.go(1.2, 0);
     f.sim.race.phase = 'count';
-    for (let t = 3; t > 0.5; t -= 1 / 60) { f.sim.race.count = t; f.go(1 / 60, 0); }
-    const z = f.camera.position.z;
+    let z = 0, y = 0;
+    for (let t = 3; t > 0.5; t -= 1 / 60) {
+      f.sim.race.count = t;
+      f.go(1 / 60, 0);
+      expect(Math.abs(f.camera.position.x)).toBeLessThan(1);          // straight up, not round them
+      if (t > 1.8) { z = f.camera.position.z; y = f.camera.position.y; }
+    }
     expect(z).toBeGreaterThan(8);
+    expect(y).toBeGreaterThan(4.5);
     f.go(0.2, 0);
     expect(Math.abs(f.camera.position.z - z)).toBeLessThan(0.4);
+    expect(Math.abs(f.camera.position.y - y)).toBeLessThan(0.4);
   });
 });
