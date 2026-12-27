@@ -13,7 +13,7 @@
 // The characters are public/js/character-3d.js. character-moves.js makes them run, stand and be glad; after it, and before
 // the picture is made, the layers in here turn some bones further: each has a weight 0..1 (W) that glides, so that any
 // pose can go over into any other. The light mesh runs the race, seen from behind and small; the fine one is there when
-// the camera is close: before "Go!" and for the winner. Without a character's file: the round figure from avatar-3d.js.
+// the camera is close: before "Go!" and on the podium. Without a character's file: the round figure from avatar-3d.js.
 //
 // How it hangs together: group (where the race puts it; leans about the feet) > pivot (turns about the hips: flips,
 // slides, flight) > turn (which way it looks, its size, squash) > the character.
@@ -29,7 +29,7 @@
   // A slide: how far across the lane it lies, radians; how high it may be (a beam hangs at 1.3 m), metres
   const ACROSS = 0.85, UNDER = 1.2;
   const FLY = 1.0;              // how far forward it lies in the air with a jet pack
-  const GREET_S = 2.6;          // the camera looks at the faces for this long: they wave
+  const GREET_S = 2.6;          // they wave for this long first, then they wait in their own ways
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (v, a, b) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -144,12 +144,12 @@
 
     // One pose for all frames: nothing is made while it runs.
     const pose = { dt: 0, side: 0, ahead: 0, rate: 1, mood: '', air: 0, crouch: 0, duck: 0, lookX: 0, lookY: 0, bump: 0, bumpX: 0, bumpZ: 0, world: false, variant: undefined };
-    const W = { slide: 0, jet: 0, rush: 0, rise: 0, tuck: 0, dive: 0, cheer: 0, hurry: 0, clap: 0, wait: 0, set: 0, word: 0, since: 0 };
+    const W = { slide: 0, jet: 0, rush: 0, rise: 0, tuck: 0, dive: 0, cheer: 0, hurry: 0, clap: 0, wait: 0, set: 0, word: 0, glad: 0, since: 0 };
     const roll = [0, 0], squash = [0, 0], tip = [0, 0];      // springs: value, speed
     const Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'XYZ');
     const flip = { on: false, how: 0, v0: JUMP_V, angle: 0 };
     const low = { y: 0.42, lie: 1.3, size: 0.94, thin: 0.86 };                          // how this one lies on the road; measured below
-    let body = near, air = 0, jolt = 0, joltX = 0, fallen = false, clock = 0, ran = false, jumps = 0, bounces = 0, wasUp = false, hop = 0, packSize = 0, rateWas = 0, slower = 0, burst = 0, lay = 1;
+    let body = near, air = 0, jolt = 0, joltX = 0, fallen = false, clock = 0, ran = false, jumps = 0, bounces = 0, wasUp = false, hop = 0, packSize = 0, rateWas = 0, slower = 0, burst = 0, lay = 1, greeted = false, along = false;
     // They do not all do the same thing at the same moment
     const seat = ((o.persona || o.avatar || '').length * 7 + (o.persona || o.avatar || 'x').charCodeAt(0)) % 5, own = seat * 0.37;
 
@@ -186,10 +186,17 @@
     }
     function add(name, x, y, z) { const b = body.bones[name]; if (b) { const r = b.rotation; r.set(r.x + x, r.y + y, r.z + z); } }
 
+    /** One arm up high, to whoever sits in front of the TV. */
+    function hello(w) {
+      const k = seat & 1;
+      arm(k, 0.25, 2.25 + Math.sin(clock * 13 + own * 9) * 0.32, 0.35, w);
+      arm(1 - k, -0.25, 0.55, 1.5, w * 0.8);
+      add('head', 0, 0, (k ? 1 : -1) * 0.14 * w);
+    }
     /** What a runner does at the line before the others are there. */
     function waiting(w) {
       const t = clock + own, part = Math.floor(t / 2.6) + seat, u = (t / 2.6) % 1, k = w * smooth(u, 0, 0.16) * (1 - smooth(u, 0.84, 1)), beat = Math.sin(t * 13);
-      switch (part % 4) {
+      switch (part % 5) {
         case 0:                                    // knees up on the spot
           hop = Math.max(hop, Math.abs(beat) * 0.09 * k);
           leg(0, Math.max(0, beat) * 1.35, Math.max(0, beat) * 1.6, 0.2, 0, k); leg(1, Math.max(0, -beat) * 1.35, Math.max(0, -beat) * 1.6, 0.2, 0, k);
@@ -207,6 +214,7 @@
           arm(0, Math.sin(t * 19) * 0.22, 0.25, 0.3, k); arm(1, Math.cos(t * 19) * 0.22, 0.25, 0.3, k);
           break;
         }
+        case 3: hello(k); break;
         default: {                                 // arms like a windmill
           const a = u * TAU * 2;
           arm(0, a, 0.25, 0.05, k); arm(1, a + Math.PI, 0.25, 0.05, k);
@@ -282,20 +290,22 @@
       }
     }
 
-    /** From one mesh to the other without a jump: the new one gets ready out of sight, in the middle of the same step. */
+    /** From one mesh to the other without a jump: the new one gets ready out of sight, in the middle of the same step.
+     *  At the start it has moved along since the count (`along`), so that "Go!" is a frame like any other. */
     function swap(to) {
       if (body === to) return;
       const was = body, dt = pose.dt, bump = pose.bump;
       if (was.life && !to.life) SH.characterMoves.animate(to, pose);
       to.life.phase = was.life.phase; to.life.clock = was.life.clock;
-      pose.dt = 1 / 30; pose.bump = 0;
-      for (let i = 0; i < 12; i++) SH.characterMoves.animate(to, pose);
+      pose.bump = 0;
+      if (!along) { pose.dt = 1 / 14; for (let i = 0; i < 5; i++) SH.characterMoves.animate(to, pose); }
       to.life.phase = was.life.phase;
       pose.dt = dt; pose.bump = bump;
       was.group.visible = false;
       to.group.visible = true;
       to.flash(0);
       body = to;
+      along = false;
     }
 
     function stopFlip() { flip.on = false; flip.angle = 0; }
@@ -353,6 +363,7 @@
       on(what, it) {
         if (what === 'lane') { if (air < 0.05 && W.slide < 0.3) hop = 0.20; }
         else if (what === 'go') burst = 1;
+        else if (what === 'ready') { W.glad = 1.4; hop = 0.20; }
         else if (what === 'land') { squash[1] -= 4.6 + (flip.on ? 1.5 : 0); }
         else if (what === 'word') W.word = 1.1;
         else if (what === 'power') W.word = 0.45;
@@ -363,10 +374,11 @@
        * m.x, y, z: where it stands; m.up: metres above what is under it; m.vx: speed to the side, m.vy upwards (race.js)
        * m.pace 0..1: standing to running; m.rate: speed of the steps; m.mood: 'ready' | 'win' | ''; m.jumping
        * m.slide, m.jet, m.power: seconds left of a slide, of flying, of a Rush
-       * m.front: it stands facing the camera, as the runners beside the winner do
+       * m.front: it stands facing the camera, as the runners beside the winner do; m.sorry: and hangs its head first
+       * m.greet: it waits for the race facing the camera, waves and warms up, and is glad once it is ready
        */
       move(dt, m) {
-        const won = m.mood === 'win', front = won || !!m.front, aside = front ? 0 : m.vx, vy = m.vy || 0;
+        const won = m.mood === 'win', front = won || !!m.front, greet = !front && !!m.greet, aside = front ? 0 : greet ? -m.vx : m.vx, vy = m.vy || 0;
         clock += dt;
         const sliding = !front && m.slide > 0.1 ? 1 : 0, flying = !front && m.jet > 0 ? 1 : 0, rushing = !front && m.power > 0 && m.pace > 0 ? 1 : 0, up = m.jumping && !flying;
         group.position.set(m.x, m.y, m.z);
@@ -383,10 +395,15 @@
         glide('tuck', turning && flip.angle > 0.35 && flip.angle < 5.3 ? 1 : 0, dt, 22, 14);
         glide('dive', up && vy < -1 && !turning && m.up > 0.5 ? smooth(-vy, 1, 6) : 0, dt, 14, 26);
         W.word = Math.max(0, W.word - dt);
+        W.glad = Math.max(0, W.glad - dt);
+        if (greet && m.mood === 'ready' && W.glad === 0 && (clock + own * 2) % 4.2 < dt) W.glad = 1.2;      // and again now and then
         // Past the line the road only gets slower, and before it only faster: that is how the end is known here.
         if (m.pace > 0 && m.rate < rateWas - 1e-5) slower += dt; else if (m.rate > rateWas) slower = 0;
         rateWas = m.rate;
-        glide('cheer', m.pace > 0 && (slower > 0.12 || W.word > 0) && !up ? 1 : 0, dt, 12, 8);
+        glide('cheer', (m.pace > 0 && (slower > 0.12 || W.word > 0) && !up) || (greet && W.glad > 0) ? 1 : 0, dt, 12, 8);
+        if (greet && W.cheer > 0.5 && !up) hop = Math.max(hop, Math.abs(Math.sin(clock * 9 + own)) * 0.1);
+        if (greeted && !greet) hop = 0.20;         // round to the road in one hop
+        greeted = greet;
         const idle = m.pace === 0 && !front && m.mood === '' ? 1 : 0;
         glide('hurry', m.z > 1.6 && m.pace > 0 ? 1 : 0, dt, 12, 4);
         burst = Math.max(0, burst - dt * 1.6);
@@ -398,7 +415,7 @@
           flip.angle = up ? Math.max(flip.angle, want) : flip.angle + dt * 16;         // a roof came early: it gets round quickly
           if (flip.angle >= TAU - 0.01) stopFlip();
         }
-        const a = flip.angle, bank = spring(roll, clamp(-aside * 0.30, -0.42, 0.42), dt, 190, 15), nose = spring(tip, 0, dt, 130, 12);
+        const a = flip.angle, bank = spring(roll, clamp(-(front ? 0 : m.vx) * 0.30, -0.42, 0.42), dt, 190, 15), nose = spring(tip, 0, dt, 130, 12);
         hop = Math.max(0, hop - dt * 0.85);
         const hopY = up ? 0 : Math.sin(clamp(hop / 0.20, 0, 1) * Math.PI) * 0.20;
         const s = clamp(spring(squash, 0, dt, 260, 15), -0.24, 0.22) * (1 - slide);
@@ -410,15 +427,15 @@
           lean - nose * 0.5 + low.lie * slide - FLY * jet - (flip.how === 1 ? 0 : a),
           (flip.how === 1 ? a : 0) + ACROSS * slide * lay,
           bank * (1 + jet * 1.1) + (flip.how === 2 ? Math.sin(a / 2) * 0.5 : 0) + 0.16 * slide * lay);
-        group.rotation.set(0, 0, front ? 0 : clamp(-aside * 0.07, -0.1, 0.1) * (1 - slide));
+        group.rotation.set(0, 0, front ? 0 : clamp(-m.vx * 0.07, -0.1, 0.1) * (1 - slide));
         const lying = size * (1 - (1 - low.size) * slide);
         turn.scale.set(lying * (1 - s * 0.55), lying * (1 + s), lying * (1 - s * 0.55) * (1 - (1 - low.thin) * slide));
 
         // The feet stay on the road when it is squashed or leans forward
         turn.position.y = -HIPS * (1 + s) * lying / size;
 
-        const face = front ? 0 : Math.PI - clamp(aside * 0.34, -0.42, 0.42) * (1 - jet);
-        turn.rotation.y += (face - turn.rotation.y) * Math.min(1, dt * (front ? 5 : 16));
+        const face = front || greet ? 0 : Math.PI - clamp(aside * 0.34, -0.42, 0.42) * (1 - jet);
+        turn.rotation.y += (face - turn.rotation.y) * Math.min(1, dt * (front ? 5 : m.pace > 0 ? 16 : 9));
 
         // --- The pack on its back pops out and in; the fire flickers
         packSize += ((flying ? 1 : 0) - packSize) * Math.min(1, dt * (flying ? 14 : 9));
@@ -447,26 +464,22 @@
         pose.lookX = 0;
         pose.lookY = clamp(-aside * 0.5, -0.8, 0.8) * steady;
         pose.world = won;                    // it turns round to the camera on its own feet
-        // Beside the winner: the second claps, the third is sorry for a while and claps then
-        const third = front && !won && m.x > 0, sorry = third && clock - (W.since || (W.since = clock)) < 4.5;
+        // Beside the winner: they clap, and the third is sorry for a while before that
+        const sorry = front && !won && !!m.sorry && clock - (W.since || (W.since = clock)) < 4.5;
         pose.mood = front && !won ? (sorry ? 'lose' : '') : m.mood === 'ready' ? '' : m.mood;
         pose.variant = sorry ? 0 : undefined;
         glide('clap', front && !won && !sorry ? 1 : 0, dt, 6, 8);
-        // In front of the camera at the start: a wave each, then the warm-up; on the mark when the count begins
-        glide('set', m.mood === 'ready' && !front && clock > GREET_S + own * 0.5 ? 1 : 0, dt, 7, 14);
+        // Facing the camera at the start: a wave each, then the warm-up; on the mark when the count begins
+        glide('set', m.mood === 'ready' && !front && !greet ? 1 : 0, dt, 7, 14);
         glide('wait', idle && clock > GREET_S ? 1 : 0, dt, 5, 12);
         pose.bump = jolt; pose.bumpX = -joltX; pose.bumpZ = joltX ? 0 : -1;
         jolt = 0;
         if (body.life && (slide > 0.1 || jet > 0.1)) body.life.fidgetIn = 5;        // no stretching on the way
         if (m.pace > 0 && body === near && burst < 0.75) swap(far);                    // the camera is behind them now
+        else if (body === near && !front && !greet && (ran || m.mood === 'ready')) { SH.characterMoves.animate(far, pose); along = true; }
         SH.characterMoves.animate(body, pose);
         layers(m, aside);
-        if (!ran && !front && clock < GREET_S + 0.4) {
-          const w = smooth(clock, 0.15 + own * 0.3, 0.5 + own * 0.3) * (1 - smooth(clock, GREET_S - 0.3, GREET_S + 0.2)), k = seat & 1;
-          arm(k, 0.25, 2.25 + Math.sin(clock * 13 + own * 9) * 0.32, 0.35, w);
-          arm(1 - k, -0.25, 0.55, 1.5, w * 0.8);
-          add('head', 0, 0, (k ? 1 : -1) * 0.14 * w);
-        }
+        if (greet && clock < GREET_S + 0.4) hello(smooth(clock, 0.15 + own * 0.3, 0.5 + own * 0.3) * (1 - smooth(clock, GREET_S - 0.3, GREET_S + 0.2)) * (1 - W.cheer));
         body.update();
       },
 
