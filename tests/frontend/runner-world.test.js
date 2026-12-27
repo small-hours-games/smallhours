@@ -84,34 +84,104 @@ function inventory(scene) {
   return { materials, geometries, objects };
 }
 
-describe('Runner: the picture', () => {
+/** The layers that draw the things on the road: one mesh for every look, halos and shadows. Each copy is a row of numbers (iPos, iRot, iFx). */
+const layers = scene => { const out = []; scene.traverse(o => { if (o.geometry?.attributes.iPos && o.geometry.attributes.iRot) out.push(o); }); return out; };
+/** Every copy that is really drawn now. body: the thing itself, not its shadow, halo or marks on the road. */
+function drawn(scene) {
+  const out = [];
+  for (const mesh of layers(scene)) {
+    const { iPos, iRot, iFx } = mesh.geometry.attributes, n = mesh.geometry.instanceCount;
+    expect(n).toBeLessThanOrEqual(iPos.count);
+    if (mesh.visible) for (let i = 0; i < n; i++) out.push({ mesh, body: !!iFx && mesh.renderOrder === 0, x: iPos.getX(i), z: iPos.getZ(i), size: iFx ? iRot.getW(i) * iFx.getX(i) : 1 });
+  }
+  return out;
+}
+const bodies = scene => drawn(scene).filter(c => c.body);
+const STILL = { dz: 0 };
+
+// Every test builds the whole city, which takes some seconds on a busy computer.
+describe('Runner: the picture', { timeout: LONG }, () => {
   it('has as many of each thing ready as a race puts on the road at once', () => {
     const { R, scene, things } = picture();
-    const before = inventory(scene).objects.size, taken = [];
+    const before = inventory(scene).objects.size, taken = [], wanted = [];
     for (const type in R.MOST) {
       expect(things.POOL[type], type).toBeGreaterThanOrEqual(R.MOST[type]);
-      for (let i = 0; i < R.MOST[type]; i++) { const m = things.take(item(R, type, i)); expect(m.visible, type).toBe(true); taken.push(m); }
+      for (let i = 0; i < R.MOST[type]; i++) {
+        const it0 = { ...item(R, type, i), id: 1 };       // one id, so one look: the most that one layer has to hold
+        it0.mesh = things.take(it0);
+        expect(it0.mesh.on, type).toBe(true);
+        taken.push(it0.mesh);
+        wanted.push(-1 - taken.length * 0.5);
+        things.place(it0, wanted.at(-1), 1, 1 / 60);
+        if (type === 'barrier' && i < 6) things.on('smash', { x: 0 }, it0);      // and as many tumble away meanwhile
+      }
     }
     expect(new Set(taken).size).toBe(taken.length);
+    things.update(0, STILL);
+    const at = bodies(scene).map(c => c.z);
+    expect(at.length).toBe(taken.length + 6);
+    for (const z of wanted) expect(at.some(q => Math.abs(q - z) < 0.001), `the thing at ${z}`).toBe(true);
     expect(inventory(scene).objects.size).toBe(before);
   });
 
   it('puts each thing where the race says, and takes it back', () => {
-    const { R, things } = picture();
+    const { R, scene, things } = picture();
+    things.update(0, STILL);
+    expect(drawn(scene)).toEqual([]);
     for (const type in R.MOST) {
       const it0 = item(R, type, 3);
+      const only = (z, x) => {                    // what the graphics chip is told: this one thing, there, in its full size
+        things.place(it0, z, 1, 1 / 60);
+        things.update(1 / 60, STILL);
+        const all = bodies(scene);
+        expect(all.length, type).toBe(1);
+        expect(all[0].x, type).toBeCloseTo(x);
+        expect(all[0].z, type).toBeCloseTo(z);
+        expect(all[0].size, type).toBeGreaterThan(0.8);
+      };
       it0.mesh = things.take(it0);
-      things.place(it0, -20, 1, 1 / 60);
-      expect(it0.mesh.position.x, type).toBeCloseTo(R.LANE_W);
-      expect(it0.mesh.position.z, type).toBeCloseTo(-20);
+      only(-20, R.LANE_W);
       it0.x = 0.5;                                // a slider, or a gem on its way to a magnet
-      things.place(it0, -10, 1, 1 / 60);
-      expect(it0.mesh.position.x, type).toBeCloseTo(0.5);
+      only(-10, 0.5);
       it0.active = false;
       things.place(it0, -9, 1, 1 / 60);
-      expect(it0.mesh.visible, type).toBe(false);
+      things.update(1 / 60, STILL);
+      expect(it0.mesh.on, type).toBe(false);
+      expect(drawn(scene), type).toEqual([]);     // its shadow, halo and marks on the road are gone too
+      it0.active = true;
+      only(-8, 0.5);
       things.give(type, it0.mesh);
-      expect(it0.mesh.visible, type).toBe(false);
+      things.update(1 / 60, STILL);
+      expect(it0.mesh.on, type).toBe(false);
+      expect(drawn(scene), type).toEqual([]);
+      expect(layers(scene).some(m => m.visible), type).toBe(false);
+    }
+  });
+
+  it('keeps the others in place when one of them is taken back', () => {
+    const { R, scene, things } = picture();
+    const items = Object.keys(R.MOST).flatMap((type, i) => (R.MOST[type] > 1 ? [item(R, type, i), item(R, type, i + 20)] : [item(R, type, i)]));
+    items.forEach((it0, i) => { it0.mesh = things.take(it0); it0.z = -2 - i; things.place(it0, it0.z, 1, 1 / 60); });
+    while (items.length) {
+      const [gone] = items.splice((items.length * 7) % 5 % items.length, 1);
+      things.give(gone.type, gone.mesh);
+      things.update(0, STILL);
+      expect(bodies(scene).map(c => c.z).sort((a, b) => a - b)).toEqual(items.map(q => q.z).sort((a, b) => a - b));
+    }
+  });
+
+  it('shows what was run into tumbling away, and then nothing of it', () => {
+    const { R, scene, things } = picture();
+    for (const what of ['stumble', 'hit', 'shieldBreak', 'smash']) {
+      const it0 = item(R, 'barrier');
+      it0.mesh = things.take(it0);
+      things.place(it0, -1, 1, 1 / 60);
+      things.on(what, { x: 0 }, it0);
+      things.give(it0.type, it0.mesh);
+      things.update(1 / 60, STILL);
+      expect(bodies(scene).length, what).toBe(1);
+      for (let i = 0; i < 90; i++) things.update(1 / 60, STILL);
+      expect(drawn(scene), what).toEqual([]);
     }
   });
 
@@ -135,7 +205,7 @@ describe('Runner: the picture', () => {
       expect(sim.clock).toBeGreaterThan(45);
       p.world.dispose();
     }
-  }, LONG);
+  });
 
   it('stays within what a TV can draw, all the way', () => {
     const p = picture();
@@ -164,19 +234,30 @@ describe('Runner: the picture', () => {
     expect(usual).toBeLessThanOrEqual(100);
     expect(most).toBeLessThanOrEqual(135);
     expect(triangles).toBeLessThan(105000);
-  }, LONG);
+  });
 
   it('shows everything hidden for the warm-up frame, and hides it again', () => {
     const { R, scene, world, things } = picture();
     const seen = () => { let n = 0; scene.traverseVisible(o => { if (o.isMesh) n += 1; }); return n; };
     world.warm(false);
-    const before = seen(), sample = Object.keys(R.MOST).map(type => { const m = things.take(item(R, type)); things.give(type, m); return m; });
+    const before = seen(), all = layers(scene);
+    expect(all.length).toBeGreaterThanOrEqual(Object.keys(R.MOST).length);
+    const hidden = () => { for (const m of all) { expect(m.visible).toBe(false); expect(m.geometry.instanceCount).toBe(0); } };
+    hidden();
     world.warm(true);
-    for (const m of sample) expect(m.visible).toBe(true);
+    // A layer without a single copy is not drawn, and its shader would be made during the race
+    for (const m of all) { expect(m.visible).toBe(true); expect(m.geometry.instanceCount).toBeGreaterThan(0); }
     expect(seen()).toBeGreaterThan(before);
     world.warm(false);
-    for (const m of sample) expect(m.visible).toBe(false);
+    hidden();
     expect(seen()).toBe(before);
+    // What stands on the road already is still there after it
+    const it0 = item(R, 'barrier');
+    it0.mesh = things.take(it0);
+    things.place(it0, -20, 1, 1 / 60);
+    world.warm(true);
+    world.warm(false);
+    expect(bodies(scene).map(c => c.z)).toEqual([-20]);
   });
 
   it('builds every part of the city, and only what is near is drawn', () => {

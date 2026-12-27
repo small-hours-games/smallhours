@@ -9,7 +9,7 @@
   const { ROOF, LANE_W } = window.SH_RUNNER_RACE;
   const POOL = { barrier: 16, truck: 18, ramp: 10, wall: 16, slider: 8, barrel: 12, trampoline: 8, gem: 72, letter: 6, beam: 12, tram: 4, power: 5, finish: 1 };
   const FLY = 6;                // so many can tumble away at once
-  const HALOS = 72, SHADOWS = 150, TWO_PI = Math.PI * 2;
+  const HALOS = 72, SHADOWS = 160, TWO_PI = Math.PI * 2;
   const TALL = { wall: 1, beam: 1, tram: 1 };
   const FAR = 118;              // further out the haze has all of it
 
@@ -159,7 +159,7 @@
       on(what, r, it) {
         if (!it) return;
         if (what === 'smash') kick(it, r, true);
-        else if (what === 'hit' || what === 'shieldBreak') kick(it, r, false);
+        else if (what === 'hit' || what === 'shieldBreak' || what === 'stumble') kick(it, r, false);
         else if (what === 'bounce' && it.mesh) it.mesh.hit = 1;
       },
       update(dt, sim) {
@@ -169,7 +169,10 @@
           if (f.fly <= 0) continue;
           f.fly -= dt; f.vy -= 26 * dt;
           f.x += f.vx * dt; f.y += f.vy * dt; f.z += (f.vz + sim.dz / Math.max(dt, 0.001) * 0.35) * dt;
-          f.rx -= f.spin * dt; f.rz -= Math.sign(f.vx) * f.spin * 0.5 * dt;
+          // Things have no back (nobody sees it on the road), so what flies cartwheels with its face to the camera. A barrel is whole.
+          if (f.look.turns) f.rx -= f.spin * dt;
+          else f.rx = -0.3 * Math.min(1, (f.from += dt) * 5);
+          f.rz -= Math.sign(f.vx) * f.spin * (f.look.turns ? 0.5 : 0.8) * dt;
           f.size = Math.min(1, Math.max(0.01, f.fly * 3));
         }
         send();

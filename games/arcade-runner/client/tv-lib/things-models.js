@@ -335,7 +335,7 @@
       for (const [y, off] of [[Y + 0.06, 0], [Y + 2.42, 1]]) for (let r = 0; r < 2; r++) for (let i = 0; i < n; i++) { const x = -H + i * s, a = y + r * 0.31; m.poly([[x, a, 0.27], [x + s, a, 0.27], [x + s, a + 0.31, 0.27], [x, a + 0.31, 0.27]], (i + r + off) % 2 ? '#ffffff' : '#101024', { n: [0, 0, 1], glow: 0.4 }); }
       m.text('FINISH', 1.22, 0, Y + 0.95, 0.27, '#ff9d1f', { glow: 0.95, t: 0.15, d: 0.2, face: '#ffe45c' });
       // The sun comes up behind the banner
-      m.slab([[-2.1, 0], ...arc(0, 0, 1.75, 1.75, 0, 180, 14).reverse().reverse(), [-1.75, 0]].slice(1), 0.2, 0, Y + 3.1, -0.05, '#ffb327', { glow: 0.95, face: '#ffd84a' });
+      m.slab([[-2.1, 0], ...arc(0, 0, 1.75, 1.75, 0, 180, 14), [-1.75, 0]].slice(1), 0.2, 0, Y + 3.1, -0.05, '#ffb327', { glow: 0.95, face: '#ffd84a' });
       for (let i = 0; i < 9; i++) { const a = (i + 0.5) / 9 * Math.PI, w = 0.09, p = (r, d) => [Math.cos(a + d) * r, Y + 3.1 + Math.sin(a + d) * r, 0]; m.code(CODE.CHASE, i / 9).poly([p(1.95, -w), p(1.95, w), p(2.75, w * 0.3), p(2.75, -w * 0.3)], '#ffe27a', { n: [0, 0, 1], glow: 1 }); }
       m.code(0);
     })];
