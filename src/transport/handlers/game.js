@@ -111,6 +111,22 @@ export async function startGameInRoom(room, gameType, config, ctx) {
 export function handleGameAction(ws, meta, room, msg, ctx) {
   const { send } = ctx;
 
+  // A game may name actions that only the shared screen reports (manifest hostActions):
+  // its TV runs the simulation and tells the engine how it went. A display may send
+  // those and nothing else; a phone may send anything but those.
+  const hostActions = room.game?.definition?.hostActions;
+  const isHostAction = Array.isArray(hostActions) && !!msg.action && hostActions.includes(msg.action.type);
+  if (meta.role === 'host') {
+    if (!room.game) return; // a repeated report after the end
+    if (!isHostAction) {
+      send(ws, { type: 'ERROR', message: 'Displays cannot perform this action' });
+      return;
+    }
+    const { moveId: _moveId, playerId: _playerId, ...hostAction } = msg.action;
+    applyGameAction(room, { ...hostAction, playerId: null }, ctx);
+    return;
+  }
+
   if (!meta.playerId) {
     send(ws, { type: 'ERROR', message: 'Not joined yet' });
     return;
@@ -129,6 +145,12 @@ export function handleGameAction(ws, meta, room, msg, ctx) {
   // The server's own clock sends this one; a phone must not cut a phase short.
   if (msg.action.type === 'timerExpired') {
     send(ws, { type: 'ERROR', message: 'Unknown action: timerExpired' });
+    return;
+  }
+
+  // Only the shared screen may report these.
+  if (isHostAction) {
+    send(ws, { type: 'ERROR', message: `Unknown action: ${msg.action.type}` });
     return;
   }
 

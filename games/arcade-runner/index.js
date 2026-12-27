@@ -17,6 +17,8 @@ export default function defineGame() {
     soloBlurb: 'Solo vs AI • Race the synthwave cosmos and outlast the bots!',
     music: true,
     roundCountdown: false,
+    // The TV runs the race, so only the TV may say how it ended.
+    hostActions: ['reportRaceEnd'],
     // TV 60 FPS runner simulation drives AI rivals; engine bot hook stays idle.
     ai: { default: 1, max: 3, choose: () => null },
   };

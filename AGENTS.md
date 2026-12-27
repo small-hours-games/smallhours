@@ -80,6 +80,7 @@ export default {
 - Clients connect to `/ws/host/:code` or `/ws/player/:code`.
 - Actions use `{ type: 'GAME_ACTION', action: { type: '<action-name>', ...payload } }`.
 - Treat socket identity as authoritative; inspect existing authorization and validation before adding handlers.
+- A game whose TV runs the simulation lists the actions only the shared screen may report in its manifest as `hostActions` (Runner: `reportRaceEnd`). `handleGameAction` lets a host socket send those and nothing else, and refuses them from phones.
 - Preserve private information in per-player views: hands, answers, and hidden roles must only reach their intended viewers. Host/TV sockets get `getHostView` (`src/transport/host-view.js`): a game's optional `hostView(state)`, or the first player's view minus `my*` and `isMyTurn` and the manifest's `privateKeys`. Name new private fields `my*` or list them in the manifest as `privateKeys`.
 - Keep game scores, session scores, and the shared scoreboard consistent. Inspect the scoreboard tests when changing result shapes.
 - No player has a special role. A vote means "ready": the winner starts 5 s after every connected player has voted, or 30 s after more than half have (`src/transport/auto-start.js`); ties are drawn at random. Pot rooms have no majority rule: every paid player (at least 4) taps Ready. After anything that changes players or votes, call `updateLobby(room, ctx)` instead of broadcasting `LOBBY_UPDATE` yourself.

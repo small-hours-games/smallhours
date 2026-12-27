@@ -219,16 +219,11 @@
     sendResult();
   }
 
-  /** The result reaches the server through a phone, which may be asleep: try them in turn until it is in. */
+  /** The TV tells the server itself (manifest hostActions), and again until the finished state comes back. */
   function sendResult() {
-    const people = (lastMsg?.players || []).filter(id => !String(id).startsWith('bot_'));
     sim.resultTimer = RESULT_RETRY_S;
-    if (!people.length) return;
-    send({
-      type: 'RTC_SIGNAL',
-      toPlayerId: people[sim.resultTries++ % people.length],
-      signal: { rnEnd: sim.result },
-    });
+    sim.resultTries++;
+    send({ type: 'GAME_ACTION', action: { type: 'reportRaceEnd', ...sim.result } });
   }
 
   const racing = () => sim.race.phase === 'run' || sim.race.phase === 'over';

@@ -1042,6 +1042,27 @@ describe('ws-adapter - the last TV leaving closes the room', () => {
     for (const ws of phones) expect(ws.close).toHaveBeenCalledWith(4004, 'The TV closed the room');
   });
 
+  it('lets the TV end a Runner race itself, and refuses the same report from a phone', async () => {
+    const env = makeEnv();
+    const tv = connectTv(env);
+    const phones = [connectPlayer(env, 'Ada'), connectPlayer(env, 'Bo')];
+    await startByVote(env, phones, 'runner');
+    expect(env.room.game.state.phase).toBe('playing');
+    const ids = phones.map(getPlayerId);
+    const report = winnerId => JSON.stringify({ type: 'GAME_ACTION', action: { type: 'reportRaceEnd', winnerId, scores: { [ids[0]]: 300, [ids[1]]: 900 }, stats: {} } });
+
+    phones[0].emit('message', report(ids[0]));
+    expect(env.room.game.state.phase).toBe('playing');
+    expect(phones[0]._sent.at(-1)).toMatchObject({ type: 'ERROR', message: 'Unknown action: reportRaceEnd' });
+
+    tv.emit('message', report(ids[1]));
+    expect(env.room.game).toBeNull();
+    const over = phones[1]._sent.filter(m => m.type === 'GAME_STATE' || m.type === 'GAME_OVER').at(-1);
+    expect(over.winner).toBe(ids[1]);
+    tv.emit('message', report(ids[1]));
+    expect(types(tv).filter(t => t === 'ERROR')).toEqual([]);
+  });
+
   it('keeps the room when the TV comes back in time, and counts from zero the next time', async () => {
     const env = makeEnv();
     const phone = connectPlayer(env, 'Ada');

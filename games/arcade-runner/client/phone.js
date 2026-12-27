@@ -238,10 +238,6 @@
     onRtcSignal(msg) {
       const sig = msg.signal;
       if (!sig) return;
-      if (sig.rnEnd) {
-        send({ type: 'GAME_ACTION', action: { type: 'reportRaceEnd', ...sig.rnEnd } });
-        return;
-      }
       if (sig.rnTv) { fromTv(sig.rnTv); return; }
       link.signal(sig);
     },
