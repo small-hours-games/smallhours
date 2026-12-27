@@ -1,5 +1,5 @@
 // Midnight Runner: the gates over the road. One where the race starts and one where each district begins, made for the
-// district it opens, with its name and the hour; and a light banner at a quarter, half and three quarters of the way.
+// district it opens, with its name and the hour the race clock shows when it is passed; and a light banner at a quarter, half and three quarters of the way.
 //
 // A gate is two meshes: the building (coloured per corner, bulbs that run) and its sign (one picture for all signs).
 // Nothing over the road is lower than 9.5 m. The shoulders are wide and tall: behind them one district turns into the next.
@@ -9,10 +9,10 @@
   const W = 1024, H = 1024, SIGN = 232, FLAG = 96;         // the picture with all signs: four of 1024 x 232, three banners below
   const SIGN_W = 11.4, SIGN_H = SIGN_W * SIGN / W;         // metres
   const NAMES = [
-    { id: 'market', text: 'Night Market', time: '00:00', a: '#38206a', b: '#1a1140', face: '#fff0cf', deep: '#b4472f', rim: '#ffc46a', clock: '#facc15' },
-    { id: 'harbour', text: 'Harbour', time: '02:00', a: '#0d4a72', b: '#082a4c', face: '#f2fbff', deep: '#14709c', rim: '#6fd8ff', clock: '#facc15' },
-    { id: 'skyway', text: 'Skyway', time: '03:30', a: '#4a2f8f', b: '#22164f', face: '#ffffff', deep: '#7c4fd6', rim: '#c3a6ff', clock: '#ffb0c8' },
-    { id: 'sunrise', text: 'Sunrise Park', time: '05:00', a: '#a43f6c', b: '#6a2a5c', face: '#fffaf0', deep: '#d9583f', rim: '#ffe08a', clock: '#ffe08a' },
+    { id: 'market', text: 'Night Market', a: '#38206a', b: '#1a1140', face: '#fff0cf', deep: '#b4472f', rim: '#ffc46a', clock: '#facc15' },
+    { id: 'harbour', text: 'Harbour', a: '#0d4a72', b: '#082a4c', face: '#f2fbff', deep: '#14709c', rim: '#6fd8ff', clock: '#facc15' },
+    { id: 'skyway', text: 'Skyway', a: '#4a2f8f', b: '#22164f', face: '#ffffff', deep: '#7c4fd6', rim: '#c3a6ff', clock: '#ffb0c8' },
+    { id: 'sunrise', text: 'Sunrise Park', a: '#a43f6c', b: '#6a2a5c', face: '#fffaf0', deep: '#d9583f', rim: '#ffe08a', clock: '#ffe08a' },
   ];
   const FLAGS = [{ share: 0.25, text: '25%', c: '#38bdf8' }, { share: 0.5, text: 'Halfway', c: '#a78bfa' }, { share: 0.75, text: '75%', c: '#fb7185' }];
 
@@ -27,6 +27,16 @@
     }`;
   const FRAG = 'varying mediump vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0); }';
 
+  /** The race clock at a place on the road, in whole minutes after midnight: the kit's own sum, so that gate and clock agree in a race of any length. */
+  function minutesAt(kit, at) {
+    const now = kit.hour;
+    kit.setTime(at / kit.length);
+    const m = Math.floor(kit.clock);
+    kit.setTime(now);
+    return m;
+  }
+  const digits = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
   /** A few more bodies for the workshop in 0-kit.js. */
   function tools(THREE, kit, s) {
     const V = THREE.Vector3, up = new V(0, 1, 0), m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new V(1, 1, 1);
@@ -37,6 +47,34 @@
       /** A window with a round top */
       arch(x, y, z, w, h, color, o) { const p = new THREE.Shape(); p.moveTo(-w / 2, 0); p.lineTo(w / 2, 0); p.lineTo(w / 2, h - w / 2); p.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); put(new THREE.ShapeGeometry(p, 4).translate(x, y, z), color, o); },
       disc(x, y, z, r, color, o = {}) { put(new THREE.CircleGeometry(r, o.sides || 24, o.from || 0, o.arc || Math.PI * 2).translate(x, y, z), color, o); },
+      /** A plate that looks towards the road. k: the side it stands on (-1 left, 1 right) */
+      side(k, x, y, z, w, h, color, o) { const a = z - k * w / 2, b = z + k * w / 2; s.quad([[x, y, a], [x, y, b], [x, y + h, a], [x, y + h, b]], color, o); },
+      /** A star with five points and a raised middle */
+      star(x, y, z, r, color, o) {
+        const P = [], p = i => { const a = i * Math.PI / 5, l = i & 1 ? r * 0.45 : r; return [x + Math.sin(a) * l, y + Math.cos(a) * l, z]; };
+        for (let i = 0; i < 10; i++) P.push(x, y, z + r * 0.3, ...p(i + 1), ...p(i));
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+        put(g, color, o);
+      },
+      /** A tower of the old skyscraper days: three steps, light ribs, rows of windows to the front and to the road, a lamp on its needle */
+      tower(k, x, z, w, h, color, light, seed) {
+        const pale = '#d9d2ff', front = d => z + d / 2;
+        let y = 0;
+        [[1, 0.6], [0.72, 0.25], [0.44, 0.15]].forEach(([wide, tall], step) => {
+          const a = w * wide, b = h * tall, n = step === 2 ? 1 : 3 - step, rows = Math.max(1, Math.floor(b / Math.max(1.15, w * 0.42))), high = b / rows;
+          s.box(a, b, a, x, y, z, color, { top: pale, shade: step ? 0.05 : 0.25 });
+          for (let i = 0; i <= n; i++) t.pane(x + (i / n - 0.5) * (a - 0.13), y, front(a) + 0.05, 0.13, b, light, { shade: 0.15 });
+          s.box(a + 0.16, 0.13, a + 0.16, x, y + b - 0.06, z, light, { glow: 0.5 });
+          for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) {
+            const lamp = (r * 7 + i * 5 + r * i * 3 + seed + step) % 5, on = lamp < (w > 3 ? 2 : 3), o = { glow: on ? 0.85 : 0.2 }, c = on ? (lamp ? '#ffd79a' : '#ffc08a') : '#6f86d8', at = ((i + 0.5) / n - 0.5) * (a - 0.1);
+            t.pane(x + at, y + r * high + high * 0.24, front(a) + 0.03, a / n * 0.54, high * 0.5, c, o);
+            t.side(k, x - k * (a / 2 + 0.02), y + r * high + high * 0.24, z + at, a / n * 0.54, high * 0.5, c, o);
+          }
+          y += b;
+        });
+        s.cyl(w * 0.2, 0.03, w * 0.95, x, y, z, light, { sides: 6, shade: 0 }); s.ball(0.17, x, y + w * 0.95, z, '#ff8fae', { glow: 1, detail: 0 });
+      },
       hoop(x, y, z, r0, r1, color, o = {}) { put(new THREE.RingGeometry(r0, r1, o.sides || 24, 1, o.from || 0, o.arc || Math.PI * 2).translate(x, y, z), color, o); },
       /** A bar from a to b */
       bar(a, b, w, color, o = {}) {
@@ -73,7 +111,8 @@
         for (let i = 0; i < n; i++) { const [x, y] = f(n > 1 ? i / (n - 1) : 0); s.row(1 + i % 4); put(new THREE.OctahedronGeometry(r, 0).translate(x, y, z), color, { glow: 1 }); }
         s.row(0);
       },
-      clock(x, y, z, r, hour, minute, face, ink, rim) {
+      /** at: minutes after midnight */
+      clock(x, y, z, r, at, face, ink, rim) {
         t.disc(x, y, z, r * 1.16, rim, { shade: 0.1, sides: 28 });
         t.disc(x, y, z + 0.06, r, face, { glow: 0.92, sides: 28 });
         const ray = (turn, r0, r1, w, dz) => {
@@ -81,7 +120,7 @@
           s.quad([at(-w, r0), at(w, r0), at(-w, r1), at(w, r1)], ink, { flat: true, glow: 0.3 });
         };
         for (let i = 0; i < 12; i++) ray(i / 12 * Math.PI * 2, r * 0.78, r * 0.92, i % 3 ? r * 0.025 : r * 0.055, 0.1);
-        const mt = minute / 60 * Math.PI * 2, ht = (hour + minute / 60) / 12 * Math.PI * 2;
+        const mt = at / 60 * Math.PI * 2, ht = at / 720 * Math.PI * 2;
         ray(ht, -r * 0.1, r * 0.5, r * 0.075, 0.14); ray(mt, -r * 0.1, r * 0.74, r * 0.045, 0.18);
         t.disc(x, y, z + 0.2, r * 0.1, ink, { glow: 0.3, sides: 8 });
       },
@@ -105,10 +144,10 @@
     return t;
   }
 
-  // --- The four gates. Each returns the height of the sign's lower edge.
+  // --- The four gates. at: the race clock there, in minutes. Each returns the height of the sign's lower edge.
   const GATES = {
-    // Two brick towers of the old town, an iron arch full of bulbs, the market's clock at midnight and the moon
-    market(s, t) {
+    // Two brick towers of the old town, an iron arch full of bulbs, the market's clock and the moon
+    market(s, t, kit, at) {
       const brick = '#b9604a', stone = '#e6d3bd', tile = '#2f8a8c', iron = '#33466e';
       for (const k of [-1, 1]) {
         const x = k * 8.6;
@@ -140,13 +179,13 @@
       t.band(k => { const [x, h] = arch(k), a = Math.PI * (1 - k); return [x, h, Math.cos(a) * 7.55, 12.2 + Math.sin(a) * 3.65]; }, 18, 0.1, 0.6, iron);
       t.bulbs(k => { const a = Math.PI * (0.96 - k * 0.92); return [Math.cos(a) * 7.28, 12.2 + Math.sin(a) * 3.38]; }, 23, 0.24, 0.17, '#ffd98a');
       for (const k of [-1, 1]) for (let i = 1; i < 4; i++) { const x = k * (1.6 + i * 1.25); t.bar([x, 12.6, -0.2], [x, 12.1 + 3.1 * Math.sqrt(1 - x * x / 49), -0.2], 0.12, iron); }
-      t.clock(0, 14.7, 0.3, 1.55, 12, 0, '#fff2cf', '#2a1f45', '#e2a94c');
+      t.clock(0, 14.7, 0.3, 1.55, at, '#fff2cf', '#2a1f45', '#e2a94c');
       moon(t, 0, 17.9, 0.2, 1.25);
       t.threshold('#9a8a94', '#ffc977');
       return y;
     },
     // The bridge to the harbour: two steel pylons with cables, a ship's wheel around the clock; a lighthouse, and containers
-    harbour(s, t) {
+    harbour(s, t, kit, at) {
       const steel = '#5fa9c0', light = '#d2eef2', dark = '#2f6482';
       for (const k of [-1, 1]) {
         const x = k * 8.3;
@@ -183,41 +222,55 @@
       t.bulbs(k => [-6.8 + k * 13.6, 16.05], 14, -0.6, 0.17, '#d8f4ff');
       for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; t.bar([Math.cos(a) * 1.5, 15.4 + Math.sin(a) * 1.5, 0], [Math.cos(a) * 2.65, 15.4 + Math.sin(a) * 2.65, 0], 0.26, '#d8a36a'); }
       t.hoop(0, 15.4, 0.16, 1.7, 2.12, '#c08450', { shade: 0.2, sides: 24 });
-      t.clock(0, 15.4, 0.12, 1.5, 2, 0, '#e8faff', '#123a5a', '#e8c48a');
+      t.clock(0, 15.4, 0.12, 1.5, at, '#e8faff', '#123a5a', '#e8c48a');
       t.threshold('#8fa6b6', '#6fd8ff');
       return y;
     },
-    // Out through a crescent moon as high as a house, between glass towers
-    skyway(s, t) {
+    // Out through a crescent moon as high as a house, set with bulbs and stars, between the stations of the sky road and their towers
+    skyway(s, t, kit, now) {
       const y = 9.75, R = 12.4, CY = 2.2, from = -0.2, to = Math.PI + 0.2, at = k => to - (to - from) * k;
       // The moon: thin on the right, full on the left and above
-      const ring = add => k => { const a = at(k), full = 0.55 + 3.5 * Math.max(0, Math.sin((a - from) / (to - from) * Math.PI * 0.96 + 0.05)) ** 1.4 * (0.62 + 0.38 * (1 - k)); return [Math.cos(a) * (R + add), CY + Math.sin(a) * (R + add), Math.cos(a) * (R + full), CY + Math.sin(a) * (R + full)]; };
-      t.band(ring(0.24), 40, 0, 1.8, '#ffe3a0', { glow: 0.72, top: '#fff4d2' });
-      const thin = (r, w, z, c) => t.band(k => { const a = at(k), x = Math.cos(a), h = Math.sin(a); return [x * r, CY + h * r, x * (r + w), CY + h * (r + w)]; }, 40, z, 1.6, c, { glow: 1, open: true });
-      thin(R - 0.02, 0.26, 0.12, '#b58bff');
-      for (const [a, d, r] of [[1.15, 1.7, 0.62], [1.62, 1.9, 0.85], [2.1, 1.75, 0.6], [2.5, 1.5, 0.45], [1.88, 0.95, 0.34], [1.36, 0.9, 0.3]]) t.disc(Math.cos(a) * (R + d), CY + Math.sin(a) * (R + d), 0.03, r, '#f3c77e', { glow: 0.72, sides: 14 });
+      const deep = (a, k) => 0.55 + 3.5 * Math.max(0, Math.sin((a - from) / (to - from) * Math.PI * 0.96 + 0.05)) ** 1.4 * (0.62 + 0.38 * (1 - k));
+      const ring = (r0, r1) => k => { const a = at(k), full = deep(a, k), x = Math.cos(a), h = Math.sin(a), p = R + r0(full), q = R + r1(full); return [x * p, CY + h * p, x * q, CY + h * q]; };
+      t.band(ring(() => 0, f => f - 0.2), 40, 0, 1.8, '#ffe3a0', { glow: 0.72 });
+      t.band(ring(f => f - 0.3, f => f), 40, 0.14, 2, '#fff6dc', { glow: 0.95 });
+      t.band(ring(() => -0.03, () => 0), 40, 0, 1.8, '#8a68e0', { glow: 0.45, open: true });      // its inner side, calmer than its edge
+      t.band(ring(() => -0.05, () => 0.52), 40, 0.22, 0.22, '#9a6cf2', { glow: 0.9 });
+      t.bulbs(k => { const a = to - 0.42 - (to - from - 0.84) * k; return [Math.cos(a) * (R + 0.24), CY + Math.sin(a) * (R + 0.24)]; }, 35, 0.32, 0.17, '#f0dcff');
+      for (const [a, d, r] of [[1.12, 1.75, 0.55], [2.12, 2.1, 0.7], [2.5, 1.7, 0.45], [1.92, 1.25, 0.32], [1.3, 1.4, 0.3], [0.85, 1.5, 0.34], [2.32, 1.15, 0.26]]) {
+        const x = Math.cos(a) * (R + d), h = CY + Math.sin(a) * (R + d);
+        t.disc(x, h, 0.03, r, '#dfa95f', { glow: 0.72, sides: 14 }); t.disc(x + r * 0.1, h - r * 0.12, 0.05, r * 0.84, '#f6cd86', { glow: 0.72, sides: 14 });
+      }
+      t.clock(0, CY + R + 2.05, 0.2, 1.35, now, '#fff8e4', '#38206a', '#8d62e8');
       for (const k of [-1, 1]) {
-        // wings of glass from the kerb to the moon's foot
-        s.box(5.6, 2.2, 3, k * 9.2, 0, -1.2, '#6a63a4', { top: '#cfc4ff' });
-        for (let i = 0; i < 3; i++) { s.box(1.5, 2.1 + i * 1.2, 1.6, k * (7.5 + i * 1.75), 2.2, -1.2, '#5a78c8', { top: '#a9d4ff', shade: 0.25 }); t.pane(k * (7.5 + i * 1.75), 4.2 + i * 1.2, -0.36, 1.5, 0.12, '#bfe8ff', { glow: 1 }); }
-        t.pane(k * 9.2, 1.75, 0.34, 5.4, 0.14, '#ff9cc0', { glow: 1 });
-        // two towers, their windows in rows
-        for (const [w, h, x, z, c] of [[4.4, 15.5, 16.8, -3.4, '#5b60ac'], [3.6, 10.5, 20.4, -2, '#7a5aa6']]) {
-          s.box(w, h, 4, k * x, 0, z, c, { top: '#b9a8ff', shade: 0.2 }); s.box(w * 0.7, 1.5, 2.6, k * x, h, z, c, { top: '#b9a8ff' });
-          for (let i = 0; i < Math.floor(h / 1.5) - 1; i++) for (let j = 0; j < 3; j++) { const lamp = (i * 7 + j * 5 + (k > 0 ? 3 : 0)) % 4; t.pane(k * x + (j - 1) * w * 0.3, 1.1 + i * 1.5, z + 2.03, w * 0.23, 0.85, lamp ? '#8fb4ff' : '#ffd79a', { glow: lamp ? 0.3 : 0.85 }); }
-          for (const e of [-1, 1]) t.pane(k * x + e * w * 0.49, 0.4, z + 2.04, 0.12, h - 0.6, '#b58bff', { glow: 0.9 });
-          t.bar([k * x, h + 1.5, z], [k * x, h + 4.4, z], 0.14, '#cfc4ff'); s.ball(0.24, k * x, h + 4.5, z, '#ff8fae', { glow: 1, detail: 0 });
+        // The station from the kerb to the moon's foot: lit arches, a striped awning, light along its edge
+        s.box(5.9, 0.35, 3.4, k * 9.2, 0, -1.2, '#8f86c8', { top: '#d9d2ff' });
+        s.box(5.6, 2.5, 3, k * 9.2, 0.35, -1.2, '#6a5fb0', { shade: 0.2 });
+        s.box(5.9, 0.26, 3.4, k * 9.2, 2.85, -1.2, '#d9d2ff', { shade: 0.1 }); t.pane(k * 9.2, 2.91, 0.52, 5.8, 0.13, '#ff9cc0', { glow: 1 });
+        for (let i = 0; i < 4; i++) {
+          const x = k * 9.2 + (i - 1.5) * 1.36;
+          t.arch(x, 0.45, 0.32, 1.12, 1.6, '#d9d2ff', { shade: 0 }); t.arch(x, 0.45, 0.35, 0.9, 1.46, i & 1 ? '#ffcf8a' : '#ffbf7a', { glow: 0.88 });
+          t.pane(x, 0.45, 0.38, 0.07, 1.44, '#4a3f86'); t.pane(x, 1.2, 0.38, 0.9, 0.07, '#4a3f86');
+        }
+        for (let i = 0; i < 10; i++) { const x = k * 9.2 + (i - 4.5) * 0.56; s.quad([[x - 0.28, 2.12, 1.05], [x + 0.28, 2.12, 1.05], [x - 0.28, 2.66, 0.32], [x + 0.28, 2.66, 0.32]], i & 1 ? '#f4ecff' : '#9a6ff0'); }
+        for (const z of [-0.45, -1.95]) { t.side(k, k * 6.38, 0.6, z, 1.1, 1.75, '#d9d2ff', { shade: 0 }); t.side(k, k * 6.35, 0.7, z, 0.86, 1.55, '#ffbf7a', { glow: 0.8 }); t.side(k, k * 6.32, 0.7, z, 0.07, 1.55, '#4a3f86'); }
+        // On its roof three towers in steps, lower towards the road
+        t.tower(k, k * 7.45, -1.3, 1.45, 3, '#7a68c8', '#bfe0ff', 1); t.tower(k, k * 9.2, -1.4, 1.6, 5, '#5870c4', '#cfc4ff', k + 3); t.tower(k, k * 11, -1.6, 1.7, 7, '#8a5cae', '#ffc4dc', 2);
+        // The two high towers at the sides
+        for (const [w, h, x, z, c, l] of [[4.4, 19, 16.8, -3.6, '#5b60ac', '#c9bcff'], [3.6, 12.5, 21, -2.4, '#7a5aa6', '#ffc4dc']]) t.tower(k, k * x, z, w, h, c, l, k + 4);
+        // Stars on threads from the moon, outside the road
+        for (const [x, l, r, c] of [[6.75, 1.5, 0.52, '#fff0b0'], [8.15, 0.9, 0.36, '#ffc4dc'], [9.5, 1.5, 0.46, '#bfe8ff']]) {
+          const h = CY + Math.sqrt(R * R - x * x);
+          t.bar([k * x, h - l, -0.3], [k * x, h + 0.1, -0.3], 0.06, '#d8ccff', { glow: 0.5 }); t.star(k * x, h - l - r * 0.8, -0.3, r, c, { glow: 0.95, both: false });
         }
         for (const x of [3.2, 5]) t.bar([k * x, y + SIGN_H, -0.2], [k * x, CY + Math.sqrt(R * R - x * x) + 0.1, -0.5], 0.09, '#d8ccff');
-        t.pane(k * (SIGN_W / 2 + 0.18), y - 0.1, 0.28, 0.14, SIGN_H + 0.2, '#b58bff', { glow: 1 });
       }
-      t.frame(y, '#3a2f7a', null);
-      for (const h of [y - 0.2, y + SIGN_H + 0.06]) t.pane(0, h, 0.28, SIGN_W + 0.5, 0.14, '#b58bff', { glow: 1 });
+      t.frame(y, '#3a2f7a', '#f0dcff');
       t.threshold('#7a74a8', '#c3a6ff');
       return y;
     },
     // The park: pale columns, an arch of blossom, and the sun coming up behind the name with a clock's hands on it
-    sunrise(s, t, kit) {
+    sunrise(s, t, kit, at) {
       const stone = '#f3e3d3', rand = kit.rand(23), y = 9.8, pinks = ['#ffb3cc', '#ffcbdb', '#ff9fc0', '#ffe0e8'];
       const puff = (x, h, z, r, i) => s.ball(r, x, h, z, pinks[i % 4], { detail: 1, squash: 0.86, shade: 0.3 });
       // the sun
@@ -227,7 +280,7 @@
         s.quad([p(a + b * 0.8, 4.4), p(a - b * 0.8, 4.4), p(a + b * 0.5, l), p(a - b * 0.5, l)], i & 1 ? '#ffb27a' : '#ffd56a', { glow: 0.9, both: true });
       }
       const hand = (turn, l, w) => { const c = Math.cos(turn), k = Math.sin(turn), q = (a, b) => [k * b + c * a, 13.5 + c * b - k * a, -0.9]; s.quad([q(-w, -0.1), q(w, -0.1), q(-w * 0.7, l), q(w * 0.7, l)], '#c0503f', { flat: true, glow: 0.4 }); };
-      hand(0, 1.75, 0.09); hand(5 / 12 * Math.PI * 2, 1.1, 0.13); t.disc(0, 13.5, -0.86, 0.2, '#c0503f', { glow: 0.4, sides: 10 });
+      hand(at / 60 * Math.PI * 2, 1.75, 0.09); hand(at / 720 * Math.PI * 2, 1.1, 0.13); t.disc(0, 13.5, -0.86, 0.2, '#c0503f', { glow: 0.4, sides: 10 });
       for (const k of [-1, 1]) {
         for (const x of [7.1, 9.7]) {
           s.box(2, 1.1, 2.4, k * x, 0, -1.2, '#d6c2b6', { top: stone }); s.cyl(0.82, 0.68, 9.6, k * x, 1.1, -1.2, stone, { sides: 12, shade: 0.2 }); s.box(1.9, 0.55, 2.2, k * x, 10.7, -1.2, stone, { top: '#fff6ea', shade: 0.1 });
@@ -255,7 +308,7 @@
     t.band(k => { const a = 0.95 + (Math.PI * 2 - 2.5) * k + 0.15, b = Math.sin(k * Math.PI) * 0.62 * r; const c = Math.cos(a), d = Math.sin(a); return [x + c * (r - b), y + d * (r - b), x + c * r, y + d * r]; }, 16, z, 0.3, '#facc15', { glow: 0.95, both: true });
   }
 
-  function paintSigns(kit) {
+  function paintSigns(kit, times) {
     const round = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
     // Letters with a side to them, as if cut out of thick wood
     const word = (c, text, x, y, size, wide, face, deep) => {
@@ -276,7 +329,7 @@
         word(c, n.text, 366, y + SIGN / 2, 138, 610, n.face, n.deep);
         c.fillStyle = '#0b1230'; round(c, 706, y + 44, 278, SIGN - 88, 34); c.fill();
         c.strokeStyle = n.clock; c.lineWidth = 5; c.stroke();
-        word(c, n.time, 845, y + SIGN / 2 + 5, 104, 236, n.clock, '#0b1230');
+        word(c, digits(times[i]), 845, y + SIGN / 2 + 5, 104, 236, n.clock, '#0b1230');
       });
       FLAGS.forEach((f, i) => {
         const w = W / 3, x = i * w, y = SIGN * 4;
@@ -288,13 +341,15 @@
   }
 
   function create(THREE, kit) {
-    const material = kit.mat(VERT, FRAG), signs = kit.thingMat({ map: paintSigns(kit) }), list = [];
+    // Metre 8 is where the first gate stands: it says 00:00, when the race begins
+    const times = NAMES.map((n, i) => { const d = kit.districts.find(q => q.id === n.id); return i && d ? minutesAt(kit, d.from) : 0; });
+    const material = kit.mat(VERT, FRAG), signs = kit.thingMat({ map: paintSigns(kit, times) }), list = [];
     const plate = (w, h, y, u0, v0, u1, v1) => { const s = kit.shape(); s.quad([[-w / 2, y, 0.32], [w / 2, y, 0.32], [-w / 2, y + h, 0.32], [w / 2, y + h, 0.32]], '#ffffff', { glow: 1, uv: [u0, v0, u1, v1] }); return s.geometry(); };
     const add = (at, body, sign) => { const g = { at, body: kit.thing(body, { material, order: 1 }), sign: kit.thing(sign, { material: signs, order: 1 }) }; g.body.visible = g.sign.visible = false; list.push(g); };
     NAMES.forEach((n, i) => {
       const d = kit.districts.find(q => q.id === n.id), s = kit.shape();
       if (!d || d.from >= kit.length) return;
-      const y = GATES[n.id](s, tools(THREE, kit, s), kit);
+      const y = GATES[n.id](s, tools(THREE, kit, s), kit, times[i]);
       add(i ? d.from : 8, s.geometry(), plate(SIGN_W, SIGN_H, y, 0, 1 - (i + 1) * SIGN / H, 1, 1 - i * SIGN / H));
     });
     // The banners: two slim masts, a beam, the four colours of the brand
