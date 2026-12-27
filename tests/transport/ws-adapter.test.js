@@ -1063,6 +1063,54 @@ describe('ws-adapter - the last TV leaving closes the room', () => {
     expect(types(tv).filter(t => t === 'ERROR')).toEqual([]);
   });
 
+  it('ends a Runner race nobody reported, from the last checkpoint, after race time + 90 s', async () => {
+    const env = makeEnv();
+    const tv = connectTv(env);
+    const phones = [connectPlayer(env, 'Ada'), connectPlayer(env, 'Bo')];
+    await startByVote(env, phones, 'runner');
+    const ids = phones.map(getPlayerId);
+    expect(env.room.game.state.phaseDurations).toEqual({ playing: 170_000 });
+
+    // The TV's checkpoints do not push the deadline forward
+    await vi.advanceTimersByTimeAsync(100_000);
+    tv.emit('message', JSON.stringify({ type: 'GAME_ACTION', action: { type: 'raceProgress', seq: 1, distance: 900, scores: { [ids[0]]: 300, [ids[1]]: 900 }, stats: {} } }));
+    expect(env.room.game.state.progress).toEqual({ seq: 1, distance: 900 });
+    expect(phones[0]._sent.at(-1)).toMatchObject({ type: 'GAME_STATE', phase: 'playing', scores: { [ids[1]]: 900 } });
+    await vi.advanceTimersByTimeAsync(69_000);
+    expect(env.room.game.state.phase).toBe('playing');
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(env.room.game).toBeNull();
+    for (const phone of phones) {
+      const over = phone._sent.filter(m => m.type === 'GAME_STATE').at(-1);
+      expect(over).toMatchObject({ phase: 'finished', winner: ids[1], reason: 'timeout', ranking: [ids[1], ids[0]] });
+    }
+    expect(tv._sent.filter(m => m.type === 'GAME_STATE').at(-1)).toMatchObject({ phase: 'finished', winner: ids[1], reason: 'timeout' });
+    expect(types(tv).filter(t => t === 'ERROR')).toEqual([]);
+  });
+
+  it('leaves no Runner timer behind once the TV has reported the result', async () => {
+    const env = makeEnv();
+    const tv = connectTv(env);
+    const phones = [connectPlayer(env, 'Ada'), connectPlayer(env, 'Bo')];
+    await startByVote(env, phones, 'runner');
+    const ids = phones.map(getPlayerId);
+    await vi.advanceTimersByTimeAsync(80_000);
+    tv.emit('message', JSON.stringify({ type: 'GAME_ACTION', action: { type: 'reportRaceEnd', scores: { [ids[0]]: 4200, [ids[1]]: 3100 }, stats: {} } }));
+    expect(env.room.game).toBeNull();
+    expect(phones[1]._sent.filter(m => m.type === 'GAME_STATE').at(-1)).toMatchObject({ phase: 'finished', winner: ids[0], reason: 'line' });
+
+    const sentBefore = [tv, ...phones].map(ws => ws._sent.length);
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(env.room.game).toBeNull();
+    for (const ws of [tv, ...phones]) {
+      expect(ws._sent.filter(m => m.type === 'GAME_STATE' && m.reason === 'timeout')).toEqual([]);
+      expect(types(ws)).not.toContain('ERROR');
+    }
+    expect([tv, ...phones].map(ws => ws._sent.filter(m => m.type === 'GAME_STATE').length))
+      .toEqual([tv, ...phones].map((ws, i) => ws._sent.slice(0, sentBefore[i]).filter(m => m.type === 'GAME_STATE').length));
+  });
+
   it('keeps the room when the TV comes back in time, and counts from zero the next time', async () => {
     const env = makeEnv();
     const phone = connectPlayer(env, 'Ada');

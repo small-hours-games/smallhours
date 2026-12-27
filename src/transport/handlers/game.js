@@ -365,7 +365,6 @@ export function handleSurrender(ws, meta, room, _msg, ctx) {
 
   // 1v1 human game (no AI bots): award the win to the remaining human
   if (remainingHumanIds.length === 1 && botCount === 0) {
-    room.surrendered.clear();
     finishGame(room, {
       winner: remainingHumanIds[0],
       surrenderedBy: meta.playerId,

@@ -12,14 +12,14 @@ export default function defineGame() {
     theme: { color: '#f472b6' },
     min: 1,
     max: 4,
-    blurb: '1–4 players • Run on truck roofs, dodge walls, bump rivals & collect H-O-U-R-S!',
+    blurb: '1–4 players • Run on truck roofs, dodge walls, bump rivals, spell H-O-U-R-S and cross the line with the most points',
     tagline: 'swipe to dodge, raise to jump',
-    soloBlurb: 'Solo vs AI • Race the synthwave cosmos and outlast the bots!',
+    soloBlurb: 'Solo vs AI • Race the robots down the night road to the finish line',
     music: true,
     roundCountdown: false,
-    // The TV runs the race, so only the TV may say how it ended.
-    hostActions: ['reportRaceEnd'],
-    // TV 60 FPS runner simulation drives AI rivals; engine bot hook stays idle.
+    // The TV runs the race, so only the TV may say how it stands and how it ended.
+    hostActions: ['raceProgress', 'reportRaceEnd'],
+    // The TV's race drives the AI runners; the engine's bot hook stays idle.
     ai: { default: 1, max: 3, choose: () => null },
   };
 }

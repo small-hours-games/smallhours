@@ -1,10 +1,12 @@
-// After Hours Runner: the runners as people see them. The race (lib/race.js) says where a runner is and what
+// Midnight Runner: the runners as people see them. The race (lib/race.js) says where a runner is and what
 // happens to it; here that becomes a body that runs, jumps, reels and falls. Nothing here is read by the race.
 //
 //   const kinds = await SH_RUNNER_FIGURES.load(THREE, runners)     runners: [{ avatar, persona }], persona: a robot's name
 //   const f = SH_RUNNER_FIGURES.create(THREE, runner, kind, rim)   f.group stands on the road, looks along -z
 //   f.move(dt, m)     every frame; see move() below
 //   f.jolt(how, side) something hits it: how hard 0..1, and which way it is thrown (-1 left, 1 right, 0 back)
+//   f.fall(dt, t, x, y, soon)  knocked down or out of the race: head over heels towards the camera
+//   f.rise()          back on its feet after a fall; the next move() puts it where the race says
 //   f.flash(v)  f.win()  f.dispose()
 //
 // The characters are public/js/character-3d.js: the light mesh in the race, seen from behind and small, and the
@@ -64,15 +66,16 @@
       /**
        * m.x, y, z: where it stands; m.up: metres above what is under it; m.vx: speed to the side (race.js)
        * m.pace 0..1: standing to running; m.rate: speed of the steps; m.mood: 'ready' | 'win' | ''; m.jumping
+       * m.front: it stands facing the camera, as the runners beside the winner do
        */
       move(dt, m) {
-        const won = m.mood === 'win', aside = won ? 0 : m.vx;
+        const won = m.mood === 'win', front = won || !!m.front, aside = front ? 0 : m.vx;
         group.position.set(m.x, m.y, m.z);
         if (!fresh) {
           SH.toon.animate(old, { dt, side: 0, ahead: won ? 0 : 1, rate: m.rate, mood: won ? 'win' : '', air: m.jumping ? Math.min(1, m.up * 1.6) : 0 });
           group.rotation.set(0, 0, clamp(-aside * 0.3, -0.34, 0.34));
-          const face = won ? 0 : Math.PI - clamp(aside * 0.5, -0.5, 0.5);
-          turn.rotation.y += (face - turn.rotation.y) * Math.min(1, dt * (won ? 5 : 18));
+          const face = front ? 0 : Math.PI - clamp(aside * 0.5, -0.5, 0.5);
+          turn.rotation.y += (face - turn.rotation.y) * Math.min(1, dt * (front ? 5 : 18));
           return;
         }
         // The road falls away under a runner who leaves a roof: into the air quickly, never in one frame.
@@ -80,8 +83,8 @@
         air = high > air ? Math.min(high, air + dt * 7) : high;
         // Into the next lane: head and hips turn there, the body leans in, the feet follow.
         group.rotation.set(0, 0, clamp(-aside * 0.16, -0.2, 0.2));
-        const face = won ? 0 : Math.PI - clamp(aside * 0.3, -0.34, 0.34);
-        turn.rotation.y += (face - turn.rotation.y) * Math.min(1, dt * (won ? 5 : 16));
+        const face = front ? 0 : Math.PI - clamp(aside * 0.3, -0.34, 0.34);
+        turn.rotation.y += (face - turn.rotation.y) * Math.min(1, dt * (front ? 5 : 16));
         pose.dt = dt;
         pose.side = clamp(-aside * 0.35, -0.6, 0.6);
         pose.ahead = m.pace;
@@ -96,7 +99,7 @@
         body.animate(pose);
       },
 
-      /** Out of the race: head over heels, and gone behind the camera. t: seconds since;
+      /** Knocked down, or out of the race: head over heels, and gone behind the camera. t: seconds since;
        *  soon: the camera is already on its way to the winner and must not meet it. */
       fall(dt, t, x, y, soon) {
         const gone = t > (soon ? 0.45 : 0.9);
@@ -113,6 +116,15 @@
           fallen = 1;
           body.animate(pose);
         }
+      },
+
+      /** Back on its feet: everything fall() turned and moved is put back, and it can be seen again. */
+      rise() {
+        turn.position.y = 0;
+        group.rotation.set(0, 0, 0);
+        group.visible = true;
+        fallen = 0;
+        air = 0;
       },
 
       /** The camera comes close: from now on the fine mesh, already in the middle of the same step. */

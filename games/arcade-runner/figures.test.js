@@ -39,4 +39,37 @@ describe('the runners of Midnight Runner', () => {
       f.dispose();
     });
   });
+
+  it('get up again after a knock-down, exactly where the race puts them', async () => {
+    const cast = [{ avatar: '\u{1F98A}', persona: null }];
+    const [kind] = await window.SH_RUNNER_FIGURES.load(THREE, cast);
+    const f = window.SH_RUNNER_FIGURES.create(THREE, cast[0], kind, '#ffffff'), turn = f.group.children[0];
+    for (let k = 0; k < 80; k++) f.fall(1 / 60, k / 60, 2.2, 0, false);
+    expect(f.group.visible).toBe(false);          // tumbled out of the picture
+    expect(turn.position.y).not.toBe(0);
+    f.rise();
+    const m = at({ x: -2.2, y: 2, z: 9 });
+    f.move(1 / 60, m);
+    expect(f.group.position.toArray()).toEqual([m.x, m.y, m.z]);
+    expect(f.group.rotation.x).toBe(0);
+    expect(turn.position.y).toBe(0);
+    expect(f.group.visible).toBe(true);
+    // And a second fall starts from the beginning: it is seen again before it is gone.
+    f.fall(1 / 60, 0.1, 0, 0, false);
+    expect(f.group.visible).toBe(true);
+    f.rise();
+    f.dispose();
+  });
+
+  it('face the camera beside the winner', async () => {
+    const cast = [{ avatar: '\u{1F98A}', persona: null }];
+    const [kind] = await window.SH_RUNNER_FIGURES.load(THREE, cast);
+    const f = window.SH_RUNNER_FIGURES.create(THREE, cast[0], kind, '#ffffff'), turn = f.group.children[0];
+    f.move(1 / 60, at());
+    expect(turn.rotation.y).toBeCloseTo(Math.PI, 5);
+    for (let k = 0; k < 120; k++) f.move(1 / 60, at({ pace: 0, mood: 'ready', front: true, vx: 3 }));
+    expect(Math.abs(turn.rotation.y)).toBeLessThan(0.01);
+    expect(Math.abs(f.group.rotation.z)).toBe(0);
+    f.dispose();
+  });
 });

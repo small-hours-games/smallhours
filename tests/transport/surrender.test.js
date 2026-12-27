@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { handleSurrender, handleGameAction, handleEndGame } from '../../src/transport/handlers/game.js';
 import shithead from '../../games/card-palace/rules.js';
 import blackjack from '../../games/card-blackjack/rules.js';
+import defineRunner from '../../games/arcade-runner/index.js';
 import { createGame } from '../../src/engine/engine.js';
 
 function makeMockCtx() {
@@ -73,6 +74,23 @@ describe('handleSurrender', () => {
     expect(phones.map(m => [m.to, m.phase, m.winner])).toEqual([['p1', 'finished', 'p2'], ['p2', 'finished', 'p2']]);
   });
 
+  it('scores a 1v1 surrender: nothing for the one who gave up, a win for the other', () => {
+    const ctx = makeMockCtx();
+    const room = makeRoom([
+      { id: 'p1', username: 'Alice' },
+      { id: 'p2', username: 'Bob' },
+    ]);
+
+    handleSurrender({}, { playerId: 'p1' }, room, {}, ctx);
+
+    expect(room.awardScores).toHaveBeenCalledTimes(1);
+    expect(room.awardScores).toHaveBeenCalledWith({ p1: 0, p2: 100 });
+    const hostEnd = ctx.broadcasts.find(m => m.type === 'GAME_STATE' && m.phase === 'finished');
+    expect(hostEnd.sessionPoints).toEqual({ p1: 0, p2: 100 });
+    // The next game starts with nobody marked as having given up
+    expect(room.surrendered.size).toBe(0);
+  });
+
   it('broadcasts PLAYER_SURRENDERED in 3+ player games until 1 human remains', () => {
     const ctx = makeMockCtx();
     const room = makeRoom([
@@ -121,6 +139,66 @@ describe('handleSurrender', () => {
 
     expect(room.game.state.surrendered?.p1).toBe(true);
     expect(room.game.state.players[room.game.state.currentPlayerIndex]).toBe('p2');
+  });
+
+  it('takes somebody who gives up out of a 3-player Runner race, and they cannot win it', () => {
+    const ctx = makeMockCtx();
+    ctx.roomGameTypes.set('ABCD', 'runner');
+    const room = makeRoom([
+      { id: 'p1', username: 'Alice' },
+      { id: 'p2', username: 'Bob' },
+      { id: 'p3', username: 'Cy' },
+    ]);
+    room.game = createGame(defineRunner(), { players: ['p1', 'p2', 'p3'], config: {} });
+
+    handleSurrender({}, { playerId: 'p1' }, room, {}, ctx);
+
+    expect(room.endGame).not.toHaveBeenCalled();
+    expect(room.game.state.phase).toBe('playing');
+    expect(room.game.state.forfeited).toEqual(['p1']);
+    expect(room.game.state.stats.p1.alive).toBe(false);
+    // The TV hears it in the next state, and takes the runner off the road
+    const tvState = ctx.broadcasts.filter(m => m.type === 'GAME_STATE').at(-1);
+    expect(tvState.forfeited).toEqual(['p1']);
+    expect(tvState.events).toEqual([{ type: 'forfeit', playerId: 'p1' }]);
+    // Giving up twice changes nothing
+    const before = room.game.state;
+    handleSurrender({}, { playerId: 'p1' }, room, {}, ctx);
+    expect(room.game.state).toBe(before);
+
+    // The TV reports the end and gives the one who left the top score
+    handleGameAction({}, { role: 'host', playerId: null }, room, {
+      action: { type: 'reportRaceEnd', winnerId: 'p1', scores: { p1: 99999, p2: 1200, p3: 3400 }, stats: { p1: { alive: true } } },
+    }, ctx);
+
+    expect(room.endGame).toHaveBeenCalledTimes(1);
+    const hostEnd = ctx.broadcasts.find(m => m.type === 'GAME_STATE' && m.phase === 'finished');
+    expect(hostEnd.winner).toBe('p3');
+    expect(hostEnd.ranking).toEqual(['p3', 'p2', 'p1']);
+    expect(hostEnd.forfeited).toEqual(['p1']);
+    expect(hostEnd.stats.p1.alive).toBe(false);
+    expect(room.awardScores).toHaveBeenCalledWith({ p1: 0, p2: 60, p3: 100 });
+    expect(room.surrendered.size).toBe(0);
+  });
+
+  it('a Runner race with two people ends when one gives up, and the other wins', () => {
+    const ctx = makeMockCtx();
+    ctx.roomGameTypes.set('ABCD', 'runner');
+    const room = makeRoom([
+      { id: 'p1', username: 'Alice' },
+      { id: 'p2', username: 'Bob' },
+    ]);
+    room.game = createGame(defineRunner(), { players: ['p1', 'p2'], config: {} });
+
+    handleSurrender({}, { playerId: 'p2' }, room, {}, ctx);
+
+    expect(room.endGame).toHaveBeenCalledTimes(1);
+    const hostEnd = ctx.broadcasts.find(m => m.type === 'GAME_STATE' && m.phase === 'finished');
+    expect(hostEnd).toMatchObject({ winner: 'p1', surrenderedBy: 'p2', sessionPoints: { p1: 100, p2: 0 } });
+    // Ended from outside: the display gets no scores, stats or ranking with it
+    expect(hostEnd).not.toHaveProperty('ranking');
+    const phone = ctx.sent.filter(m => m.type === 'GAME_STATE' && m.to === 'p2').at(-1);
+    expect(phone).toMatchObject({ phase: 'finished', winner: 'p1', surrenderedBy: 'p2', players: ['p1', 'p2'] });
   });
 
   it('requires consensus readyNextRound on Blackjack before advancing', () => {

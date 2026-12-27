@@ -1,19 +1,52 @@
-// After Hours Runner on the phone: left, right and a big jump button, or raise the phone fast to jump.
+// Midnight Runner on the phone: swipe or tap the arrows to change lane, tap or raise the phone to jump.
+// The TV runs the race and tells the phone how it stands ("st") and what just happened ("ev"),
+// on the fast channel and over the WebSocket alike; the phone only shows it.
 (function () {
   'use strict';
 
-  const rn = {
-    active: false,
-    bound: false,
-    swipeStart: null,
-    swipeFired: false,
-    visualLane: 0,
-    jumpTimer: null,
-    phase: 'ready',   // ready | count | run, told by the TV
-    ready: false,
-    count: 3,
-    motion: 'on',
+  const WORD = 'HOURS';
+  const HUD_START = '❤️❤️❤️ • 💎 0';
+  const HELLO_MS = 2000;          // ask the TV for the state this often ...
+  const HELLO_QUIET_MS = 2500;    // ... while nothing has come for this long
+  const SERVER_AFTER_MS = 3000;   // then the server's checkpoint fills in the numbers
+  const READY_HOLD_MS = 1500;     // "READY!" at once after the own jump, then what the TV says
+  const TAP_MS = 350, TAP_PX = 12;
+  const REMEMBERED_EVENTS = 48;
+
+  // Buzzes in ms. A phone that cannot buzz flashes instead: rose for trouble, gold for good news.
+  const BUZZ = {
+    press: 20, count: 40, go: [60, 40, 120], stumble: 60, hit: 180, down: [200, 80, 200], up: [40, 40, 40],
+    bump: [50, 30, 50], shove: 30, gem: 25, bounce: 30, smash: 30, letter: [30, 30, 60],
+    word: [60, 40, 60, 40, 200], powerEnd: 40, finish: [100, 60, 100, 60, 300],
   };
+  const FLASH = { stumble: 'rose', hit: 'rose', down: 'rose', bump: 'rose', letter: 'gold', word: 'gold', finish: 'gold' };
+
+  const blank = () => ({
+    phase: null,                  // ready | count | run | finale | over, told by the TV; null before that
+    n: 0, left: 0, ready: false, readyN: 0, total: 0, alive: true, down: 0,
+    lives: 3, gems: 0, letters: 0, score: 0, combo: 0, power: 0, lane: 0, place: 0, of: 0,
+  });
+
+  const rn = {
+    active: false, over: false, bound: false,
+    s: blank(),
+    run: '', v: 0, stAt: -1e9, upAt: -1e9, evIds: [],
+    readyUntil: 0, readyTimer: null, helloTimer: null, jumpTimer: null, pulseTimer: null, flashTimer: null, fitTimer: null,
+    motion: 'on', sensed: false,
+    pointers: new Map(),
+    chips: null, mask: -1, lane: null, avatar: null, resultHtml: null, players: null, doneMsg: null,
+    scroll: null,                 // the page's own overscroll style while the controller has it
+  };
+
+  const el = id => document.getElementById(id);
+  const text = (id, value) => { const e = el(id); if (e && e.textContent !== value) e.textContent = value; };
+  const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+  const int = (v, lo, hi, or) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : or);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const mult = combo => `×${(1 + combo * 0.1).toFixed(1)}`;
+  const myId = () => (typeof state !== 'undefined' && state ? state.playerId : null);
+
+  // ---- Raising the phone -------------------------------------------------------------------
 
   // Raising the phone fast is a jump. What counts is the speed upwards, not the jolt: a tap on the
   // button jolts the phone but hardly moves it, and lowering it ends in an upward jolt too.
@@ -49,7 +82,13 @@
   SH.runnerLiftDetector = liftDetector;
 
   let lifted = null;
-  function onMotion(e) { if (rn.active && lifted(e, performance.now())) sendCmd('jump'); }
+  function onMotion(e) {
+    if (!rn.active || !lifted || !e) return;
+    // Only a phone whose sensor really answers is told that raising it jumps.
+    if (!rn.sensed && e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null) { rn.sensed = true; paint(); }
+    const t = typeof e.timeStamp === 'number' && Number.isFinite(e.timeStamp) && e.timeStamp > 0 ? e.timeStamp : now();
+    if (lifted(e, t)) sendCmd('jump');
+  }
   function motionOff() { window.removeEventListener('devicemotion', onMotion); lifted = null; }
 
   const motion = SH.motionAccess({
@@ -58,194 +97,452 @@
       lifted = liftDetector();
       window.addEventListener('devicemotion', onMotion);
     },
-    onState(state) { rn.motion = state; showPhase(); },
+    onState(s) { rn.motion = s; paint(); },
   });
 
-  const text = (id, value) => { const el = document.getElementById(id); if (el && el.textContent !== value) el.textContent = value; };
+  // ---- Feedback ----------------------------------------------------------------------------
 
-  /** What the race is waiting for, in words. */
-  function showPhase() {
-    const lift = rn.motion === 'denied' ? 'Motion is blocked: use the button' : rn.motion === 'touch' ? 'Touch the screen once to turn on motion' : 'Tap JUMP, or raise the phone fast';
-    const waiting = rn.phase === 'ready';
-    document.getElementById('rnWrap')?.classList.toggle('is-ready', waiting && rn.ready);
-    text('rnPadTitle', waiting ? (rn.ready ? 'Ready! Waiting for the others' : 'Jump when you are ready!') : rn.phase === 'count' ? `Starts in ${rn.count}` : 'Run!');
-    text('rnPadHint', lift);
-    text('rnJumpLabel', waiting ? (rn.ready ? 'READY!' : 'JUMP TO START') : 'JUMP');
+  function buzz(kind) {
+    const pattern = BUZZ[kind];
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try { navigator.vibrate(pattern); } catch { /* blocked before the first touch */ }
+      return;
+    }
+    const tone = FLASH[kind], wrap = el('rnWrap');
+    if (!tone || !wrap) return;
+    wrap.classList.remove('rn-flash-rose', 'rn-flash-gold');
+    wrap.classList.add(`rn-flash-${tone}`);
+    clearTimeout(rn.flashTimer);
+    rn.flashTimer = setTimeout(() => { rn.flashTimer = null; wrap.classList.remove('rn-flash-rose', 'rn-flash-gold'); }, 250);
+  }
+
+  function setLinkDot(isP2p) { el('rnLinkPill')?.classList.toggle('is-p2p', !!isP2p); }
+
+  // ---- What the TV says --------------------------------------------------------------------
+
+  function newRun(run) {
+    rn.run = run;
+    rn.v = 0;
+    rn.evIds.length = 0;
+    rn.readyUntil = 0;
+  }
+
+  function applyState(d) {
+    if (d.run !== rn.run) newRun(d.run);
+    else if (!(d.v > rn.v)) return;
+    rn.v = typeof d.v === 'number' ? d.v : 0;
+    rn.stAt = now();
+    const s = rn.s;
+    s.phase = ['ready', 'count', 'run', 'finale', 'over'].includes(d.phase) ? d.phase : s.phase || 'ready';
+    s.n = int(d.n, 0, 3, 0);
+    s.left = int(d.left, 0, 99, 0);
+    s.ready = !!d.ready;
+    s.readyN = int(d.readyN, 0, 99, 0);
+    s.total = int(d.total, 0, 99, 0);
+    s.alive = d.alive !== false;
+    // The "up" event may overtake a state that was made a moment before it.
+    s.down = rn.stAt - rn.upAt < 700 ? 0 : int(d.down, 0, 3, 0);
+    s.lives = int(d.lives, 0, 3, s.lives);
+    s.gems = int(d.gems, 0, 999, s.gems);
+    s.letters = int(d.letters, 0, 31, s.letters);
+    s.score = int(d.score, 0, 99999, s.score);
+    s.combo = int(d.combo, 0, 20, 0);
+    s.power = int(d.power, 0, 6, 0);
+    s.lane = int(d.lane, -2, 2, s.lane);
+    s.place = int(d.place, 0, 99, 0);
+    s.of = int(d.of, 0, 99, 0);
+    paint();
+  }
+
+  function applyEvent(d) {
+    if (d.run !== rn.run) newRun(d.run);
+    if (rn.evIds.includes(d.id)) return;
+    rn.evIds.push(d.id);
+    if (rn.evIds.length > REMEMBERED_EVENTS) rn.evIds.shift();
+    const s = rn.s, kind = d.kind;
+    if (!Object.prototype.hasOwnProperty.call(BUZZ, kind) || kind === 'press') return;
+    if (kind === 'count') { s.phase = 'count'; s.n = int(d.n, 0, 3, 0); }
+    else if (kind === 'go') { s.phase = 'run'; s.n = 0; }
+    else if (kind === 'down') { s.phase = 'run'; s.down = int(d.n, 1, 3, 3); s.combo = 0; }
+    else if (kind === 'up') { s.down = 0; rn.upAt = now(); }
+    else if (kind === 'hit') s.combo = 0;
+    else if (kind === 'letter') s.letters |= 1 << int(d.idx, 0, 4, 0);
+    else if (kind === 'word') { s.letters = 0; s.power = 6; }
+    else if (kind === 'powerEnd') s.power = 0;
+    else if (kind === 'finish') { s.phase = 'finale'; s.place = int(d.place, 0, 99, s.place); s.of = int(d.of, 0, 99, s.of); }
+    buzz(kind);
+    paint();
+  }
+
+  /** After somebody gave up, the TV says once more how it stood when it stopped: the numbers on its board. */
+  function lastWord(d) {
+    if (!rn.doneMsg || !rn.doneMsg.surrenderedBy || d.type !== 'st' || (rn.run && d.run !== rn.run) || !(d.v > rn.v)) return;
+    rn.v = d.v;
+    const s = rn.s, score = int(d.score, 0, 99999, 0), gems = int(d.gems, 0, 999, 0);
+    if (score <= s.score && gems <= s.gems) return;
+    s.score = Math.max(s.score, score);
+    s.gems = Math.max(s.gems, gems);
+    showResult(rn.doneMsg);
   }
 
   function fromTv(d) {
-    if (d.type === 'race') {
-      rn.phase = d.phase === 'count' ? 'count' : 'run';
-      rn.count = d.n;
-      vibrate(d.phase === 'go' ? [60, 40, 120] : 40);
-      showPhase();
-    } else if (d.type === 'hud') updateHudFromTv(d);
-    else if (d.type === 'haptic') {
-      if (d.kind === 'hit') vibrate([35, 30, 50]);
-      else if (d.kind === 'letter') vibrate([20, 20, 35]);
-      else if (d.kind === 'bump') vibrate([15, 15, 15]);
-      else if (d.kind === 'gem') vibrate(18);
+    if (!d || typeof d !== 'object') return;
+    if (rn.over) { lastWord(d); return; }
+    if (!rn.active) return;
+    if (d.type === 'st') applyState(d);
+    else if (d.type === 'ev') applyEvent(d);
+  }
+
+  const link = SH.phoneLink({ onState: setLinkDot, onMessage: fromTv });
+
+  /** A phone on the WebSocket alone, or one that reloaded, asks the TV how the race stands. */
+  function hello() {
+    rn.helloTimer = null;
+    if (!rn.active) return;
+    if (now() - rn.stAt >= HELLO_QUIET_MS) send({ type: 'RTC_SIGNAL', signal: { rnHello: 1 } });
+    rn.helloTimer = setTimeout(hello, HELLO_MS);
+  }
+
+  // ---- The picture -------------------------------------------------------------------------
+
+  function viewOf() {
+    if (rn.over) return 'over';
+    if (!rn.active) return rn.players ? 'watch' : 'wait';
+    const s = rn.s;
+    if (!s.phase) return 'wait';
+    if (s.phase === 'run') return s.down > 0 ? 'down' : 'run';
+    if (s.phase === 'over') return 'finale';      // the race is run; the server's result is on its way
+    return s.phase;
+  }
+
+  function hint() {
+    if (rn.motion === 'denied') return 'Motion is blocked: use the button';
+    if (rn.motion === 'touch') return 'Touch the screen once to turn on motion';
+    return rn.sensed ? 'Swipe to dodge · tap or raise the phone to jump' : 'Swipe to dodge · tap to jump';
+  }
+
+  function paint() {
+    const s = rn.s, view = viewOf(), wrap = el('rnWrap');
+    const racing = view === 'run' || view === 'down' || view === 'finale';
+    const ready = view === 'ready' && (s.ready || now() < rn.readyUntil);
+    const rush = (view === 'run' || view === 'down') && s.power > 0;
+    if (wrap) {
+      if (wrap.dataset && wrap.dataset.state !== view) wrap.dataset.state = view;
+      wrap.classList.toggle('is-ready', ready);
+      wrap.classList.toggle('is-rush', rush);
+    }
+
+    let title = 'Get ready…', sub = 'Waiting for the TV', jump = 'JUMP', count = '';
+    if (view === 'ready') {
+      title = ready ? 'Ready! Waiting for the others' : 'Jump when you are ready!';
+      sub = s.total > 0 ? `${s.readyN} of ${s.total} ready · starts in ${s.left} s` : hint();
+      jump = ready ? 'READY!' : 'JUMP TO START';
+    } else if (view === 'count') {
+      title = 'Get set!';
+      sub = hint();
+      count = s.n > 0 ? String(s.n) : '';
+    } else if (view === 'run') {
+      title = rush ? 'HOURS RUSH!' : 'Run!';
+      sub = rush ? `Smash everything · ${s.power} s` : hint();
+    } else if (view === 'down') {
+      title = 'Knocked down';
+      sub = `Back in ${Math.max(1, s.down)}…`;
+    } else if (view === 'finale') {
+      title = s.place > 0 && s.of > 0 ? `Finish! ${s.place} of ${s.of}` : 'Finish!';
+      sub = 'Look at the TV';
+    } else if (view === 'watch') {
+      title = 'Race in progress';
+      sub = 'You are in the next one';
+    } else if (view === 'over') {
+      title = '';
+      sub = '';
+    }
+    text('rnPadTitle', title);
+    text('rnPadHint', sub);
+    text('rnJumpLabel', jump);
+    text('rnCount', count);
+    const digit = el('rnCount');
+    if (digit && digit.dataset && digit.dataset.n !== count) digit.dataset.n = count;
+
+    // Somebody who came in during the race watched it: no hearts, gems or score of their own, at the end either.
+    const watching = view === 'watch' || (view === 'over' && !(rn.players || []).includes(myId()));
+    const mine = rn.active || rn.over;
+    text('rnMyLives', watching ? 'Watching' : mine ? `${'❤️'.repeat(s.lives)}${'🖤'.repeat(3 - s.lives)} • 💎 ${s.gems}` : HUD_START);
+    text('rnMyScore', watching ? '' : String(s.score));
+    text('rnCombo', racing && s.combo > 0 ? mult(s.combo) : '');
+    text('rnPlace', racing && s.place > 0 && s.of > 1 ? `${s.place} / ${s.of}` : '');
+
+    const mask = watching ? 0 : s.letters;
+    if (mask !== rn.mask) {
+      rn.mask = mask;
+      if (!rn.chips) rn.chips = document.querySelectorAll('#rnLettersBar .rn-letter-chip');
+      rn.chips.forEach((chip, i) => chip.classList.toggle('got', !!(mask & (1 << i))));
+    }
+    if (s.lane !== rn.lane) {
+      rn.lane = s.lane;
+      const pct = `${50 + s.lane * 18}%`, orb = el('rnCssOrb'), shadow = el('rnCssOrbShadow');
+      if (orb) orb.style.left = pct;
+      if (shadow) shadow.style.left = pct;
     }
   }
 
-  function setLinkBadge(isP2p) {
-    const pill = document.getElementById('rnLinkPill');
-    if (!pill) return;
-    pill.textContent = isP2p ? 'P2P' : 'WS';
-    pill.className = isP2p
-      ? 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-700 text-white font-mono font-bold'
-      : 'text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono';
+  /** The pad ends at the bottom of the screen: tell the stylesheet where the controller starts. */
+  function fit() {
+    const wrap = el('rnWrap');
+    if (!wrap || typeof getComputedStyle !== 'function' || !wrap.parentElement) return;
+    const section = wrap.parentElement;
+    if (!section.classList.contains('active') || !section.parentElement) return;
+    let top = 0;
+    for (let e = wrap; e; e = e.offsetParent) top += e.offsetTop || 0;
+    const pad = parseFloat(getComputedStyle(section.parentElement).paddingBottom) || 0;
+    wrap.style.setProperty('--rn-top', `${Math.round(top + pad)}px`);
   }
 
-  function vibrate(p) {
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(p); } catch { /* ignore */ }
-    }
+  function holdPage(on) {
+    const root = document.documentElement;
+    if (!root || !root.style) return;
+    if (on && rn.scroll === null) { rn.scroll = root.style.overscrollBehavior || ''; root.style.overscrollBehavior = 'none'; }
+    else if (!on && rn.scroll !== null) { root.style.overscrollBehavior = rn.scroll; rn.scroll = null; }
   }
 
-  const link = SH.phoneLink({
-    onState: setLinkBadge,
-    onMessage: fromTv,
-  });
+  // ---- Input -------------------------------------------------------------------------------
 
   function sendCmd(cmd) {
     if (!rn.active) return;
     link.input({ cmd }, { rnCmd: cmd });
-    if (cmd === 'jump' && rn.phase === 'ready' && !rn.ready) { rn.ready = true; showPhase(); }
+    buzz('press');
 
-    // Feedback now, not a frame or two later.
-    vibrate(12);
-    const pad = document.getElementById('rnSwipePad');
+    const pad = el('rnSwipePad');
     if (pad) {
-      pad.classList.remove('pulsing');
-      void pad.offsetWidth; // restart the CSS animation
       pad.classList.add('pulsing');
+      clearTimeout(rn.pulseTimer);
+      rn.pulseTimer = setTimeout(() => { rn.pulseTimer = null; pad.classList.remove('pulsing'); }, 200);
     }
-    const orb = document.getElementById('rnCssOrb');
-    const shadow = document.getElementById('rnCssOrbShadow');
-    if (cmd === 'left' || cmd === 'right') {
-      rn.visualLane = Math.max(-2, Math.min(2, (rn.visualLane || 0) + (cmd === 'left' ? -1 : 1)));
-      const pct = `${50 + rn.visualLane * 18}%`;
-      if (orb) orb.style.left = pct;
-      if (shadow) shadow.style.left = pct;
-    } else if (cmd === 'jump' && orb && shadow) {
+    if (cmd !== 'jump') return;
+    const orb = el('rnCssOrb'), shadow = el('rnCssOrbShadow');
+    if (orb && shadow) {
       orb.classList.add('jumping');
       shadow.classList.add('jumping');
       clearTimeout(rn.jumpTimer);
-      rn.jumpTimer = setTimeout(() => {
-        orb.classList.remove('jumping');
-        shadow.classList.remove('jumping');
-      }, 300);
+      rn.jumpTimer = setTimeout(() => { rn.jumpTimer = null; orb.classList.remove('jumping'); shadow.classList.remove('jumping'); }, 300);
     }
-  }
-
-  function updateHudFromTv(d) {
-    const phase = d.phase === 'over' ? 'run' : d.phase;
-    if (phase && (phase !== rn.phase || !!d.ready !== rn.ready)) {
-      rn.phase = phase;
-      rn.ready = rn.ready || !!d.ready;
-      showPhase();
+    // The jump that says "I am ready" shows at once; after a moment the TV's word counts again.
+    if (rn.s.phase === 'ready' && !rn.s.ready) {
+      rn.readyUntil = now() + READY_HOLD_MS;
+      clearTimeout(rn.readyTimer);
+      rn.readyTimer = setTimeout(() => { rn.readyTimer = null; paint(); }, READY_HOLD_MS + 20);
+      paint();
     }
-    const livesEl = document.getElementById('rnMyLives');
-    if (livesEl) {
-      livesEl.textContent = d.alive
-        ? `${'❤️'.repeat(Math.max(0, d.lives))} • 💎 ${d.gems}`
-        : `💀 Eliminated • 💎 ${d.gems}`;
-    }
-    const scoreEl = document.getElementById('rnMyScore');
-    if (scoreEl) scoreEl.textContent = String(d.score || 0);
-    const chips = document.querySelectorAll('#rnLettersBar .rn-letter-chip');
-    chips.forEach((chip, i) => chip.classList.toggle('got', i < (d.letters || 0)));
   }
 
   function onKeyDown(e) {
-    if (!rn.active) return;
-    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-      e.preventDefault?.();
-      sendCmd('left');
-    } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-      e.preventDefault?.();
-      sendCmd('right');
-    } else if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W') {
-      e.preventDefault?.();
-      sendCmd('jump');
-    }
+    if (!rn.active || e.repeat) return;
+    const k = e.key;
+    const cmd = k === 'ArrowLeft' || k === 'a' || k === 'A' ? 'left'
+      : k === 'ArrowRight' || k === 'd' || k === 'D' ? 'right'
+      : k === 'ArrowUp' || k === ' ' || k === 'w' || k === 'W' ? 'jump' : null;
+    if (!cmd) return;
+    e.preventDefault?.();
+    sendCmd(cmd);
   }
+
+  const stamp = e => (typeof e.timeStamp === 'number' && Number.isFinite(e.timeStamp) && e.timeStamp > 0 ? e.timeStamp : now());
+  const finger = e => (e.pointerId == null ? 0 : e.pointerId);
 
   function bindUi() {
     if (rn.bound) return;
     rn.bound = true;
 
-    document.getElementById('rnLeftBtn')?.addEventListener('pointerdown', e => { e.preventDefault(); sendCmd('left'); });
-    document.getElementById('rnRightBtn')?.addEventListener('pointerdown', e => { e.preventDefault(); sendCmd('right'); });
-    document.getElementById('rnJumpBtn')?.addEventListener('pointerdown', e => { e.preventDefault(); sendCmd('jump'); });
+    const press = (id, cmd) => el(id)?.addEventListener('pointerdown', e => { e.preventDefault(); sendCmd(cmd); });
+    press('rnLeftBtn', 'left');
+    press('rnRightBtn', 'right');
+    press('rnJumpBtn', 'jump');
     window.addEventListener('keydown', onKeyDown);
+    el('rnBackBtn')?.addEventListener('click', () => { if (typeof returnToLobby === 'function') returnToLobby(); });
 
-    const pad = document.getElementById('rnSwipePad');
-    if (pad) {
-      pad.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        rn.swipeStart = { x: e.clientX, y: e.clientY };
-        rn.swipeFired = false;
-      });
-      pad.addEventListener('pointermove', e => {
-        if (!rn.swipeStart) return;
-        const dx = e.clientX - rn.swipeStart.x;
-        const dy = e.clientY - rn.swipeStart.y;
-        if (Math.abs(dx) >= 22 && Math.abs(dx) > Math.abs(dy)) {
-          sendCmd(dx < 0 ? 'left' : 'right');
-          rn.swipeStart = { x: e.clientX, y: e.clientY };
-          rn.swipeFired = true;
-        } else if (dy <= -22 && Math.abs(dy) >= Math.abs(dx)) {
-          sendCmd('jump');
-          rn.swipeStart = { x: e.clientX, y: e.clientY };
-          rn.swipeFired = true;
-        }
-      });
-      pad.addEventListener('pointerup', () => {
-        if (!rn.swipeStart) return;
-        const fired = rn.swipeFired;
-        rn.swipeStart = null;
-        rn.swipeFired = false;
-        if (!fired) sendCmd('jump');
-      });
-      pad.addEventListener('pointercancel', () => {
-        rn.swipeStart = null;
-        rn.swipeFired = false;
-      });
-    }
+    // The whole pad is one gesture surface: each finger gives one command, then waits until it lifts.
+    const pad = el('rnSwipePad');
+    if (!pad) return;
+    pad.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (!rn.active) return;
+      const width = pad.clientWidth || 0;
+      rn.pointers.set(finger(e), { x: e.clientX, y: e.clientY, t: stamp(e), far: Math.max(24, width * 0.06), fired: false });
+      try { pad.setPointerCapture?.(e.pointerId); } catch { /* the finger is already gone */ }
+    });
+    pad.addEventListener('pointermove', e => {
+      const p = rn.pointers.get(finger(e));
+      if (!p || p.fired) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if (Math.max(ax, ay) < p.far) return;
+      p.fired = true;
+      if (ax > ay) sendCmd(dx < 0 ? 'left' : 'right');
+      else if (dy < 0) sendCmd('jump');
+    });
+    pad.addEventListener('pointerup', e => {
+      const p = rn.pointers.get(finger(e));
+      if (!p) return;
+      rn.pointers.delete(finger(e));
+      if (p.fired || stamp(e) - p.t > TAP_MS) return;
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < TAP_PX) sendCmd('jump');
+    });
+    pad.addEventListener('pointercancel', e => { rn.pointers.delete(finger(e)); });
   }
 
-  function renderRunnerPhone(msg) {
-    bindUi();
-    const active = msg.phase === 'playing';
-    if (active && !rn.active) Object.assign(rn, { phase: 'ready', ready: false, visualLane: 0 });
-    rn.active = active;
-    if (rn.active) { link.start(); motion.start(); } else motion.stop();
-    showPhase();
+  // ---- The end -----------------------------------------------------------------------------
 
-    const myId = state.playerId;
-    const myAvatar = (state.players || []).find(p => p.playerId === myId)?.avatar || '\u{26A1}';
-    const avEl = document.getElementById('rnMyAvatar');
-    if (avEl && SH.avatarSvg) avEl.innerHTML = SH.avatarSvg(myAvatar, { size: 38 });
-    const nameEl = document.getElementById('rnMyName');
-    if (nameEl) nameEl.textContent = state.name || 'Runner';
+  function nameOf(id, msg) {
+    const bot = SH.aiPersona ? SH.aiPersona(id) : null;
+    if (bot && bot.name) return bot.name;
+    const names = msg.playerNames || (typeof state !== 'undefined' && state && state.playerNames) || {};
+    return names[id] || 'Runner';
+  }
+
+  function resultHtml(msg) {
+    const me = myId();
+    const scores = msg.scores && typeof msg.scores === 'object' ? msg.scores : {};
+    let order = Array.isArray(msg.ranking) ? msg.ranking.slice()
+      : Object.keys(scores).sort((a, b) => (scores[b] || 0) - (scores[a] || 0));
+    const gaveUp = msg.surrenderedBy || null;
+    if (gaveUp && order.includes(gaveUp)) order = order.filter(id => id !== gaveUp).concat(gaveUp);
+    const winner = msg.winner || order[0] || null;
+    if (winner && order[0] !== winner) order = [winner].concat(order.filter(id => id !== winner));
+
+    const inRace = (msg.players || rn.players || []).includes(me) && order.includes(me);
+    const st = (msg.stats && msg.stats[me]) || {};
+    const num = (v, or) => (typeof v === 'number' && Number.isFinite(v) ? v : or);
+    const parts = [];
+    if (inRace) {
+      const place = order.indexOf(me) + 1;
+      parts.push(`<div class="rn-result-place${me === winner ? ' is-win' : ''}">${me === winner ? 'You win!' : `${place} of ${order.length}`}</div>`);
+      // After a surrender the server only has the last checkpoint; what the TV said since is newer (see showResult).
+      parts.push(`<div class="rn-result-score">${gaveUp ? rn.s.score : num(scores[me], rn.s.score)}</div>`);
+      const cell = (label, value) => `<div class="rn-result-cell"><b>${value}</b><span>${label}</span></div>`;
+      parts.push(`<div class="rn-result-grid">${cell('Gems', `💎 ${gaveUp ? rn.s.gems : num(st.gems, rn.s.gems)}`)}${cell('Words', `HOURS ×${num(st.words, 0)}`)}${
+        cell('Best combo', mult(num(st.best, 0)))}${cell('Knock-downs', num(st.kos, 0))}</div>`);
+      const pts = msg.sessionPoints ? msg.sessionPoints[me] : null;
+      if (typeof pts === 'number' && pts > 0) parts.push(`<div class="rn-result-points">+${pts} lobby points</div>`);
+    }
+    if (winner && !(inRace && winner === me)) {
+      const score = num(scores[winner], null);
+      parts.push(`<div class="rn-result-winner">🏆 ${esc(nameOf(winner, msg))} wins${score == null ? '' : ` · ${score}`}</div>`);
+    }
+    if (gaveUp) parts.push(`<div class="rn-result-note">${gaveUp === me ? 'You' : esc(nameOf(gaveUp, msg))} gave up</div>`);
+    if (!parts.length) parts.push('<div class="rn-result-winner">Race over</div>');
+    return parts.join('');
+  }
+
+  function letGo() {
+    for (const t of ['readyTimer', 'helloTimer', 'jumpTimer', 'pulseTimer', 'flashTimer', 'fitTimer']) { clearTimeout(rn[t]); rn[t] = null; }
+    rn.pointers.clear();
+    motion.stop();
+    motionOff();
+    link.close();
+    holdPage(false);
+    el('rnSwipePad')?.classList.remove('pulsing');
+    el('rnWrap')?.classList.remove('rn-flash-rose', 'rn-flash-gold');
+    el('rnCssOrb')?.classList.remove('jumping');
+    el('rnCssOrbShadow')?.classList.remove('jumping');
+  }
+
+  function showResult(msg) {
+    if (rn.active || !rn.over) letGo();
+    rn.active = false;
+    rn.over = true;
+    rn.doneMsg = msg;
+    if (!rn.players && Array.isArray(msg.players)) rn.players = msg.players;   // a phone that loaded after the end
+    // The last word on the numbers is the server's. But when somebody gave up, the server ended the race
+    // from a checkpoint up to 2 s old, and the TV shows its own numbers: score and gems only grow, so the larger is the newer.
+    const me = myId(), s = rn.s, st = msg.stats && msg.stats[me];
+    const newer = (mine, servers) => (msg.surrenderedBy ? Math.max(mine, servers) : servers);
+    if (msg.scores) s.score = newer(s.score, int(msg.scores[me], 0, 99999, s.score));
+    if (st) { s.lives = int(st.lives, 0, 3, s.lives); s.gems = newer(s.gems, int(st.gems, 0, 999, s.gems)); s.letters = int(st.letters, 0, 31, s.letters); }
+    const html = resultHtml(msg), box = el('rnResult');
+    if (box && rn.resultHtml !== html) box.innerHTML = html;
+    rn.resultHtml = html;
+    paint();
+  }
+
+  function fresh() {
+    rn.s = blank();
+    Object.assign(rn, { active: false, over: false, run: '', v: 0, stAt: -1e9, upAt: -1e9, readyUntil: 0, sensed: false, resultHtml: null, players: null, doneMsg: null });
+    rn.evIds.length = 0;
+    const box = el('rnResult');
+    if (box && box.innerHTML) box.innerHTML = '';
+  }
+
+  function render(msg) {
+    bindUi();
+    if (!msg) return;
+    if (msg.phase === 'finished') { showResult(msg); return; }
+    const me = myId();
+    const playing = msg.phase === 'playing';
+    if (playing && rn.over) fresh();            // the next race began before "Back to lobby"
+    if (playing) rn.players = msg.players || [];
+    const active = playing && (msg.players || []).includes(me) && !(msg.forfeited || []).includes(me);
+
+    if (active && !rn.active) {
+      rn.active = true;
+      link.start();
+      motion.start();
+      holdPage(true);
+      clearTimeout(rn.helloTimer);
+      hello();
+      clearTimeout(rn.fitTimer);
+      rn.fitTimer = setTimeout(() => { rn.fitTimer = null; fit(); }, 60);
+    } else if (!active && rn.active) {
+      rn.active = false;
+      letGo();
+    }
+
+    // No word from the TV for a while (it reloads, or its messages are lost): the server's numbers.
+    if (active && now() - rn.stAt > SERVER_AFTER_MS) {
+      const s = rn.s, st = msg.stats && msg.stats[me];
+      if (msg.scores) s.score = int(msg.scores[me], 0, 99999, s.score);
+      if (st) { s.lives = int(st.lives, 0, 3, s.lives); s.gems = int(st.gems, 0, 999, s.gems); s.letters = int(st.letters, 0, 31, s.letters); }
+    }
+
+    const people = (typeof state !== 'undefined' && state && state.players) || [];
+    const avatar = people.find(p => p.playerId === me)?.avatar || '\u{26A1}';
+    if (avatar !== rn.avatar && SH.avatarSvg) {
+      const av = el('rnMyAvatar');
+      if (av) { av.innerHTML = SH.avatarSvg(avatar, { size: 38 }); rn.avatar = avatar; }
+    }
+    text('rnMyName', (typeof state !== 'undefined' && state && state.name) || 'Runner');
+    paint();
+  }
+
+  // ---- The lobby ---------------------------------------------------------------------------
+
+  const LENGTHS = [['short', 'Sprint', '1500 m · 50 s'], ['normal', 'Classic', '2400 m · 80 s'], ['long', 'Marathon', '3600 m · 2 min']];
+
+  function lobbyOptions(config) {
+    const asked = config && config.length;
+    const chosen = LENGTHS.some(o => o[0] === asked) ? asked : 'normal';
+    const button = ([id, name, more]) => `<button onclick="setGameOption({ length: '${id}' })" aria-pressed="${chosen === id}" class="px-1 py-2 min-h-[48px] rounded-xl border-2 text-xs font-extrabold transition ${
+      chosen === id ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}"><span class="block text-sm">${name}</span><span class="block font-semibold text-slate-600 leading-tight">${more}</span></button>`;
+    return `<div class="mt-3 mb-1 text-xs font-extrabold text-slate-700">Race length</div><div class="grid grid-cols-3 gap-2">${LENGTHS.map(button).join('')}</div>`;
   }
 
   SH.registerGame('runner', {
     section: 'runnerSection',
-    render: renderRunnerPhone,
+    ownEnding: true,
+    render,
+    lobbyOptions,
+    onEnter() { fit(); },
+    redraw() { fit(); paint(); },
     onRtcSignal(msg) {
-      const sig = msg.signal;
+      const sig = msg && msg.signal;
       if (!sig) return;
       if (sig.rnTv) { fromTv(sig.rnTv); return; }
-      link.signal(sig);
+      if (rn.active) link.signal(sig);
     },
     reset() {
-      Object.assign(rn, { active: false, phase: 'ready', ready: false, visualLane: 0 });
-      motion.stop();
-      motionOff();
-      link.close();
+      letGo();
+      fresh();
+      rn.motion = 'on';
+      paint();
     },
   });
 })();

@@ -1,25 +1,26 @@
 <div class="section" id="runnerSection">
-  <div id="rnWrap" class="rn-phone-wrap">
-    <div class="rn-phone-brand-bar">
-      <img src="/images/smallhours-logo.svg" alt="Smallhours" class="rn-brand-logo" /><span>Midnight Runner</span>
-    </div>
+  <div id="rnWrap" class="rn-phone-wrap" data-state="wait">
     <div class="rn-phone-header">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <span id="rnMyAvatar" class="rn-avatar shrink-0"></span>
-        <div class="min-w-0">
-          <div id="rnMyName" class="font-bold text-white text-sm truncate">Runner</div>
-          <div id="rnMyLives" class="text-xs text-rose-300 truncate">❤️❤️❤️ • 💎 0</div>
+      <div class="rn-phone-me">
+        <span id="rnMyAvatar" class="rn-avatar"></span>
+        <div class="rn-phone-me-text">
+          <div id="rnMyName" class="rn-phone-name">Runner</div>
+          <div id="rnMyLives" class="rn-phone-lives">❤️❤️❤️ • 💎 0</div>
         </div>
       </div>
-      <div class="text-right shrink-0">
-        <div id="rnMyScore" class="text-lg font-black text-yellow-400">0</div>
-        <div class="flex items-center justify-end gap-1.5">
-          <span id="rnLinkPill" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">WS</span>
+      <div class="rn-phone-numbers">
+        <div class="rn-phone-score-row">
+          <span id="rnCombo" class="rn-combo" aria-label="Combo"></span>
+          <span id="rnMyScore" class="rn-phone-score">0</span>
+        </div>
+        <div class="rn-phone-place-row">
+          <span id="rnPlace" class="rn-place" aria-label="Place"></span>
+          <span id="rnLinkPill" class="rn-link-dot" aria-hidden="true"></span>
         </div>
       </div>
     </div>
 
-    <div id="rnLettersBar" class="rn-letters-bar">
+    <div id="rnLettersBar" class="rn-letters-bar" aria-label="Letters of HOURS">
       <span class="rn-letter-chip">H</span>
       <span class="rn-letter-chip">O</span>
       <span class="rn-letter-chip">U</span>
@@ -28,26 +29,25 @@
     </div>
 
     <div id="rnSwipePad" class="rn-swipe-pad">
-      <div class="rn-parallax-stars" aria-hidden="true"></div>
-      <div class="rn-parallax-sun" aria-hidden="true"></div>
-      <div class="rn-parallax-mountains" aria-hidden="true"></div>
       <div class="rn-phone-track-bg" aria-hidden="true"></div>
+      <div id="rnCount" class="rn-count" aria-live="assertive"></div>
       <div class="rn-pad-copy">
         <div class="rn-phone-orb-stage" aria-hidden="true">
           <div id="rnCssOrbShadow" class="rn-css-orb-shadow"></div>
           <div id="rnCssOrb" class="rn-css-orb"></div>
         </div>
-        <div id="rnPadTitle" class="font-extrabold text-lg">Jump when you are ready!</div>
-        <div id="rnPadHint" class="text-xs text-slate-300 mt-0.5">Tap JUMP, or raise the phone fast</div>
+        <div id="rnPadTitle" class="rn-pad-title">Get ready…</div>
+        <div id="rnPadHint" class="rn-pad-hint">Waiting for the TV</div>
       </div>
+      <div id="rnResult" class="rn-result" aria-live="polite"></div>
     </div>
 
-    <div id="rnArrowDeck" class="rn-dpad-row" role="group" aria-label="Runner arrow controls">
-      <button id="rnLeftBtn" type="button" class="rn-ctrl-btn rn-arrow-btn" aria-label="Move Left">
+    <div id="rnArrowDeck" class="rn-dpad-row" role="group" aria-label="Runner controls">
+      <button id="rnLeftBtn" type="button" class="rn-ctrl-btn rn-arrow-btn rn-btn-left" aria-label="Move left">
         <span class="rn-arrow-glyph" aria-hidden="true">◀</span>
         <span class="rn-arrow-label">LEFT</span>
       </button>
-      <button id="rnRightBtn" type="button" class="rn-ctrl-btn rn-arrow-btn" aria-label="Move Right">
+      <button id="rnRightBtn" type="button" class="rn-ctrl-btn rn-arrow-btn rn-btn-right" aria-label="Move right">
         <span class="rn-arrow-glyph" aria-hidden="true">▶</span>
         <span class="rn-arrow-label">RIGHT</span>
       </button>
@@ -56,5 +56,7 @@
         <span id="rnJumpLabel" class="rn-arrow-label">JUMP</span>
       </button>
     </div>
+
+    <button id="rnBackBtn" type="button" class="rn-back-btn">Back to lobby</button>
   </div>
 </div>

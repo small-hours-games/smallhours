@@ -422,6 +422,416 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
     context.window.emit('keydown', { key: 'ArrowRight', preventDefault: vi.fn() });
     expect(wsSent.map(m => m.signal?.rnCmd)).toEqual(['left', 'jump', 'right']);
   });
+
+  // The state and the events the TV sends, as the contract spells them (games/arcade-runner/wire.test.js uses the same).
+  const ST = { type: 'st', run: 'k3x9qa', v: 7, phase: 'run', n: 0, left: 0, ready: true, readyN: 2, total: 2, alive: true, down: 0, lives: 2, gems: 14, letters: 5, score: 3120, combo: 12, power: 0, lane: -1, place: 1, of: 3, pct: 41 };
+  const EV = {
+    count: { type: 'ev', run: 'k3x9qa', id: 4, kind: 'count', n: 3 },
+    down: { type: 'ev', run: 'k3x9qa', id: 22, kind: 'down', n: 3 },
+    hit: { type: 'ev', run: 'k3x9qa', id: 31, kind: 'hit' },
+    letter: { type: 'ev', run: 'k3x9qa', id: 40, kind: 'letter', idx: 2 },
+    finish: { type: 'ev', run: 'k3x9qa', id: 58, kind: 'finish', place: 2, of: 3 },
+  };
+
+  /** A phone on the WebSocket alone (no WebRTC in the page), with a clock and timers the test moves. */
+  function runnerPhone({ vibrate = true } = {}) {
+    const winListeners = {};
+    const els = {};
+    for (const [, id] of runnerPhoneHtml.matchAll(/id="(\w+)"/g)) els[id] = makeEl(id);
+    els.rnWrap.dataset.state = 'wait';
+    const chips = [...'HOURS'].map(c => makeEl(c));
+    const wsSent = [];
+    let registered = null, now = 1000, timerId = 0;
+    const timers = new Map();
+    const motion = { start: vi.fn(), stop: vi.fn() };
+    const context = {
+      window: {
+        addEventListener(type, fn) { (winListeners[type] = winListeners[type] || []).push(fn); },
+        removeEventListener() {},
+        emit(type, ev) { for (const fn of winListeners[type] || []) fn(ev); },
+      },
+      document: {
+        getElementById: id => els[id] || null,
+        querySelectorAll: sel => (sel.includes('rn-letter-chip') ? chips : []),
+      },
+      navigator: vibrate ? { vibrate: vi.fn() } : {},
+      setTimeout: (fn, ms) => { timers.set(++timerId, { fn, at: now + (ms || 0) }); return timerId; },
+      clearTimeout: id => { timers.delete(id); },
+      performance: { now: () => now },
+      SH: {
+        registerGame: (_id, def) => { registered = def; },
+        avatarSvg: vi.fn(() => '<svg></svg>'),
+        aiPersona: id => (String(id).startsWith('bot_') ? { name: 'Robo' } : null),
+        motionAccess: opts => ({ start: () => { motion.start(); opts.onState('on'); opts.onReady(); }, stop: motion.stop }),
+      },
+      state: { playerId: 'p1', name: 'Runner1', players: [{ playerId: 'p1', avatar: '⚡' }], playerNames: { p1: 'Runner1', p2: 'Bo' } },
+      send: msg => wsSent.push(msg),
+      showToast: vi.fn(),
+      returnToLobby: vi.fn(),
+    };
+    runInNewContext(inputLinkJs + runnerPhoneJs, context);
+    const advance = ms => {
+      const end = now + ms;
+      for (;;) {
+        const due = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        timers.delete(due[0]);
+        now = Math.max(now, due[1].at);
+        due[1].fn();
+      }
+      now = end;
+    };
+    const pad = els.rnSwipePad;
+    return {
+      els, chips, wsSent, context, motion, advance, pad,
+      get plugin() { return registered; },
+      play: (players = ['p1', 'p2']) => registered.render({ phase: 'playing', players, scores: {}, stats: {}, forfeited: [] }),
+      tv: d => registered.onRtcSignal({ signal: { rnTv: d } }),
+      cmds: () => wsSent.map(m => m.signal?.rnCmd).filter(Boolean),
+      hellos: () => wsSent.filter(m => m.signal?.rnHello === 1).length,
+      rtcHellos: () => wsSent.filter(m => m.signal?.rtcHello).length,
+      drag: (pointerId, points) => {
+        pad.trigger('pointerdown', { pointerId, clientX: points[0][0], clientY: points[0][1] });
+        for (const [clientX, clientY] of points.slice(1)) pad.trigger('pointermove', { pointerId, clientX, clientY });
+        const [clientX, clientY] = points[points.length - 1];
+        pad.trigger('pointerup', { pointerId, clientX, clientY });
+      },
+    };
+  }
+
+  it('gives one command for each touch on the pad, and none for a held key', () => {
+    const h = runnerPhone();
+    h.play();
+    h.drag(1, [[150, 100], [120, 100], [80, 101], [30, 102]]);       // 120 px to the left, in steps
+    expect(h.cmds()).toEqual(['left']);
+    h.drag(1, [[40, 100], [100, 85], [160, 60]]);                     // to the right, drifting upwards
+    expect(h.cmds()).toEqual(['left', 'right']);
+    h.drag(1, [[100, 100], [101, 99]]);                               // a tap
+    expect(h.cmds()).toEqual(['left', 'right', 'jump']);
+    h.drag(1, [[100, 150], [103, 100], [104, 40]]);                   // a swipe upwards
+    expect(h.cmds()).toEqual(['left', 'right', 'jump', 'jump']);
+    h.drag(1, [[100, 40], [100, 150]]);                               // downwards means nothing
+    expect(h.cmds()).toHaveLength(4);
+
+    // Two fingers at once: each is its own gesture.
+    h.wsSent.length = 0;
+    h.pad.trigger('pointerdown', { pointerId: 1, clientX: 150, clientY: 100 });
+    h.pad.trigger('pointerdown', { pointerId: 2, clientX: 50, clientY: 150 });
+    h.pad.trigger('pointermove', { pointerId: 1, clientX: 90, clientY: 100 });
+    h.pad.trigger('pointerup', { pointerId: 2, clientX: 50, clientY: 150 });
+    h.pad.trigger('pointermove', { pointerId: 1, clientX: 20, clientY: 100 });
+    h.pad.trigger('pointerup', { pointerId: 1, clientX: 20, clientY: 100 });
+    expect(h.cmds()).toEqual(['left', 'jump']);
+    expect(h.pad.setPointerCapture).toHaveBeenCalled();
+
+    // A finger that rested on the glass is not a tap, and a cancelled touch is nothing.
+    h.wsSent.length = 0;
+    h.pad.trigger('pointerdown', { pointerId: 3, clientX: 100, clientY: 100 });
+    h.advance(500);
+    h.pad.trigger('pointerup', { pointerId: 3, clientX: 100, clientY: 100 });
+    h.pad.trigger('pointerdown', { pointerId: 4, clientX: 100, clientY: 100 });
+    h.pad.trigger('pointercancel', { pointerId: 4 });
+    h.pad.trigger('pointerup', { pointerId: 4, clientX: 100, clientY: 100 });
+    expect(h.cmds()).toEqual([]);
+
+    h.context.window.emit('keydown', { key: 'ArrowLeft', repeat: true, preventDefault: vi.fn() });
+    expect(h.cmds()).toEqual([]);
+    h.context.window.emit('keydown', { key: 'ArrowLeft', preventDefault: vi.fn() });
+    expect(h.cmds()).toEqual(['left']);
+    expect(h.context.navigator.vibrate).toHaveBeenLastCalledWith(20);
+  });
+
+  it('shows what the TV says when it comes over the WebSocket alone', () => {
+    const h = runnerPhone();
+    h.play();
+    expect(h.els.rnWrap.dataset.state).toBe('wait');
+    expect(h.els.rnPadTitle.textContent).toBe('Get ready…');
+    expect(h.els.rnPadHint.textContent).toBe('Waiting for the TV');
+
+    h.tv(ST);
+    expect(h.els.rnWrap.dataset.state).toBe('run');
+    expect(h.els.rnMyLives.textContent).toBe('❤️❤️🖤 • 💎 14');
+    expect(h.els.rnMyScore.textContent).toBe('3120');
+    expect(h.chips.map(c => c.classList.contains('got'))).toEqual([true, false, true, false, false]);   // mask 5: H and U
+    expect(h.els.rnCombo.textContent).toBe('×2.2');
+    expect(h.els.rnPlace.textContent).toBe('1 / 3');
+    expect(h.els.rnCssOrb.style.left).toBe('32%');
+    expect(h.els.rnPadTitle.textContent).toBe('Run!');
+
+    h.tv({ ...ST, v: 6, lives: 1, score: 1 });                       // older than what is shown
+    expect(h.els.rnMyLives.textContent).toBe('❤️❤️🖤 • 💎 14');
+    h.tv({ ...ST, v: 8, power: 5 });
+    expect(h.els.rnPadTitle.textContent).toBe('HOURS RUSH!');
+    expect(h.els.rnWrap.classList.contains('is-rush')).toBe(true);
+    h.tv({ ...ST, v: 9, down: 2 });
+    expect(h.els.rnWrap.dataset.state).toBe('down');
+    expect(h.els.rnPadHint.textContent).toBe('Back in 2…');
+    h.tv({ ...ST, v: 10, phase: 'finale', place: 2 });
+    expect(h.els.rnPadTitle.textContent).toBe('Finish! 2 of 3');
+
+    // The raise is only promised to a phone whose sensor has answered.
+    h.tv({ ...ST, v: 11 });
+    expect(h.els.rnPadHint.textContent).toBe('Swipe to dodge · tap to jump');
+    h.context.window.emit('devicemotion', { accelerationIncludingGravity: { x: 0, y: 6.9, z: 6.9 }, acceleration: { x: 0, y: 0, z: 0 } });
+    expect(h.els.rnPadHint.textContent).toBe('Swipe to dodge · tap or raise the phone to jump');
+  });
+
+  it('is ready when the TV says so, and a new race on the TV starts it over', () => {
+    const h = runnerPhone();
+    h.play();
+    h.tv({ ...ST, run: 'first1', v: 3, phase: 'ready', ready: false, readyN: 0, left: 12 });
+    expect(h.els.rnWrap.dataset.state).toBe('ready');
+    expect(h.els.rnPadTitle.textContent).toBe('Jump when you are ready!');
+    expect(h.els.rnPadHint.textContent).toBe('0 of 2 ready · starts in 12 s');
+    expect(h.els.rnJumpLabel.textContent).toBe('JUMP TO START');
+
+    // The own jump shows at once; when the TV never heard it, the phone asks again.
+    h.els.rnJumpBtn.trigger('pointerdown');
+    expect(h.els.rnJumpLabel.textContent).toBe('READY!');
+    h.advance(1600);
+    expect(h.els.rnJumpLabel.textContent).toBe('JUMP TO START');
+
+    h.tv({ ...ST, run: 'first1', v: 4, phase: 'ready', ready: true, readyN: 1, left: 9 });
+    expect(h.els.rnPadTitle.textContent).toBe('Ready! Waiting for the others');
+    expect(h.els.rnWrap.classList.contains('is-ready')).toBe(true);
+
+    h.tv({ ...ST, run: 'second', v: 1, phase: 'ready', ready: false, readyN: 0, left: 15 });   // the TV page was reloaded
+    expect(h.els.rnJumpLabel.textContent).toBe('JUMP TO START');
+    expect(h.els.rnWrap.classList.contains('is-ready')).toBe(false);
+  });
+
+  it('plays each event once, on whichever line it comes first', () => {
+    const h = runnerPhone();
+    const buzz = h.context.navigator.vibrate;
+    h.play();
+    h.tv(ST);
+    h.tv(EV.hit);
+    h.tv(EV.hit);
+    expect(buzz.mock.calls.filter(c => c[0] === 180)).toHaveLength(1);
+
+    h.tv(EV.count);
+    expect(h.els.rnWrap.dataset.state).toBe('count');
+    expect(h.els.rnCount.textContent).toBe('3');
+    expect(buzz).toHaveBeenLastCalledWith(40);
+    h.tv({ type: 'ev', run: 'k3x9qa', id: 5, kind: 'go' });
+    expect(h.els.rnWrap.dataset.state).toBe('run');
+    expect(h.els.rnCount.textContent).toBe('');
+
+    h.tv(EV.down);
+    expect(h.els.rnWrap.dataset.state).toBe('down');
+    expect(h.els.rnPadTitle.textContent).toBe('Knocked down');
+    expect(h.els.rnPadHint.textContent).toBe('Back in 3…');
+    h.tv({ type: 'ev', run: 'k3x9qa', id: 23, kind: 'up' });
+    expect(h.els.rnWrap.dataset.state).toBe('run');
+
+    h.tv(EV.letter);                                                  // U, which mask 5 already has: nothing new
+    h.tv({ ...EV.letter, id: 41, idx: 1 });
+    expect(h.chips.map(c => c.classList.contains('got'))).toEqual([true, true, true, false, false]);
+    h.tv(EV.finish);
+    expect(h.els.rnPadTitle.textContent).toBe('Finish! 2 of 3');
+    expect(buzz).toHaveBeenLastCalledWith([100, 60, 100, 60, 300]);
+  });
+
+  it('flashes the screen on a phone that cannot buzz', () => {
+    const h = runnerPhone({ vibrate: false });
+    h.play();
+    h.tv(ST);
+    h.tv(EV.hit);
+    expect(h.els.rnWrap.classList.contains('rn-flash-rose')).toBe(true);
+    h.advance(250);
+    expect(h.els.rnWrap.classList.contains('rn-flash-rose')).toBe(false);
+    h.tv(EV.letter);
+    expect(h.els.rnWrap.classList.contains('rn-flash-gold')).toBe(true);
+  });
+
+  it('asks the TV how the race stands until it hears from it, and shows the server\'s numbers meanwhile', () => {
+    const h = runnerPhone();
+    h.play();
+    expect(h.wsSent).toContainEqual({ type: 'RTC_SIGNAL', signal: { rnHello: 1 } });
+    expect(h.hellos()).toBe(1);
+    h.plugin.render({ phase: 'playing', players: ['p1', 'p2'], scores: { p1: 900 }, stats: { p1: { lives: 1, gems: 7, letters: 2 } } });
+    expect(h.hellos()).toBe(1);                                       // a checkpoint is no reason to ask again
+    expect(h.els.rnMyScore.textContent).toBe('900');
+    expect(h.els.rnMyLives.textContent).toBe('❤️🖤🖤 • 💎 7');
+    expect(h.chips.map(c => c.classList.contains('got'))).toEqual([false, true, false, false, false]);
+    h.advance(2000);
+    expect(h.hellos()).toBe(2);
+    h.tv(ST);
+    h.advance(2000);
+    expect(h.hellos()).toBe(2);
+    h.plugin.render({ phase: 'playing', players: ['p1', 'p2'], scores: { p1: 1 }, stats: { p1: { lives: 3, gems: 0, letters: 0 } } });
+    expect(h.els.rnMyScore.textContent).toBe('3120');                 // the TV's word is newer
+    h.advance(2000);                                                  // and then the TV falls silent
+    expect(h.hellos()).toBe(3);
+  });
+
+  it('lets a late joiner watch: no controls, no link, no questions', () => {
+    const h = runnerPhone();
+    h.play(['p2', 'p3']);
+    expect(h.els.rnWrap.dataset.state).toBe('watch');
+    expect(h.els.rnPadTitle.textContent).toBe('Race in progress');
+    expect(h.els.rnPadHint.textContent).toBe('You are in the next one');
+    h.drag(1, [[100, 100], [100, 100]]);
+    h.drag(1, [[150, 100], [20, 100]]);
+    h.els.rnJumpBtn.trigger('pointerdown');
+    h.context.window.emit('keydown', { key: 'ArrowUp', preventDefault: vi.fn() });
+    h.tv(ST);
+    h.plugin.onRtcSignal({ signal: { candidate: { candidate: 'x' } } });
+    h.advance(60000);
+    expect(h.wsSent).toEqual([]);
+    expect(h.motion.start).not.toHaveBeenCalled();
+    expect(h.els.rnWrap.dataset.state).toBe('watch');
+
+    // Somebody who gave up in a race that goes on is out of it too.
+    const g = runnerPhone();
+    g.play();
+    g.plugin.render({ phase: 'playing', players: ['p1', 'p2', 'p3'], forfeited: ['p1'] });
+    g.wsSent.length = 0;
+    g.els.rnJumpBtn.trigger('pointerdown');
+    g.advance(60000);
+    expect(g.wsSent).toEqual([]);
+    expect(g.els.rnWrap.dataset.state).toBe('watch');
+  });
+
+  it('ends with the own place and numbers, and lets go of the TV', () => {
+    const h = runnerPhone();
+    expect(h.plugin.ownEnding).toBe(true);
+    h.play();
+    h.tv(ST);
+    const done = {
+      phase: 'finished', players: ['p1', 'p2', 'bot_1'], winner: 'p2', ranking: ['p2', 'p1', 'bot_1'], forfeited: [],
+      scores: { p1: 3120, p2: 5000, bot_1: 2000 },
+      stats: { p1: { lives: 2, gems: 14, letters: 5, words: 2, hits: 3, kos: 1, combo: 0, best: 14, alive: true } },
+      sessionPoints: { p1: 60, p2: 100 }, playerNames: { p1: 'Runner1', p2: '<Bo>' },
+    };
+    h.plugin.render(done);
+    expect(h.els.rnWrap.dataset.state).toBe('over');
+    const html = h.els.rnResult.innerHTML;
+    for (const part of ['2 of 3', '>3120<', '💎 14', 'HOURS ×2', '×2.4', '>1<', '+60 lobby points', '&lt;Bo&gt; wins · 5000']) expect(html).toContain(part);
+    expect(h.motion.stop).toHaveBeenCalled();
+    expect(h.els.rnMyScore.textContent).toBe('3120');
+
+    h.wsSent.length = 0;
+    const buzzes = h.context.navigator.vibrate.mock.calls.length;
+    h.plugin.render(done);                                            // the same message again changes nothing
+    h.plugin.onRtcSignal({ signal: { candidate: { candidate: 'x' } } });
+    h.tv({ ...ST, v: 99, score: 1 });
+    h.els.rnJumpBtn.trigger('pointerdown');
+    h.advance(120000);
+    expect(h.wsSent).toEqual([]);                                     // no rtcHello, no rnHello, no command
+    expect(h.els.rnResult.innerHTML).toBe(html);
+    expect(h.context.navigator.vibrate.mock.calls.length).toBe(buzzes);
+    expect(h.els.rnMyScore.textContent).toBe('3120');
+
+    h.els.rnBackBtn.trigger('click');
+    expect(h.context.returnToLobby).toHaveBeenCalledTimes(1);
+
+    // The winner, a robot, somebody who gave up, and somebody who was never in the race.
+    const win = runnerPhone();
+    win.play();
+    win.plugin.render({ ...done, winner: 'p1', ranking: ['p1', 'p2', 'bot_1'] });
+    expect(win.els.rnResult.innerHTML).toContain('You win!');
+    const robot = runnerPhone();
+    robot.play();
+    robot.plugin.render({ ...done, winner: 'bot_1', ranking: undefined, scores: { p1: 10, p2: 5, bot_1: 2000 } });
+    expect(robot.els.rnResult.innerHTML).toContain('Robo wins · 2000');
+    expect(robot.els.rnResult.innerHTML).toContain('2 of 3');
+    const quit = runnerPhone();
+    quit.play();
+    quit.plugin.render({ phase: 'finished', players: ['p1', 'p2'], winner: 'p1', surrenderedBy: 'p2', ranking: ['p2', 'p1'], scores: { p1: 0, p2: 400 }, stats: {} });
+    expect(quit.els.rnResult.innerHTML).toContain('You win!');
+    expect(quit.els.rnResult.innerHTML).toContain('Bo gave up');
+    const late = runnerPhone();
+    late.plugin.render({ ...done, players: ['p2', 'bot_1'], ranking: ['p2', 'bot_1'] });
+    expect(late.els.rnResult.innerHTML).toBe('<div class="rn-result-winner">🏆 &lt;Bo&gt; wins · 5000</div>');
+    // ... who has no hearts, gems or score of their own to show, having watched or not.
+    const watched = runnerPhone();
+    watched.play(['p2', 'bot_1']);
+    for (const x of [late, watched]) {
+      x.plugin.render({ ...done, players: ['p2', 'bot_1'], ranking: ['p2', 'bot_1'], stats: { p1: { lives: 3, gems: 0, letters: 5 } } });
+      expect(x.els.rnWrap.dataset.state).toBe('over');
+      expect(x.els.rnMyLives.textContent).toBe('Watching');
+      expect(x.els.rnMyScore.textContent).toBe('');
+      expect(x.chips.some(c => c.classList.contains('got'))).toBe(false);
+    }
+  });
+
+  it('keeps what the TV last said when somebody gave up, and the server\'s result otherwise', () => {
+    // A surrender ends the game from the last checkpoint, up to 2 s old; the TV's board shows its own, newer numbers.
+    const end = { phase: 'finished', players: ['p1', 'p2'], winner: 'p1', ranking: ['p1', 'p2'], scores: { p1: 2900, p2: 400 }, stats: { p1: { lives: 2, gems: 12, words: 0, best: 3, kos: 0 } } };
+    const h = runnerPhone();
+    h.play();
+    h.tv(ST);                                                         // score 3120, 14 gems
+    h.plugin.render({ ...end, surrenderedBy: 'p2' });
+    expect(h.els.rnMyScore.textContent).toBe('3120');
+    expect(h.els.rnMyLives.textContent).toBe('❤️❤️🖤 • 💎 14');
+    for (const part of ['You win!', '>3120<', '💎 14', 'Bo gave up']) expect(h.els.rnResult.innerHTML).toContain(part);
+    const html = h.els.rnResult.innerHTML;
+    h.plugin.render({ ...end, surrenderedBy: 'p2' });
+    expect(h.els.rnResult.innerHTML).toBe(html);
+    // The TV ran on for a moment before it heard of the end, and says once more where it stopped.
+    h.tv({ ...ST, run: 'other1', v: 90, score: 9000 });               // not this race
+    h.tv({ ...ST, v: 7, score: 9000 });                               // not newer
+    expect(h.els.rnResult.innerHTML).toBe(html);
+    h.tv({ ...ST, v: 8, score: 3180, gems: 15, lives: 1, phase: 'ready' });
+    expect(h.els.rnMyScore.textContent).toBe('3180');
+    expect(h.els.rnMyLives.textContent).toBe('❤️❤️🖤 • 💎 15');           // score and gems only
+    expect(h.els.rnWrap.dataset.state).toBe('over');
+    for (const part of ['You win!', '>3180<', '💎 15']) expect(h.els.rnResult.innerHTML).toContain(part);
+    h.plugin.render({ ...end, surrenderedBy: 'p2' });
+    expect(h.els.rnResult.innerHTML).toContain('>3180<');
+
+    const ahead = runnerPhone();                                      // the checkpoint is the newer one: the TV fell silent
+    ahead.play();
+    ahead.tv({ ...ST, score: 2000, gems: 3 });
+    ahead.plugin.render({ ...end, surrenderedBy: 'p2' });
+    for (const part of ['>2900<', '💎 12']) expect(ahead.els.rnResult.innerHTML).toContain(part);
+
+    const line = runnerPhone();                                       // a race that ended at the line: the server has it all
+    line.play();
+    line.tv(ST);
+    line.plugin.render(end);
+    expect(line.els.rnMyScore.textContent).toBe('2900');
+    for (const part of ['>2900<', '💎 12']) expect(line.els.rnResult.innerHTML).toContain(part);
+  });
+
+  it('offers the race length in the lobby', () => {
+    const h = runnerPhone();
+    const pressed = html => [...html.matchAll(/setGameOption\(\{ length: '(\w+)' \}\)" aria-pressed="true"/g)].map(m => m[1]);
+    const long = h.plugin.lobbyOptions({ length: 'long' });
+    expect(pressed(long)).toEqual(['long']);
+    expect(long.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(long).toContain('Marathon');
+    expect(long).toContain('Race length');
+    expect(pressed(h.plugin.lobbyOptions({}))).toEqual(['normal']);
+    expect(pressed(h.plugin.lobbyOptions({ length: 'toString' }))).toEqual(['normal']);
+    expect(pressed(h.plugin.lobbyOptions())).toEqual(['normal']);
+  });
+
+  it('forgets the race on reset', () => {
+    const h = runnerPhone();
+    h.play();
+    h.tv(ST);
+    h.plugin.reset();
+    expect(h.els.rnMyScore.textContent).toBe('0');
+    expect(h.els.rnMyLives.textContent).toBe('❤️❤️❤️ • 💎 0');
+    expect(h.els.rnWrap.dataset.state).toBe('wait');
+    expect(h.chips.some(c => c.classList.contains('got'))).toBe(false);
+    expect(h.els.rnCssOrb.style.left).toBe('50%');
+    expect(h.els.rnCombo.textContent).toBe('');
+    h.wsSent.length = 0;
+    h.els.rnJumpBtn.trigger('pointerdown');
+    h.advance(60000);
+    expect(h.wsSent).toEqual([]);
+
+    // The next race starts clean, and the avatar is drawn once for all of it.
+    h.play();
+    expect(h.els.rnWrap.dataset.state).toBe('wait');
+    h.tv({ ...ST, v: 1 });
+    expect(h.els.rnMyScore.textContent).toBe('3120');
+    h.play();
+    expect(h.context.SH.avatarSvg).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('Tilt-Ball auto-zero neutral grip', () => {
