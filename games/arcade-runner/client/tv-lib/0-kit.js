@@ -19,6 +19,7 @@
 //   s.cyl(r0, r1, h, x, y, z, color, { sides: 10, ... })    foot radius, top radius
 //   s.ball(r, x, y, z, color, { squash: 1, detail: 1 })
 //   s.quad([x,y,z] x 4, color, { glow, uv })                near left, near right, far/top left, far/top right (seen counter-clockwise)
+//   s.quads([[a, b, c, d], ...], color, opts)               many such faces as one body; quick
 //   s.add(geometry, matrixOrNull, color, opts)              any BufferGeometry
 //   opts: glow 0..1 (it is a lamp: uLamp instead of uAmb, and it cuts through the haze), top (colour of what looks up / of the upper end),
 //         shade 0..1 (how much darker towards the foot, 0.35 is usual), flat (no light worked out: as painted), both (seen from both sides)
@@ -27,11 +28,14 @@
 //
 //   kit.scenery(s.geometry(), { loop: kit.LOOP, span: [from, to], map })
 //        repeats for ever along the road, but only between the metres from..to. Returns the mesh.
+//        A loop much longer than what can be seen costs no more than a short one: only the rows in sight are sent, nearest first
+//        (all: true sends everything, for a shader that puts rows elsewhere).
 //        With `map` (a canvas texture, kit.paint) the picture is multiplied with the colours; bright spots in the picture shine as lamps.
 //   kit.glows(s.geometry(), { loop, span, map })            the same, added to the picture: light cones, halos, puddles. COSTS PIXELS: keep small.
 //   kit.thing(geometry, { map })                            ONE mesh that is moved with mesh.position (obstacles, gates): bends with the road
 //   kit.thingMat({ map, add, more })                        its material, to share between many
-//   kit.paint(w, h, (ctx, art) => {})                       a canvas texture; art.logo and art.mark come later, then it paints again
+//   kit.paint(w, h, (ctx, art) => {}, plain)                a canvas texture; art.logo and art.mark come later, then it paints again.
+//                                                           plain: no words in it, so a TV may read it in the cheapest way
 //   kit.mat(vertex, fragment, { uniforms, opts })           any other shader; BEND is in front of the vertex shader
 //
 // WHAT A TV CAN DO. Pixels cost, corners do not. One texture read per pixel at most, no light worked out per pixel, no big
@@ -47,7 +51,8 @@
   const HOURS = [
     { t: 0.00, fog: '#3a2f86', amb: [0.70, 0.70, 1.02], high: '#070b2b', mid: '#1b1d5e', lamp: 1.12, clock: 0 },
     { t: 0.30, fog: '#274a92', amb: [0.62, 0.74, 1.02], high: '#060f2e', mid: '#132a66', lamp: 1.12, clock: 120 },
-    { t: 0.58, fog: '#6a3f9a', amb: [0.76, 0.68, 1.00], high: '#12103f', mid: '#3a2a78', lamp: 1.06, clock: 220 },
+    { t: 0.58, fog: '#3f4a9e', amb: [0.68, 0.72, 1.02], high: '#0a1040', mid: '#2a3080', lamp: 1.10, clock: 220 },
+    { t: 0.74, fog: '#6660b0', amb: [0.82, 0.77, 0.98], high: '#182470', mid: '#5a4a9e', lamp: 1.06, clock: 260 },
     { t: 0.80, fog: '#ea7488', amb: [0.96, 0.78, 0.92], high: '#33329a', mid: '#a04c9c', lamp: 0.96, clock: 290 },
     { t: 1.00, fog: '#ffbd86', amb: [1.08, 0.94, 0.86], high: '#4790e6', mid: '#ff9298', lamp: 0.84, clock: 345 },
   ];
@@ -83,7 +88,8 @@
     const stops = HOURS.map(h => ({ ...h, fog: srgb(h.fog), high: srgb(h.high), mid: srgb(h.mid) }));
     const kit = {
       THREE, scene, renderer, camera, laneW, length, U, BEND, LOOP, FRONT, SEE, srgb, HALF: laneW * 2.5,
-      aniso: Math.min(4, renderer.capabilities.getMaxAnisotropy()), rand: seed => S.seeded(seed), BRAND: S.BRAND, FAN: S.FAN,
+      // A flat texture read counts double or more on a TV chip: there only pictures with words get a second one.
+      tv: S.lowPower, aniso: Math.min(S.lowPower ? 2 : 4, renderer.capabilities.getMaxAnisotropy()), rand: seed => S.seeded(seed), BRAND: S.BRAND, FAN: S.FAN,
       districts: districts(length), hour: 0, clock: 0,
       own(x) { owned.push(x); return x; },
       dispose() { for (const x of owned) x.dispose(); },
@@ -127,12 +133,28 @@
         gl_Position = projectionMatrix * viewMatrix * vec4(bend(vec3(position.xy, z)), 1.0); }`,
       frag, { uniforms: { uSpan: { value: new THREE.Vector2(...(o.span || [-1e5, 1e5])) }, ...(o.map && { map: { value: o.map } }) }, opts });
     };
+    /** Sorts the triangles by the metre of their row, twice in a row, so that any stretch of the loop is one piece of the list. */
+    const inRows = (geometry, loop, front) => {
+      const see = SEE + 24 + front, cells = Math.ceil(loop);
+      if (loop < see + 20) return null;
+      const rows = geometry.attributes.row.array, index = geometry.index ? geometry.index.array : rows.map((_, i) => i), n = index.length, first = new Uint32Array(cells + 1), cell = new Uint16Array(n / 3);
+      for (let i = 0, t = 0; i < n; i += 3, t++) { const m = -rows[index[i]] % loop, c = Math.min(cells - 1, Math.floor(m < 0 ? m + loop : m)); cell[t] = c; first[c + 1] += 3; }
+      for (let c = 0; c < cells; c++) first[c + 1] += first[c];
+      const next = first.slice(), out = new Uint32Array(n * 2);
+      for (let t = 0; t < cell.length; t++) { const k = next[cell[t]]; next[cell[t]] = k + 3; for (let j = 0; j < 3; j++) out[k + j] = out[n + k + j] = index[t * 3 + j]; }
+      geometry.setIndex(new THREE.BufferAttribute(out, 1));
+      return { geometry, first, n, cells, loop, front, see: Math.ceil(see) + 2 };
+    };
+    const showRows = (r, at) => {
+      const m = (at - r.front) % r.loop, a = Math.max(0, Math.floor(m < 0 ? m + r.loop : m) - 1), b = a + r.see, from = r.first[a];
+      r.geometry.setDrawRange(from, b >= a + r.cells ? r.n : (b < r.cells ? r.first[b] : r.n + r.first[b - r.cells]) - from);
+    };
     const addStrip = (geometry, material, o, order) => {
       const m = new THREE.Mesh(geometry, material);
       m.frustumCulled = false;             // the shader moves it, so its own bounds mean nothing
       m.renderOrder = order;
       scene.add(m);
-      strips.push({ m, from: o.span ? o.span[0] : -1e5, to: o.span ? o.span[1] : 1e5 });
+      strips.push({ m, from: o.span ? o.span[0] : -1e5, to: o.span ? o.span[1] : 1e5, rows: o.all ? null : inRows(geometry, o.loop || LOOP, o.front || FRONT) });
       return m;
     };
     kit.scenery = (geometry, o = {}) => addStrip(geometry, strip(o, o.map ? mapped(o.cut) : PLAIN, { side: o.both ? THREE.DoubleSide : THREE.FrontSide }), o, o.order ?? 2);
@@ -150,44 +172,68 @@
       scene.add(m);
       return m;
     };
-    kit.paint = (w, h, draw) => {
+    kit.paint = (w, h, draw, plain) => {
       const t = kit.own(S.canvasTexture(THREE, w, h, draw));
       t.colorSpace = THREE.NoColorSpace;   // shown as painted, no conversion per pixel
-      t.anisotropy = kit.aniso;
+      t.anisotropy = plain && kit.tv ? 1 : kit.aniso;
       return t;
     };
 
     // --- The workshop
     const KEY = new THREE.Vector3(-0.42, 0.72, 0.55).normalize();
+    const seen = new Map(), shared = hex => { let c = seen.get(hex); if (!c) seen.set(hex, c = srgb(hex)); return c; };
     kit.shape = () => {
-      const P = [], T = [], G = [], R = [], UV = [], I = [], n = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Color(), up = new THREE.Color(), m3 = new THREE.Matrix3(), m4 = new THREE.Matrix4();
+      const P = [], T = [], G = [], R = [], UV = [], I = [], n = new THREE.Vector3(), v = new THREE.Vector3(), m3 = new THREE.Matrix3(), m4 = new THREE.Matrix4();
       const e = new THREE.Euler(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
       let row = 0;
+      // One body's colours, and a corner of it: soft light from the upper left, a little sky from above, darker towards the foot
+      let br, bg, bb, tr, tg, tb, two, low, high, shade, glow, plain, rect;
+      const begin = (color, o, lo, hi) => {
+        const b = shared(color || '#ffffff'), t = shared(o.top || color || '#ffffff');
+        br = b.r; bg = b.g; bb = b.b; tr = t.r; tg = t.g; tb = t.b; two = !!o.top; low = lo; high = hi; shade = o.shade ?? 0.35; glow = o.glow || 0; plain = !!(glow || o.flat); rect = o.uv;
+      };
+      const corner = (y, nx, ny, nz, uu, vv) => {
+        const k = high > low ? (y - low) / (high - low) : 1, m = two ? Math.max(ny > 0.7 ? 1 : 0, k * 0.55) : 0;
+        let r = br + (tr - br) * m, g = bg + (tg - bg) * m, b = bb + (tb - bb) * m;
+        if (!plain) {
+          const d = Math.max(0, nx * KEY.x + ny * KEY.y + nz * KEY.z), l = (0.56 + 0.5 * d + 0.12 * Math.max(0, ny)) * (1 - shade * (1 - Math.min(1, k * 1.6)) * (ny > 0.7 ? 0 : 1));
+          r *= l; g *= l; b = b * l + 0.035 * (1 - d);
+        }
+        T.push(r, g, b); G.push(glow); R.push(row);
+        if (rect) UV.push(rect[0] + (rect[2] - rect[0]) * uu, rect[1] + (rect[3] - rect[1]) * vv); else UV.push(uu, vv);
+      };
       const s = {
         row(z) { row = z; return s; },
         add(g, matrix, color, o = {}) {
-          const pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv, first = P.length / 3, base = srgb(color || '#ffffff'), top = srgb(o.top || color || '#ffffff');
-          const glow = o.glow || 0, shade = o.shade ?? 0.35;
-          if (matrix) m3.getNormalMatrix(matrix);
+          const pos = g.attributes.position.array, nor = g.attributes.normal && g.attributes.normal.array, uv = g.attributes.uv && g.attributes.uv.array, first = P.length / 3, count = pos.length / 3;
           let lo = Infinity, hi = -Infinity;
-          for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); if (matrix) v.applyMatrix4(matrix); P.push(v.x, v.y, v.z); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); }
-          for (let i = 0; i < pos.count; i++) {
-            const y = P[(first + i) * 3 + 1], k = hi > lo ? (y - lo) / (hi - lo) : 1;
-            if (nor) { n.fromBufferAttribute(nor, i); if (matrix) n.applyMatrix3(m3).normalize(); } else n.set(0, 1, 0);
-            up.copy(top); c.copy(base).lerp(up, o.top ? Math.max(n.y > 0.7 ? 1 : 0, k * 0.55) : 0);
-            if (!glow && !o.flat) {
-              // Soft light from the upper left, a little sky from above, darker towards the foot
-              const d = Math.max(0, n.dot(KEY)), l = (0.56 + 0.5 * d + 0.12 * Math.max(0, n.y)) * (1 - shade * (1 - Math.min(1, k * 1.6)) * (n.y > 0.7 ? 0 : 1));
-              c.multiplyScalar(l);
-              c.b += 0.035 * (1 - d);
-            }
-            T.push(c.r, c.g, c.b); G.push(glow); R.push(row);
-            const uu = uv ? uv.getX(i) : 0, vv = uv ? uv.getY(i) : 0;
-            if (o.uv) UV.push(o.uv[0] + (o.uv[2] - o.uv[0]) * uu, o.uv[1] + (o.uv[3] - o.uv[1]) * vv); else UV.push(uu, vv);
+          if (matrix) m3.getNormalMatrix(matrix);
+          for (let i = 0; i < pos.length; i += 3) { v.set(pos[i], pos[i + 1], pos[i + 2]); if (matrix) v.applyMatrix4(matrix); P.push(v.x, v.y, v.z); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); }
+          begin(color, o, lo, hi);
+          for (let i = 0; i < count; i++) {
+            if (nor) { n.set(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]); if (matrix) n.applyMatrix3(m3).normalize(); } else n.set(0, 1, 0);
+            corner(P[(first + i) * 3 + 1], n.x, n.y, n.z, uv ? uv[i * 2] : 0, uv ? uv[i * 2 + 1] : 0);
           }
           const idx = g.index;
-          for (let i = 0; i < (idx ? idx.count : pos.count); i++) I.push(first + (idx ? idx.getX(i) : i));
-          if (o.both) for (let i = 0, k = I.length, len = idx ? idx.count : pos.count; i < len; i += 3) I.push(I[k - len + i], I[k - len + i + 2], I[k - len + i + 1]);
+          for (let i = 0; i < (idx ? idx.count : count); i++) I.push(first + (idx ? idx.getX(i) : i));
+          if (o.both) for (let i = 0, k = I.length, len = idx ? idx.count : count; i < len; i += 3) I.push(I[k - len + i], I[k - len + i + 2], I[k - len + i + 1]);
+          return s;
+        },
+        /** Flat faces as one body, dark at its foot: [near left, near right, far/top left, far/top right] each; a triangle has its last corner
+         *  twice. They go straight into the lists: a geometry for each of thousands took most of the time a street needs. */
+        quads(list, color, o = {}) {
+          let lo = Infinity, hi = -Infinity;
+          for (const f of list) for (const p of f) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+          begin(color, o, lo, hi);
+          for (const [a, b, c, d] of list) {
+            const first = P.length / 3, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2], ex = d[0] - b[0], ey = d[1] - b[1], ez = d[2] - b[2], fx = c[0] - b[0], fy = c[1] - b[1], fz = c[2] - b[2];
+            let nx = uy * wz - uz * wy + ey * fz - ez * fy, ny = uz * wx - ux * wz + ez * fx - ex * fz, nz = ux * wy - uy * wx + ex * fy - ey * fx;
+            const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= len; ny /= len; nz /= len;
+            P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
+            corner(a[1], nx, ny, nz, 0, 0); corner(b[1], nx, ny, nz, 1, 0); corner(c[1], nx, ny, nz, 0, 1); corner(d[1], nx, ny, nz, 1, 1);
+            I.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);
+            if (o.both) I.push(first, first + 2, first + 1, first + 2, first + 3, first + 1);
+          }
           return s;
         },
         place(g, x, y, z, color, o = {}) {
@@ -200,14 +246,7 @@
         cyl(r0, r1, h, x, y, z, color, o = {}) { return s.place(new THREE.CylinderGeometry(r1, r0, h, o.sides || 10, 1, !!o.open).translate(0, h / 2, 0), x, y, z, color, o); },
         ball(r, x, y, z, color, o = {}) { return s.place(new THREE.IcosahedronGeometry(r, o.detail ?? 1).scale(1, o.squash || 1, 1), x, y, z, color, o); },
         quad(p, color, o = {}) {
-          const g = new THREE.BufferGeometry();
-          g.setAttribute('position', new THREE.Float32BufferAttribute(p.flat(), 3));
-          g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
-          g.setIndex([0, 1, 2, 2, 1, 3]);
-          g.computeVertexNormals();
-          s.add(g, null, color, o);
-          g.dispose();
-          return s;
+          return s.quads([p], color, o);
         },
         count: () => I.length / 3,
         geometry() {
@@ -229,7 +268,7 @@
       // Long, gentle bends: the road swings left and right and rolls over low hills.
       bendX = Math.sin(distance * 0.0065) * 0.00075;
       U.uBend.value.set(bendX, 0.00048 + Math.sin(distance * 0.0041) * 0.00028);
-      for (let i = 0; i < strips.length; i++) { const s = strips[i]; s.m.visible = s.from < distance + SEE + 24 && s.to > distance - FRONT; }
+      for (let i = 0; i < strips.length; i++) { const s = strips[i]; s.m.visible = s.from < distance + SEE + 24 && s.to > distance - FRONT; if (s.rows && s.m.visible) showRows(s.rows, distance); }
     };
     /** Everything at once, for the frame that takes it to the graphics chip. */
     kit.warm = on => { if (on) for (const s of strips) s.m.visible = true; };
