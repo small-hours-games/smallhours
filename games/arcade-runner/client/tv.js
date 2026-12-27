@@ -1,7 +1,7 @@
 // Midnight Runner on the TV: the runners, the camera, the calls, the sounds, and the way to the
-// phones and the server. The race itself (road, obstacles, lives, points, AI) is in lib/race.js;
-// the road, the city and everything pooled in lib/world.js; the runners' bodies in
-// tv-lib/figures.js; the messages for the phones in tv-lib/wire.js.
+// phones and the server. The race itself (road, obstacles, lives, points, AI) is in lib/race.js; the
+// picture is put together in tv-lib/world.js from the files beside it; the runners' bodies are in
+// tv-lib/figures.js, the camera in tv-lib/view.js, the messages for the phones in tv-lib/wire.js.
 //
 // The TV runs the race and tells the server how it stands every two seconds (raceProgress) and how
 // it ended (reportRaceEnd). A TV that is loaded again picks the race up from the last of those.
@@ -10,10 +10,8 @@
 
   const { createRace, tick: tickRace, command, zOf, rank, snapshot, restore, retire, LANE_W, T } = window.SH_RUNNER_RACE;
   const WIRE = window.SH_RUNNER_WIRE;
-  const CAMERA = { y: 7.1, z: 10.6, fov: 58, lookY: 1.5, lookZ: -24 };
   // The winner in the middle with the next two beside: x, z of each place.
   const PODIUM = [[0, 0], [-2.4, -1], [2.4, -1.2]];
-  const PODIUM_CAM = { x: 0.9, y: 3.3, z: 8.8, lookY: 3.1, fov: 46 };
 
   const CHECKPOINT_S = 2.0;     // how often the server hears how the race stands
   const RESULT_RETRY_S = 1.5;
@@ -28,7 +26,6 @@
   const BOARD_S = 2.0;          // the results come this long after the end
   const FANFARE_MS = 900;
   const GOLD = '#facc15', SKY = '#38bdf8', ROSE = '#fb7185', GREEN = '#4ade80';
-  const CONFETTI = [0x38bdf8, 0xa78bfa, 0xfb7185, 0xfacc15];
   const MILESTONE = { 25: 'Quarter way', 50: 'Halfway!', 75: 'Last quarter' };
 
   let sim = null;
@@ -178,7 +175,7 @@
     mark.position.y = 0.05;
     mark.scale.set(0.8, 1, 0.8);
     mark.renderOrder = 5.5;
-    const badge = threeApp.world.createBadge();
+    const badge = threeApp.hud.createBadge();
     scene.add(body.group, mark, badge.group);
     return {
       body, mark, badge, color, glow: 0, slot: -1,
@@ -186,17 +183,10 @@
     };
   }
 
-  const SPOT = { x: 0, y: 0, z: 0 };
-  function sparks(x, y, z, colorHex, count) {
-    if (!threeApp) return;
-    SPOT.x = x; SPOT.y = y; SPOT.z = z;
-    threeApp.sparks.burst(SPOT, colorHex, count || 12, 8, 5, 12);
-  }
-
   function initThreeScene(THREE, container, msg, first, cast, kinds, players) {
     const S = SH.stage3d;
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(CAMERA.fov, 16 / 9, 0.5, 260);
+    const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 260);
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
@@ -206,24 +196,20 @@
     scene.add(new THREE.HemisphereLight(0xdbeafe, 0x3b3480, 2.2));
     scene.add(camera);            // the results board hangs on it
 
-    const world = window.SH_RUNNER_WORLD.createRunnerWorld(THREE, { scene, renderer, laneW: LANE_W, camera });
-    threeApp = {
-      THREE, scene, camera, renderer, world, governor, lastDrawnAt: 0, shake: 0,
-      base: new THREE.Vector3(0, CAMERA.y, CAMERA.z), look: new THREE.Vector3(0, CAMERA.lookY, CAMERA.lookZ),
-      sparks: S.createSparkPool(THREE, scene, 96, new THREE.OctahedronGeometry(0.11, 0), { glow: true }),
-    };
+    const lengthM = Number(first.lengthM || msg.lengthM) || 2400;
+    const world = window.SH_RUNNER_WORLD.createRunnerWorld(THREE, { scene, renderer, camera, laneW: LANE_W, length: lengthM });
+    threeApp = { THREE, scene, camera, renderer, world, hud: world.hud, view: window.SH_RUNNER_VIEW.create(THREE, camera), governor, lastDrawnAt: 0 };
 
     const finished = msg.phase === 'finished';
-    const lengthM = Number(first.lengthM || msg.lengthM) || 2400;
     const race = createRace(players, { on: onRace, length: lengthM });
     const seq = msg.progress && Number.isInteger(msg.progress.seq) ? msg.progress.seq : 0;
     sim = {
       race, runners: race.runners, list: race.list, people: [], players, lengthM, signRows: [],
       run: Math.random().toString(36).slice(2, 8).padEnd(6, '0'), seq, evId: 0,
-      clock: 0, stateAt: 0, checkAt: 0, windAt: 0, noteN: -1, dz: 0, kick: 0,
+      clock: 0, stateAt: 0, checkAt: 0, windAt: 0, noteN: -1, dz: 0,
       ticking: !finished, result: null, resultAt: 0, done: false, doneMsg: null,
       won: null, podium: false, podiumAt: 0, boardAt: 0, boarded: false, sang: false,
-      confetti: 0, confettiAt: 0, warm: 2, warmAt: 0.5,
+      warm: 2, warmAt: 0.5,
     };
     players.forEach((id, i) => {
       const r = race.runners[id], name = nameFor(id, msg);
@@ -233,10 +219,10 @@
       r.tx = r.isBot ? null : { v: 0, cur: {}, dc: {}, ws: {}, dcAt: -1, wsAt: -1 };
       r.rig.body.group.position.set(r.x, 0, 0);
       if (!r.isBot) sim.people.push(r);
-      world.addName(id, name);
+      world.hud.addName(id, name);
       sim.signRows.push({ id, name, face: SH.avatarDataUrl ? SH.avatarDataUrl(cast[i].avatar) : null, color: r.rig.color, out: false });
     });
-    world.setPlayers(sim.signRows);
+    world.hud.setPlayers(sim.signRows);
     window.__runner = { get sim() { return sim; }, get app() { return threeApp; } };
 
     // Compile every shader and send every picture to the chip now: the first gem, the finish gate
@@ -247,9 +233,10 @@
       onFinished(msg);                            // loaded into a race that is already over
     } else if (msg.phase === 'playing' && msg.progress && msg.progress.distance >= RESUME_FROM_M) {
       restore(race, { distance: msg.progress.distance, scores: msg.scores, stats: msg.stats });
+      world.jump(race.distance);
       applyForfeits(msg);
     } else {
-      world.call('Jump when you are ready!', SKY, 60);
+      world.hud.call('Jump when you are ready!', SKY, 60);
       applyForfeits(msg);
     }
     updateSigns();
@@ -271,90 +258,63 @@
     for (let i = 0; i < list.length; i++) list[i].rig.body.showAll(false);
   }
 
-  /** What happens in the race, seen and heard, and told to the phones. */
+  /** What happens in the race: first the picture (every part of it hears everything), then the sound and the phones. */
   function onRace(what, r, it) {
     if (!threeApp || !sim) return;
-    const world = threeApp.world;
+    const { world, hud, view } = threeApp, things = world.things, body = r && r.rig && r.rig.body;
+    if (what === 'spawn') { it.mesh = things.take(it); things.place(it, zOf(sim.race, it), sim.clock, 0); return; }
+    if (what === 'gone') { if (it.mesh) { things.give(it.type, it.mesh); it.mesh = null; } return; }
+    world.on(what, r, it);
+    view.on(what, r, it);
+    if (body && body.on) body.on(what, it);
     switch (what) {
-      case 'spawn':
-        it.mesh = world.take(it.type, it.idx);
-        it.mesh.rotation.set(0, 0, 0);
-        placeItem(it);
-        break;
-      case 'gone':
-        if (it.mesh) { world.give(it.type, it.mesh); it.mesh = null; }
-        break;
-      case 'ready':
-        snd('ready', by(r));
-        sparks(r.x, 2, 0, 0x4ade80);
-        updateSigns();
-        break;
+      case 'ready': snd('ready', by(r)); updateSigns(); break;
       case 'count':
-        world.call(String(it), GOLD, 1, true);
+        hud.call(String(it), GOLD, 1, true);
         snd('count', it);
         tellAll('count', { n: it });
         updateSigns();
         break;
       case 'go':
-        world.call('Go!', GREEN, 0.8, true);
+        hud.call('Go!', GREEN, 0.8, true);
         snd('go');
         tellAll('go');
-        sim.kick = 0.4;
         sendProgress();
         break;
-      case 'jump': snd('jump', by(r)); break;
-      case 'lane': snd('lane', by(r)); break;
-      case 'land': snd('land', by(r)); break;
+      case 'jump': case 'lane': case 'land': case 'slide': snd(what, by(r)); break;
+      case 'near': snd('near', by(r)); tell(r, 'near', undefined, true); break;
       case 'blocked':
-        r.rig.body.jolt(0.3, Math.sign(r.lane * LANE_W - r.x));
+        body.jolt(0.3, Math.sign(r.lane * LANE_W - r.x));
         snd('bump', by(r));
         tell(r, 'bump');
         break;
       case 'bump': {                               // r was shoved by `it`
-        r.rig.body.jolt(0.55, Math.sign(r.x - it.x) || 1);
+        body.jolt(0.55, Math.sign(r.x - it.x) || 1);
         const o = by(r);
         o.bot = r.isBot && it.isBot;               // heard when a person is in it
         snd('bump', o);
-        sparks((r.x + it.x) / 2, r.y + 1.4, 0, 0xffffff);
-        if (!it.isBot) world.pop(it.x, it.y + 3.6, 0.3, '+50', GOLD);
         tell(r, 'bump');
         tell(it, 'shove');
         break;
       }
-      case 'bounce':
-        snd('bounce', by(r));
-        sparks(r.x, 0.6, 0, 0x4ade80);
-        tell(r, 'bounce', undefined, true);
-        break;
-      case 'stumble':
-        r.rig.body.jolt(0.6, 0);
-        snd('stumble', by(r));
-        tell(r, 'stumble');
-        break;
-      case 'hit':
-        if (!r.isBot) threeApp.shake = 1;
-        r.rig.body.jolt(1, 0);
-        sparks(r.x, r.y + 0.9, 0, 0xfb7185);
-        sparks(r.x + r.sideX, r.y + 3.2 + r.stack, 0.2, 0xff5f78, 4);   // a heart pops off the badge
-        snd('hit', by(r));
-        tell(r, 'hit');
-        break;
+      case 'bounce': snd('bounce', by(r)); tell(r, 'bounce', undefined, true); break;
+      case 'stumble': body.jolt(0.6, 0); snd('stumble', by(r)); tell(r, 'stumble'); break;
+      case 'shieldBreak': body.jolt(0.5, 0); snd('shieldBreak', by(r)); tell(r, 'shieldBreak'); break;
+      case 'hit': body.jolt(1, 0); snd('hit', by(r)); tell(r, 'hit'); break;
       case 'down':
         r.fall = 0;
-        if (!r.isBot) world.call('is down', ROSE, 0, false, r.id);
+        if (!r.isBot) hud.call('is down', ROSE, 0, false, r.id);
         snd('knockdown', by(r));
         tell(r, 'down', { n: 3 });
         break;
       case 'up':
         r.fall = 0;
         r.backZ = 9;                               // it runs back in from behind
-        r.rig.body.rise();
+        body.rise();
         snd('respawn', by(r));
         tell(r, 'up');
         break;
       case 'gem': {
-        sparks(r.x, r.y + 1.0, 0, 0x38bdf8, r.isBot ? 6 : 12);
-        if (!r.isBot) world.pop(r.x + r.sideX, r.y + 3.5, 0.3, it && it.high ? '+100' : '+50', SKY);
         const o = by(r);
         o.high = !!(it && it.high);
         snd('gem', o);
@@ -362,8 +322,6 @@
         break;
       }
       case 'letter': {
-        sparks(r.x, r.y + 1.1, 0, 0xfacc15);
-        if (!r.isBot) world.pop(r.x + r.sideX, r.y + 3.5, 0.3, '+150', GOLD);
         const o = by(r);
         o.index = it.idx | 0;
         snd('letter', o);
@@ -371,33 +329,18 @@
         break;
       }
       case 'word':
-        sparks(r.x, r.y + 1.1, 0, 0xfacc15);
-        sparks(r.x, r.y + 1.8, 0, 0xffffff);
-        world.pop(r.x + r.sideX, r.y + 3.5, 0.3, '+650', GOLD);
-        world.call('spells HOURS!', GOLD, 0, false, r.id);
+        hud.call('spells HOURS!', GOLD, 0, false, r.id);
         snd('wordComplete', by(r));
         tell(r, 'word');
         break;
-      case 'powerEnd':
-        snd('powerEnd', by(r));
-        tell(r, 'powerEnd');
-        break;
-      case 'smash':
-        sparks(it.x ?? it.lane * LANE_W, r.y + 0.8, -0.4, 0xff8a3c);
-        if (!r.isBot) world.pop(r.x + r.sideX, r.y + 3.5, 0.3, '+25', '#ff8a3c');
-        snd('smash', by(r));
-        tell(r, 'smash', undefined, true);
-        break;
-      case 'milestone':
-        world.call(MILESTONE[it] || '', SKY);
-        snd('milestone');
-        break;
-      case 'sprint':
-        world.call('Final sprint!', ROSE);
-        snd('sprint');
-        break;
+      case 'power': snd('power', by(r)); tell(r, 'power', { what: it.power }); break;
+      case 'jetEnd': snd('jetEnd', by(r)); break;
+      case 'powerEnd': snd('powerEnd', by(r)); tell(r, 'powerEnd'); break;
+      case 'smash': snd('smash', by(r)); tell(r, 'smash', undefined, true); break;
+      case 'milestone': hud.call(MILESTONE[it] || '', SKY); snd('milestone'); break;
+      case 'sprint': hud.call('Final sprint!', ROSE); snd('sprint'); break;
       case 'finish': {
-        world.call('Finish!', GOLD, 1.2, true);
+        hud.call('Finish!', GOLD, 1.2, true);
         makeResult();
         let of = 0;
         for (let i = 0; i < sim.list.length; i++) if (sim.list[i].alive) of += 1;
@@ -409,7 +352,7 @@
         r.fall = 0;
         const row = sim.signRows[sim.list.indexOf(r)];
         if (row) row.out = true;
-        world.setPlayers(sim.signRows);
+        hud.setPlayers(sim.signRows);
         break;
       }
       case 'over':                                 // the finale ran out, or everybody left
@@ -421,35 +364,16 @@
     }
   }
 
-  function placeItem(it) {
-    const m = it.mesh;
-    if (!m) return;
-    m.visible = it.active;
-    const z = zOf(sim.race, it);
-    // A wall that is behind the runners would stand right in front of the camera: it sinks away.
-    const y = it.type === 'barrel' ? 0.55 : it.type === 'wall' ? -Math.max(0, z - 0.8) * 1.6 : it.type === 'finish' ? 0 : it.y;
-    m.position.set(it.x ?? it.lane * LANE_W, y, z);
-    // And the finish gate lifts over the camera once the runners are through; its line stays on the road.
-    if (it.type === 'finish') m.children[0].position.y = Math.max(0, z - 1) * 1.6;
-  }
-
   function moveItems(dt) {
-    const items = sim.race.items, t = sim.clock;
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      if (!it.mesh) continue;
-      placeItem(it);
-      if (it.type === 'gem') it.mesh.rotation.y += dt * 2.6;
-      else if (it.type === 'letter') it.mesh.rotation.y = Math.sin(t * 2.6 + it.id) * 0.5;   // it sways: a letter must never be read mirrored
-      else if (it.rolls) it.mesh.rotation.x += dt * 16;
-    }
+    const items = sim.race.items, things = threeApp.world.things;
+    for (let i = 0; i < items.length; i++) if (items[i].mesh) things.place(items[i], zOf(sim.race, items[i]), sim.clock, dt);
   }
 
   function returnItems() {
-    const items = sim.race.items, world = threeApp.world;
+    const items = sim.race.items, things = threeApp.world.things;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      if (it.mesh) { world.give(it.type, it.mesh); it.mesh = null; }
+      if (it.mesh) { things.give(it.type, it.mesh); it.mesh = null; }
     }
   }
 
@@ -460,8 +384,7 @@
     snd('wind', 0);
     snd('finish');
     timers.push(setTimeout(() => snd('fanfare'), FANFARE_MS));
-    sim.confetti = 8;                              // 12 sparks every 0.3 s for 2.4 s
-    sim.confettiAt = 0;
+    threeApp.world.fx.celebrate(sim);
   }
 
   /** Out of the race: the TV took it out, or the server says so (a TV that was loaded after the end). */
@@ -491,7 +414,7 @@
     sim.podium = true;
     sim.ticking = false;
     returnItems();
-    const world = threeApp.world, best = own(sim.runners, sim.won[0]);
+    const hud = threeApp.hud, best = own(sim.runners, sim.won[0]);
     for (let i = 0; i < sim.list.length; i++) {
       const r = sim.list[i];
       r.flash = 0;
@@ -502,9 +425,9 @@
     }
     if (best) {
       best.rig.body.win();
-      world.champion(best.id, PODIUM[0][0], 3.25, 0.6);
+      hud.champion(best.id, PODIUM[0][0], 3.25, 0.6);
     } else {
-      world.call('Race over', GOLD, 60);
+      hud.call('Race over', GOLD, 60);
     }
   }
 
@@ -551,7 +474,7 @@
         gems: num(st.gems, r.gems), words: num(st.words, r.words), kos: num(st.kos, r.kos), best: num(st.best, r.best),
       });
     }
-    threeApp.world.showBoard(rows, sim.people.length === 1 ? `You ran ${Math.round(Math.min(sim.lengthM, sim.race.distance))} m` : '');
+    threeApp.hud.showBoard(rows, sim.people.length === 1 ? `You ran ${Math.round(Math.min(sim.lengthM, sim.race.distance))} m` : '');
   }
 
   // ---- One frame
@@ -576,22 +499,14 @@
     if (sim.result && !sim.done && sim.clock >= sim.resultAt) sendResult();
     if (sim.won && !sim.podium && sim.clock >= sim.podiumAt) stand();
     if (sim.won && !sim.boarded && sim.clock >= sim.boardAt) showResults();
-    if (sim.confetti > 0 && (sim.confettiAt -= dt) <= 0) {
-      sim.confettiAt = 0.3;
-      sim.confetti -= 1;
-      sparks((Math.random() - 0.5) * 9, 4 + Math.random() * 2, -1 - Math.random() * 2, CONFETTI[sim.confetti % 4], 12);
-    }
-
-    threeApp.sparks.update(dt);
-    threeApp.world.update(dt, sim.dz, sim.won || !running() ? 0 : fast() + 0.25);
+    threeApp.world.update(dt, sim.dz, sim);
     spreadInLanes(dt);
     for (let i = 0; i < sim.list.length; i++) animateRunner(sim.list[i], dt);
-    moveCamera(dt);
+    threeApp.view.update(dt, sim, sim.won || !running() ? 0 : fast());
 
     if (sim.clock >= sim.stateAt) {
       sim.stateAt = sim.clock + STATE_S;
       updateSigns();
-      if (!sim.podium) glitter();
       sendStates();
     }
     if (sim.clock >= sim.windAt && !sim.won) {
@@ -610,15 +525,6 @@
     threeApp.renderer.render(threeApp.scene, threeApp.camera);
     threeApp.governor.tick(now - threeApp.lastDrawnAt);
     threeApp.lastDrawnAt = now;
-  }
-
-  /** A runner in a Rush leaves gold behind. */
-  function glitter() {
-    const list = sim.list;
-    for (let i = 0; i < list.length; i++) {
-      const r = list[i];
-      if (r.alive && r.down <= 0 && r.power > 0) sparks(r.x + r.sideX, r.y + 1.2, r.backZ + 0.4, 0xfacc15, 2);
-    }
   }
 
   /** Runners may share a lane. Only the picture spreads them out; collisions still use the lane. */
@@ -679,6 +585,9 @@
     at.up = Math.max(0, r.y - r.floor);
     at.vx = r.vx;
     at.jumping = r.jumping;
+    at.slide = r.slide || 0;                      // seconds left of a slide under something
+    at.jet = r.jet || 0;                          // seconds left in the air on a jet pack
+    at.vy = r.vy; at.down = 0; at.power = r.power;
     at.pace = moving ? 1 : 0;
     at.rate = 0.75 + sim.race.speed * 0.022 * (moving ? 1 : 0.4);
     at.mood = phase === 'count' || (phase === 'ready' && r.ready) ? 'ready' : '';
@@ -700,46 +609,10 @@
     badge.set(r.lives, r.gems, r.letters, r.combo);
   }
 
-  /** Behind the runners, drifting with the people in the race; wider at speed; round to the winners. */
-  function moveCamera(dt) {
-    const cam = threeApp.camera, base = threeApp.base, look = threeApp.look;
-    // People first; AI runners only when no person is on the road. Whoever is down is not followed.
-    let n = 0, mid = 0, up = 0;
-    for (let pass = 0; pass < 2 && !n; pass++) {
-      const list = pass ? sim.list : sim.people;
-      for (let i = 0; i < list.length; i++) {
-        const r = list[i];
-        if (!r.alive || r.down > 0) continue;
-        n += 1; mid += r.x; up += r.floor;
-      }
-    }
-    if (n) { mid /= n; up /= n; }
-    sim.kick = Math.max(0, sim.kick - dt);
-    let x = mid * 0.3, y = CAMERA.y + up * 0.45, z = CAMERA.z, lx = mid * 0.18, ly = CAMERA.lookY, lz = CAMERA.lookZ;
-    let fov = CAMERA.fov + fast() * 9 - sim.kick * 10;   // a squeeze of 4 degrees at "Go!"
-    let ease = Math.min(1, dt * 3.2);
-    if (sim.podium) {
-      x = PODIUM_CAM.x; y = PODIUM_CAM.y; z = PODIUM_CAM.z;
-      lx = 0; ly = PODIUM_CAM.lookY; lz = 0;
-      fov = PODIUM_CAM.fov;
-      ease = Math.min(1, dt * 2.8);
-    }
-    base.x += (x - base.x) * ease; base.y += (y - base.y) * ease; base.z += (z - base.z) * ease;
-    look.x += (lx - look.x) * ease; look.y += (ly - look.y) * ease; look.z += (lz - look.z) * ease;
-    threeApp.shake = Math.max(0, threeApp.shake - dt * 3);
-    const k = threeApp.shake * threeApp.shake * 0.16, t = sim.clock;
-    cam.position.set(base.x + Math.sin(t * 61) * k, base.y + Math.sin(t * 53) * k, base.z);
-    cam.lookAt(look);
-    if (Math.abs(cam.fov - fov) > 0.01) {
-      cam.fov += (fov - cam.fov) * (sim.kick > 0 ? Math.min(1, dt * 12) : ease);
-      cam.updateProjectionMatrix();
-    }
-  }
-
   /** The sign over the horizon: scores, places and the way to the line. Text is only made when it changes. */
   function updateSigns(last) {
     if (!sim || !threeApp || (sim.won && !last)) return;
-    const world = threeApp.world, race = sim.race, list = sim.list;
+    const world = threeApp.hud, race = sim.race, list = sim.list;
     if (race.phase === 'ready' && !last) {
       for (let i = 0; i < list.length; i++) { world.setScore(i, list[i].ready ? 'Ready!' : '...'); world.setPlace(i, 0); }
       const n = Math.max(0, Math.ceil(race.left));
