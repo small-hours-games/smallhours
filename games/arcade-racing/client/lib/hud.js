@@ -120,7 +120,7 @@
 
   /** areas: each player's part of the screen [left, bottom, width, height] 0..1. colorOf(car) is the car's paint. */
   function create({ box, race, people, areas, nameOf, colorOf, THREE }) {
-    const n = people.length, cars = window.SH_RACE_CARS, tiers = window.SH_RACE_CAR?.DRIFT?.tiers || [0.9, 2, 3.4];
+    const n = people.length, cars = window.SH_RACE_CARS, tiers = window.SH_RACE_CAR?.DRIFT?.tiers || [0.8, 1.5, 2.4];
     const now = () => performance.now() / 1000;
     const fullCount = race.countdown, root = html('rc-all', box);
     let lined = false, off = false, boardAt = 0, board = null, gone = false;

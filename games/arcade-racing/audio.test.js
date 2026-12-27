@@ -24,7 +24,7 @@ describe('the sounds made in code', () => {
     for (const name of LOOPS) { const d = made[name]; expect(Math.abs(d[0] - d[d.length - 1]), name).toBeLessThanOrEqual(step(d) * 1.05); }
   });
   it('are short: a boost lasts as long as the push, the music is eight bars', () => {
-    [0.7, 1.25, 2].forEach((s, i) => expect(made['boost' + (i + 1)].length / RATE).toBeCloseTo(s + 0.25, 2));
+    [0.9, 1.6, 2.4].forEach((s, i) => expect(made['boost' + (i + 1)].length / RATE).toBeCloseTo(s + 0.25, 2));
     expect(made.music0.length).toBe(made.music1.length);
     expect(made.music0.length / RATE).toBeCloseTo(20, 2);
   });

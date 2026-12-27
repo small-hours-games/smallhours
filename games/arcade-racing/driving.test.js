@@ -1,12 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, onTestFinished } from 'vitest';
 import { readdirSync, readFileSync } from 'fs';
 
 const window = {};
 const lib = new URL('./client/lib/', import.meta.url);
 for (const f of readdirSync(lib).filter(n => /^[1-5]-/.test(n)).sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
-const { createCar, DT, G } = window.SH_RACE_CAR;
+const { createCar, DT, G, DRIFT, clamp } = window.SH_RACE_CAR;
 const { createTrack, MAPS } = window.SH_RACE_TRACK;
-const { createRace, STYLES } = window.SH_RACE;
+const { createRace, createDriver, STYLES } = window.SH_RACE;
 
 /** Moves a race on and returns what happened. each(race, seconds) comes before every frame. */
 function run(race, seconds, fps = 60, each = () => {}) {
@@ -159,6 +159,61 @@ describe('drifting', () => {
   });
 });
 
+describe('the boost after a drift', () => {
+  const after = (tier, input) => { const c = at(28); Object.assign(c, { boost: DRIFT.gives[tier - 1] }); c.drift.push = DRIFT.push[tier - 1]; drive(c, 2.4, input); return c.u; };
+
+  it('gives more the better the drift was, and only with the throttle down and off the brake', () => {
+    const plain = at(28); drive(plain, 2.4, { throttle: 1 });
+    const [one, two, three] = [1, 2, 3].map(t => after(t, { throttle: 1 }) - plain.u);
+    expect(one).toBeGreaterThan(3); expect(two).toBeGreaterThan(one * 2); expect(three).toBeGreaterThan(two + 5);
+    const lifts = at(28), brakes = at(28); drive(lifts, 2.4, {}); drive(brakes, 0.8, { throttle: 1, brake: 1 });
+    expect(after(3, {})).toBeCloseTo(lifts.u, 0);
+    const c = at(28); Object.assign(c, { boost: 2.4 }); c.drift.push = DRIFT.push[2]; drive(c, 0.8, { throttle: 1, brake: 1 });
+    expect(c.u).toBeLessThan(brakes.u + 1.5);
+  });
+
+  it('never drives a car faster than the tracks are made for', () => {
+    const c = at(60); Object.assign(c, { boost: 9 }); c.drift.push = DRIFT.push[2]; drive(c, 9, { throttle: 1 });
+    expect(c.u).toBeLessThan(70);
+  });
+
+  // The owner's rule: a good drifter is better than a driver on the perfect clean line. Both take the same bend from the
+  // same place at the same speed, and drive on for 220 m. s: metres before the bend where the car is thrown in.
+  it.each([['city', 743, -18, 0.12, 0.5], ['coast', 1178, -18, 0.12, 0.3], ['snow', 1261, -30, 0.12, 0.4]])('beats the perfect clean line: %s, bend at %i', (map, bend, s, out, wins) => {
+    const track = createTrack(MAPS[map]), { samples: S, gap, count: n } = track, way = Math.sign(S[track.wrap(bend + 6)].bend), from = bend - Math.round(90 / gap);
+    let end = bend; while (S[track.wrap(end)].bend * way > 0.006) end++;
+    // A flying lap of the clean driver, for its line and its speed.
+    const lap = createRace(track, [{ id: 'a', bot: true, skill: 1, style: 'racer' }], { laps: 3, seed: 3 }), clean = lap.cars[0], line = [];
+    while (clean.along < 2 * track.length) { lap.advance(1 / 60); if (clean.along > track.length) line[clean.at] ??= { x: clean.x, y: clean.y, z: clean.z, u: clean.u, v: clean.v, r: clean.r, h: clean.h, off: clean.off, at: clean.at }; }
+    const there = i => { for (let k = 0; ; k++) if (line[track.wrap(i - k)]) return line[track.wrap(i - k)]; };
+    const time = drifts => {
+      const race = createRace(track, [{ id: 'me' }], { countdown: 0, seed: 3 }), c = race.cars[0], d = createDriver(track, 1, () => 0.5, 'racer');
+      Object.assign(c, there(from));
+      let phase = drifts ? 'before' : 'clean', since = 0;
+      for (let i = 0; i < 60 * 20; i++) {
+        d(c, race.cars, race);
+        let { steer, throttle, brake } = d(c, race.cars, race);
+        const gone = ((c.at - from) % n + n) % n;
+        if (gone < n / 2 && gone >= end - from + Math.round(220 / gap)) return i / 60;
+        if (phase === 'before' && gone < n / 2 && (gone + from - bend) * gap >= s) { phase = 'throw'; since = i; }
+        if (phase === 'throw') { steer = -way; brake = 0.6; throttle = 0; if (i - since >= 12) phase = 'hold'; }
+        else if (phase === 'hold') {
+          const far = c.at + Math.round((5 + c.u * 0.5) / gap), a = S[track.wrap(far)], off = clamp(there(far).off, -a.half + 1.6, a.half - 1.6);
+          let turn = Math.atan2(a.x + a.tz * off - c.x, a.z - a.tx * off - c.z) - c.h, left = 0;
+          turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+          steer = -way * clamp((map === 'coast' ? 0.6 : 0.35) + (turn - c.drift.angle) * way * 2.6, 0.12, 1); throttle = 1; brake = 0;
+          for (let k = c.at; k < c.at + c.u * 0.6 / gap; k++) left += S[track.wrap(k)].bend * way * gap;
+          if (left < out || i - since > 54 && !c.drift.on) phase = 'clean';
+        }
+        race.drive('me', steer, throttle, brake, 0);
+        expect(race.advance(1 / 60).filter(e => e.type === 'wall' && e.power > 0.25)).toEqual([]);
+      }
+      return Infinity;
+    };
+    expect(time(false) - time(true)).toBeGreaterThan(wins);
+  });
+});
+
 describe('the ground', () => {
   it('grass is slower and looser than the road', () => {
     const grass = () => ({ ...flat(), surface: 'grass' });
@@ -277,7 +332,9 @@ function lonely(track, c, t) {
 
 describe('a person alone on the road', () => {
   // Recorded before the computer drivers, starts and hazards were made: x, z, h, u every eight seconds.
-  // The driving has been approved. If this fails, a change reached the cars of people.
+  // The driving has been approved. If this fails, a change reached the cars of people. The boost after a drift was
+  // made stronger later, at the owner's wish; here it is as it was (no push of its own), so all the rest is compared.
+  const THEN = { tiers: [0.9, 2.0, 3.4], gives: [0.7, 1.25, 2.0], push: [0, 0, 0] };
   const BEFORE = [
     [-11.79294, 40.3576, -1.12129, 18.15477],
     [-3.78512, 164.18003, 0.28031, 25.51109],
@@ -291,6 +348,9 @@ describe('a person alone on the road', () => {
     [20.69005, -60.00168, 6.34307, 25.24517],
   ];
   it('drives exactly as when the driving was approved', () => {
+    const today = { ...DRIFT };
+    Object.assign(DRIFT, THEN);
+    onTestFinished(() => { Object.assign(DRIFT, today); });
     const track = createTrack(MAPS.test), race = createRace(track, [{ id: 'me' }], { seed: 1 }), c = race.cars[0], now = [], seen = [];
     for (let i = 0; i < 60 * 80; i++) {
       const t = i / 60, q = t < 3.3 ? { steer: 0, throttle: 0, brake: 0 } : lonely(track, c, t);
