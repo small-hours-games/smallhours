@@ -366,9 +366,14 @@
   grid-area: deck;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  grid-template-rows: clamp(72px, 12vh, 104px) clamp(112px, 20vh, 200px);
-  gap: 10px;
+  grid-template-rows: clamp(60px, 10vh, 88px) clamp(124px, 23vh, 216px);
+  gap: 20px 10px;
 }
+
+/* The arrows lie at the bottom, where the thumbs rest, and jump above them. The wide gap does
+   nothing when touched, so a thumb that lands a little high does not jump. */
+.rn-btn-left { grid-column: 1; grid-row: 2; }
+.rn-btn-right { grid-column: 2; grid-row: 2; }
 
 .rn-ctrl-btn {
   min-height: 0;
@@ -393,12 +398,12 @@
 }
 
 .rn-arrow-glyph {
-  font-size: 2.3rem;
+  font-size: 3.4rem;
   line-height: 1;
 }
 
 .rn-arrow-label {
-  font-size: 0.78rem;
+  font-size: 1rem;
   letter-spacing: 0.1em;
 }
 
@@ -408,12 +413,15 @@
 
 .rn-ctrl-btn.jump {
   grid-column: 1 / -1;
+  grid-row: 1;
+  flex-direction: row;
+  gap: 12px;
   background: linear-gradient(180deg, #fde047 0%, #facc15 100%);
   border-color: #fef08a;
   color: #0b1530;
 }
 
-.rn-ctrl-btn.jump .rn-arrow-glyph { font-size: 3.2rem; }
+.rn-ctrl-btn.jump .rn-arrow-glyph { font-size: 2.2rem; }
 .rn-ctrl-btn.jump .rn-arrow-label { font-size: 1.3rem; letter-spacing: 0.06em; }
 
 /* Before the race the button asks for the jump that says "I am ready". */
@@ -501,9 +509,9 @@
 /* Low phones: the pad keeps its room, the orb goes. */
 @media (max-height: 640px) {
   .rn-phone-orb-stage { display: none; }
-  .rn-dpad-row { grid-template-rows: clamp(60px, 12vh, 76px) clamp(92px, 20vh, 128px); gap: 8px; }
-  .rn-arrow-glyph { font-size: 1.9rem; }
-  .rn-ctrl-btn.jump .rn-arrow-glyph { font-size: 2.4rem; }
+  .rn-dpad-row { grid-template-rows: clamp(52px, 10vh, 64px) clamp(100px, 22vh, 140px); gap: 16px 8px; }
+  .rn-arrow-glyph { font-size: 2.6rem; }
+  .rn-ctrl-btn.jump .rn-arrow-glyph { font-size: 1.8rem; }
   .rn-result-grid { grid-template-columns: repeat(4, 1fr); max-width: none; }
 }
 
@@ -513,7 +521,7 @@
   .rn-phone-header { padding: 3px 12px; }
   .rn-avatar { width: 30px; height: 30px; }
   .rn-letter-chip { height: 22px; font-size: 0.9rem; border-radius: 7px; }
-  .rn-dpad-row { grid-template-columns: 1fr 1.5fr 1fr; grid-template-rows: clamp(58px, 24vh, 92px); gap: 8px; }
+  .rn-dpad-row { grid-template-columns: 1.3fr 1fr 1.3fr; grid-template-rows: clamp(58px, 24vh, 92px); gap: 18px; }
   .rn-dpad-row .rn-btn-left { grid-column: 1; grid-row: 1; }
   .rn-dpad-row .jump { grid-column: 2; grid-row: 1; }
   .rn-dpad-row .rn-btn-right { grid-column: 3; grid-row: 1; }

@@ -328,7 +328,6 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
     expect(runnerPhoneHtml).not.toContain('Tilt:');
     expect(runnerPhoneHtml).toContain('id="rnLeftBtn"');
     expect(runnerPhoneHtml).toContain('id="rnJumpBtn"');
-    expect(runnerPhoneHtml.indexOf('id="rnJumpBtn"')).toBeGreaterThan(runnerPhoneHtml.indexOf('id="rnRightBtn"'));   // its own row, below
 
     const winListeners = {};
     const els = {
@@ -539,6 +538,40 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
     h.context.window.emit('keydown', { key: 'ArrowLeft', preventDefault: vi.fn() });
     expect(h.cmds()).toEqual(['left']);
     expect(h.context.navigator.vibrate).toHaveBeenLastCalledWith(20);
+  });
+
+  it('does not take a lane change for a jump', () => {
+    const h = runnerPhone();
+    h.play();
+    h.drag(1, [[100, 100], [114, 96]]);                               // a very short flick
+    h.drag(1, [[100, 100], [85, 80], [70, 62]]);                      // a thumb's arc, more up than sideways
+    h.drag(1, [[100, 100], [102, 75], [130, 70]]);                    // starts upwards, then turns
+    expect(h.cmds()).toEqual(['right', 'left', 'right']);
+
+    // A swipe that begins on the jump button still changes lane, once.
+    h.wsSent.length = 0;
+    const jump = h.els.rnJumpBtn;
+    jump.trigger('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 });
+    jump.trigger('pointermove', { pointerId: 1, clientX: 60, clientY: 98 });
+    jump.trigger('pointermove', { pointerId: 1, clientX: 10, clientY: 98 });
+    jump.trigger('pointerup', { pointerId: 1, clientX: 10, clientY: 98 });
+    expect(h.cmds()).toEqual(['jump', 'left']);
+
+    // The jolt of a press on an arrow is not a raise; the same movement on its own is.
+    const jolt = () => {
+      for (let i = 0; i < 18; i++) {
+        h.advance(16);
+        const up = 14 * Math.sin(i / 18 * 2 * Math.PI);
+        h.context.window.emit('devicemotion', { accelerationIncludingGravity: { x: 0, y: 0, z: 9.8 + up }, acceleration: { x: 0, y: 0, z: up } });
+      }
+    };
+    h.wsSent.length = 0;
+    h.els.rnLeftBtn.trigger('pointerdown');
+    jolt();
+    expect(h.cmds()).toEqual(['left']);
+    h.advance(1000);
+    jolt();
+    expect(h.cmds()).toEqual(['left', 'jump']);
   });
 
   it('shows what the TV says when it comes over the WebSocket alone', () => {

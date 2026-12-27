@@ -11,6 +11,8 @@
   const SERVER_AFTER_MS = 3000;   // then the server's checkpoint fills in the numbers
   const READY_HOLD_MS = 1500;     // "READY!" at once after the own jump, then what the TV says
   const TAP_MS = 350, TAP_PX = 12;
+  const UPWARDS = 1.6;            // a swipe jumps only when it goes this much more up than sideways
+  const DODGE_QUIET_MS = 300;     // changing lane jolts the phone: that is not a raise
   const REMEMBERED_EVENTS = 48;
 
   // Buzzes in ms. A phone that cannot buzz flashes instead: rose for trouble, gold for good news.
@@ -33,7 +35,7 @@
     run: '', v: 0, stAt: -1e9, upAt: -1e9, evIds: [],
     readyUntil: 0, readyTimer: null, helloTimer: null, jumpTimer: null, pulseTimer: null, flashTimer: null, fitTimer: null,
     motion: 'on', sensed: false,
-    pointers: new Map(),
+    pointers: new Map(), dodgedAt: -1e9,
     chips: null, mask: -1, lane: null, avatar: null, resultHtml: null, players: null, doneMsg: null,
     scroll: null,                 // the page's own overscroll style while the controller has it
   };
@@ -87,7 +89,7 @@
     // Only a phone whose sensor really answers is told that raising it jumps.
     if (!rn.sensed && e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null) { rn.sensed = true; paint(); }
     const t = typeof e.timeStamp === 'number' && Number.isFinite(e.timeStamp) && e.timeStamp > 0 ? e.timeStamp : now();
-    if (lifted(e, t)) sendCmd('jump');
+    if (lifted(e, t) && now() - rn.dodgedAt > DODGE_QUIET_MS) sendCmd('jump');
   }
   function motionOff() { window.removeEventListener('devicemotion', onMotion); lifted = null; }
 
@@ -311,6 +313,7 @@
     if (!rn.active) return;
     link.input({ cmd }, { rnCmd: cmd });
     buzz('press');
+    if (cmd !== 'jump') rn.dodgedAt = now();
 
     const pad = el('rnSwipePad');
     if (pad) {
@@ -349,6 +352,14 @@
   const stamp = e => (typeof e.timeStamp === 'number' && Number.isFinite(e.timeStamp) && e.timeStamp > 0 ? e.timeStamp : now());
   const finger = e => (e.pointerId == null ? 0 : e.pointerId);
 
+  /** What a finger that moved this far means: a lane change wins unless the swipe is clearly upwards. */
+  function swipeOf(dx, dy, side) {
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    if (ax >= side && ay <= ax * UPWARDS) return dx < 0 ? 'left' : 'right';
+    if (ay >= side * 2 && ay > ax * UPWARDS) return dy < 0 ? 'jump' : 'none';
+    return null;
+  }
+
   function bindUi() {
     if (rn.bound) return;
     rn.bound = true;
@@ -357,6 +368,18 @@
     press('rnLeftBtn', 'left');
     press('rnRightBtn', 'right');
     press('rnJumpBtn', 'jump');
+    // A swipe that happens to begin on the jump button still changes lane.
+    const jumpBtn = el('rnJumpBtn');
+    let from = null;
+    jumpBtn?.addEventListener('pointerdown', e => { from = { id: finger(e), x: e.clientX, y: e.clientY }; });
+    jumpBtn?.addEventListener('pointermove', e => {
+      if (!from || from.id !== finger(e)) return;
+      const cmd = swipeOf(e.clientX - from.x, e.clientY - from.y, 24);
+      if (cmd !== 'left' && cmd !== 'right') return;
+      from = null;
+      sendCmd(cmd);
+    });
+    for (const type of ['pointerup', 'pointercancel']) jumpBtn?.addEventListener(type, () => { from = null; });
     window.addEventListener('keydown', onKeyDown);
     el('rnBackBtn')?.addEventListener('click', () => { if (typeof returnToLobby === 'function') returnToLobby(); });
 
@@ -367,25 +390,26 @@
       e.preventDefault();
       if (!rn.active) return;
       const width = pad.clientWidth || 0;
-      rn.pointers.set(finger(e), { x: e.clientX, y: e.clientY, t: stamp(e), far: Math.max(24, width * 0.06), fired: false });
+      rn.pointers.set(finger(e), { x: e.clientX, y: e.clientY, t: stamp(e), side: Math.max(18, width * 0.05), fired: false });
       try { pad.setPointerCapture?.(e.pointerId); } catch { /* the finger is already gone */ }
     });
     pad.addEventListener('pointermove', e => {
       const p = rn.pointers.get(finger(e));
       if (!p || p.fired) return;
-      const dx = e.clientX - p.x, dy = e.clientY - p.y;
-      const ax = Math.abs(dx), ay = Math.abs(dy);
-      if (Math.max(ax, ay) < p.far) return;
+      const cmd = swipeOf(e.clientX - p.x, e.clientY - p.y, p.side);
+      if (!cmd) return;
       p.fired = true;
-      if (ax > ay) sendCmd(dx < 0 ? 'left' : 'right');
-      else if (dy < 0) sendCmd('jump');
+      if (cmd !== 'none') sendCmd(cmd);
     });
     pad.addEventListener('pointerup', e => {
       const p = rn.pointers.get(finger(e));
       if (!p) return;
       rn.pointers.delete(finger(e));
       if (p.fired || stamp(e) - p.t > TAP_MS) return;
-      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < TAP_PX) sendCmd('jump');
+      // A flick too short for a swipe is a lane change when it went sideways, never a jump.
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (Math.hypot(dx, dy) < TAP_PX) sendCmd('jump');
+      else if (Math.abs(dx) >= TAP_PX && Math.abs(dx) > Math.abs(dy)) sendCmd(dx < 0 ? 'left' : 'right');
     });
     pad.addEventListener('pointercancel', e => { rn.pointers.delete(finger(e)); });
   }
