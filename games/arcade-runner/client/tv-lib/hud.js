@@ -1,6 +1,6 @@
 // Midnight Runner: everything that is read. The strip at the top (who runs, points, place, the way from midnight to
-// sunrise), the calls ("Go!"), the name of a new district, the points that pop up beside a runner, what floats over a
-// runner's head, and the results.
+// sunrise), the calls ("Go!"), how to play while everybody gets ready, the name of a new district, what floats over a
+// runner's head, and the results. One person sees points at the runner; with more people they are added up in the strip.
 //
 // It is drawn flat on the screen, in front of everything, and it takes four draw calls:
 //   one picture (the atlas) holds every letter, name, face and icon; it is painted before the race, never in it;
@@ -10,16 +10,23 @@
 (function () {
   'use strict';
 
-  const AW = 2048, AH = 1664;          // the atlas
+  const AW = 2048, AH = 1024;          // the atlas
+  const Q = 0.84;                      // it is painted this much smaller than its measures say: a TV box has little memory for pictures
   const MAX = 8;                       // points over a head the shader knows
   const NAVY = '#0a1233', INK = '#070c26', GOLD = '#facc15', WHITE = '#ffffff', PALE = '#b9c8f5', SKY = '#38bdf8', ROSE = '#fb7185', GREEN = '#4ade80', VIOLET = '#c4b5fd', ORANGE = '#fdba74';
   const CARDS = ['#38bdf8', '#a78bfa', '#fb7185', '#facc15', '#38bdf8'];           // H O U R S, in the colours of the logo
   const LETTERS = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?+-.,:/'%&()\u00d7\u2026\u00c5\u00c4\u00d6\u00e5\u00e4\u00f6\u00c9\u00e9";
   const FONT = px => `700 ${px}px Fredoka, system-ui, sans-serif`;
   const POINTS = { gem: 50, high: 100, letter: 150, word: 650, smash: 25, near: 25, shove: 50 };
+  // Said by the gate and its confetti already
+  const QUIET = { 'Quarter way': 1, 'Last quarter': 1 };
+  // The first time each of these comes at somebody: what to do about it
+  const TEACH = { barrier: ['Jump!', 'hop', 1], beam: ['Slide!', 'down', 2], wall: ['Dodge!', 'side', 4], ramp: ['Run up!', 'hop', 8] };
+  const HOW = [['Change lane', 'swipe sideways'], ['Jump', 'swipe up or tap'], ['Slide', 'swipe down']];
   const POWER = { shield: ['Shield!', SKY], jet: ['Jet pack!', ORANGE], magnet: ['Magnet!', VIOLET] };
 
   const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const smooth = k => k * k * (3 - 2 * k);
   const easeOut = k => 1 - (1 - k) * (1 - k) * (1 - k);
   /** 0 to 1, a little past it, and back. */
   const pop = k => (k <= 0 ? 0 : k >= 1 ? 1 : 1 + 2.4 * (k - 1) * (k - 1) * (k - 1) + 1.4 * (k - 1) * (k - 1));
@@ -44,18 +51,19 @@
 
     /** A place in the atlas; `draw` paints with 0,0 in its upper left corner. A cell keeps its object when it is painted again. */
     function cell(name, w, h, draw) {
-      if (penX + w > AW) { penX = 0; penY += shelf + 5; shelf = 0; }
+      const wide = Math.ceil(w * Q), high = Math.ceil(h * Q);
+      if (penX + wide > AW) { penX = 0; penY += shelf + 4; shelf = 0; }
       const c = cells[name] || (cells[name] = { u0: 0, v0: 0, u1: 0, v1: 0, w: 0, h: 0, used: 0 });
-      c.u0 = penX / AW; c.u1 = (penX + w) / AW; c.v0 = 1 - (penY + h) / AH; c.v1 = 1 - penY / AH;
+      c.u0 = penX / AW; c.u1 = (penX + w * Q) / AW; c.v0 = 1 - (penY + h * Q) / AH; c.v1 = 1 - penY / AH;
       c.w = w; c.h = h; c.used = w;
       ctx.save();
-      ctx.translate(penX, penY);
+      ctx.translate(penX, penY); ctx.scale(Q, Q);
       ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
       ctx.lineJoin = ctx.lineCap = 'round';
       draw(ctx, w, h, c);
       ctx.restore();
-      penX += w + 5;
-      shelf = Math.max(shelf, h);
+      penX += wide + 4;
+      shelf = Math.max(shelf, high);
       return c;
     }
     function font(f, name, cellH, pad, paint) {
@@ -101,78 +109,7 @@
       });
     }
 
-    function paintAtlas() {
-      stale = false;
-      ctx.clearRect(0, 0, AW, AH);
-      penX = penY = shelf = 0;
-      font(big, 'b', 126, 11, (g, ch, x, y) => sticker(g, ch, x, y, 84, 16, '#ffffff', '#dfe6ff'));
-      font(text, 't', 60, 4, (g, ch, x, y) => { g.fillStyle = '#fff'; g.fillText(ch, x, y); });
-      // The countdown and the two biggest words of the night
-      const word = (name, str, w, from, to) => cell(name, w * 0.8, 232, g => {
-        g.scale(0.8, 0.8); g.font = FONT(250); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-        sticker(g, str, w / 2, 224, 250, 40, from, to);
-      });
-      word('3', '3', 215, '#fff3b0', '#facc15'); word('2', '2', 215, '#fff3b0', '#facc15'); word('1', '1', 170, '#fff3b0', '#facc15');
-      word('Go!', 'Go!', 520, '#d9ffe6', '#4ade80'); word('Finish!', 'Finish!', 890, '#fff3b0', '#facc15');
-      // Shapes that are stretched: only their corners keep their form
-      cell('fill', 100, 100, g => { g.fillStyle = '#fff'; disc(g, 50, 50, 49); g.fill(); });
-      cell('line', 100, 100, g => { g.strokeStyle = '#fff'; g.lineWidth = 6; disc(g, 50, 50, 46); g.stroke(); });
-      cell('glow', 128, 128, g => {
-        const f = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-        f.addColorStop(0, 'rgba(255,255,255,1)'); f.addColorStop(0.45, 'rgba(255,255,255,0.42)'); f.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = f; g.fillRect(0, 0, 128, 128);
-      });
-      cell('wave', 200, 200, g => { g.strokeStyle = '#fff'; g.lineWidth = 9; disc(g, 100, 100, 92); g.stroke(); });
-
-      icon('heart', g => heart(g, 1), '#ff5f78', g => { g.beginPath(); g.ellipse(18, 20, 6, 4, -0.7, 0, 7); });
-      icon('lost', g => heart(g, 1), '#4a5488');
-      icon('gem', g => { g.beginPath(); g.moveTo(16, 10); g.lineTo(48, 10); g.lineTo(62, 28); g.lineTo(32, 60); g.lineTo(2, 28); g.closePath(); }, '#22c3f5',
-        g => { g.beginPath(); g.moveTo(16, 10); g.lineTo(48, 10); g.lineTo(42, 28); g.lineTo(22, 28); g.closePath(); });
-      icon('crown', g => { g.beginPath(); g.moveTo(8, 54); g.lineTo(3, 18); g.lineTo(20, 32); g.lineTo(32, 8); g.lineTo(44, 32); g.lineTo(61, 18); g.lineTo(56, 54); g.closePath(); }, '#facc15',
-        g => { g.beginPath(); g.rect(10, 45, 44, 5); });
-      icon('shield', g => { g.beginPath(); g.moveTo(32, 3); g.quadraticCurveTo(46, 13, 58, 13); g.quadraticCurveTo(60, 46, 32, 61); g.quadraticCurveTo(4, 46, 6, 13); g.quadraticCurveTo(18, 13, 32, 3); g.closePath(); }, '#38bdf8',
-        g => { g.beginPath(); g.moveTo(32, 12); g.lineTo(32, 50); g.quadraticCurveTo(14, 41, 14, 20); g.quadraticCurveTo(24, 19, 32, 12); });
-      icon('jet', g => { g.beginPath(); g.moveTo(32, 2); g.quadraticCurveTo(50, 16, 46, 38); g.lineTo(58, 50); g.lineTo(43, 50); g.lineTo(32, 63); g.lineTo(21, 50); g.lineTo(6, 50); g.lineTo(18, 38); g.quadraticCurveTo(14, 16, 32, 2); g.closePath(); }, '#fb923c', g => disc(g, 32, 24, 7));
-      icon('magnet', g => { g.beginPath(); g.moveTo(6, 6); g.lineTo(23, 6); g.lineTo(23, 32); g.arc(32, 32, 9, Math.PI, 0, true); g.lineTo(41, 6); g.lineTo(58, 6); g.lineTo(58, 33); g.arc(32, 33, 26, 0, Math.PI); g.closePath(); }, '#a78bfa',
-        g => { g.beginPath(); g.rect(8, 8, 13, 10); g.rect(43, 8, 13, 10); });
-      icon('star', g => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 14 : 31; g.lineTo(32 + Math.cos(a) * r, 34 + Math.sin(a) * r); } g.closePath(); }, '#facc15');
-      icon('bolt', g => { g.beginPath(); g.moveTo(38, 2); g.lineTo(10, 36); g.lineTo(28, 38); g.lineTo(22, 62); g.lineTo(54, 26); g.lineTo(35, 25); g.closePath(); }, '#fdba74');
-      icon('fist', g => { g.beginPath(); g.moveTo(4, 32); g.lineTo(30, 8); g.lineTo(30, 22); g.lineTo(60, 22); g.lineTo(60, 42); g.lineTo(30, 42); g.lineTo(30, 56); g.closePath(); }, '#4ade80');
-      icon('hop', g => { g.beginPath(); g.moveTo(32, 4); g.lineTo(58, 32); g.lineTo(43, 32); g.lineTo(43, 60); g.lineTo(21, 60); g.lineTo(21, 32); g.lineTo(6, 32); g.closePath(); }, '#4ade80');
-      cell('moon', 72, 72, g => {
-        g.beginPath(); g.arc(34, 36, 27, 0.9, 5.4); g.quadraticCurveTo(24, 34, 34 + 27 * Math.cos(0.9), 36 + 27 * Math.sin(0.9)); g.closePath();
-        g.fillStyle = '#ffe9a3'; g.fill();
-      });
-      cell('sun', 72, 72, g => {
-        g.strokeStyle = '#ffb648'; g.lineWidth = 6;
-        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(36 + Math.cos(a) * 25, 36 + Math.sin(a) * 25); g.lineTo(36 + Math.cos(a) * 32, 36 + Math.sin(a) * 32); g.stroke(); }
-        disc(g, 36, 36, 17); g.fillStyle = '#ffd34d'; g.fill();
-      });
-      for (let i = 0; i < 5; i++) {
-        cell('card' + i, 54, 70, g => {
-          S.roundRect(g, 3, 3, 48, 64, 12); g.fillStyle = CARDS[i]; g.fill(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
-          g.font = FONT(44); g.textAlign = 'center'; g.fillStyle = NAVY; g.fillText('HOURS'[i], 27, 51);
-        });
-      }
-      cell('slot', 54, 70, g => { S.roundRect(g, 4, 4, 46, 62, 12); g.fillStyle = 'rgba(255,255,255,0.22)'; g.fill(); });
-      // Time that is left, as a ring that empties
-      for (let i = 0; i <= 24; i++) {
-        cell('ring' + i, 72, 72, g => {
-          disc(g, 36, 36, 34); g.fillStyle = 'rgba(7,12,38,0.86)'; g.fill();
-          g.lineWidth = 7; g.strokeStyle = 'rgba(255,255,255,0.2)'; disc(g, 36, 36, 29); g.stroke();
-          g.strokeStyle = '#fff';
-          if (i) { g.beginPath(); g.arc(36, 36, 29, -Math.PI / 2, -Math.PI / 2 + i / 24 * Math.PI * 2); g.stroke(); }
-        });
-      }
-      [['#fff0a0', '#f5b800', '#8a5a00'], ['#ffffff', '#a9b8d8', '#44527a'], ['#ffd3ab', '#d2803f', '#6b3410']].forEach((m, i) => cell('medal' + i, 104, 104, g => {
-        const f = g.createLinearGradient(0, 8, 0, 96);
-        f.addColorStop(0, m[0]); f.addColorStop(1, m[1]);
-        disc(g, 52, 52, 47); g.fillStyle = f; g.fill();
-        disc(g, 52, 52, 37); g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,0.65)'; g.stroke();
-        g.font = FONT(60); g.textAlign = 'center'; g.fillStyle = m[2]; g.fillText(String(i + 1), 52, 73);
-      }));
-      cell('mark', 120, 120, g => { if (mark) { const k = Math.min(120 / mark.width, 120 / mark.height); g.drawImage(mark, 60 - mark.width * k / 2, 60 - mark.height * k / 2, mark.width * k, mark.height * k); } });
-
+    function paintPeople() {
       // Everybody's face and name, in any alphabet
       players.forEach((p, i) => {
         p.face3 = cell('face' + i, 150, 150, g => {
@@ -192,6 +129,102 @@
           c.used = Math.min(w, ctx.measureText(t).width + 22);
           g.textAlign = 'left'; g.direction = 'ltr'; sticker(g, t, 11, 92, 84, 16, '#ffffff', '#dfe6ff');
         });
+      });
+    }
+    function paintAtlas() {
+      stale = false;
+      ctx.clearRect(0, 0, AW, AH);
+      penX = penY = shelf = 0;
+      // From high to low, so that little of the picture stays empty.
+      // The countdown and the two biggest words of the night
+      const word = (name, str, w, from, to) => cell(name, w * 0.8, 232, g => {
+        g.scale(0.8, 0.8); g.font = FONT(250); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+        sticker(g, str, w / 2, 224, 250, 40, from, to);
+      });
+      word('3', '3', 215, '#fff3b0', '#facc15'); word('2', '2', 215, '#fff3b0', '#facc15'); word('1', '1', 170, '#fff3b0', '#facc15');
+      word('Go!', 'Go!', 520, '#d9ffe6', '#4ade80'); word('Finish!', 'Finish!', 890, '#fff3b0', '#facc15');
+      cell('wave', 200, 200, g => { g.strokeStyle = '#fff'; g.lineWidth = 9; disc(g, 100, 100, 92); g.stroke(); });
+      paintPeople();
+      // Shapes that are stretched: only their corners keep their form
+      cell('fill', 100, 100, g => { g.fillStyle = '#fff'; disc(g, 50, 50, 49); g.fill(); });
+      cell('line', 100, 100, g => { g.strokeStyle = '#fff'; g.lineWidth = 6; disc(g, 50, 50, 46); g.stroke(); });
+      [['#fff0a0', '#f5b800', '#8a5a00'], ['#ffffff', '#a9b8d8', '#44527a'], ['#ffd3ab', '#d2803f', '#6b3410']].forEach((m, i) => cell('medal' + i, 104, 104, g => {
+        const f = g.createLinearGradient(0, 8, 0, 96);
+        f.addColorStop(0, m[0]); f.addColorStop(1, m[1]);
+        disc(g, 52, 52, 47); g.fillStyle = f; g.fill();
+        disc(g, 52, 52, 37); g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,0.65)'; g.stroke();
+        g.font = FONT(60); g.textAlign = 'center'; g.fillStyle = m[2]; g.fillText(String(i + 1), 52, 73);
+      }));
+      cell('mark', 120, 120, g => { if (mark) { const k = Math.min(120 / mark.width, 120 / mark.height); g.drawImage(mark, 60 - mark.width * k / 2, 60 - mark.height * k / 2, mark.width * k, mark.height * k); } });
+
+      // How to play: a phone, a finger on it, and where the finger goes
+      HOW.forEach((h, i) => cell('how' + i, 170, 112, g => {
+        S.roundRect(g, 59, 12, 52, 88, 11); g.fillStyle = '#e8eeff'; g.fill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke();
+        S.roundRect(g, 66, 20, 38, 72, 5); g.fillStyle = '#2b3f9a'; g.fill();
+        const arrow = (x0, y0, dx, dy, len) => {
+          const x1 = x0 + dx * len, y1 = y0 + dy * len, way = () => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.moveTo(x1 - dx * 14 - dy * 15, y1 - dy * 14 - dx * 15); g.lineTo(x1, y1); g.lineTo(x1 - dx * 14 + dy * 15, y1 - dy * 14 + dx * 15); };
+          way(); g.strokeStyle = INK; g.lineWidth = 20; g.stroke();
+          return () => { way(); g.strokeStyle = GREEN; g.lineWidth = 10; g.stroke(); };
+        };
+        if (i === 0) { const a = arrow(73, 56, -1, 0, 53), b = arrow(97, 56, 1, 0, 53); a(); b(); } else if (i === 1) arrow(85, 74, 0, -1, 56)(); else arrow(85, 38, 0, 1, 56)();
+        disc(g, 85, i === 0 ? 56 : i === 1 ? 76 : 36, 11); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
+      }));
+      font(big, 'b', 126, 11, (g, ch, x, y) => sticker(g, ch, x, y, 84, 16, '#ffffff', '#dfe6ff'));
+
+      icon('heart', g => heart(g, 1), '#ff5f78', g => { g.beginPath(); g.ellipse(18, 20, 6, 4, -0.7, 0, 7); });
+      icon('lost', g => heart(g, 1), '#4a5488');
+      icon('gem', g => { g.beginPath(); g.moveTo(16, 10); g.lineTo(48, 10); g.lineTo(62, 28); g.lineTo(32, 60); g.lineTo(2, 28); g.closePath(); }, '#22c3f5',
+        g => { g.beginPath(); g.moveTo(16, 10); g.lineTo(48, 10); g.lineTo(42, 28); g.lineTo(22, 28); g.closePath(); });
+      icon('crown', g => { g.beginPath(); g.moveTo(8, 54); g.lineTo(3, 18); g.lineTo(20, 32); g.lineTo(32, 8); g.lineTo(44, 32); g.lineTo(61, 18); g.lineTo(56, 54); g.closePath(); }, '#facc15',
+        g => { g.beginPath(); g.rect(10, 45, 44, 5); });
+      icon('shield', g => { g.beginPath(); g.moveTo(32, 3); g.quadraticCurveTo(46, 13, 58, 13); g.quadraticCurveTo(60, 46, 32, 61); g.quadraticCurveTo(4, 46, 6, 13); g.quadraticCurveTo(18, 13, 32, 3); g.closePath(); }, '#38bdf8',
+        g => { g.beginPath(); g.moveTo(32, 12); g.lineTo(32, 50); g.quadraticCurveTo(14, 41, 14, 20); g.quadraticCurveTo(24, 19, 32, 12); });
+      icon('jet', g => { g.beginPath(); g.moveTo(32, 2); g.quadraticCurveTo(50, 16, 46, 38); g.lineTo(58, 50); g.lineTo(43, 50); g.lineTo(32, 63); g.lineTo(21, 50); g.lineTo(6, 50); g.lineTo(18, 38); g.quadraticCurveTo(14, 16, 32, 2); g.closePath(); }, '#fb923c', g => disc(g, 32, 24, 7));
+      // Hanging askew, with its poles down: the other way up it was read as the letter U.
+      cell('magnet', 72, 72, g => {
+        g.translate(39, 31); g.rotate(0.6); g.lineCap = 'butt';
+        const bow = (w, hex, end) => { g.beginPath(); g.moveTo(-15, end); g.lineTo(-15, -6); g.arc(0, -6, 15, Math.PI, 0); g.lineTo(15, end); g.lineWidth = w; g.strokeStyle = hex; g.stroke(); };
+        const legs = (w, hex, from, to) => { g.beginPath(); g.moveTo(-15, from); g.lineTo(-15, to); g.moveTo(15, from); g.lineTo(15, to); g.lineWidth = w; g.strokeStyle = hex; g.stroke(); };
+        bow(23, INK, 20); bow(14, '#ff4d5e', 7); legs(14, '#ffffff', 5, 16);
+        g.lineCap = 'round'; legs(9, INK, 26, 31); legs(4, '#ffffff', 26, 31);
+      });
+      icon('star', g => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 14 : 31; g.lineTo(32 + Math.cos(a) * r, 34 + Math.sin(a) * r); } g.closePath(); }, '#facc15');
+      icon('bolt', g => { g.beginPath(); g.moveTo(38, 2); g.lineTo(10, 36); g.lineTo(28, 38); g.lineTo(22, 62); g.lineTo(54, 26); g.lineTo(35, 25); g.closePath(); }, '#fdba74');
+      icon('fist', g => { g.beginPath(); g.moveTo(4, 32); g.lineTo(30, 8); g.lineTo(30, 22); g.lineTo(60, 22); g.lineTo(60, 42); g.lineTo(30, 42); g.lineTo(30, 56); g.closePath(); }, '#4ade80');
+      icon('hop', g => { g.beginPath(); g.moveTo(32, 4); g.lineTo(58, 32); g.lineTo(43, 32); g.lineTo(43, 60); g.lineTo(21, 60); g.lineTo(21, 32); g.lineTo(6, 32); g.closePath(); }, '#4ade80');
+      icon('down', g => { g.beginPath(); g.moveTo(32, 60); g.lineTo(58, 32); g.lineTo(43, 32); g.lineTo(43, 4); g.lineTo(21, 4); g.lineTo(21, 32); g.lineTo(6, 32); g.closePath(); }, '#4ade80');
+      icon('side', g => { g.beginPath(); g.moveTo(1, 32); g.lineTo(22, 10); g.lineTo(22, 23); g.lineTo(42, 23); g.lineTo(42, 10); g.lineTo(63, 32); g.lineTo(42, 54); g.lineTo(42, 41); g.lineTo(22, 41); g.lineTo(22, 54); g.closePath(); }, '#4ade80');
+      icon('tick', g => { g.beginPath(); g.moveTo(3, 34); g.lineTo(14, 23); g.lineTo(26, 35); g.lineTo(50, 9); g.lineTo(61, 20); g.lineTo(26, 57); g.closePath(); }, '#4ade80');
+      cell('moon', 72, 72, g => {
+        g.beginPath(); g.arc(34, 36, 27, 0.9, 5.4); g.quadraticCurveTo(24, 34, 34 + 27 * Math.cos(0.9), 36 + 27 * Math.sin(0.9)); g.closePath();
+        g.fillStyle = '#ffe9a3'; g.fill();
+      });
+      cell('sun', 72, 72, g => {
+        g.strokeStyle = '#ffb648'; g.lineWidth = 6;
+        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(36 + Math.cos(a) * 25, 36 + Math.sin(a) * 25); g.lineTo(36 + Math.cos(a) * 32, 36 + Math.sin(a) * 32); g.stroke(); }
+        disc(g, 36, 36, 17); g.fillStyle = '#ffd34d'; g.fill();
+      });
+      for (let i = 0; i < 5; i++) {
+        cell('card' + i, 54, 70, g => {
+          S.roundRect(g, 3, 3, 48, 64, 12); g.fillStyle = CARDS[i]; g.fill(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
+          g.font = FONT(44); g.textAlign = 'center'; g.fillStyle = NAVY; g.fillText('HOURS'[i], 27, 51);
+        });
+        // The same card before it is found: which one is missing can be read too.
+        cell('slot' + i, 54, 70, g => {
+          S.roundRect(g, 4, 4, 46, 62, 12); g.fillStyle = 'rgba(190,205,255,0.16)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(190,205,255,0.4)'; g.stroke();
+          g.font = FONT(42); g.textAlign = 'center'; g.fillStyle = 'rgba(205,218,255,0.62)'; g.fillText('HOURS'[i], 27, 50);
+        });
+      }
+      // Time that is left, as a ring that empties
+      for (let i = 0; i <= 24; i++) {
+        cell('ring' + i, 72, 72, g => {
+          disc(g, 36, 36, 34); g.fillStyle = 'rgba(7,12,38,0.86)'; g.fill();
+          g.lineWidth = 7; g.strokeStyle = 'rgba(255,255,255,0.2)'; disc(g, 36, 36, 29); g.stroke();
+          g.strokeStyle = '#fff';
+          if (i) { g.beginPath(); g.arc(36, 36, 29, -Math.PI / 2, -Math.PI / 2 + i / 24 * Math.PI * 2); g.stroke(); }
+        });
+      }
+      players.forEach((p, i) => {
         p.nameSmall = cell('names' + i, 380, 62, (g, w, h, c) => {
           ctx.font = FONT(48);
           const t = fitText(p.name, w - 8);
@@ -199,6 +232,7 @@
           g.textAlign = 'left'; g.direction = 'ltr'; g.fillStyle = '#fff'; g.fillText(t, 4, 47);
         });
       });
+      font(text, 't', 60, 4, (g, ch, x, y) => { g.fillStyle = '#fff'; g.fillText(ch, x, y); });
       if (penY + shelf > AH) console.warn('[runner] the picture with the letters is full', penY + shelf);
       tex.needsUpdate = true;
       stripDirty = true;
@@ -232,16 +266,24 @@
       mesh.frustumCulled = false;
       mesh.renderOrder = order;
       scene.add(mesh);
-      let n = 0, r = 1, gr = 1, bl = 1, al = 1, ox = 0, oy = 0, sc = 1, fade = 1, who = -1;
+      let n = 0, r = 1, gr = 1, bl = 1, al = 1, ox = 0, oy = 0, sc = 1, fade = 1, who = -1, edge = 1e9;
+      // Only what is written goes to the chip, not the whole list.
+      const parts = [pos, uv, ink], ranges = [12, 8, 16].map(size => ({ start: 0, count: 0, size }));
       const b = {
         mesh,
         begin() { n = 0; who = -1; ox = oy = 0; sc = fade = 1; r = gr = bl = al = 1; },
-        end() { if (n || g.drawRange.count) { pos.needsUpdate = uv.needsUpdate = ink.needsUpdate = true; g.setDrawRange(0, n * 6); } },
+        end() {
+          g.setDrawRange(0, n * 6);
+          if (n) for (let i = 0; i < 3; i++) { const a = parts[i], part = ranges[i]; part.count = n * part.size; a.updateRanges.length = 0; a.updateRanges.push(part); a.needsUpdate = true; }
+        },
         /** What follows is drawn around x, y, this large and this strong; at a runner's head when `head` is given. */
-        at(x, y, scale, strength, head) { ox = x; oy = y; sc = scale ?? 1; fade = strength ?? 1; who = head ?? -1; },
+        at(x, y, scale, strength, head) { ox = x; oy = y; sc = scale ?? 1; fade = strength ?? 1; who = head ?? -1; edge = 1e9; },
+        /** What follows ends at this x, until the next at(). */
+        until(x) { edge = x; },
         ink(hex, a) { const c = C(hex); r = c.r; gr = c.g; bl = c.b; al = a ?? 1; },
         quad(u0, v0, u1, v1, x0, y0, x1, y1) {
-          if (n >= max || al * fade < 0.004) return;
+          if (n >= max || al * fade < 0.004 || x0 >= edge) return;
+          if (x1 > edge) { u1 = u0 + (u1 - u0) * (edge - x0) / (x1 - x0); x1 = edge; }
           const p = n * 12, t = n * 8;
           x0 = ox + x0 * sc; x1 = ox + x1 * sc; y0 = oy + y0 * sc; y1 = oy + y1 * sc;
           P[p] = x0; P[p + 1] = y0; P[p + 2] = who; P[p + 3] = x1; P[p + 4] = y0; P[p + 5] = who;
@@ -263,6 +305,15 @@
             if (x2 - x1 > 0.01) b.quad(um, va, um, vb, x1, a0, x2, a1);
             b.quad(um, va, c.u1, vb, x2, a0, x3, a1);
           }
+        },
+        /** The outline of slice(), without the empty middle: see-through pixels cost as much as others. */
+        outline(c, x, y, w, h, rad) {
+          const q = Math.min(rad, w / 2, h / 2), e = q * 0.18, um = (c.u0 + c.u1) / 2, vm = (c.v0 + c.v1) / 2, eu = (um - c.u0) * 0.18, ev = (vm - c.v0) * 0.18;
+          const x0 = x - w / 2, x3 = x + w / 2, x1 = x0 + q, x2 = x3 - q, y0 = y - h / 2, y3 = y + h / 2, y1 = y0 + q, y2 = y3 - q;
+          b.quad(c.u0, c.v0, um, vm, x0, y0, x1, y1); b.quad(um, c.v0, c.u1, vm, x2, y0, x3, y1);
+          b.quad(c.u0, vm, um, c.v1, x0, y2, x1, y3); b.quad(um, vm, c.u1, c.v1, x2, y2, x3, y3);
+          if (x2 - x1 > 0.01) { b.quad(um, c.v0, um, c.v0 + ev, x1, y0, x2, y0 + e); b.quad(um, c.v1 - ev, um, c.v1, x1, y3 - e, x2, y3); }
+          if (y2 - y1 > 0.01) { b.quad(c.u0, vm, c.u0 + eu, vm, x0, y1, x0 + e, y2); b.quad(c.u1 - eu, vm, c.u1, vm, x3 - e, y1, x3, y2); }
         },
         /** One letter with its left edge at x; returns where the next one starts. grow: its own size, for a letter that pops in. */
         glyph(f, code, x, y, px, wide, grow) {
@@ -315,7 +366,7 @@
       return b.glyph(f, 48 + v % 10, at, y, px);
     }
 
-    const live = batch(420, 900), strip = batch(420, 910), front = batch(120, 930), sheet = batch(620, 920);
+    const live = batch(420, 900), strip = batch(420, 910), front = batch(220, 930), sheet = batch(620, 920);
     let half = 960;                           // from the middle to the side of the screen
     // The heads are read at the last moment, so that what floats over a runner never lags behind it.
     live.mesh.onBeforeRender = () => {
@@ -324,11 +375,13 @@
     };
 
     // ================================================================ The strip at the top
-    const CHIP_W = 368, CHIP_H = 84, CHIP_GAP = 18, CHIP_Y = 540 - 78, ROUTE_Y = 540 - 154, ROUTE_W = 1130, WAY_X = -372, WAY_W = 690;
+    const CHIP_W = 400, BOT_W = 280, CHIP_H = 84, CHIP_GAP = 16, CHIP_Y = 540 - 78, ROUTE_Y = 540 - 154, ROUTE_W = 1130, WAY_X = -372, WAY_W = 690;
     const parts = kit.districts.map((d, i) => ({
       name: d.name, tint: S.FAN[i % 4], from: i ? clamp(d.from / kit.length) : 0, to: i + 1 < kit.districts.length ? clamp(kit.districts[i + 1].from / kit.length) : 1,
     }));
     let stripDirty = true, note = '', started = false, share = 0, left = 0, minute = -1, clock = '00:00', enter = 0, away = 0, place = -1;
+    let many = false;                         // two people or more: over a runner stands its name, the points are collected in the strip
+    let gate = 1e9, waiting = false, tuck = 0, settle = 0, late = 0, nextLetter = -1, beat = 0, now = 0;
 
     function face(p) {
       // Who this is, by the badge it was given: the sculpted portrait belongs to it.
@@ -343,13 +396,22 @@
       let p = byId[id];
       if (!p) {
         p = byId[id] = { id, name, face: null, color: WHITE, disc: NAVY, portrait: null, drawn: null, out: false, bot: String(id).startsWith('bot_'),
-          score: 0, say: '', place: 0, x: 0, lift: 0, glint: 0, slot: 0, r: null, near: 0, shoves: 0, smashes: 0, jumps: 0, face3: null, nameBig: null, nameSmall: null };
+          score: 0, say: '', place: 0, want: 0, x: 0, from: 0, move: 1, way: 0, glint: 0, slot: 0, gain: 0, gainT: 0, gainAge: 0, card: -1, cardT: 0, taught: 0, lane: 0, r: null, near: 0, shoves: 0, smashes: 0, jumps: 0, face3: null, nameBig: null, nameSmall: null };
         players.push(p);
+        let n = 0;
+        for (const q of players) if (!q.bot) n += 1;
+        many = n > 1;
         stale = true;
       } else if (name != null && p.name !== name) { p.name = name; stale = true; }
       return p;
     }
-    const slotX = (slot, n) => (slot - (n - 1) / 2) * (CHIP_W + CHIP_GAP);
+    const chipW = p => (p.bot ? BOT_W : CHIP_W);
+    /** The middle of a runner's chip, for the slot it has: they are not all equally wide. */
+    function slotX(p) {
+      let all = -CHIP_GAP, before = 0;
+      for (let i = 0; i < players.length; i++) { const o = players[i], w = chipW(o) + CHIP_GAP; all += w; if (o.slot < p.slot) before += w; }
+      return before + chipW(p) / 2 - all / 2;
+    }
     /** Who stands where in the strip: by place, whoever is out last, in the order of the start as long as nobody has a place. */
     function sortChips() {
       const n = players.length;
@@ -357,9 +419,11 @@
         const a = players[i], ka = a.out ? 90 : a.place || 50;
         let s = 0;
         for (let k = 0; k < n; k++) { const o = players[k], ko = o.out ? 90 : o.place || 50; if (ko < ka || (ko === ka && k < i)) s += 1; }
-        if (s < a.slot && started) a.glint = 1;            // went past somebody
+        a.way = s < a.slot ? 1 : s > a.slot ? -1 : 0;
+        if (a.way > 0 && started) a.glint = 1;             // went past somebody
         a.slot = s;
       }
+      for (let i = 0; i < n; i++) { const a = players[i]; if (Math.abs(slotX(a) - a.x) > 0.3) { a.from = a.x; a.move = 0; } }
       stripDirty = true;
     }
     /** list: [{ id, name, face, color, out }]. Only who is out may change after the first call. */
@@ -370,15 +434,23 @@
         if (!p.face && q.face) { p.face = q.face; p.avatar = q.avatar; p.color = q.color || WHITE; stale = true; face(p); }
       }
       sortChips();
-      if (!started) for (const p of players) p.x = slotX(p.slot, players.length);
+      if (!started) for (const p of players) { p.x = slotX(p); p.move = 1; }
     }
 
+    /** Points for the strip, added up while they keep coming. */
+    function gained(p, value) {
+      if (p.gainT <= 0 || p.gainAge > 2) p.gain = p.gainAge = 0;      // a row of gems is one sum, a whole race is not
+      p.gain += value; p.gainT = 1;
+      stripDirty = true;
+    }
     function chip(p, first) {
-      const b = strip, r = p.r, rush = r && r.power > 0, dim = p.out ? 0.42 : 1, L = -CHIP_W / 2;
-      b.at(p.x, CHIP_Y + (1 - enter) * 190 + away, 1 + p.lift * 0.07, dim);
-      if (p.glint > 0 || rush) { b.ink(rush ? GOLD : p.color, rush ? 0.5 : p.glint * 0.6); b.slice(cells.glow, 0, 0, CHIP_W + 74, CHIP_H + 74, 78); }
-      b.ink(p.bot ? '#101a45' : '#1c2c72', 0.93); b.slice(cells.fill, 0, 0, CHIP_W, CHIP_H, 42);
-      b.ink(first ? GOLD : p.color, first ? 1 : 0.55); b.slice(cells.line, 0, 0, CHIP_W, CHIP_H, 42);
+      const b = strip, r = p.r, rush = r && r.power > 0 && !p.out, W = chipW(p), L = -W / 2;
+      // Two that change places: the one going up passes in front, the other one is nearly gone while they cross.
+      const cross = p.move < 1 ? Math.min(1, Math.sin(p.move * Math.PI) * 1.7) : 0;
+      b.at(p.x, CHIP_Y + (1 - enter) * 190 + away + tuckY(), 1 + (p.way > 0 ? cross * 0.07 : 0), (p.out ? 0.42 : 1) * (p.way < 0 ? 1 - cross * 0.85 : 1));
+      b.ink(rush ? '#33230f' : p.bot ? '#101a45' : '#1c2c72'); b.slice(cells.fill, 0, 0, W, CHIP_H, 42);
+      if (rush) { b.until(L + W * clamp(r.power / FULL.power)); b.ink('#c47a00'); b.slice(cells.fill, 0, 0, W, CHIP_H, 42); b.until(1e9); }
+      b.ink(first || rush ? GOLD : p.color, first || rush || p.glint > 0 ? 1 : 0.55); b.outline(cells.line, 0, 0, W, CHIP_H, 42);
       b.ink(WHITE, r && r.down > 0 ? 0.45 : 1); b.sprite(p.face3, L + 42, 3, 100, 100);
       if (r && r.down > 0) { b.ink(ROSE); b.sprite(cells['ring' + Math.round(clamp(1 - r.down / 2.5) * 24)], L + 42, 0, 78, 78); b.ink(WHITE); b.sprite(cells.lost, L + 42, 0, 34, 34); }
       if (first && players.length > 1) { b.ink(WHITE); b.sprite(cells.crown, L + 42, 56, 44, 44); }
@@ -387,17 +459,27 @@
         b.ink(first ? GOLD : '#dbe6ff'); b.sprite(cells.fill, L + 78, -27, 30, 30);
         b.ink(INK); b.num(text, p.place, L + 78, -27, 25, 0.5);
       }
-      b.ink(WHITE); b.name(p.nameSmall, L + 98, 18, 29, 48, CHIP_W - 118);
-      if (p.say || p.out) { b.ink(p.out ? PALE : p.say === 'Ready!' ? GREEN : PALE); b.text(text, p.out ? 'Out' : p.say, L + 101, -19, 33); return; }
-      b.ink(first ? GOLD : '#eaf0ff'); b.num(text, p.score, L + 101, -19, 40);
-      const mask = rush ? 31 : r ? r.letters : 0;
-      b.ink(WHITE);
-      for (let i = 0; i < 5; i++) b.sprite(mask >> i & 1 ? cells['card' + i] : cells.slot, CHIP_W / 2 - 124 + i * 23, -19, 20, 26);
+      b.ink(WHITE); b.name(p.nameSmall, L + 98, 18, 29, 48, p.bot ? W - 118 : W - 202);
+      if (p.say || p.out) { b.ink(p.say === 'Ready!' && !p.out ? GREEN : PALE); b.text(text, p.out ? 'Out' : p.say === '...' ? 'Jump to start' : p.say, L + 101, -19, 33); return; }
+      b.ink(first || rush ? '#ffe04a' : '#eaf0ff'); b.num(text, p.score, L + 101, -19, 39);
+      if (p.bot) return;
+      if (p.gainT > 0) { b.ink('#ffe04a', clamp(p.gainT / 0.3)); b.text(text, '+', W / 2 - 26 - numWidth(text, p.gain, 30), 19, 30, 1); b.num(text, p.gain, W / 2 - 26, 19, 30, 1); }
+      else if (many && r && r.combo >= 3) { b.ink('#c9d6ff'); mult(b, text, r.combo, W / 2 - 78, 19, 27); }
+      if (rush) { b.ink(WHITE); b.text(text, 'RUSH!', W / 2 - 24, -18, 42, 1); return; }
+      const mask = r ? r.letters : 0;
+      for (let i = 0; i < 5; i++) {
+        const x = W / 2 - 38 - (4 - i) * 28, on = mask >> i & 1;
+        b.ink(WHITE);
+        if (on) { const s = i === p.card ? 1 + p.cardT * 0.5 : 1; b.sprite(cells['card' + i], x, -17, 27 * s, 35 * s); continue; }
+        b.sprite(cells['slot' + i], x, -17, 27, 35);
+        // The one that lies ahead on the road calls for whoever still needs it.
+        if (i === nextLetter) { b.ink(WHITE, 0.3 + beat * 0.6); b.sprite(cells['card' + i], x, -17, 27 + beat * 5, 35 + beat * 6); }
+      }
     }
 
     function route() {
       const b = strip;
-      b.at(0, ROUTE_Y + (1 - enter) * 260 + away, 1, 1);
+      b.at(0, ROUTE_Y + (1 - enter) * 260 + away + tuckY(), 1, 1);
       b.ink('#0d1640', 0.88); b.slice(cells.fill, 0, 0, ROUTE_W, 44, 22);
       if (!started) { b.ink('#cfe6ff'); b.text(text, note, 0, 0, 29, 0.5); return; }
       b.ink(GOLD); b.text(text, clock, -ROUTE_W / 2 + 26, 0, 34);
@@ -411,7 +493,6 @@
       let lead = null;
       for (let i = 0; i < players.length; i++) if (players[i].slot === 0) lead = players[i];
       const mx = WAY_X + share * WAY_W;
-      b.ink(WHITE, 0.5); b.sprite(cells.glow, mx, 0, 84, 84);
       if (lead) { b.ink(WHITE); b.sprite(lead.face3, mx, 2, 52, 52); }
       b.ink(WHITE);
       if (note) b.text(text, note, ROUTE_W / 2 - 24, 0, 27, 1);
@@ -419,32 +500,55 @@
     }
     function drawStrip() {
       strip.begin();
-      if (away < 250) {
+      if (away + tuckY() < 250) {
         route();
-        for (let s = players.length - 1; s >= 0; s--) for (let i = 0; i < players.length; i++) if (players[i].slot === s) chip(players[i], s === 0 && started && !players[i].out && players[i].score > 0);
+        for (let way = -1; way < 2; way++) for (let i = 0; i < players.length; i++) if ((players[i].move < 1 ? players[i].way : 0) === way) chip(players[i], players[i].slot === 0 && started && !players[i].out && players[i].score > 0);
       }
       strip.end();
       stripDirty = false;
     }
-    function moveStrip(dt) {
+    const tuckY = () => smooth(tuck) * 250;
+    function moveStrip(dt, race) {
       if (enter < 1) { enter = Math.min(1, enter + dt * (2.4 * (1 - enter) + 0.25)); stripDirty = true; }
       if (board.on && away < 250) { away = Math.min(250, away + dt * 620); stripDirty = true; }
+      // The gate into a new district has the picture to itself: its sign goes by just where the strip is.
+      const aside = race.phase === 'run' && gate > 1 && gate < Math.max(30, race.speed * 1.25) ? 1 : 0;
+      if (tuck !== aside) { tuck = aside ? Math.min(1, tuck + dt * 4.5) : Math.max(0, tuck - dt * 3.5); stripDirty = true; }
       const n = players.length;
-      for (let i = 0; i < n; i++) {
-        const p = players[i], to = slotX(p.slot, n), d = to - p.x;
-        if (Math.abs(d) > 0.3) {
-          p.x += d * Math.min(1, dt * 7.5);
-          p.lift += (Math.min(1, Math.abs(d) / 120) * (p.glint > 0 ? 1 : -0.6) - p.lift) * Math.min(1, dt * 12);
-          stripDirty = true;
-        } else if (p.lift) { p.x = to; p.lift = Math.abs(p.lift) < 0.02 ? 0 : p.lift * (1 - Math.min(1, dt * 12)); stripDirty = true; }
-        if (p.glint > 0) { p.glint = Math.max(0, p.glint - dt * 1.4); stripDirty = true; }
-        if (p.r && p.r.down > 0) stripDirty = true;
+      // A lead counts when it has lasted half a second: two who are level would change places all the time.
+      let differs = false, news = race.phase !== 'run';
+      for (let i = 0; i < n; i++) { const p = players[i]; if (p.want !== p.place) { differs = true; if (!p.want || !p.place) news = true; } }
+      if (!differs) settle = late = 0;
+      else if ((settle += dt) >= 0.5 || (late += dt) > 1.5 || news) {
+        for (let i = 0; i < n; i++) players[i].place = players[i].want;
+        settle = late = 0;
+        sortChips();
       }
+      for (let i = 0; i < n; i++) {
+        const p = players[i];
+        if (p.move < 1) {
+          p.move = Math.min(1, p.move + dt / 0.28);
+          p.x = p.from + (slotX(p) - p.from) * smooth(p.move);
+          stripDirty = true;
+        }
+        if (p.glint > 0) { p.glint -= dt * 1.4; if (p.glint <= 0) stripDirty = true; }
+        if (p.gainT > 0) { p.gainT -= dt; p.gainAge += dt; if (p.gainT < 0.3) stripDirty = true; }
+        if (p.cardT > 0) { p.cardT = Math.max(0, p.cardT - dt * 2.5); stripDirty = true; }
+        if (p.r && (p.r.down > 0 || p.r.power > 0)) stripDirty = true;
+      }
+      // Which letter comes next, and does anybody need it?
+      let next = -1, at = race.distance + 75, wanted = false;
+      if (race.phase === 'run') for (let i = 0; i < race.items.length; i++) { const it = race.items[i]; if (it.type === 'letter' && it.active && it.at > race.distance && it.at < at) { at = it.at; next = it.idx % 5; } }
+      for (let i = 0; i < n; i++) { const p = players[i]; if (next >= 0 && !p.bot && p.r && !(p.r.letters >> next & 1)) wanted = true; }
+      if (next !== nextLetter) { nextLetter = next; stripDirty = true; }
+      const b = wanted ? Math.round((0.5 + 0.5 * Math.sin(now * 9)) * 8) / 8 : 0;
+      if (b !== beat) { beat = b; stripDirty = true; }
     }
 
     // ================================================================ Calls, and the name of a new part of the city
-    const call0 = { str: '', plate: null, cellOf: null, hex: GOLD, left: 0, age: 0, px: 92, x: 0, y: 0, total: 0, champ: false };
-    const title = { i: -1, age: 9, next: -1, at: '' };
+    const call0 = { str: '', plate: null, cellOf: null, hex: GOLD, left: 0, age: 0, px: 92, x: 0, y: 0, total: 0, champ: false, hold: false, then: false, rush: false };
+    const later = { str: '', hex: GOLD, age: 0 };                // what had to wait for a gate or a Rush
+    const title = { i: -1, age: 9, next: -1 };
     const GAP = 24;                           // between a name and what it did
     const wave = { age: 9, hex: GOLD };
     function measure() {
@@ -455,12 +559,28 @@
     /** `hold`: seconds it stays, instead of a moment. `big`: the countdown, right over the runners.
      *  `who`: the id of a runner whose name goes in front of the text. */
     function call(str, hex, hold, huge, who) {
+      const c = call0, word = str === 'spells HOURS!', p = who != null ? byId[who] : null;
+      if (!hold && !huge) {
+        if (QUIET[str]) return;
+        const busy = c.left > 0 && c.rush;                 // somebody is told about a Rush
+        if (word ? busy && p && p.bot : p ? busy || nearGate() : false) return;            // the strip shows it as well
+        if (!word && !p && (nearGate() || rushing())) { later.str = str; later.hex = hex; later.age = 0; return; }
+      }
+      say(str, hex, hold, huge, who);
+      if (word && p && !p.bot) { c.then = c.rush = true; c.left = 1.25; }
+    }
+    const nearGate = () => gate > 0 && gate < 60;
+    function rushing() {
+      for (let i = 0; i < players.length; i++) { const p = players[i]; if (!p.bot && p.r && p.r.power > 0) return true; }
+      return false;
+    }
+    function say(str, hex, hold, huge, who) {
       const c = call0;
       c.str = String(str);
       c.hex = hex || GOLD;
       c.plate = who != null ? byId[who] || null : null;
       c.cellOf = huge ? c.str : null;
-      c.hold = !!hold; c.champ = false;
+      c.hold = !!hold; c.champ = c.then = c.rush = false;
       c.left = hold || 1.7;
       c.age = 0;
       c.x = 0;
@@ -476,9 +596,25 @@
       call0.y = 318;
       measure();
     }
-    function drawCalls(dt) {
+    /** While everybody gets ready: what a finger on the phone does. */
+    function drawHow(k) {
+      const b = front;
+      for (let i = 0; i < 3; i++) {
+        b.at((i - 1) * 296, 40 - (1 - k) * 20, 1, k);
+        b.ink('#101b4a', 0.92); b.slice(cells.fill, 0, 0, 276, 196, 30);
+        b.ink(WHITE); b.sprite(cells['how' + i], 0, 34, 170, 112);
+        b.text(text, HOW[i][0], 0, -42, 38, 0.5);
+        b.ink(PALE); b.text(text, HOW[i][1], 0, -75, 26, 0.5);
+      }
+    }
+    /** clock: seconds since the first picture. */
+    function drawCalls(dt, clock) {
       const b = front, c = call0;
       b.begin();
+      // First the camera goes past the faces, so the words are low; from behind the runners they stand in the sky.
+      const behind = waiting ? clamp((clock - 2.6) / 0.6) : 0;
+      if (waiting && behind > 0.5) drawHow(behind * 2 - 1);
+      if (later.str && (later.age += dt) > 6) later.str = '';
       if (wave.age < 0.5) {
         wave.age += dt;
         const k = clamp(wave.age / 0.5);
@@ -487,7 +623,8 @@
       if (c.left > 0) {
         c.left -= dt; c.age += dt;
         if (c.champ) c.y = 236 + 82 * away / 250;            // up to where the strip was
-        const go = clamp(c.left / 0.2), huge = c.cellOf && cells[c.cellOf];
+        if (c.hold && waiting) c.y = behind < 0.5 ? -420 : 212;
+        const go = clamp(c.left / 0.2) * (c.hold && waiting ? Math.abs(behind * 2 - 1) : 1), huge = c.cellOf && cells[c.cellOf];
         if (huge && 'Go!Finish!321'.indexOf(c.cellOf) >= 0) {
           const k = clamp(c.age / 0.24), s = (1.9 - 0.9 * pop(k)) * (1 + (1 - go) * 0.3);
           b.at(0, c.y, s, Math.min(1, k * 3) * go); b.ink(WHITE); b.sprite(huge, 0, 0, huge.w * 1.25, huge.h * 1.25);
@@ -508,15 +645,16 @@
             x = b.glyph(big, c.str.charCodeAt(i), x, y - (1 - easeOut(a)) * 40 + bob, c.px, 0, pop(a));
           }
         }
-      } else if (title.next >= 0) { title.i = title.next; title.next = -1; title.age = 0; title.at = clock; }
+        if (c.left <= 0 && c.then) { say('HOURS RUSH! Smash everything!', GOLD, 0, false); c.rush = true; c.left = 2; }
+      } else if (title.next >= 0) { title.i = title.next; title.next = -1; title.age = 0; }
+      else if (later.str && title.age >= 2.6 && !nearGate() && !rushing()) { say(later.str, later.hex); later.str = ''; }
       if (title.age < 2.6 && title.i >= 0) {
         title.age += dt;
         const p = parts[title.i], t = title.age, out = clamp((2.6 - t) / 0.35), inn = easeOut(clamp(t / 0.45)), y = 226 + (1 - out) * 30;
         b.at(0, y, 1, out);
-        const w = width(big, p.name, 96), half0 = (w / 2 + 40) * inn;
-        // The hour between two lines that open, and the name under it
-        b.ink(p.tint, inn); b.slice(cells.fill, -half0 / 2 - 38, 66, Math.max(1, half0 - 76), 6, 3); b.slice(cells.fill, half0 / 2 + 38, 66, Math.max(1, half0 - 76), 6, 3);
-        b.ink(WHITE, inn); b.text(big, title.at, 0, 66, 44, 0.5);
+        // The hour stands on the gate and in the strip; here is only the name, under a line that opens.
+        const w = width(big, p.name, 96);
+        b.ink(p.tint, inn); b.slice(cells.fill, 0, 52, Math.max(1, (w + 60) * inn), 7, 3.5);
         let x = -w / 2;
         for (let i = 0; i < p.name.length; i++) {
           const a = clamp((t - 0.12 - i * 0.022) / 0.3);
@@ -530,38 +668,56 @@
     }
 
     // ================================================================ At the runners: points that rise, and the badge
-    const POP_S = 0.95, pops = [];
-    for (let i = 0; i < 14; i++) pops.push({ who: -1, kind: '', say: '', value: 0, hex: GOLD, life: 0, age: 0, x: 0, y: 0, z: 0, px: 44, lane: 0 });
-    let popNext = 0;
-    function gainAt(who, kind, say, value, hex, px, lane) {
-      // Gems in a row count up in one number instead of filling the air.
-      for (let i = 0; i < pops.length; i++) {
-        const p = pops[i];
-        if (p.life > 0.2 && p.who === who && p.kind === kind && p.value < 500) { p.value = kind === 'gem' ? p.value + value : value; p.say = say; p.life = POP_S; p.age = 0.04; p.hex = hex; return; }
-      }
-      const p = pops[popNext];
-      popNext = (popNext + 1) % pops.length;
-      p.who = who; p.kind = kind; p.say = say; p.value = value; p.hex = hex; p.life = POP_S; p.age = 0; p.px = px; p.lane = lane;
+    // One text at a time over each head (the more important one wins), and beside it the gems, added up.
+    const POP_S = 0.95, RANK = { teach: 6, word: 5, power: 4, letter: 3, shove: 2, smash: 1, near: 1, gem: 1 }, pops = [], sums = [], loose = [];
+    const popup = () => ({ kind: '', say: '', value: 0, hex: GOLD, life: 0, age: 0, since: 0, px: 44, w: 0, icon: '', x: 0, y: 0 });
+    for (let i = 0; i < MAX; i++) { pops.push(popup()); sums.push(popup()); }
+    for (let i = 0; i < 3; i++) loose.push(popup());
+    let looseNext = 0, shoveIn = 0;
+    function show(p, kind, say, value, hex, px, icon) {
+      const more = p.life > 0.15 && p.kind === kind && p.since < 2 && (kind === 'gem' || kind === 'smash');
+      if (!more) p.since = 0;
+      p.value = more ? p.value + value : value;
+      p.kind = kind; p.say = say; p.hex = hex; p.px = px; p.icon = icon || ''; p.life = POP_S; p.age = more ? 0.05 : 0;
+      p.w = (say ? width(big, say, px) : 0) + (p.value ? width(big, say ? ' +' : '+', px) + numWidth(big, p.value, px) : 0);
+    }
+    function overHead(n, kind, say, value, hex, px, icon) {
+      const p = pops[n];
+      if (p.life > 0.3 && RANK[p.kind] > RANK[kind]) return;
+      show(p, kind, say, value, hex, px, icon);
     }
     const spot = new THREE.Vector3();
-    function drawPops(dt) {
+    /** The text itself, its left edge at x. */
+    function popText(p, x, y) {
       const b = live;
-      for (let i = 0; i < pops.length; i++) {
-        const p = pops[i];
+      b.ink(p.hex);
+      if (p.say) x = b.text(big, p.say, x, y, p.px);
+      if (p.value) b.num(big, p.value, b.text(big, p.say ? ' +' : '+', x, y, p.px), y, p.px);
+    }
+    function drawLoose(dt) {
+      for (let i = 0; i < loose.length; i++) {
+        const p = loose[i];
         if (p.life <= 0) continue;
         p.life -= dt; p.age += dt;
-        const s = pop(clamp(p.age / 0.18)), rise = easeOut(clamp(1 - p.life / POP_S)) * 46;
-        // Beside the head; over the name when somebody runs close by, for beside it is taken.
-        const o = p.who >= 0 ? badges[p.who] : null, lane = o && o.crowd ? 2 : p.lane;
-        const beside = o && o.crowd && p.kind === 'gem';       // gems are so many that they stay at the name
-        if (beside) { b.at(o.name / 2 + 2, o.lift - 1, 0.7 * s, clamp(p.life / 0.25), p.who); o.wide = o.name + 150; }
-        else if (o) b.at(lane === 0 ? 64 : lane === 1 ? -72 : 0, (lane === 2 ? o.lift + o.high + 22 : -34) + rise, s * (o.crowd ? 0.78 : 1), clamp(p.life / 0.25), p.who);
-        else b.at(p.x, p.y + rise, s, clamp(p.life / 0.25));
-        const w = (p.say ? width(big, p.say, p.px) : 0) + (p.value ? width(big, p.say ? ' +' : '+', p.px) + numWidth(big, p.value, p.px) : 0);
-        let x = lane === 0 || beside ? 0 : lane === 1 ? -w : -w / 2;
-        b.ink(p.hex);
-        if (p.say) x = b.text(big, p.say, x, 0, p.px);
-        if (p.value) b.num(big, p.value, b.text(big, p.say ? ' +' : '+', x, 0, p.px), 0, p.px);
+        live.at(p.x, p.y + easeOut(clamp(1 - p.life / POP_S)) * 46, pop(clamp(p.age / 0.18)), clamp(p.life / 0.25));
+        popText(p, -p.w / 2, 0);
+      }
+    }
+    /** The first barrier, beam, wall and ramp that come at somebody: what to do, a good second ahead. */
+    function teach(p, r, n, race) {
+      const sign = pops[n];
+      if (sign.kind === 'teach' && r.lane !== p.lane) sign.life = Math.min(sign.life, 0.2);   // it is out of the way already
+      p.lane = r.lane;
+      if (p.taught === 15 || r.jet > 0 || r.power > 0 || r.y > 0.4 || r.down > 0 || (sign.kind === 'teach' && sign.life > 0)) return;
+      for (let i = 0; i < race.items.length; i++) {
+        const it = race.items[i], t = TEACH[it.type], ahead = it.at - race.distance;
+        if (!t || p.taught & t[2] || !it.active || it.lane !== r.lane || ahead > race.speed * 1.25 || ahead < race.speed * 0.6) continue;
+        p.taught |= t[2];
+        // Side by side they are told once: whoever runs beside somebody who is being told can read it there.
+        for (let k = 0; k < badges.length; k++) if (k !== n && pops[k].kind === 'teach' && pops[k].say === t[0] && pops[k].life > 0.3 && Math.abs(badges[k].sx - badges[n].sx) < 160) return;
+        overHead(n, 'teach', t[0], 0, WHITE, 54, t[1]);
+        sign.life = 1.15;
+        return;
       }
     }
 
@@ -576,7 +732,7 @@
         set(lives, gems, letters, combo) {
           if (lives !== b.lives) { b.lives = lives; b.hurt = 2.2; }
           if (letters !== b.letters) { b.spelt = letters ? 2.4 : 0; b.letters = letters; }
-          if (combo !== b.combo) { if (combo > b.combo) b.bump = 1; b.combo = combo; }
+          if (combo !== b.combo) { stripDirty = true; if (combo > b.combo) b.bump = 1; b.combo = combo; }
         },
       };
     }
@@ -584,45 +740,80 @@
       b.hurt = Math.max(0, b.hurt - dt); b.spelt = Math.max(0, b.spelt - dt); b.bump = Math.max(0, b.bump - dt * 6);
       b.stack = r.stack || 0;
       b.high = 0;
+      const sign = pops[b.n], sum = sums[b.n];
+      sign.life -= dt; sign.age += dt; sign.since += dt; sum.life -= dt; sum.age += dt; sum.since += dt;
       if (!b.group.visible || !r.alive) return;
-      const L = live, n = b.n;
-      let y = b.lift;
-      if (!p.bot) {                                        // people look for themselves; AI runners are known by their shape
-        L.at(0, 0, 1, 1, n);
-        L.ink(p.color); L.name(p.nameBig, 0, y, 30, big.px, NAME_W, 0.5);
-        y += 37;
-      }
-      // Hearts when one goes or comes, and as long as some are missing; only for people all the time.
-      const hearts = b.hurt > 0 || (!p.bot && b.lives < 3), mul = !p.bot && b.combo >= 3 && !b.crowd;
-      const y0 = b.lift;
-      let rings = 0;
-      if (r.power > 0) rings += 1; if (r.jet > 0) rings += 1; if (r.pull > 0) rings += 1;
-      const guard = r.shield && !b.crowd;                    // the bubble round the runner says it too
-      if (guard) rings += 1;
-      const wide = (hearts ? 78 : 0) + (mul ? 66 : 0) + rings * 50 + ((hearts ? 1 : 0) + (mul ? 1 : 0) + (rings ? 1 : 0) - 1) * 8;
-      let x = -wide / 2;
-      if (rings) {
-        if (r.power > 0) { ring(L, n, x + 25, y + 6, r.power / FULL.power, GOLD, cells.star); x += 50; }
-        if (r.jet > 0) { ring(L, n, x + 25, y + 6, r.jet / FULL.jet, ORANGE, cells.jet); x += 50; }
-        if (r.pull > 0) { if (r.pull > FULL.pull) FULL.pull = r.pull; ring(L, n, x + 25, y + 6, r.pull / FULL.pull, VIOLET, cells.magnet); x += 50; }
-        if (guard) { ring(L, n, x + 25, y + 6, 1, SKY, cells.shield); x += 50; }
-        x += 8;
-      }
-      if (hearts) {
-        const beat = b.lives === 1 ? 1 + Math.max(0, Math.sin(kit.U.uTime.value * 9)) * 0.16 : 1;
-        for (let i = 0; i < 3; i++) {
-          const full = i < b.lives, jump = b.hurt > 1.8 && i === b.lives ? 1 + (b.hurt - 1.8) * 2.4 : full ? beat : 1;
-          L.at(x + 13 + i * 26, y, jump, 1, n); L.ink(WHITE); L.sprite(full ? cells.heart : cells.lost, 0, 0, 29, 29);
+      const L = live, n = b.n, y0 = b.lift;
+      let y = y0, wide = 0;
+      const hearts = b.hurt > 0 || (!p.bot && b.lives < 3);  // when one goes or comes, and as long as some are missing; of AI runners only the first
+      b.name = p.bot ? 0 : Math.min(many ? 160 : NAME_W, p.nameBig.used * 30 / big.px);
+      // How long a power still lasts. AI runners only show a Rush: what else they carry is seen on them.
+      let rings = r.power > 0 ? 1 : 0;
+      if (!p.bot) { if (r.jet > 0) rings += 1; if (r.pull > 0) rings += 1; if (r.shield && !b.crowd && !many) rings += 1; }
+      if (many && !p.bot) {
+        // All in one line, for four people may run side by side
+        wide = b.name + rings * 40 + (hearts ? 72 : 0);
+        let x = -wide / 2;
+        x = powers(b, p, r, x, y, 38, 40);
+        L.at(0, 0, 1, 1, n); L.ink(p.color); L.name(p.nameBig, x, y, 30, big.px, 160, 0);
+        if (hearts) lives(b, x + b.name + 14, y, 23);
+        y += 38;
+      } else {
+        if (!p.bot) {                                      // people look for themselves; AI runners are known by their shape
+          L.at(0, 0, 1, 1, n); L.ink(p.color); L.name(p.nameBig, 0, y, 30, big.px, NAME_W, 0.5);
+          y += 37;
         }
-        x += 86;
+        const mul = !p.bot && b.combo >= 3 && !b.crowd;
+        wide = (hearts ? 78 : 0) + (mul ? 66 : 0) + rings * 50 + ((hearts ? 1 : 0) + (mul ? 1 : 0) + (rings ? 1 : 0) - 1) * 8;
+        let x = -wide / 2;
+        if (rings) x = powers(b, p, r, x, y + 6, 48, 50) + 8;
+        if (hearts) { lives(b, x + 13, y, 26); x += 86; }
+        if (mul) { L.at(x, y, 1, 1, n); L.ink(b.combo >= 20 ? '#ffb020' : GOLD); mult(L, big, b.combo, 0, 0, 31 + b.bump * 7); }
+        if (hearts || mul || rings) y += rings ? 50 : 36;
+        if (b.spelt > 0 && !p.bot && !b.crowd) {
+          L.at(0, y + 4, 1, clamp(b.spelt / 0.3), n); L.ink(WHITE);
+          for (let i = 0; i < 5; i++) L.sprite(cells[(b.letters >> i & 1 ? 'card' : 'slot') + i], (i - 2) * 30, 0, 27, 35);
+          y += 42;
+        }
       }
-      if (mul) { L.at(x, y, 1, 1, n); L.ink(b.combo >= 20 ? '#ffb020' : GOLD); mult(L, big, b.combo, 0, 0, 31 + b.bump * 7); }
-      if (hearts || mul || rings) y += rings ? 50 : 36;
-      b.high = y - y0; b.name = p.bot ? 0 : Math.min(NAME_W, p.nameBig.used * 30 / big.px); b.wide = Math.max(wide, b.name);
-      if (b.spelt > 0 && !p.bot && !b.crowd) {
-        L.at(0, y + 4, 1, clamp(b.spelt / 0.3), n); L.ink(WHITE);
-        for (let i = 0; i < 5; i++) { const on = b.letters >> i & 1; L.sprite(on ? cells['card' + i] : cells.slot, (i - 2) * 30, 0, 27, 35); }
+      // Has this one jumped to say so? (AI runners are always ready.)
+      if (waiting && !p.bot) {
+        if (r.ready) {
+          const w = width(big, 'Ready!', 38) + 40;
+          L.at(-w / 2, y + 8, 1, 1, n); L.ink(WHITE); L.sprite(cells.tick, 17, 0, 40, 40); L.ink(GREEN); L.text(big, 'Ready!', 42, 0, 38);
+          wide = Math.max(wide, w);
+        } else {
+          const k = Math.abs(Math.sin(now * 4));
+          L.at(0, y + 18 + k * 14, 1 + k * 0.12, 1, n); L.ink(WHITE); L.sprite(cells.hop, 0, 0, 54, 54);
+        }
+        y += 50;
       }
+      if (sign.life > 0) {
+        const s = pop(clamp(sign.age / 0.18)), k = clamp(sign.life / 0.2);
+        y += 8;
+        L.at(0, y, s, k, n); popText(sign, -sign.w / 2, 0);
+        y += sign.px * 0.8;
+        if (sign.icon) { L.at(0, y + 14 + Math.abs(Math.sin(sign.age * 7)) * 8, s, k, n); L.ink(WHITE); L.sprite(cells[sign.icon], 0, 0, 58, 58); y += 58; }
+        wide = Math.max(wide, sign.w);
+      }
+      if (sum.life > 0 && !b.crowd) { L.at(64, -34 + easeOut(clamp(1 - sum.life / POP_S)) * 46, pop(clamp(sum.age / 0.18)), clamp(sum.life / 0.25), n); popText(sum, 0, 0); }
+      b.high = y - y0; b.wide = Math.max(wide, b.name);
+    }
+    function lives(b, x, y, step) {
+      const beat = b.lives === 1 ? 1 + Math.max(0, Math.sin(now * 9)) * 0.16 : 1;
+      for (let i = 0; i < 3; i++) {
+        const full = i < b.lives, jump = b.hurt > 1.8 && i === b.lives ? 1 + (b.hurt - 1.8) * 2.4 : full ? beat : 1;
+        live.at(x + i * step, y, jump, 1, b.n); live.ink(WHITE); live.sprite(full ? cells.heart : cells.lost, 0, 0, step + 3, step + 3);
+      }
+    }
+    /** The rings, from x to the right; returns where they end. */
+    function powers(b, p, r, x, y, size, step) {
+      if (r.power > 0) { ring(b.n, x + step / 2, y, r.power / FULL.power, GOLD, cells.star, size); x += step; }
+      if (p.bot) return x;
+      if (r.jet > 0) { ring(b.n, x + step / 2, y, r.jet / FULL.jet, ORANGE, cells.jet, size); x += step; }
+      if (r.pull > 0) { if (r.pull > FULL.pull) FULL.pull = r.pull; ring(b.n, x + step / 2, y, r.pull / FULL.pull, VIOLET, cells.magnet, size); x += step; }
+      if (r.shield && !b.crowd && !many) { ring(b.n, x + step / 2, y, 1, SKY, cells.shield, size); x += step; }   // the bubble round the runner says it too
+      return x;
     }
     /** Runners bunch up: whoever is nearest the camera keeps its badge at its head, the others' move up until all can be read. */
     function spread(dt) {
@@ -647,14 +838,14 @@
         }
         b.crowd = near;
         b.want = y - b.sy;
-        b.lift += (b.want - b.lift) * Math.min(1, dt * 11);
+        b.lift += (b.want - b.lift) * Math.min(1, dt * 18);
         b.done = true;
       }
     }
-    function ring(L, n, x, y, k, hex, icon) {
-      // The last second blinks: it is about to end.
-      L.at(x, y, 1, 1, n); L.ink(hex); L.sprite(cells['ring' + Math.max(1, Math.ceil(clamp(k) * 24))], 0, 0, 48, 48);
-      L.ink(WHITE); L.sprite(icon, 0, 0, 27, 27);
+    function ring(n, x, y, k, hex, icon, size) {
+      const L = live;
+      L.at(x, y, 1, 1, n); L.ink(hex); L.sprite(cells['ring' + Math.max(1, Math.ceil(clamp(k) * 24))], 0, 0, size, size);
+      L.ink(WHITE); L.sprite(icon, 0, 0, size * 0.62, size * 0.62);
     }
 
     // ================================================================ The results: places on the right, awards on the left, the best three free between them
@@ -698,7 +889,7 @@
     function panel(b, x, y, w, h, title, k) {
       b.at(x, y, 1, k);
       b.ink('#0b1440', 0.93); b.slice(cells.fill, 0, 0, w, h, 34);
-      b.ink('#5b74d8', 0.75); b.slice(cells.line, 0, 0, w, h, 34);
+      b.ink('#5b74d8', 0.75); b.outline(cells.line, 0, 0, w, h, 34);
       b.ink(WHITE); b.text(text, title, -w / 2 + 30, h / 2 - 41, 38);
     }
     function stat(b, icon, x, y, w, h) { b.ink(WHITE); b.sprite(icon, x, y, w || 26, h || 26); return x + 19; }
@@ -714,7 +905,7 @@
         const L = -PANEL / 2 + 14, W = PANEL - 28, first = i === 0 && r.win;
         b.at(px + (1 - easeOut(k)) * 90, y, 1, k * (r.out ? 0.5 : 1));
         b.ink(first ? '#33479f' : '#17235c', 1); b.slice(cells.fill, 0, 0, W, rowH - 12, 26);
-        if (first) { b.ink(GOLD); b.slice(cells.line, 0, 0, W, rowH - 12, 26); }
+        if (first) { b.ink(GOLD); b.outline(cells.line, 0, 0, W, rowH - 12, 26); }
         b.ink(WHITE); b.sprite(p.face3, L + 66, 4, 122, 122);
         if (i < 3) b.sprite(cells['medal' + i], L + 26, -36, 50, 50);
         else { b.ink('#dbe6ff'); b.sprite(cells.fill, L + 26, -36, 42, 42); b.ink(INK); b.num(text, i + 1, L + 26, -36, 32, 0.5); }
@@ -774,9 +965,10 @@
       /** A text at a place in the world, for whoever needs one; the points of the race come by themselves (see on). */
       pop(x, y, z, str, hex) {
         spot.set(x, y, z).project(camera);
-        const p = pops[popNext];
-        popNext = (popNext + 1) % pops.length;
-        p.who = -1; p.kind = 'world'; p.say = String(str); p.value = 0; p.hex = hex || GOLD; p.life = POP_S; p.age = 0; p.px = 44; p.lane = 2;
+        const p = loose[looseNext];
+        looseNext = (looseNext + 1) % loose.length;
+        p.life = 0;
+        show(p, 'world', String(str), 0, hex || GOLD, 44);
         p.x = spot.x * half; p.y = spot.y / uPx.value.y;
       },
       /** value: points, or a word before the start ("Ready!"). */
@@ -787,7 +979,7 @@
         if (!word) p.score = value;
         stripDirty = true;
       },
-      setPlace(i, at) { const p = players[i]; if (p && p.place !== at) { p.place = at; sortChips(); } },
+      setPlace(i, at) { const p = players[i]; if (p && p.want !== at) { p.want = at; settle = 0; } },
       setNote(str) { if (note !== str) { note = str; stripDirty = true; } },
       /** to: metres to the line. The speed is not written out: the clock and the way tell enough. */
       setSpeed(speed, to) {
@@ -801,20 +993,33 @@
       on(what, r, it) {
         const p = r && byId[r.id], n = r && r.rig && r.rig.badge ? r.rig.badge.n : -1;
         if (!p || n < 0) return;
-        const me = !p.bot;                                 // AI runners only show the rare things
+        const me = !p.bot;                                 // AI runners only show a Rush
+        // With several people, or in a crowd, points go to the strip: over the heads they would cover each other and the road.
+        const quiet = many || badges[n].crowd;
         switch (what) {
-          case 'gem': if (me) gainAt(n, 'gem', '', it && it.high ? POINTS.high : POINTS.gem, it && it.high ? '#a5f3fc' : '#67e8f9', it && it.high ? 50 : 42, 0); break;
-          case 'letter': if (me) gainAt(n, 'letter', 'HOURS'[it.idx % 5], POINTS.letter, CARDS[it.idx % 5], 50, 2); break;
-          case 'word': gainAt(n, 'word', '', POINTS.word, GOLD, me ? 72 : 50, 2); break;
-          case 'smash': p.smashes += 1; if (me) gainAt(n, 'smash', '', POINTS.smash, ORANGE, 42, 1); break;
-          case 'near': p.near += 1; if (me) gainAt(n, 'near', 'Close!', POINTS.near, WHITE, 40, 1); break;
-          case 'power': if (me && it && POWER[it.power]) gainAt(n, 'power', POWER[it.power][0], 0, POWER[it.power][1], 52, 2); break;
+          case 'gem': {
+            const high = it && it.high, v = high ? POINTS.high : POINTS.gem;
+            if (me) { if (quiet) gained(p, v); else show(sums[n], 'gem', '', v, high ? '#a5f3fc' : '#67e8f9', high ? 50 : 42); }
+            break;
+          }
+          case 'letter':
+            if (!me) break;
+            p.card = it.idx % 5; p.cardT = 1;
+            if (many) gained(p, POINTS.letter); else overHead(n, 'letter', 'HOURS'[it.idx % 5], POINTS.letter, CARDS[it.idx % 5], 50);
+            break;
+          case 'word': if (me) { if (many) gained(p, POINTS.word); else overHead(n, 'word', '', POINTS.word, GOLD, 72); } break;
+          case 'smash': p.smashes += 1; if (me) { if (quiet) gained(p, POINTS.smash); else overHead(n, 'smash', '', POINTS.smash, ORANGE, 42); } break;
+          case 'near': p.near += 1; if (me) { if (quiet) gained(p, POINTS.near); else overHead(n, 'near', 'Close!', POINTS.near, WHITE, 40); } break;
+          case 'power': if (me && it && POWER[it.power]) overHead(n, 'power', POWER[it.power][0], 0, POWER[it.power][1], many ? 42 : 52); break;
           case 'jump': p.jumps += 1; break;
           case 'bump': {                                   // `it` shoved r
             const o = it && byId[it.id];
             if (!o) break;
             o.shoves += 1;
-            if (!o.bot && it.rig && it.rig.badge) gainAt(it.rig.badge.n, 'shove', 'Shove!', POINTS.shove, GREEN, 40, 1);
+            if (o.bot || !it.rig || !it.rig.badge) break;
+            if (many) gained(o, POINTS.shove);
+            // Two who shove each other: the first one is told, not both.
+            if (shoveIn <= 0) { shoveIn = 0.9; overHead(it.rig.badge.n, 'shove', 'Shove!', many ? 0 : POINTS.shove, GREEN, 38); }
             break;
           }
         }
@@ -823,6 +1028,8 @@
       warm(on) { if (on) { fit(); if (stale) { paintAtlas(); measure(); } drawStrip(); } },
       update(dt, sim) {
         const race = sim.race, list = sim.list;
+        now = kit.U.uTime.value; shoveIn -= dt;
+        waiting = race.phase === 'ready' && !sim.won;
         // Late faces and fonts wait for a quiet moment: sending the atlas to the chip costs a frame.
         if (stale && race.phase !== 'run') { paintAtlas(); measure(); }
         fit();
@@ -832,22 +1039,24 @@
           let d = 0;
           while (d + 1 < parts.length && race.distance >= kit.districts[d + 1].from) d += 1;
           if (d !== place) { place = d; title.next = d; }
-        } else title.next = -1;
+          gate = d + 1 < parts.length ? kit.districts[d + 1].from - race.distance : 1e9;
+        } else { title.next = -1; gate = 1e9; }
         live.begin();
         if (!sim.podium) {
           for (let i = 0; i < list.length; i++) {
             const r = list[i], p = byId[r.id], b = badges[r.rig && r.rig.badge ? r.rig.badge.n : i];
             if (!p || !b || !p.nameBig) continue;
             p.r = r;
+            if (race.phase === 'run' && !p.bot && r.alive) teach(p, r, b.n, race);
             drawBadge(b, p, r, dt);
           }
-          drawPops(dt);
+          drawLoose(dt);
           spread(dt);
         }
         live.end();
-        moveStrip(dt);
+        moveStrip(dt, race);
         if (stripDirty) drawStrip();
-        drawCalls(dt);
+        drawCalls(dt, sim.clock);
         if (board.on && (board.age < 3.2 || boardDirty)) { board.age += dt; drawBoard(); }
       },
       dispose() {},                                        // all of it is the kit's (kit.own)
