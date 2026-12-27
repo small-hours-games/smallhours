@@ -169,6 +169,16 @@ describe("the owner's strokes", () => {
     expect(all.reduce((n, t) => n + t.extra, 0)).toBeLessThanOrEqual(mostFalse);
   });
 
+  // Before, all 41 forehands went to the same side, most of them right into the corner.
+  it.each([['right', false], ['left', true]])('forehands go to both sides of the table, not all across: %s hand', (_, left) => {
+    const from = { x: 0.1, y: 1, z: 1.5 }, m = left ? -1 : 1;
+    const xs = [...replay({ left }), ...replay({ left }, soft)].filter(t => t.kind.startsWith('fh') && t.hit?.side === 'fh').map(t => B.shotFrom({ ...t.hit, left }, from, 0.7).x * m);
+    expect(xs.length).toBeGreaterThan(38);
+    expect(xs.filter(x => x > 0.03).length).toBeGreaterThan(8);
+    expect(xs.filter(x => x < -0.03).length).toBeGreaterThan(8);
+    expect(Math.abs(xs.reduce((a, b) => a + b, 0) / xs.length)).toBeLessThan(0.12);
+  });
+
   /** One stroke of a take as poses, the hit at time 0. */
   function clip({ rows }) {
     const hit = rows.filter(e => e[0] === 'm').reduce((a, e) => (Math.hypot(e[8], e[9], e[10]) > Math.hypot(a[8], a[9], a[10]) ? e : a))[1];

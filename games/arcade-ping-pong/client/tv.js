@@ -71,20 +71,22 @@
       if (!q || !v || !Number.isFinite(d.speed)) return;
       const st = { q, v, speed: clamp(d.speed, 0, 40), relayed: !!relayed };
       if (d.side === 'fh' || d.side === 'bh') st.side = d.side;
+      st.left = !!end.left;
       if (replaying) { if (clock - replayAt > SETTLE_S) stage.show.skip(); return; }
       end.stance.struck(st.side);
-      if (step === 'play') { timed(end, st.speed); match.stroke(end.i, st); } else end.play.stroke(st);
+      if (step === 'play') { timed(end, st); match.stroke(end.i, st); } else end.play.stroke(st);
     }
   }
 
   /** How much too early or late the hardest swing at this ball was, in seconds, as the match counts it. */
-  function timed(end, speed) {
+  function timed(end, { speed, side }) {
     const meet = match.phase === 'rally' && hitter !== end.i ? match.meeting() : null;
-    if (meet && !(end.swung && end.swung.speed > speed)) end.swung = { speed, off: match.clock - meet.at - match.ends[end.i].lag };
+    if (meet && !(end.swung && end.swung.speed > speed)) end.swung = { speed, off: match.clock - meet.at - match.lag(end.i, side) };
   }
 
   /** The hand decides on which side the racket waits, and on which side of it the player stands. */
   function setLeft(end, left) {
+    end.left = left;
     end.play.hand.setLeft(left);
     match.ends[end.i].hand.setLeft(left);
     end.stance.setLeft(left);

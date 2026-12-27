@@ -187,6 +187,25 @@ describe('a point', () => {
     expect(clean(0.11, false)).toBeLessThan(clean(0.11, true) - 0.2);
   });
 
+  it('learns the delay of forehands and backhands apart, and the quicker side gets no less time', () => {
+    const m = createMatch({ bots: [false, true], random: seeded(21) }), late = { fh: -0.03, bh: 0.05 };
+    let done = null, side = 'bh', last = null;
+    const act = () => {
+      const g = m.meeting();
+      if (m.phase !== 'rally' || !g || m.ball.vz < 0) return;
+      if (g.at !== done && g.at !== last) { last = g.at; side = side === 'fh' ? 'bh' : 'fh'; }
+      if (g.at !== done && m.clock >= g.at + late[side]) { done = g.at; m.stroke(0, { ...STROKE, side }); }
+    };
+    for (let k = 0; k < 14; k++) { m.serve(1); run(m, 25, { act, until: (_, ev) => ev.some(e => e.type === 'ready') }); }
+    expect(m.lag(0, 'fh')).toBeLessThan(0);
+    expect(m.lag(0, 'bh')).toBeGreaterThan(0.03);
+    // A forehand that for once comes as late as a backhand still hits.
+    m.serve(1);
+    let swung = false;
+    const seen = run(m, 6, { act: () => { const g = m.meeting(); if (!swung && g && m.phase === 'rally' && m.ball.vz > 0 && m.clock >= g.at + 0.1) { swung = true; m.stroke(0, { ...STROKE, side: 'fh' }); } }, until: (_, ev) => ev.some(e => e.type === 'hit' && e.by === 0) });
+    expect(of(seen, 'hit').at(-1)).toMatchObject({ by: 0, wing: 'fh' });
+  });
+
   it('strikes the ball at the racket, and misses when the swing comes before it', () => {
     const swingAt = off => {
       const m = createMatch({ random: seeded(9) });

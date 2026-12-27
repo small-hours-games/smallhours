@@ -52,6 +52,44 @@ describe('the racket as it is drawn', () => {
     drawn(false, 0.3, s => s.blade.forEach((v, i) => expect(Math.abs(v - s.hand.blade[i])).toBeLessThan(1e-9)));
   });
 
+  // Before, a swing threw the blade 20 to 60 cm away from the ball it hit; the drawn blade is 14 cm in radius.
+  it.each(['right-android', 'right-android-soft'])('is at the ball when a real stroke hits it, and does not jump: %s', name => {
+    const tape = JSON.parse(readFileSync(new URL(`../../tests/frontend/fixtures/ping-pong-strokes/${name}.json`, import.meta.url)));
+    const off = { fh: [], bh: [] };
+    let jump = 0;
+    for (const set of new Set(tape.takes.map(t => t.set))) {
+      const r = R.createRacket();
+      for (let i = 0; i < 8; i++) r.orient(tape.aim, i / 60 - 10);
+      r.aim();
+      for (const t of tape.takes.filter(x => x.set === set)) {
+        const side = t.kind.slice(0, 2), seen = [];
+        for (const [type, ms, a, b, c, gx, gy, gz, ra, rb, rc] of t.rows) {
+          const now = ms / 1000;
+          if (type === 'o') { const hit = r.orient({ alpha: a, beta: b, gamma: c }, now); seen.push({ now, hit, q: r.q, p: r.p.slice() }); }
+          else r.move({ acceleration: { x: a, y: b, z: c }, accelerationIncludingGravity: { x: gx, y: gy, z: gz }, rotationRate: { alpha: ra, beta: rb, gamma: rc } }, now);
+        }
+        const best = seen.filter(s => s.hit?.side === side).sort((a, b) => b.hit.speed - a.hit.speed)[0];
+        if (!best) continue;
+        const hand = createHand(), ball = { x: side === 'fh' ? 0.25 : -0.35, y: 1, z: 1.62 };
+        let was = null, before = null;
+        for (const s of seen) {
+          const wait = best.now - s.now, near = wait >= 0 && wait < 0.55, dt = was === null ? 1 / 60 : Math.max(0.001, Math.min(0.05, s.now - was));
+          hand.move(dt, s, near ? ball : hand.home, 2.7, near);
+          if (before) jump = Math.max(jump, Math.hypot(...hand.blade.map((v, i) => v - before[i])) / Math.max(dt, 1 / 60));
+          was = s.now;
+          before = hand.blade.slice();
+          if (s === best) off[side].push(Math.hypot(hand.blade[0] - ball.x, hand.blade[1] - ball.y));
+        }
+      }
+    }
+    for (const side of ['fh', 'bh']) {
+      expect(off[side].length).toBeGreaterThan(18);
+      expect(off[side].reduce((a, b) => a + b, 0) / off[side].length).toBeLessThan(0.16);
+      expect(Math.max(...off[side])).toBeLessThan(0.24);
+    }
+    expect(jump).toBeLessThan(20);                             // m/s: no faster than a hard stroke
+  });
+
   it('is drawn as it is held when it points up or at the table, and turns no faster than the phone by much', () => {
     const stance = createStance(), hand = createHand();
     for (const beta of [15, 40, 70, 90]) {

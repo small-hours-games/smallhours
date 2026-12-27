@@ -49,7 +49,7 @@
       const x = follow ? clamp(ball.x, -0.95, 0.95) : hand.home.x;
       const y = s.phase === 'feed' && ball.z > 0.7 ? clamp(ball.y, 0.86, 1.35) : HOME.y;
       const z = s.phase === 'jump' ? clamp(ball.z, 1.5, 1.95) : HOME.z;
-      hand.move(dt, pose, { x, y, z });
+      hand.move(dt, pose, { x, y, z }, 0, follow);
     }
 
     function hit(stroke) {

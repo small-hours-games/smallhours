@@ -9,6 +9,9 @@
   // Lighter than on earth, so a rally leaves time to see the ball and swing in front of a TV.
   const GRAVITY = 5.2;
   const SPIN_PULL = 3.2;       // topspin (+1) pulls the ball down this much, backspin (-1) holds it up
+  // A forehand always swings across the body, with the face turned the same way: its usual line. Only what
+  // differs from that steers the ball; otherwise every forehand goes to the same corner.
+  const FH_ACROSS = 0.5;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const pullOn = ball => GRAVITY + ball.spin * SPIN_PULL;
@@ -50,6 +53,7 @@
    * What a stroke does to a ball. The face decides where it goes, the speed how fast, and brushing
    * up or down over the ball the spin. `help` 0..1 forgives a badly turned face, `haste` (1 and up)
    * makes everything faster.
+   * stroke.left: played with the left hand, where a forehand crosses the other way.
    * For the near player; the far one gives and gets everything turned half around.
    */
   function shotFrom(stroke, from, help, haste) {
@@ -64,7 +68,8 @@
     const closed = Math.max(0, -n[1]), open = Math.max(0, n[1]);
     let spin = clamp(rise * clamp(speed / 4, 0, 1) + closed * 0.6 - open * 0.6 * clamp((-rise - 0.3) * 3, 0, 1), -1, 1);
     let kind = spin > 0.3 ? 'topspin' : spin < -0.3 ? 'chop' : 'drive', pace = 3.1 + power * 3.4;
-    let x = 0.42 * Math.tanh(1.5 * (n[0] * 0.6 + v[0] / speed * 0.4)), z = -(0.62 + power * 0.5);
+    const across = stroke.side === 'fh' ? (stroke.left ? -FH_ACROSS : FH_ACROSS) : 0;
+    let x = 0.42 * Math.tanh(1.5 * (n[0] * 0.6 + v[0] / speed * 0.4 + across)), z = -(0.62 + power * 0.5);
     // Hitting down on a high ball is a smash, not a chop: from up there the table lies below.
     if (power > 0.5 && rise < 0.45 && spin < 0.45 && from.y > TABLE.top + 0.32) { kind = 'smash'; pace = 6.6 + power * 2; spin = 0.1; z = -0.95; }
     else if (rise > 0.7 && n[1] > 0.35 && power < 0.6) { kind = 'lob'; pace = 2.3; spin = clamp(spin, -0.2, 0.3); z = -1.0; }

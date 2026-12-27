@@ -11,21 +11,32 @@
   const BODY_X = -0.28;
   const HOME = { x: 0.2, y: 1.0, z: 1.72 };
 
+  // A swing carries the blade away from where the racket glided to. With a ball on its way at most CLOSE
+  // (metres), or the racket is drawn far from the ball it hits; afterwards it swings out freely, up to FREE.
+  const CLOSE = 0.1, FREE = 0.9, CLOSE_RATE = 9, FREE_RATE = 7;
+
   function createHand() {
-    let lean = null, base = [HOME.x, HOME.y - BLADE_UP, HOME.z];
+    let most = FREE, lean = null, base = [HOME.x, HOME.y - BLADE_UP, HOME.z];
     const h = { at: base, blade: [HOME.x, HOME.y, HOME.z], home: HOME };
     /** The side of the body the racket waits on. */
     h.setLeft = left => { h.home = left ? { ...HOME, x: -HOME.x } : HOME; h.body = left ? -BODY_X : BODY_X; };
     h.body = BODY_X;
-    /** Moves the blade towards `to`, sideways at most `fastest` m/s. pose: { q, p } from the phone. */
-    h.move = function (dt, pose, to, fastest) {
-      const arm = turn(pose.q, [0, BLADE_UP, 0]), k = 1 - Math.exp(-dt * 11), most = (fastest || 9) * dt;
+    /**
+     * Moves the blade towards `to`, sideways at most `fastest` m/s. pose: { q, p } from the phone.
+     * close: `to` is where a ball will be met, so the player's own swing stays near it.
+     * Left out for a computer: its arm knows itself how far to reach.
+     */
+    h.move = function (dt, pose, to, fastest, close) {
+      const arm = turn(pose.q, [0, BLADE_UP, 0]), k = 1 - Math.exp(-dt * 11), step = (fastest || 9) * dt;
       // Only the slow part of the turning is taken back, so that a swing is seen as a swing.
       lean = lean ? lean.map((v, i) => v + (arm[i] - v) * (1 - Math.exp(-dt * 4))) : arm.slice();
       const goal = [to.x - lean[0], to.y - lean[1], to.z - lean[2]];
-      base = base.map((v, i) => v + Math.max(-most, Math.min(most, (goal[i] - v) * k)));
-      h.at = base.map((v, i) => v + pose.p[i] * 0.8);
-      h.blade = h.at.map((v, i) => v + arm[i]);
+      base = base.map((v, i) => v + Math.max(-step, Math.min(step, (goal[i] - v) * k)));
+      most += ((close ? CLOSE : FREE) - most) * (1 - Math.exp(-dt * (close ? CLOSE_RATE : FREE_RATE)));
+      const swing = arm.map((v, i) => v - lean[i] + pose.p[i] * 0.8), far = Math.hypot(swing[0], swing[1], swing[2]);
+      const share = close === undefined ? 1 : most / Math.hypot(most, far);
+      h.blade = base.map((v, i) => v + lean[i] + swing[i] * share);
+      h.at = h.blade.map((v, i) => v - arm[i]);
     };
     /** Where the racket itself was carried to, without the player's own turning. */
     h.reach = () => base[0] + (lean ? lean[0] : 0);
