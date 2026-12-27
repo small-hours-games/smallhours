@@ -353,22 +353,5 @@
     return hud;
   }
 
-  /** The screen while the race is being built, with the map's name and the steps in English here. step() only moves the bar forward; the caller lets the browser draw. */
-  function loading(box, mapName) {
-    const el = html('rc-load', box), middle = html('rc-load-in', el);
-    picture('rc-logo', middle, LOGO);
-    html('rc-load-map', middle, tr(mapName || ''));
-    const bar = html('rc-load-bar', html('rc-load-track', middle)), text = html('rc-load-text', middle, '');
-    let full = 0;
-    return {
-      step(what, share) {
-        if (what != null) put(text, tr(what));
-        if (Number.isFinite(share)) full = Math.max(full, clamp(share));
-        style(bar, 'transform', `scaleX(${full.toFixed(3)})`);
-      },
-      done() { el.remove(); },
-    };
-  }
-
-  window.SH_RACE_HUD = { create, loading, fanOut, onDisc, onSquare, cells, mapShape, fills, resultRows, clockTime };
+  window.SH_RACE_HUD = { create, fanOut, onDisc, onSquare, cells, mapShape, fills, resultRows, clockTime };
 })();

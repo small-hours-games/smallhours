@@ -774,10 +774,10 @@
     if (!content) return;
 
     if (!content.querySelector('.rn-tv')) {
-      content.innerHTML = `<div class="rn-tv"><div id="rnStage" class="rn-stage"></div><div class="rn-tv-note">${tr('Rolling out the night road…')}</div></div>`;
+      content.innerHTML = `<div class="rn-tv"><div id="rnStage" class="rn-stage"></div></div>`;
 
       const stage = document.getElementById('rnStage');
-      const note = content.querySelector('.rn-tv-note');
+      const loading = SH.cardLoader(stage.parentNode, { text: trKey('Rolling out the night road…') });
       const loadThree = (typeof SH !== 'undefined' && SH.loadThree)
         ? SH.loadThree
         : () => (window.THREE ? Promise.resolve(window.THREE) : import('/vendor/three/three.module.min.js').then(m => (window.THREE = m)));
@@ -788,16 +788,13 @@
         const kinds = await figures.load(THREE, cast);
         if (document.getElementById('rnStage') !== stage || !lastMsg) return;     // everybody left while it loaded
         initThreeScene(THREE, stage, lastMsg, msg, cast, kinds, players);
-        note?.remove();
+        loading.done();
         startLoop();
         // One offer at a time: four at once made the phones' first seconds stutter.
         sim.people.forEach((r, i) => timers.push(setTimeout(() => link.connect(r.id), i * STAGGER_MS)));
       }).catch(err => {
         console.error('[runner] the road could not be built', err);
-        if (!note || document.getElementById('rnStage') !== stage) return;
-        note.textContent = tr('Could not build the road. Go back to the lobby and try again.');
-        note.classList.add('is-error');
-        if (!note.parentNode) content.querySelector('.rn-tv')?.appendChild(note);
+        loading.fail(trKey('Could not build the road. Go back to the lobby and try again.'));
       });
       return;
     }

@@ -35,23 +35,6 @@
   background: #0b1530;
 }
 
-/* Shown while the road is built, and when that fails. It is taken away before the race: nothing
-   lies over the picture while it runs. */
-.rn-tv .rn-tv-note {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4vh 6vw;
-  text-align: center;
-  font: 700 clamp(18px, 2.6vw, 44px)/1.25 Fredoka, system-ui, sans-serif;
-  color: #9fdcff;
-  pointer-events: none;
-}
-
-.rn-tv .rn-tv-note.is-error { color: #fda4af; }
-
 /* Phone Responsive Grid Controller */
 /* The controller fills the screen below the page's top bar (phone.js measures --rn-top), and
    nothing in it scrolls, zooms or selects: every touch is a move in the game. */

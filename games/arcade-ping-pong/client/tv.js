@@ -518,14 +518,14 @@
     if (stage && stage.built) { badge(); if (msg.phase === 'finished') finish(); }
     const content = document.getElementById('gameContent');
     if (!fresh || !content || content.querySelector('.pp-tv')) return;
-    content.innerHTML = `<div class="pp-tv"><div id="ppStage" class="pp-stage"></div><div id="ppLoading" class="pp-loading"><b>${tr(HOLD)}</b><span>${tr('Setting up the table')}</span></div></div>`;
-    const box = document.getElementById('ppStage'), loading = document.getElementById('ppLoading');
+    content.innerHTML = `<div class="pp-tv"><div id="ppStage" class="pp-stage"></div></div>`;
+    const box = document.getElementById('ppStage'), loading = SH.cardLoader(box.parentNode, { title: HOLD, text: trKey('Setting up the table') });
     prepare(box);
     const mine = stage;
     SH.loadThree().then(async THREE => {
       if (stage !== mine || !await mine.build(THREE) || stage !== mine) return;
       mine.built = true;
-      loading.remove();
+      loading.done();
       audio.setMuted(muted);
       audio.place(mine.arena.ambience);
       badge();
@@ -541,7 +541,7 @@
     }).catch(err => {
       if (stage !== mine) return;
       console.error('[pingpong]', err);
-      loading.textContent = tr('The table could not be loaded. Go back to the lobby and start again.');
+      loading.fail(trKey('The table could not be loaded. Go back to the lobby and start again.'));
     });
   }
 

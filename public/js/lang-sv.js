@@ -45,6 +45,7 @@ SH.addTexts('sv', {
   'OUT': 'UTE',
   'The game': 'Spelet',
   'Starting…': 'Startar …',
+  'Getting the game ready': 'Gör i ordning spelet',
   '{game} starts in': '{game} börjar om',
   'It was a tie, so it was drawn at random.': 'Det blev lika, så lotten fick avgöra.',
   'Not voted yet? There is still time.': 'Inte röstat än? Du hinner fortfarande.',

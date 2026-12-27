@@ -88,6 +88,3 @@
 .pp-tv, .pp-stage { position: relative; width: 100%; height: 100%; }
 .pp-tv { background: #080b1c; overflow: hidden; font-family: 'Fredoka', sans-serif; color: #fff; }
 
-/* Only until the 3D picture is there: words over it would cost it frames. */
-.pp-loading { position: absolute; inset: 0; display: grid; place-content: center; gap: 1rem; text-align: center; font-size: clamp(1.4rem, 2.4vw, 2.6rem); font-weight: 500; color: #c9d2f5; }
-.pp-loading b { font-size: clamp(2rem, 4vw, 4.4rem); font-weight: 700; color: #fff; }

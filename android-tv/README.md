@@ -18,7 +18,7 @@ the room code, QR and live game screens. Players join from their phones as usual
   after 30 quiet minutes.
 - Rooms with Swish stakes never open in the app.
 
-The page talks to the app through `window.SHTv` (`info()`, `keepAwake(on)`) and the app asks the page
+The page talks to the app through `window.SHTv` (`info()`, `keepAwake(on)`, `ready()`: the page is drawn, so the loading screen can go) and the app asks the page
 `SH.tvBack()` on Back and tells it `SH.tvMenu()` on Menu (a web page never hears that key). Installed apps are updated later than the page, so the page must work without
 any of it.
 
@@ -57,7 +57,7 @@ uninstall the dev app once and reinstall. The dev app also takes a plain local s
 
 There's no Gradle. The script uses the plain SDK tools (aapt2, javac, d8, zipalign,
 apksigner) and Google's bundletool. The first run downloads JDK 17 and the Android tools (~750 MB)
-into `~/.cache/smallhours-android/`. Launcher icons, adaptive foregrounds, the splash mark,
+into `~/.cache/smallhours-android/`. Launcher icons, adaptive foregrounds, the splash wordmark,
 and the Night-Navy TV banner are generated from the canonical SVG brand art in
 `../public/images/` by `tools/GenArt.java` at build time.
 

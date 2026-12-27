@@ -181,11 +181,3 @@ body.rc-on *, body.rc-on *::before, body.rc-on *::after { animation: none !impor
 .rc-b-car { width: calc(15.6 * var(--u)); height: calc(7.8 * var(--u)); }
 .rc-b-name { padding-left: calc(1.6 * var(--u)); font-size: calc(4.4 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rc-all[data-board="true"] .rc-call, .rc-all[data-board="true"] .rc-order, .rc-all[data-board="true"] .rc-spare .rc-logo { visibility: hidden; }
-
-/* While the race is being built */
-.rc-load { position: absolute; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; background: #0b1530; font-weight: 700; text-align: center; --u: min(1vh, 0.5625vw); }
-.rc-load .rc-logo { display: block; height: calc(15 * var(--u)); margin: 0 auto calc(7 * var(--u)); }
-.rc-load-map { font-size: calc(9 * var(--u)); line-height: 1.1; color: #facc15; }
-.rc-load-track { width: calc(74 * var(--u)); height: calc(3.4 * var(--u)); margin: calc(5 * var(--u)) auto calc(2.6 * var(--u)); padding: calc(0.6 * var(--u)); border-radius: calc(1.4 * var(--u)); background: #24345f; overflow: hidden; }
-.rc-load-bar { height: 100%; border-radius: calc(0.8 * var(--u)); background: #38bdf8; transform: scaleX(0); transform-origin: left; }
-.rc-load-text { min-height: 1.3em; font-size: calc(3.8 * var(--u)); line-height: 1.3; color: #b9c5e2; }

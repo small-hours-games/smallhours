@@ -665,15 +665,15 @@
     if (stage && stage.built) { badge(); if (msg.phase === 'finished') finish(); }
     const content = document.getElementById('gameContent');
     if (!fresh || !content || content.querySelector('.tn-tv')) return;
-    content.innerHTML = `<div class="tn-tv"><div id="tnStage" class="tn-stage"></div><div id="tnLoading" class="tn-loading"><b>${tr(HOLD)}</b><span>${tr('Rolling the court')}</span></div></div>`;
-    const box = document.getElementById('tnStage'), loading = document.getElementById('tnLoading');
+    content.innerHTML = `<div class="tn-tv"><div id="tnStage" class="tn-stage"></div></div>`;
+    const box = document.getElementById('tnStage'), loading = SH.cardLoader(box.parentNode, { title: HOLD, text: trKey('Rolling the court') });
     prepare(box);
     const mine = stage;
     SH.loadThree().then(async THREE => {
       if (stage !== mine || !await mine.build(THREE) || stage !== mine) return;
       mine.hold = new THREE.Vector3();
       mine.built = true;
-      loading.remove();
+      loading.done();
       audio.setMuted(muted);
       audio.place(mine.arena.ambience);
       badge();
@@ -685,7 +685,7 @@
     }).catch(err => {
       if (stage !== mine) return;
       console.error('[tennis]', err);
-      loading.textContent = tr('The court could not be loaded. Go back to the lobby and start again.');
+      loading.fail(trKey('The court could not be loaded. Go back to the lobby and start again.'));
     });
   }
 

@@ -19,7 +19,7 @@ Set `hidden: true` while a game has no screens.
 | `rules.js` | `setup`, `actions`, `view`, `endIf`. Use `src/cards/deck.js` for cards |
 | `bot.js` | Optional AI: `(state, botId) -> action or null` |
 | `client/phone.js`, `client/phone.html` | The phone screen |
-| `client/tv.js` | The TV screen |
+| `client/tv.js` | The TV screen. A game that builds something first (a 3D world) shows `SH.cardLoader` meanwhile: `public/js/card-loader.js` |
 | `client/style.css`, `client/lib/*.js` | Optional styles and helpers, loaded by both screens |
 | `client/tv-lib/*.js` | Optional helpers only the TV needs. Every phone loads the scripts of every game, so put 3D scenes and other big TV parts here |
 | `client/tile.svg` | Optional action picture for the game's tile in the lobby (the `icon` emoji on the game's `theme.color` without it). A 400×200 scene that shows the game being played, with the action right of the middle: the tile cuts it to its own shape and puts the name beside or under it. No fonts or outside files; the name is not part of the picture. |

@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 
 const window = {};
 for (const f of ['1-car', '2-track', '3-race', '5-map-city', '5-map-coast', '5-map-snow', 'hud']) new Function('window', readFileSync(new URL(`./client/lib/${f}.js`, import.meta.url), 'utf8'))(window);
-const { mapShape, fills, resultRows, clockTime, fanOut, onDisc, onSquare, cells, loading, create } = window.SH_RACE_HUD;
+const { mapShape, fills, resultRows, clockTime, fanOut, onDisc, onSquare, cells, create } = window.SH_RACE_HUD;
 const track = window.SH_RACE_TRACK.createTrack(window.SH_RACE_TRACK.MAPS.test);
 
 describe('what the TV writes', () => {
@@ -141,16 +141,5 @@ describe('on the page', () => {
     (function walk(e) { if (e.className === 'rc-b-time') times.push(e.textContent); e.children.forEach(walk); })(board);
     expect(times.slice(-2)).toEqual(['1:30.0', 'No time']);
     hud.close();
-  });
-  it('shows the loading bar only going forward, and leaves nothing behind', () => {
-    const box = fake(), load = loading(box, 'Midnight City'), bar = find(box, 'rc-load-bar');
-    expect(find(box, 'rc-load-map').textContent).toBe('Midnight City');
-    load.step('Painting the road', 0.4); load.step('Parking the cars', 0.2);
-    expect(bar.style.transform).toBe('scaleX(0.400)');
-    expect(find(box, 'rc-load-text').textContent).toBe('Parking the cars');
-    load.step(null, 3);
-    expect(bar.style.transform).toBe('scaleX(1.000)');
-    load.done();
-    expect(box.children).toEqual([]);
   });
 });

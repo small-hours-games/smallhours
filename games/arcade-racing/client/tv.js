@@ -185,14 +185,14 @@
     const box = document.getElementById('rcStage');
     audio.load();
     window.SH_RACE_DRIVERS?.preload(last.players);
-    const loading = window.SH_RACE_HUD.loading?.(box, MAPS[last.map]?.name || '') || { step() {}, done() {} };
+    const loading = SH.cardLoader(box, { title: MAPS[last.map]?.name || '', bar: true });
     for (const id of last.players) link.connect(id);          // the phones can be set up while the TV builds the map
     SH.loadThree().then(async THREE => {
       if (!box.isConnected || app || !await init(THREE, box, loading)) return;
       loading.done();
       startLoop();
       window.__race = app;                 // for the frame-rate measurements on the TV
-    }).catch(err => { console.error('[racing]', err); box.textContent = tr('The race could not be loaded. Go back to the lobby and start again.'); });
+    }).catch(err => { console.error('[racing]', err); loading.fail(trKey('The race could not be loaded. Go back to the lobby and start again.')); });
   }
 
   function leave() {
