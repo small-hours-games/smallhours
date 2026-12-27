@@ -12,6 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="Smallhours">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <title>Smallhours - Social Party Game Platform</title>
+  <meta name="description" content="Party games on your TV with your phones as controllers: quizzes, action games and card games. No account and nothing to install on your phone.">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,6 +21,7 @@
   <script src="/js/tailwind-config.js"></script>
   <script src="/js/build-info.js"></script>
   <script src="/js/scan-zoom.js"></script>
+  <script src="/js/games.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
   <link rel="stylesheet" href="/css/light-lobby.css">
   <style>
@@ -58,8 +60,6 @@
     .btn-ghost { border: 1.5px solid var(--line-strong); color: #fff; }
     .btn-ghost:hover { background: var(--panel); }
     .game-card { color: var(--night); }
-    .game-icon { background: var(--night); }
-    .tag { background: rgba(11,21,48,.12); }
     .tv-frame { background: #050b1c; border: 1px solid var(--panel-line); box-shadow: 0 40px 80px -30px rgba(0,0,0,.8); }
     .phone-frame { background: #050b1c; box-shadow: 0 20px 40px -14px rgba(0,0,0,.8); }
     .gather { background: #f5f1e6; color: var(--night); }
@@ -101,6 +101,7 @@
       <nav class="hidden md:flex gap-7 text-sm font-semibold" aria-label="Main">
         <a href="#how" class="text-[#dce3f2] hover:text-white">How it works</a>
         <a href="#games" class="text-[#dce3f2] hover:text-white">Games</a>
+        <a href="#features" class="text-[#dce3f2] hover:text-white">What’s new</a>
         <a href="#gatherings" class="text-[#dce3f2] hover:text-white">For your group</a>
       </nav>
       <a href="/tv" id="tvBtn" class="btn-ghost flex text-xs sm:text-sm font-semibold px-3 sm:px-4 min-h-[44px] rounded-full transition items-center gap-2">
@@ -126,7 +127,7 @@
           Turn any get-together into a <span class="text-[#facc15]">game show.</span>
         </h1>
         <p class="text-lg sm:text-xl leading-relaxed text-[#c3cde3] max-w-xl">
-          Put Smallhours on the TV, everyone scans the code with their phone, and the room votes on what to play: quizzes, music rounds and card games for family nights and friend groups alike.
+          Put Smallhours on the TV, everyone scans the code with their phone, and the room votes on what to play: quizzes, music rounds, tennis with your phone as the racket, and card games.
         </p>
 
         <div class="w-full max-w-lg">
@@ -288,7 +289,7 @@
               <div class="game-card bg-[#38bdf8] rounded-2xl px-3.5 py-3 flex justify-between items-center"><span class="font-display font-bold text-base sm:text-lg">Quiz</span><span class="font-extrabold">3</span></div>
               <div class="game-card bg-[#a78bfa] rounded-2xl px-3.5 py-3 flex justify-between items-center"><span class="font-display font-bold text-base sm:text-lg">Music Quiz</span><span class="font-extrabold">1</span></div>
               <div class="game-card bg-[#facc15] rounded-2xl px-3.5 py-3 flex justify-between items-center"><span class="font-display font-bold text-base sm:text-lg">Palace</span><span class="font-extrabold">1</span></div>
-              <div class="bg-[#1b2e5c] text-[#dce3f2] rounded-2xl px-3.5 py-3 flex justify-between items-center"><span class="font-display font-bold text-base sm:text-lg">Gin Rummy</span><span class="font-extrabold">0</span></div>
+              <div class="bg-[#1b2e5c] text-[#dce3f2] rounded-2xl px-3.5 py-3 flex justify-between items-center"><span class="font-display font-bold text-base sm:text-lg">Texas Hold’em</span><span class="font-extrabold">0</span></div>
             </div>
           </div>
         </div>
@@ -296,16 +297,16 @@
 
         <div class="phone-frame absolute left-0 bottom-0 w-32 rounded-[22px] p-1.5 -rotate-[8deg]">
           <div class="bg-[#fb7185] text-[#0b1530] rounded-2xl px-2.5 py-3.5 flex flex-col items-center gap-2">
-            <span class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-2xl">🦊</span>
+            <span class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-2xl"><img src="/characters/portraits/fox.webp" alt="" class="w-11 h-11 rounded-full object-cover"></span>
             <span class="font-extrabold text-sm">Mormor</span>
             <span class="text-[11px] font-bold bg-[#0b1530] text-white rounded-full px-2.5 py-1">Voted Quiz</span>
           </div>
         </div>
         <div class="phone-frame absolute right-0 bottom-3 w-32 rounded-[22px] p-1.5 rotate-[7deg]">
           <div class="bg-[#34d399] text-[#0b1530] rounded-2xl px-2.5 py-3.5 flex flex-col items-center gap-2">
-            <span class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-2xl">🦁</span>
+            <span class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-2xl"><img src="/characters/portraits/lion.webp" alt="" class="w-11 h-11 rounded-full object-cover"></span>
             <span class="font-extrabold text-sm">Alex</span>
-            <span class="text-[11px] font-bold bg-[#0b1530] text-white rounded-full px-2.5 py-1">Host · 0 pts</span>
+            <span class="text-[11px] font-bold bg-[#0b1530] text-white rounded-full px-2.5 py-1">Voted Palace</span>
           </div>
         </div>
       </div>
@@ -333,7 +334,7 @@
           <li class="night-card rounded-3xl p-7 flex flex-col gap-3.5">
             <span class="font-display font-bold text-sm text-[#0b1530] bg-[#facc15] rounded-full px-3 py-1 self-start">Step 3</span>
             <h3 class="font-display font-semibold text-2xl">Vote &amp; play</h3>
-            <p class="leading-relaxed text-[#c3cde3]">The room votes on the next game. The most-picked one starts, and the points start counting.</p>
+            <p class="leading-relaxed text-[#c3cde3]">The room votes on the next game. The most-picked one starts by itself once everyone has voted.</p>
           </li>
         </ol>
         <!-- The Android TV app: installed from our own download until it is on Google Play. -->
@@ -354,36 +355,44 @@
     </section>
 
     <!-- ================= GAMES ================= -->
-    <section id="games" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28 flex flex-col gap-12">
+    <!-- Drawn from /api/games, so this is always what the lobby offers: see drawGames below. -->
+    <section id="games" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28 flex flex-col gap-12 scroll-mt-16">
       <div class="flex flex-wrap justify-between items-end gap-5">
         <h2 class="font-display font-bold text-4xl sm:text-5xl leading-tight">Tonight’s line-up</h2>
-        <p class="text-lg leading-relaxed text-[#c3cde3] max-w-md">Big group or just the two of you: there’s a game that fits the room.</p>
+        <p class="text-lg leading-relaxed text-[#c3cde3] max-w-md"><span id="gameCount">Games</span> for a full living room, the two of you, or just you and the robots.</p>
       </div>
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <article class="game-card bg-[#38bdf8] rounded-[28px] p-7 flex flex-col gap-4 min-h-[290px]">
-          <span class="game-icon w-14 h-14 rounded-2xl text-[#38bdf8] flex items-center justify-center text-2xl"><i class="fa-solid fa-circle-question"></i></span>
-          <h3 class="font-display font-bold text-3xl">Quiz</h3>
-          <p class="font-medium leading-normal">Pick a topic and race the clock. The fastest right answers win the most points.</p>
-          <span class="tag mt-auto self-start text-sm font-bold rounded-full px-3 py-1.5">Whole group</span>
-        </article>
-        <article class="game-card bg-[#a78bfa] rounded-[28px] p-7 flex flex-col gap-4 min-h-[290px]">
-          <span class="game-icon w-14 h-14 rounded-2xl text-[#a78bfa] flex items-center justify-center text-2xl"><i class="fa-solid fa-music"></i></span>
-          <h3 class="font-display font-bold text-3xl">Music Quiz</h3>
-          <p class="font-medium leading-normal">Hear the track and guess the hit. Grandparents versus grandkids, settled at last.</p>
-          <span class="tag mt-auto self-start text-sm font-bold rounded-full px-3 py-1.5">Whole group</span>
-        </article>
-        <article class="game-card bg-[#facc15] rounded-[28px] p-7 flex flex-col gap-4 min-h-[290px]">
-          <span class="game-icon w-14 h-14 rounded-2xl text-[#facc15] flex items-center justify-center text-2xl"><i class="fa-solid fa-crown"></i></span>
-          <h3 class="font-display font-bold text-3xl">Palace</h3>
-          <p class="font-medium leading-normal">Beat the pile, and don’t be the last one holding cards.</p>
-          <span class="tag mt-auto self-start text-sm font-bold rounded-full px-3 py-1.5">2–6 players</span>
-        </article>
-        <article class="game-card bg-[#fb7185] rounded-[28px] p-7 flex flex-col gap-4 min-h-[290px]">
-          <span class="game-icon w-14 h-14 rounded-2xl text-[#fb7185] flex items-center justify-center text-2xl"><i class="fa-solid fa-diamond"></i></span>
-          <h3 class="font-display font-bold text-3xl">Gin Rummy</h3>
-          <p class="font-medium leading-normal">Build sets and runs, then knock low. A calm card duel when the party winds down.</p>
-          <span class="tag mt-auto self-start text-sm font-bold rounded-full px-3 py-1.5">Card duel</span>
-        </article>
+      <div id="gameList" class="flex flex-col gap-14">
+        <p class="text-lg text-[#c3cde3]">Quizzes, action games and card games. Create a room to see them all.</p>
+      </div>
+    </section>
+
+    <!-- ================= FEATURES ================= -->
+    <section id="features" class="bg-[#101d3f] border-y border-[#1e2e58] scroll-mt-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-24 flex flex-col gap-12">
+        <div class="flex flex-col gap-3 items-center text-center">
+          <span class="text-sm font-bold text-[#facc15] uppercase tracking-[0.12em]">New on the big screen</span>
+          <h2 class="font-display font-bold text-4xl sm:text-5xl leading-tight">More than buttons on a phone</h2>
+        </div>
+        <div class="grid md:grid-cols-2 gap-5">
+          <article class="night-card rounded-3xl p-7 flex flex-col gap-3.5">
+            <h3 class="font-display font-semibold text-2xl">Swing it, raise it, hide your cards on it</h3>
+            <p class="leading-relaxed text-[#c3cde3]">Your phone is the racket in Tennis and Ping Pong, and a quick lift makes you jump in Midnight Runner. In card games your hand stays on your phone, where only you can see it.</p>
+          </article>
+          <article class="night-card rounded-3xl p-7 flex flex-col gap-3.5">
+            <h3 class="font-display font-semibold text-2xl">A lobby that puts on a show</h3>
+            <p class="leading-relaxed text-[#c3cde3]">Leave the music on while people arrive. For some songs the top of the TV opens into a stage, where a singer and dancing robots perform to the beat.</p>
+          </article>
+          <article class="night-card rounded-3xl p-7 flex flex-col gap-3.5">
+            <h3 class="font-display font-semibold text-2xl">20 characters to choose from</h3>
+            <p class="leading-relaxed text-[#c3cde3]">Be the fox, the whale or the unicorn. Your character steps onto the court in Tennis and Ping Pong, and out on the road in Midnight Runner.</p>
+            <div class="mt-auto pt-2 flex flex-wrap gap-2" aria-hidden="true"><img src="/characters/portraits/fox.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/frog.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/unicorn.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/whale.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/tiger.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/penguin.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/octopus.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/panda.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"></div>
+          </article>
+          <article class="night-card rounded-3xl p-7 flex flex-col gap-3.5">
+            <h3 class="font-display font-semibold text-2xl">Nobody else around? Play the robots</h3>
+            <p class="leading-relaxed text-[#c3cde3]">Start a room on your own and Nova-7, Glitch, Prof. Byte, Turbo and Echo are ready to play, in action games and card games alike.</p>
+            <div class="mt-auto pt-2 flex flex-wrap gap-2" aria-hidden="true"><img src="/characters/portraits/bot-nova.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/bot-glitch.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/bot-brain.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/bot-rocket.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/bot-sat.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"></div>
+          </article>
+        </div>
       </div>
     </section>
 
@@ -422,7 +431,7 @@
           <div class="bg-white rounded-3xl p-6 flex flex-col gap-2.5">
             <span class="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center text-lg"><i class="fa-solid fa-comments"></i></span>
             <h3 class="font-display font-semibold text-xl">Party chat</h3>
-            <p class="gather-muted leading-normal">Trash talk, cheers and inside jokes, right next to the game.</p>
+            <p class="gather-muted leading-normal">Trash talk, cheers and inside jokes, from your phone to the TV between games.</p>
           </div>
         </div>
       </div>
@@ -715,6 +724,52 @@
     });
 
 
+
+    // The games: the same list and sections as the lobby, so a game switched on or off in /admin follows here.
+    // Names and texts can come from games made over the API, so they go in as text, never as HTML.
+    function drawGames(games) {
+      const el = (tag, className, text) => {
+        const node = document.createElement(tag);
+        node.className = className;
+        if (text) node.textContent = text;
+        return node;
+      };
+      const chip = text => el('span', 'text-xs font-bold rounded-full px-3 py-1.5 bg-[#0b1530] text-[#dce3f2]', text);
+      const playable = games.filter(g => g.hasUi);
+      if (!playable.length) return;
+      document.getElementById('gameCount').textContent = playable.length === 1 ? '1 game' : playable.length + ' games';
+      document.getElementById('gameList').replaceChildren(...shSections(playable).map(section => {
+        const block = el('section', 'flex flex-col gap-5');
+        const head = el('div', 'flex flex-wrap items-baseline gap-x-4 gap-y-1');
+        const title = el('h3', 'font-display font-bold text-2xl sm:text-3xl', section.title);
+        title.style.color = section.color;
+        head.append(title, el('p', 'text-[#a9b6d3] font-medium', section.hint));
+        // Four in a row where three would leave one game alone on the last line.
+        const grid = el('div', 'grid sm:grid-cols-2 gap-3 sm:gap-5 ' + (section.games.length % 3 === 1 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'));
+        grid.append(...section.games.map(g => {
+          const card = el('article', 'night-card rounded-3xl overflow-hidden flex sm:flex-col');
+          const art = el('div', 'w-[36%] shrink-0 sm:w-full sm:aspect-[2/1] relative flex items-center justify-center text-6xl bg-[#0b1530]', g.tile ? '' : g.icon);
+          art.setAttribute('aria-hidden', 'true');
+          if (g.tile) {
+            const img = el('img', 'absolute inset-0 w-full h-full object-cover object-[68%_50%]');
+            img.alt = '';
+            img.loading = 'lazy';
+            img.src = g.tile;
+            art.append(img);
+          }
+          const body = el('div', 'p-4 sm:p-6 flex flex-col gap-1.5 sm:gap-2.5 flex-1 min-w-0');
+          const chips = el('div', 'mt-auto pt-1.5 sm:pt-2 flex flex-wrap gap-2');
+          chips.append(chip((g.min === g.max ? g.min : g.min + '–' + g.max) + (g.max === 1 ? ' player' : ' players')));
+          if (g.aiMax) chips.append(chip('Solo against robots'));
+          body.append(el('h4', 'font-display font-bold text-xl sm:text-2xl', g.label), el('p', 'text-sm sm:text-base leading-normal sm:leading-relaxed text-[#c3cde3]', g.about || g.tagline || g.blurb), chips);
+          card.append(art, body);
+          return card;
+        }));
+        block.append(head, grid);
+        return block;
+      }));
+    }
+    fetch('/api/games').then(r => r.ok ? r.json() : null).then(data => { if (data) drawGames(data.games); }).catch(() => {});
 
     // The TV app's version next to its download, from the same file the app checks itself against.
     fetch('/download/smallhours-tv.json').then(r => r.ok ? r.json() : null).then(app => {

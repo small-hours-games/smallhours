@@ -14,6 +14,7 @@ export default function defineGame() {
     max: 4,
     blurb: '1–4 players • Run on truck roofs, dodge walls, bump rivals, spell H-O-U-R-S and cross the line with the most points',
     tagline: 'swipe to dodge, raise to jump',
+    about: 'Swipe to change lanes, raise your phone to jump, and outscore your rivals on a night road.',
     soloBlurb: 'Solo vs AI • Race the robots down the night road to the finish line',
     music: true,
     roundCountdown: false,

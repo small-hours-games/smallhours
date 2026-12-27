@@ -18,6 +18,7 @@ export default function defineGame() {
     max: 8,
     blurb: '1–8 players • Draw the word before the AI runs out of patience',
     tagline: 'draw it so the AI gets it',
+    about: 'Draw the word on your phone in 20 seconds. The sooner the AI gets it, the more you score.',
     music: true,
     roundCountdown: false,
   };
