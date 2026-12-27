@@ -500,7 +500,7 @@ describe('runner: manifest', () => {
     expect(spec.status).not.toBe('dev');
     expect(spec.music).toBe(true);
     expect(spec.roundCountdown).toBe(false);
-    expect(spec.tagline).toBe('swipe to dodge, raise to jump');
+    expect(spec.tagline).toBe('swipe to dodge, jump and slide');
   });
 
   it('lets only the TV report progress and the result', () => {
@@ -514,8 +514,8 @@ describe('runner: manifest', () => {
   it('carries the rules and says what the race is about', () => {
     expect(Object.keys(spec.actions).sort()).toEqual(['forfeit', 'raceProgress', 'reportRaceEnd', 'timerExpired']);
     for (const fn of [spec.setup, spec.view, spec.endIf]) expect(typeof fn).toBe('function');
-    expect(spec.blurb).toBe('1–4 players • Run on truck roofs, dodge walls, bump rivals, spell H-O-U-R-S and cross the line with the most points');
-    expect(spec.soloBlurb).toBe('Solo vs AI • Race the robots down the night road to the finish line');
+    expect(spec.blurb).toBe('1–4 players • Dodge, jump and slide from midnight to sunrise, fly, bump rivals, spell H-O-U-R-S and cross the line with the most points');
+    expect(spec.soloBlurb).toBe('Solo vs AI • Race the robots through the city from midnight to sunrise');
     expect(manifest.id).toBe('runner');
     expect(manifest.hostActions).toEqual(['raceProgress', 'reportRaceEnd']);
   });

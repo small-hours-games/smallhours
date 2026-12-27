@@ -10,13 +10,16 @@ const { createRace, tick, retire } = window.SH_RUNNER_RACE;
 const { stateOf, fastChanged, slowChanged, eventOf, orderFrom, copy } = window.SH_RUNNER_WIRE;
 
 // The literals of the contract: the phone's tests use the same ones.
-const GOLDEN_ST = '{"type":"st","run":"k3x9qa","v":7,"phase":"run","n":0,"left":0,"ready":true,"readyN":2,"total":2,"alive":true,"down":0,"lives":2,"gems":14,"letters":5,"score":3120,"combo":12,"power":0,"lane":-1,"place":1,"of":3,"pct":41}';
+const GOLDEN_ST = '{"type":"st","run":"k3x9qa","v":7,"phase":"run","n":0,"left":0,"ready":true,"readyN":2,"total":2,"alive":true,"down":0,"lives":2,"gems":14,"letters":5,"score":3120,"combo":12,"power":0,"lane":-1,"place":1,"of":3,"pct":41,"shield":0,"jet":0,"pull":0}';
 const GOLDEN_EV = [
   '{"type":"ev","run":"k3x9qa","id":4,"kind":"count","n":3}',
   '{"type":"ev","run":"k3x9qa","id":22,"kind":"down","n":3}',
   '{"type":"ev","run":"k3x9qa","id":31,"kind":"hit"}',
   '{"type":"ev","run":"k3x9qa","id":40,"kind":"letter","idx":2}',
   '{"type":"ev","run":"k3x9qa","id":58,"kind":"finish","place":2,"of":3}',
+  '{"type":"ev","run":"k3x9qa","id":61,"kind":"power","what":"jet"}',
+  '{"type":"ev","run":"k3x9qa","id":62,"kind":"shieldBreak"}',
+  '{"type":"ev","run":"k3x9qa","id":63,"kind":"near"}',
 ];
 
 /** Two people and an AI runner, 41 % into a Classic race, as the golden state has it. */
@@ -67,6 +70,14 @@ describe('Runner: the state the TV sends a phone', () => {
     expect(stateOf(race, race.runners.a, 'r', 3)).toMatchObject({ phase: 'run', left: 0, n: 0 });
   });
 
+  it('carries the powers: a shield as 0 or 1, a flight and a magnet in whole seconds', () => {
+    const race = prepared(), a = race.runners.a;
+    Object.assign(a, { shield: true, jet: 4.5, pull: 7 });
+    expect(stateOf(race, a, 'r', 1)).toMatchObject({ shield: 1, jet: 5, pull: 7 });
+    Object.assign(a, { shield: false, jet: 0.02, pull: 0 });
+    expect(stateOf(race, a, 'r', 2)).toMatchObject({ shield: 0, jet: 1, pull: 0 });
+  });
+
   it('counts place and field from the race, and a retired runner is not alive', () => {
     const race = prepared();
     race.runners.b.score = 9000;
@@ -100,6 +111,16 @@ describe('Runner: when a state is worth sending', () => {
     expect(slowChanged(base(), { ...base(), power: 1 })).toBe(true);
   });
 
+  it('so do a flight and a magnet; a shield is there or it is not', () => {
+    for (const key of ['jet', 'pull']) {
+      expect(slowChanged({ ...base(), [key]: 5 }, base()), key).toBe(true);
+      expect(slowChanged({ ...base(), [key]: 4 }, { ...base(), [key]: 5 }), key).toBe(false);
+      expect(slowChanged(base(), { ...base(), [key]: 1 }), key).toBe(true);
+      expect(fastChanged({ ...base(), [key]: 4 }, { ...base(), [key]: 5 }), key).toBe(true);
+    }
+    expect(slowChanged({ ...base(), shield: 1 }, base())).toBe(true);
+  });
+
   it('the fast channel hears of everything a phone shows, but not of the counter alone', () => {
     expect(fastChanged({ ...base(), v: 8 }, base())).toBe(false);
     expect(fastChanged({ ...base(), score: 3121 }, base())).toBe(true);
@@ -122,6 +143,9 @@ describe('Runner: the events the TV sends a phone', () => {
     expect(JSON.stringify(eventOf('k3x9qa', 31, 'hit'))).toBe(GOLDEN_EV[2]);
     expect(JSON.stringify(eventOf('k3x9qa', 40, 'letter', { idx: 2 }))).toBe(GOLDEN_EV[3]);
     expect(JSON.stringify(eventOf('k3x9qa', 58, 'finish', { place: 2, of: 3 }))).toBe(GOLDEN_EV[4]);
+    expect(JSON.stringify(eventOf('k3x9qa', 61, 'power', { what: 'jet' }))).toBe(GOLDEN_EV[5]);
+    expect(JSON.stringify(eventOf('k3x9qa', 62, 'shieldBreak'))).toBe(GOLDEN_EV[6]);
+    expect(JSON.stringify(eventOf('k3x9qa', 63, 'near'))).toBe(GOLDEN_EV[7]);
   });
 });
 

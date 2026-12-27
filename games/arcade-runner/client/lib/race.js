@@ -6,6 +6,10 @@
 // finish line `race.length` metres out; the highest score wins, and a runner who loses the last
 // life is knocked down for a moment and comes back.
 //
+// The road is made of phrases (PHRASES below): hand-made patterns of 3 to 6 rows, with a quiet row between
+// them. Whatever they bring, race.path is a lane that is clear for somebody who only steps aside, and it
+// moves one lane a row at most. addRow() keeps that promise, not the author of a phrase.
+//
 // Nothing here draws, reads the page or keeps time by itself: tick(race, dt) is the only clock, and
 // with the same `rand` the same race comes out. A frame makes no new objects; a new row of road and
 // an event may.
@@ -25,28 +29,109 @@
   const TOUCH = 1.05;         // half the depth of something small
   const REACH = 0.95;         // how far to the side a runner touches things
   const BARREL_SPEED = 8, BARREL_WAKES = 40;
+  const TRAM = 16, TRAM_SPEED = 12, TRAM_WAKES = 90;
+  const BEAM_Y = 1.3;         // the lower edge of a beam
+  const TALL = 1.8, LOW = 0.9; // a runner on its feet, and in a slide
+  const DIVE = -24;           // m/s: a slide in the air drops first
+  const JET_Y = 4.6;          // it flies over everything there is
   const OVER_Y = 2.3;         // a pickup above a barrier: only a jump gets it clean
-  // From which metre each thing can turn up: easy first, one new thing at a time.
-  const FROM = { barrier: 0, truck: 130, wall: 320, trampoline: 460, barrel: 620, slider: 820 };
-  const KINDS = Object.keys(FROM);
-  const PIECES_FROM = 600, PIECES_BEFORE_END = 200;
-  const HEIGHT = { barrier: 1.1, slider: 1.1, barrel: 1.1, wall: 3.6 };
+  const HEIGHT = { barrier: 1.1, slider: 1.1, barrel: 1.1, wall: 3.6, beam: 3.4, tram: 3.4 };
   const LENGTHS = { short: 1500, normal: 2400, long: 3600 };
-  const POINTS = { metre: 2, gem: 50, high: 100, letter: 150, word: 500, heart: 100, shove: 50, smash: 25 };
+  const POINTS = { metre: 2, gem: 50, high: 100, letter: 150, word: 500, heart: 100, shove: 50, smash: 25, near: 25 };
   const T = {
     KO_S: 2.5, BACK_LIVES: 2, BACK_SAFE_S: 2.0, HIT_SAFE_S: 1.4, STUMBLE_SAFE_S: 1.0, GRACE_M: 150,
     POWER_S: 6, COMBO_MAX: 20, COMBO_STEP: 0.1, FINALE_S: 4, RUN_IN_M: 60, TRAIL_PTS: 1500,
     MAGNET_X: 2.4, SPEED_MIN: 21, SPEED_MAX: 38, RAMP_FRAC: 0.8, READY_S: 15, COUNT_S: 3,
     RESUME_CLEAR_M: 45, MAX_SCORE: 99999,
+    SLIDE_S: 0.7, SHIELD_SAFE_S: 1.0, JET_S: 4.5, JET_SAFE_S: 0.8, PULL_S: 7,
+    NEAR_S: 1, NEAR_DODGE_S: 0.35, NEAR_Y: 0.6,
   };
+
+  // --- The phrases
+  // A row is five lanes from left to right:
+  //   _ the clear way    . nothing    b barrier  B barrier with an arc of gems over it    n beam  N beam with gems under it
+  //   w wall    W wall that the trampoline one row before throws you over    o barrel  O barrel that comes a little later
+  //   s- a slider and the lane it slides to    j trampoline    t truck  T ramp and truck  C ramp and three trucks in a row
+  //   | the track a tram comes down  M the tram itself    = still the truck of an earlier row
+  // After it:  * a line of gems leads along the clear way to this row    + one gem on it
+  // Level 1 is for everybody, 3 for the second half. in: the parts of the city it belongs to (m h k s, as in DISTRICTS).
+  // Half of the time a phrase is laid as its own mirror image.
+  const PHRASES = [
+    // Barriers alone: the first thing anybody meets
+    ['first steps', 1, 'mhks', '.b_..* .._b.+ b.._.* .b._.'],
+    ['stairs', 1, 'mhks', '._b..* .b_.b+ ..b_.* ..._B'],
+    ['two hops', 1, 'mhks', '.B_..* .._..+ .._B.*'],
+    ['along the edge', 1, 'mhks', '_bB..* _..b.+ b_.b.*'],
+    ['open side', 1, 'mhks', 'b.._b+ .b._B* ..b_.+'],
+    // Night Market: vans to run on, awnings and washing lines to slide under
+    ['the first van', 1, 'mk', 'T._b.* =._.b =b_..+ .._B.*'],
+    ['between the vans', 1, 'mh', 't._.t* =b_.=+ .._b. b._B.*'],
+    ['awnings', 1, 'm', '.N_n.* n._.n+ .n_N.*'],
+    ['duck and hop', 2, 'ms', 'bN_.b* .B_nb+ N._bB*'],
+    ['washing lines', 2, 'm', 'nb_Nb* .n_wb Nb._.* nw.b_'],
+    ['market stalls', 2, 'm', 'wN_.w* tb_wb+ =._nB* b.b_w'],
+    ['delivery', 2, 'mk', 'Tb_wb* =.b_w+ =B.b_* b.n._ .nb_T+'],
+    // Harbour: containers to weave through, barrels, sliding crates
+    ['bollards', 2, 'h', '.w_w.* w._.w+ .w_w.* B._.B'],
+    ['container lane', 2, 'hk', 'w._.w* ww_B.+ .bw_w* b.w_w'],
+    ['zigzag', 2, 'hks', '_wB.w* w_Bw.+ _w.wn* w_.bB'],
+    ['the snake', 3, 'hk', 'w_wwB* ww_wB+ Bww_w* wB_ww+ w_wNw*'],
+    ['loose barrels', 2, 'h', 'o._.b* .b_o.+ o._.O* .B_b.'],
+    ['bowling', 3, 'h', 'bo_ob* o._wO+ .b_oB* wo_.o'],
+    ['sliding crates', 2, 'h', 's-_b.* .b_s-+ s-_.B*'],
+    ['the crate gate', 3, 'hk', 's-_s-* wB_nw+ s-_s-*'],
+    // Skyway: trams, long roofs, gaps
+    ['tram line', 2, 'k', '|._b.* |b_.B+ |.b_.* M.._b'],
+    ['tram and beam', 3, 'k', '|N_wb* |._nB+ |wb_.* M.w_n'],
+    ['the inside track', 3, 'k', '.b|_w* B.|_b+ b.|_n* .bM_w'],
+    ['roof run', 2, 'k', 'C._b.* =._.n+ =b_.B* =.b_w =.n_.+'],
+    ['girders', 2, 'k', 'nb_wb* .B_N. wB_bn* n.b_b'],
+    ['sliding girders', 3, 'k', 's-_nw* Nw_s-+ bw._n* s-n_w'],
+    // Sunrise Park: bounces and hurdles, big and open
+    ['bounce', 1, 'hs', 'j._.b* =._B.+ =b_..*'],
+    ['over the wall', 2, 'ks', 'j._bw* W._B. =n._.* b.w_b'],
+    ['hurdles', 2, 's', 'BB_bb* .._.. bb_BB .._..* NN_nn'],
+    ['ribbons', 2, 's', 'nN_bB* b.n_w+ .wB_n* bN_wb'],
+    ['last rush', 3, 's', 'wB_ow* o.w_b Tw_Nb* =b_wo =wb_.*'],
+  ];
+  // One in each part of the city, always at the same share of the race: the moment one tells the others about.
+  const SETS = [
+    ['the delivery street', 0.17, 'T._.T* =N_n=+ =._.=* TN_nT+ =._.=* =._.='],
+    ['the container maze', 0.40, 'Bw_wb* w_bwB ww_wB* Bbw_w wwb._* wBw_b'],
+    ['two trams', 0.66, '|._.|* |B_B|+ |._.|* MN_NM+ .._..*'],
+    ['the last party', 0.88, 'j._.j* W._.W =b_b=* BB_BB .._.. NN_NN* bB_Bb'],
+  ];
+  const DISTRICTS = [0, 0.27, 0.54, 0.80], PLACES = 'mhks';
+  // From which metre each thing can turn up: easy first, one new thing at a time.
+  const FROM = { b: 0, B: 0, T: 130, t: 130, C: 130, n: 200, N: 200, w: 320, W: 320, j: 420, o: 560, O: 560, s: 700, M: 700 };
+  const LEVELS = [0, 0, 0.15, 0.48], POWER_FROM = 220;
+
+  // No more of one thing than this at once: tv-lib/things.js has as many ready (its POOL), and makes none during a race.
+  const MOST = { barrier: 16, truck: 18, ramp: 10, wall: 16, slider: 8, barrel: 12, trampoline: 8, gem: 44, letter: 5, beam: 10, tram: 4, power: 4, finish: 1 };
+
+  const FULL_ROAD = 50;       // each thing is a draw call on the TV: with this many on the road no more gems are laid
+
+  /** A phrase as stand() reads it. way: which of the five lanes is clear in each row. */
+  function phrase(name, level, places, text) {
+    const rows = text.split(' '), way = [], loot = [];
+    let from = 0;
+    for (let i = 0; i < rows.length; i++) {
+      way.push(rows[i].indexOf('_'));
+      loot.push(rows[i][5] || '');
+      for (const c of rows[i]) from = Math.max(from, FROM[c] || 0);
+    }
+    return { name, level, places, rows, way, loot, from };
+  }
+  const PLAIN = PHRASES.map(p => phrase(...p));
+  const PIECES = SETS.map(([name, share, text], i) => ({ ...phrase(name, 0, PLACES[i], text), share }));
   // Three kinds of AI runner. see: how many seconds ahead it looks; err: how often it misses at the
   // start; greed: how often it goes for something nice; hop: how often it jumps instead of stepping aside.
   const AI = [
-    { see: 0.62, err: 0.03, greed: 0.5, hop: 0.45 },
-    { see: 0.56, err: 0.05, greed: 0.8, hop: 0.6 },
-    { see: 0.70, err: 0.08, greed: 0.3, hop: 0.3 },
+    { see: 0.62, err: 0.06, greed: 0.5, hop: 0.45 },
+    { see: 0.56, err: 0.08, greed: 0.8, hop: 0.6 },
+    { see: 0.70, err: 0.11, greed: 0.4, hop: 0.3 },
   ];
-  const AI_SLOPE = 0.0012, AI_MISS_MAX = 0.25, AI_BAND = 1200;
+  const AI_SLOPE = 0.0022, AI_MISS_MAX = 0.34, AI_BAND = 1200;
   const MINDS = 256;          // an AI runner remembers what it made of the last items, by item id
 
   const speedAt = (distance, length) => T.SPEED_MIN + (T.SPEED_MAX - T.SPEED_MIN)
@@ -67,7 +152,11 @@
       const r = {
         id, isBot, seat: i, lane, x: lane * LANE_W, y: 0, vy: 0, vx: 0, floor: 0, jumping: false, late: 0, wish: 0,
         lives: 3, gems: 0, letters: 0, words: 0, hits: 0, kos: 0, combo: 0, best: 0, score: 0,
-        alive: true, down: 0, power: 0, magnet: false, place: i + 1, invuln: 0, flash: 0, bumped: 0,
+        alive: true, down: 0, power: 0, magnet: false, place: i + 1,
+        // slide, jet, pull: seconds left. dive: it drops to the road to slide there. soft: it comes down from a flight.
+        slide: 0, shield: false, jet: 0, pull: 0, dive: false, soft: false,
+        // For close calls: where it was before the last step, when that was, what it only just cleared, the last one paid.
+        leftX: 0, leftAt: -9, hair: 0, nearAt: -9, invuln: 0, flash: 0, bumped: 0,
         ready: isBot, think: 0,
         ai: isBot ? AI[bots++ % AI.length] : null,
         mindIds: isBot ? new Int32Array(MINDS) : null, minds: isBot ? new Uint8Array(MINDS) : null,
@@ -83,7 +172,12 @@
       grace: isNum(o.grace) && o.grace >= 0 ? o.grace : T.GRACE_M,
       runners, list, order, items: [], spent: [], path: [], safe: 0,
       nextRow: 34, rows: 0, busy: LANES.map(() => 0), letter: 0, ids: 0,
-      slalom: 0, rest: false, keep: false, gate: false, marks: 0, sorted: 0,
+      // The phrase being laid, its next row, whether it is mirrored, the last few, and which set pieces have been.
+      now: null, line: 0, flip: false, lately: [-1, -1, -1, -1, -1], pieces: 0, quiet: 0, breaks: 0,
+      out: Object.keys(MOST).reduce((all, type) => { all[type] = 0; return all; }, {}),   // how many of each are on the road
+      soft: LANES.map(() => 0),                        // up to where a lane is a landing place
+      airNext: 0, airEnd: 0,                           // the gems over the road for whoever flies
+      gate: false, marks: 0, sorted: 0,
       best: 0, bestPerson: 0, people: false,
       rand: o.rand || Math.random, on: o.on || (() => {}),
     };
@@ -92,9 +186,10 @@
   const zOf = (race, it) => race.distance - it.at;                       // > 0: it has reached the runners
   const xOf = it => (it.x ?? it.lane * LANE_W);
   const inLane = (it, x) => Math.abs(xOf(it) - x) < REACH;
-  const isSolid = it => it.type === 'truck' || it.type === 'ramp';
-  /** How high a truck or ramp is where the runners are. */
-  const heightNow = (race, it) => (it.type === 'ramp' ? ROOF * Math.max(0, Math.min(1, zOf(race, it) / it.len)) : ROOF);
+  const isSolid = it => it.type === 'truck' || it.type === 'ramp' || it.type === 'tram';
+  const topOf = it => (it.type === 'tram' ? HEIGHT.tram : ROOF);
+  /** How high a truck, tram or ramp is where the runners are. */
+  const heightNow = (race, it) => (it.type === 'ramp' ? ROOF * Math.max(0, Math.min(1, zOf(race, it) / it.len)) : topOf(it));
   const under = (race, it) => { const z = zOf(race, it); return z >= 0 && z <= it.len; };
 
   // --- Who is ahead
@@ -134,8 +229,10 @@
 
   // --- The road ahead
   function put(race, type, lane, at, extra) {
-    const it = Object.assign({ id: ++race.ids, type, lane, at, len: 0, y: 0, active: true }, extra);
-    if (type === 'gem' && it.y >= 2.5) it.high = true;
+    if (race.out[type] >= MOST[type] || (type === 'gem' && race.items.length >= FULL_ROAD)) return null;
+    race.out[type] += 1;
+    const it = Object.assign({ id: ++race.ids, type, lane, at, len: 0, y: 0, active: true, met: 0 }, extra);
+    if (type === 'gem' && it.high === undefined) it.high = it.y >= 2.5;
     race.items.push(it);
     race.on('spawn', null, it);
     return it;
@@ -145,11 +242,11 @@
   const letter = (race, lane, at, y, idx) => put(race, 'letter', lane, at, { y, idx });
 
   /** Trucks in a row, often with a ramp up, and the better loot on the roofs. */
-  function trucks(race, lane, at, convoy) {
+  function trucks(race, lane, at, ramp, n) {
     const limit = race.length - T.RUN_IN_M;
-    const n = convoy ? 2 : 1 + Math.floor(race.rand() * Math.min(at >= 1500 ? 4 : 3, 1 + at / 500));
-    let z = at, end = at;
-    if (convoy || race.rand() < 0.6) { put(race, 'ramp', lane, z, { len: RAMP }); z += RAMP; }
+    let z = at, end = 0;
+    if (at + TRUCK + (ramp ? RAMP : 0) > limit) return;
+    if (ramp) { put(race, 'ramp', lane, z, { len: RAMP }); z += RAMP; }
     for (let i = 0; i < n; i++) {
       if (i && z + TRUCK > limit) break;
       put(race, 'truck', lane, z, { len: TRUCK });
@@ -158,133 +255,199 @@
       end = z + TRUCK;
       z = end + 5 + race.speed * 0.08;
     }
-    race.busy[lane + 2] = end + 9;
+    race.busy[lane + 2] = end + Math.max(9, race.speed * 0.4);
+    race.soft[lane + 2] = end + race.speed * 0.55;     // whoever drops off the roof lands before the next wall
   }
 
-  function roofsAt(race, at) {
-    let n = 0;
-    for (let i = 0; i < race.busy.length; i++) if (race.busy[i] > at) n++;
-    return n;
+  /** Three gems along a jump over something low: from the start of a good jump to its landing. */
+  function arc(race, lane, at) {
+    const d = race.speed * 0.2;
+    put(race, 'gem', lane, at - d, { y: 2 });
+    put(race, 'gem', lane, at, { y: 2.8 });
+    put(race, 'gem', lane, at + d, { y: 2 });
   }
 
-  /** Something low with a prize above it: a letter (idx 0..4), a gem that counts as a high one (-1), or nothing. */
-  function prizeOver(race, lane, at, idx) {
-    put(race, 'barrier', lane, at);
-    if (idx >= 0) letter(race, lane, at, OVER_Y, idx);
-    else if (idx === -1) put(race, 'gem', lane, at, { y: OVER_Y, high: true });
+  /** Would a tram that starts at `at` in this lane leave the clear way clear? It is driven here from its start until it
+   *  has passed the runners. (The speed follows from the distance alone, so this is exactly what will happen.) */
+  function tramFits(race, lane, at) {
+    if (at + TRAM > race.length - T.RUN_IN_M || race.distance > at - TRAM_WAKES) return false;
+    let d = at - TRAM_WAKES, z = at, from = 0;
+    while (z + TRAM > d - 2) {
+      d += speedAt(d, race.length) / 60;
+      z -= TRAM_SPEED / 60;
+      if (!from && z < d + 2) from = d;
+    }
+    // Between two rows a runner may be in the lane of either.
+    const path = race.path, items = race.items;
+    for (let i = 0; i < path.length; i++) {
+      const a = i ? path[i - 1].at : -1e9, b = i + 1 < path.length ? path[i + 1].at : 1e9;
+      if (path[i].lane === lane && a < d && b > from) return false;
+    }
+    // And it drives through nothing that stands there.
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it.active || it.y > 4 || it.at + it.len < z || it.at > at + TRAM) continue;
+      if (it.lane === lane || (it.type === 'slider' && (it.from === lane || it.from + 1 === lane))) return false;
+    }
+    return true;
   }
 
-  /** Walls everywhere but the clear lane and one more, where a jump over a barrier pays. */
-  function slalomRow(race, at, open, idx) {
-    const odd = idx >= 0 && (idx & 1) === 1;
-    if (open.length) prizeOver(race, open.pop(), at, idx < 0 || odd ? idx : -2);
-    else if (odd) letter(race, race.safe, at, 1.25, idx);
-    while (open.length) put(race, 'wall', open.pop(), at);
-    if (idx >= 0 && !odd) letter(race, race.safe, at, 1.25, idx);
+  /** What the phrase says about one lane of a row. */
+  function stand(race, c, lane, at, before, beside) {
+    const i = lane + 2, speed = race.speed;
+    if (c !== 'W' && race.busy[i] > at) return;
+    if ((c === 'w' || c === 't' || c === 'n' || c === 'N') && race.soft[i] > at) return;
+    switch (c) {
+      case 'b': put(race, 'barrier', lane, at); break;
+      case 'B': put(race, 'barrier', lane, at); arc(race, lane, at); break;
+      case 'n': put(race, 'beam', lane, at); break;
+      case 'N':
+        put(race, 'beam', lane, at);
+        for (let k = -1; k <= 1; k++) put(race, 'gem', lane, at + k * 3, { y: 0.75 });
+        break;
+      case 'w': case 'W': put(race, 'wall', lane, at); break;
+      // A barrel comes early, so it must not be where the clear way was a moment ago.
+      case 'o': case 'O': if (lane !== before) put(race, 'barrel', lane, at + (c === 'O' ? 6 : 0)); break;
+      case 's': if (beside !== race.safe) put(race, 'slider', lane, at, { x: lane * LANE_W, from: Math.min(lane, beside) }); break;
+      case 't': trucks(race, lane, at, false, 1); break;
+      case 'T': trucks(race, lane, at, true, 1); break;
+      case 'C': trucks(race, lane, at, true, 3); break;
+      case 'M':
+        if (!tramFits(race, lane, at)) break;
+        put(race, 'tram', lane, at, { len: TRAM });
+        race.busy[i] = at + TRAM + 9;
+        break;
+      case 'j':
+        put(race, 'trampoline', lane, at);
+        for (let k = 1; k <= 3; k++) {
+          const t = k * 0.3;
+          put(race, 'gem', lane, at + speed * t, { y: 1 + TRAMPOLINE * t - GRAVITY / 2 * t * t });
+        }
+        race.busy[i] = race.soft[i] = at + speed * 1.45;
+        break;
+    }
+  }
+
+  const partOf = share => (share >= DISTRICTS[3] ? 3 : share >= DISTRICTS[2] ? 2 : share >= DISTRICTS[1] ? 1 : 0);
+
+  /** Which phrase is next: a set piece when it is due, else one that fits the place, the hour and where the clear way is. */
+  function choose(race) {
+    const at = race.nextRow, share = at / race.length, part = partOf(share), rnd = race.rand, piece = PIECES[part];
+    race.line = 0;
+    race.flip = rnd() < 0.5;
+    if (share >= piece.share && at >= piece.from && !(race.pieces & (1 << part))) {
+      race.pieces |= 1 << part;
+      race.now = piece;
+      return;
+    }
+    let sum = 0, pick = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass) pick = rnd() * sum;
+      for (let i = 0; i < PLAIN.length; i++) {
+        const p = PLAIN[i];
+        if (at < p.from || share < LEVELS[p.level] || race.lately.includes(i)) continue;
+        if (p.level > 1 && !p.places.includes(PLACES[part])) continue;
+        const way = race.flip ? 4 - p.way[0] : p.way[0];
+        if (Math.abs(way - 2 - race.safe) > 2) continue;
+        // Its own part of the city first; the easy ones become rare.
+        const w = (p.places.length < 4 && p.places.includes(PLACES[part]) ? 3 : 1) * (p.level === 1 ? Math.max(0.3, 1.4 - share * 2.4) : 1.2);
+        if (!pass) sum += w;
+        else if ((pick -= w) <= 0) { race.now = p; race.lately.shift(); race.lately.push(i); return; }
+      }
+    }
+    race.now = PLAIN[0];
+  }
+
+  /** The one the next power is for: whoever has the fewest points, a person before an AI runner. */
+  function lastOne(race) {
+    let last = null;
+    for (let i = 0; i < race.list.length; i++) {
+      const r = race.list[i];
+      if (r.alive && (!last || (last.isBot && !r.isBot) || (last.isBot === r.isBot && r.score < last.score))) last = r;
+    }
+    return last;
+  }
+
+  /** A power on a quiet row, near whoever is last, and a better one the further behind that is. */
+  function powerItem(race, at) {
+    const last = lastOne(race), far = last && race.best - last.score > T.TRAIL_PTS, n = race.rand();
+    const want = last ? last.lane : 0;
+    let lane = Math.max(race.safe - 1, Math.min(race.safe + 1, want));
+    if (Math.abs(lane) > 2 || race.busy[lane + 2] > at) lane = race.safe;
+    let power = far ? (n < 0.6 ? 'jet' : n < 0.88 ? 'magnet' : 'shield') : n < 0.3 ? 'jet' : n < 0.64 ? 'magnet' : 'shield';
+    // No flight that would still be in the air at the line
+    if (power === 'jet' && at + race.speed * 6 > race.length) power = 'magnet';
+    put(race, 'power', lane, at, { y: 1.25, power });
+    return lane;
+  }
+
+  /** A lane for the letters O and R, over a barrier: as near the clear way as there is room. -9: none. */
+  function letterLane(race, cells, flip, at) {
+    let found = -9, best = 9;
+    for (let i = 0; i < 5; i++) {
+      const lane = i - 2, c = cells ? cells[flip ? 4 - i : i] : '.';
+      if (lane === race.safe || race.busy[i] > at || !(c === '.' || c === 'b' || c === 'B' || c === 'n' || c === 'N' || c === 'w' || c === '_')) continue;
+      const d = Math.abs(lane - race.safe) + (c === 'b' || c === 'B' ? 0 : 0.5);
+      if (d < best) { best = d; found = lane; }
+    }
+    return found;
   }
 
   /** One row. The lane in race.path is always clear, and at most one step from the last one. */
   function addRow(race) {
-    const at = race.nextRow, rnd = race.rand, before = race.safe, busy = race.busy;
-    const n = ++race.rows;
-    if (!race.keep) {
-      let ways = 0;
-      for (let l = before - 1; l <= before + 1; l++) if (Math.abs(l) <= 2 && busy[l + 2] <= at) ways++;
-      let pick = Math.floor(rnd() * ways);
-      for (let l = before - 1; l <= before + 1; l++) {
-        if (Math.abs(l) <= 2 && busy[l + 2] <= at && pick-- === 0) { race.safe = l; break; }
-      }
+    const at = race.nextRow, before = race.safe, n = ++race.rows, gap = 16 + (race.speed - T.SPEED_MIN) * 0.35;
+    if (!race.now) {
+      choose(race);
+      // Late in the race one phrase now and then runs straight into the next.
+      race.quiet = race.breaks && race.now.level && at > race.length * 0.6 && race.rand() < 0.3 ? 0 : 1;
     }
-    race.keep = false;
+    const p = race.now, k = race.line, flip = race.flip, way = (flip ? 4 - p.way[k] : p.way[k]) - 2;
+    const want = before + Math.sign(way - before);
+    if (race.busy[want + 2] <= at) race.safe = want;
     const safe = race.safe;
+    // Too far from where the phrase begins: one more quiet row.
+    const quiet = race.quiet > 0 || (k === 0 && Math.abs(way - safe) > 0 && Math.abs(way - before) > 1);
     race.path.push({ at, lane: safe });
     if (race.path.length > 40) race.path.shift();
+    race.nextRow += gap;
 
-    const open = [];
-    for (let i = 0; i < LANES.length; i++) if (LANES[i] !== safe && busy[i] <= at) open.push(LANES[i]);
-    for (let i = open.length - 1; i > 0; i--) {
-      const j = Math.floor(rnd() * (i + 1)), t = open[i];
-      open[i] = open[j]; open[j] = t;
-    }
     // Every 8th row (5th in a sprint) carries the next letter of the word: H, U and S on the clear way,
-    // O and R above a barrier somewhere else.
+    // O and R above a barrier beside it.
     const idx = n % (race.length <= LENGTHS.short ? 5 : 8) === 0 ? race.letter++ % WORD : -1;
-    const odd = idx >= 0 && (idx & 1) === 1;
-    race.nextRow += 16 + (race.speed - T.SPEED_MIN) * 0.35;
-
-    if (race.slalom > 0) {
-      if (--race.slalom === 0) race.rest = true;
-      slalomRow(race, at, open, idx);
-      return;
-    }
-    if (race.rest) {                               // a breather after a set piece
-      race.rest = false;
-      if (idx < 0) { gem(race, safe, at, 0); while (open.length) gem(race, open.pop(), at, 0); }
-      else if (odd && open.length) prizeOver(race, open.pop(), at, idx);
-      else letter(race, safe, at, 1.25, idx);
-      return;
-    }
-    if (idx < 0 && n % 4 === 0 && at >= PIECES_FROM && at < race.length - PIECES_BEFORE_END) {
-      let piece = Math.floor(rnd() * 3);
-      if (piece === 0) { race.slalom = 2; slalomRow(race, at, open, idx); return; }
-      if (piece === 1 && (open.length < 2 || roofsAt(race, at) > 1)) piece = 2;
-      if (piece === 1) {                           // a convoy: two lanes of trucks to run along
-        trucks(race, open.pop(), at, true);
-        trucks(race, open.pop(), at, true);
-      } else {                                     // a volley: barrels one after the other
-        let k = 0;
-        for (let i = open.length - 1; i >= 0 && k < 3; i--) {
-          if (open[i] !== before) put(race, 'barrel', open[i], at + 6 * k++);
-        }
-        race.keep = true;                          // the last barrel arrives where the next row begins
-      }
-      race.rest = true;
-      gem(race, safe, at, 0);
-      return;
-    }
-
-    if (odd) {
-      if (open.length) prizeOver(race, open.pop(), at, idx);
+    const cells = quiet ? null : p.rows[k];
+    let taken = -9;
+    if (idx >= 0) {
+      if (idx & 1) taken = letterLane(race, cells, flip, at);
+      if (taken > -9) { put(race, 'barrier', taken, at); letter(race, taken, at, OVER_Y, idx); }
       else letter(race, safe, at, 1.25, idx);
     }
-    let want = Math.min(3, 1 + Math.floor(at / 400) + (rnd() < 0.35 ? 1 : 0));
-    while (want-- > 0 && open.length) {
-      const lane = open.pop();
-      const roofs = roofsAt(race, at);
-      const left = open.indexOf(lane - 1), right = open.indexOf(lane + 1);
-      let kinds = 0, kind = '';
-      for (let pass = 0, pick = 0; pass < 2; pass++) {
-        for (let i = 0, seen = 0; i < KINDS.length; i++) {
-          const k = KINDS[i];
-          if (at < FROM[k]) continue;
-          if ((k === 'truck' || k === 'trampoline') && roofs >= 2) continue;
-          if (k === 'truck' && at + RAMP + TRUCK > race.length - T.RUN_IN_M) continue;
-          // A barrel comes early, so it must not be where the clear way was a moment ago.
-          if (k === 'barrel' && lane === before) continue;
-          if (k === 'slider' && left < 0 && right < 0) continue;
-          if (pass === 0) kinds++;
-          else if (seen++ === pick) { kind = k; break; }
-        }
-        if (pass === 0) pick = Math.floor(rnd() * kinds);
+
+    let loot = '*';
+    if (quiet) {
+      race.quiet = 0;
+      race.breaks += 1;
+      if (idx < 0 && at >= POWER_FROM && race.breaks % 3 === 0 && at < race.length - T.RUN_IN_M - 60) {
+        if (powerItem(race, at) === safe) loot = '';
+      } else if (idx >= 0) race.breaks -= race.breaks % 3 === 0 ? 1 : 0;    // a letter was in the way: the power comes next time
+    } else {
+      loot = p.loot[k];
+      for (let i = 0; i < 5; i++) {
+        const lane = i - 2, c = cells[flip ? 4 - i : i];
+        if (lane === safe || lane === taken) continue;
+        if (c === 's') {
+          const right = (flip ? cells[4 - i - 1] : cells[i + 1]) === '-', other = right ? lane + 1 : lane - 1;
+          if (other !== taken && race.busy[other + 2] <= at) stand(race, c, lane, at, before, other);
+        } else stand(race, c, lane, at, before, 0);
       }
-      if (kind === 'truck') trucks(race, lane, at, false);
-      else if (kind === 'trampoline') {
-        put(race, kind, lane, at);
-        for (let i = 1; i <= 3; i++) {
-          const t = i * 0.3;
-          put(race, 'gem', lane, at + race.speed * t, { y: 1 + TRAMPOLINE * t - GRAVITY / 2 * t * t });
-        }
-        busy[lane + 2] = at + race.speed * 1.3;
-      } else if (kind === 'slider') {
-        // It slides between its own lane and a neighbour, on either side.
-        const other = left >= 0 && (right < 0 || rnd() < 0.5) ? lane - 1 : lane + 1;
-        open.splice(open.indexOf(other), 1);
-        put(race, kind, lane, at, { x: lane * LANE_W, from: Math.min(lane, other) });
-      } else if (kind) put(race, kind, lane, at);
+      if (++race.line >= p.rows.length) race.now = null;
     }
-    // Something to run for on the road
-    if (idx < 0) gem(race, rnd() < 0.4 || !open.length ? safe : open[0], at, 0);
-    else if (!odd) letter(race, safe, at, 1.25, idx);
+    // The gems lead the way: into the clear lane as soon as the last row is past.
+    const onIt = idx >= 0 && taken === -9;
+    if (loot === '*') {
+      const free = race.busy[safe + 2] - Math.max(9, race.speed * 0.4);
+      for (let i = quiet ? 2 : 1; i > 0; i--) { const z = at - gap * i / 3; if (race.rows > 1 && z > free + 1 && z > race.distance) gem(race, safe, z, 0); }
+    }
+    if (loot && !onIt) gem(race, safe, at, 0);
   }
 
   /** The road that exists: rows up to the run-in, then gems only, then the line. */
@@ -303,6 +466,43 @@
     if (!race.gate && race.length < see) { race.gate = true; put(race, 'finish', 0, race.length); }
   }
 
+  /** Gems in the air for whoever flies, over the clear way: following them ends over a clear lane. */
+  function airTrail(race) {
+    const see = race.distance + VIEW, path = race.path;
+    while (race.airNext < race.airEnd && race.airNext < see) {
+      let lane = race.safe;
+      for (let i = path.length - 1; i >= 0 && path[i].at >= race.airNext; i--) lane = path[i].lane;
+      put(race, 'gem', lane, race.airNext, { y: JET_Y + 1, high: false });
+      race.airNext += race.speed * 0.24;
+    }
+  }
+
+  /** The magnet: what is about to pass beside it flies to the runner, unless somebody else is about to run into it. */
+  function pullIn(race, dt) {
+    const items = race.items, list = race.list, k = Math.min(1, dt * 16);
+    let any = false;
+    for (let i = 0; i < list.length; i++) if (list[i].magnet && list[i].alive && list[i].down <= 0) any = true;
+    if (!any) return;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it.active || (it.type !== 'gem' && it.type !== 'letter')) continue;
+      const z = zOf(race, it);
+      if (z > TOUCH || z < -2 - race.speed * 0.2) continue;
+      const x = xOf(it), home = it.lane * LANE_W;
+      let to = null, near = T.MAGNET_X;
+      for (let j = 0; j < list.length; j++) {
+        const r = list[j];
+        if (!r.alive || r.down > 0) continue;
+        if (!r.magnet) { if (Math.abs(home - r.x) < REACH && Math.abs(r.y + 1 - it.y) <= 1.35) { to = null; break; } continue; }
+        const d = Math.abs(x - r.x);
+        if (d < near && Math.abs(r.y + 1 - it.y) <= highReach(r)) { near = d; to = r; }
+      }
+      if (!to) continue;
+      it.x = x + (to.x - x) * k;
+      it.y += (to.y + 1 - it.y) * k;
+    }
+  }
+
   /** The lane a runner can stand in right now without anything coming. */
   function clearLane(race) {
     for (let i = 0; i < race.path.length; i++) if (race.path[i].at > race.distance) return race.path[i].lane;
@@ -310,19 +510,21 @@
   }
 
   // --- Runners
+  /** A magnet that was picked up also pulls things down from above a barrier. */
+  const highReach = r => (r.pull > 0 ? 2.4 : 1.35);
   function wallBeside(race, r, lane) {
-    if (r.y >= ROOF - STEP) return false;
+    if (r.y >= HEIGHT.tram - STEP || r.jet > 0) return false;
     const items = race.items;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      if (!it.active || it.type !== 'truck' || it.lane !== lane) continue;
+      if (!it.active || (it.type !== 'truck' && it.type !== 'tram') || it.lane !== lane || r.y >= topOf(it) - STEP) continue;
       const z = zOf(race, it);
       if (z > -1 && z < it.len) return true;
     }
     return false;
   }
 
-  const secondsTo = (race, it) => -(zOf(race, it) + (isSolid(it) ? 0 : TOUCH)) / (race.speed + (it.rolls ? BARREL_SPEED : 0));
+  const secondsTo = (race, it) => -(zOf(race, it) + (isSolid(it) ? 0 : TOUCH)) / (race.speed + (!it.rolls ? 0 : it.type === 'tram' ? TRAM_SPEED : BARREL_SPEED));
 
   function rampBefore(race, truck) {
     const items = race.items;
@@ -341,7 +543,7 @@
     let first = null, when = s;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      const top = it.type === 'truck' ? ROOF - STEP : HEIGHT[it.type];
+      const top = it.type === 'truck' || it.type === 'tram' ? topOf(it) - STEP : HEIGHT[it.type];
       if (!top || !it.active || r.y >= top) continue;
       if (it.type === 'slider' ? (it.from !== lane && it.from + 1 !== lane) : it.lane !== lane) continue;
       if (zOf(race, it) >= (it.len || TOUCH)) continue;
@@ -380,8 +582,25 @@
         race.on('bump', other, r);
       }
     }
+    r.leftX = r.x;
+    r.leftAt = race.time;
     r.lane = lane;
     race.on('lane', r);
+  }
+
+  /** Down low for a moment; in the air it drops to the road first. */
+  function slide(race, r) {
+    if (r.jet > 0) return;
+    r.wish = 0;
+    if (r.late > 0 && r.vy <= 0) startSlide(race, r);
+    else { r.dive = true; r.vy = Math.min(r.vy, DIVE); }
+  }
+
+  function startSlide(race, r) {
+    const fresh = r.slide <= 0;
+    r.slide = T.SLIDE_S;
+    r.dive = false;
+    if (fresh) race.on('slide', r);
   }
 
   function command(race, id, cmd) {
@@ -389,7 +608,9 @@
     if (!r || !r.alive || r.down > 0 || race.phase === 'over') return;
     if (cmd === 'left') step(race, r, -1);
     else if (cmd === 'right') step(race, r, 1);
+    else if (cmd === 'slide') slide(race, r);
     else if (cmd === 'jump') {
+      r.dive = false;
       r.wish = 0.14;           // a jump a moment too early still counts
       if (race.phase === 'ready' && !r.ready) { r.ready = true; race.on('ready', r); }
     }
@@ -397,11 +618,17 @@
 
   /** True when the runner felt it. Early in the race it is only a stumble. */
   function hurt(race, r, it) {
-    if (r.invuln > 0 || r.down > 0) return false;
+    if (r.invuln > 0 || r.down > 0 || r.jet > 0 || r.soft) return false;
     r.flash = 1;
     if (race.distance < race.grace) {
       r.invuln = T.STUMBLE_SAFE_S;
       race.on('stumble', r, it);
+      return true;
+    }
+    if (r.shield) {
+      r.shield = false;
+      r.invuln = T.SHIELD_SAFE_S;
+      race.on('shieldBreak', r, it);
       return true;
     }
     r.lives -= 1;
@@ -413,7 +640,8 @@
       r.lives = 0;
       r.down = T.KO_S;
       r.kos += 1;
-      r.wish = 0;
+      r.wish = r.slide = r.pull = 0;
+      r.dive = false;
       race.on('down', r, it);
     }
     return true;
@@ -428,6 +656,18 @@
     r.y = r.vy = r.vx = r.floor = r.bumped = 0;
     r.jumping = false;
     race.on('up', r);
+  }
+
+  /** Over everything, up to the height of the gems up there. */
+  function fly(race, r, dt) {
+    const y = r.y;
+    r.y += (JET_Y - r.y) * Math.min(1, dt * 6);
+    r.vy = (r.y - y) / Math.max(dt, 0.001);
+    r.jumping = r.soft = true;
+    r.jet -= dt;
+    if (r.jet > 0) return;
+    r.jet = r.vy = 0;
+    race.on('jetEnd', r);
   }
 
   function move(race, r, dt) {
@@ -445,20 +685,22 @@
       if (!it.active || !isSolid(it) || !under(race, it) || !inLane(it, r.x)) continue;
       const top = heightNow(race, it);
       if (r.y >= top - STEP) { if (top > r.floor) r.floor = top; continue; }
-      // Into the front of a truck: it costs a life, and throws the runner up on the roof.
-      if (it.type === 'truck' && race.phase === 'run') {
+      // Into the front of a truck or a tram: it costs a life, and throws the runner up on the roof.
+      if (it.type !== 'ramp' && race.phase === 'run') {
         if (r.power > 0) { gain(r, POINTS.smash); race.on('smash', r, it); } else hurt(race, r, it);
         if (r.down > 0) return;
       }
       r.y = r.floor = top;
-      r.vy = it.type === 'truck' ? 5 : 0;
+      r.vy = it.type === 'ramp' ? 0 : 5;
+      if (r.vy) { r.slide = 0; r.dive = false; }
     }
+    if (r.jet > 0) { fly(race, r, dt); return; }
     const grounded = r.vy <= 0 && r.y <= r.floor + STEP * (r.jumping ? 0 : 1) && r.floor >= r.y - 0.2;
     if (grounded) { r.y = r.floor; r.vy = 0; r.jumping = false; r.late = 0.1; }
     r.wish = Math.max(0, r.wish - dt);
     r.late = Math.max(0, r.late - dt);
     if (r.wish > 0 && r.late > 0 && r.vy <= 0) {
-      r.wish = r.late = 0;
+      r.wish = r.late = r.slide = 0;       // a jump ends a slide
       r.vy = JUMP;
       race.on('jump', r);
     }
@@ -468,7 +710,11 @@
       r.vy -= GRAVITY * dt;
       if (r.vy <= 0 && r.y <= r.floor) { r.y = r.floor; r.vy = 0; r.jumping = false; }
     }
-    if (was && !r.jumping) race.on('land', r);
+    if (r.slide > 0) r.slide = r.jumping && r.y > r.floor + STEP ? 0 : Math.max(0, r.slide - dt);
+    if (r.jumping) return;
+    if (r.soft) { r.soft = false; r.invuln = Math.max(r.invuln, T.JET_SAFE_S); }
+    if (was) race.on('land', r);
+    if (r.dive) startSlide(race, r);
   }
 
   /** An item is used up at the end of the frame, so that everyone who touched it in this frame counts. */
@@ -477,9 +723,26 @@
     if (how > (it.end || 0)) it.end = how;
   }
 
+  /** A power. Whoever is far behind gets a shield on top of what it is. */
+  function empower(race, r, it) {
+    const behind = r.score < race.best - T.TRAIL_PTS;
+    if (it.power === 'jet') {
+      r.jet = T.JET_S;
+      r.slide = r.wish = 0;
+      r.dive = false;
+      // Everybody who flies follows the same trail; it grows when a second one takes off.
+      if (race.airNext < race.distance || race.airNext >= race.airEnd) race.airNext = race.distance + race.speed * 0.8;
+      race.airEnd = Math.min(race.length - 10, race.distance + race.speed * (T.JET_S - 0.2));
+    } else if (it.power === 'magnet') r.pull = T.PULL_S;
+    else if (r.shield) gain(r, POINTS.high);          // one is enough
+    if (it.power === 'shield' || behind) r.shield = true;
+    race.on('power', r, it);
+  }
+
   function take(race, r, it) {
     r.combo = Math.min(T.COMBO_MAX, r.combo + 1);
     if (r.combo > r.best) r.best = r.combo;
+    if (it.type === 'power') { empower(race, r, it); return; }
     const bit = it.type === 'letter' ? 1 << (it.idx % WORD) : 0;
     if (!bit || (r.letters & bit)) {                 // a letter the runner has already is worth a gem
       r.gems += 1;
@@ -500,28 +763,64 @@
   }
 
   function meet(race, r) {
-    const items = race.items, reach = r.magnet ? T.MAGNET_X : REACH;
+    const items = race.items, reach = r.magnet ? T.MAGNET_X : REACH, high = highReach(r);
     for (let i = 0; i < items.length; i++) {
       const it = items[i], type = it.type;
-      if (!it.active || type === 'truck' || type === 'ramp' || type === 'finish') continue;
+      if (!it.active || isSolid(it) || type === 'finish') continue;
       if (Math.abs(zOf(race, it)) > TOUCH) continue;
+      // (What flies to a magnet is not for somebody else on its way: for them it is where it lay.)
       const dx = Math.abs(xOf(it) - r.x), top = HEIGHT[type];
       if (type === 'trampoline') {
         if (dx >= REACH || r.y > 0.7 || r.vy > 0) continue;
         r.vy = TRAMPOLINE;
+        r.slide = 0;
+        r.dive = false;
         r.y = Math.max(r.y, 0.3);
         r.jumping = true;
         race.on('bounce', r, it);
       } else if (top) {
         if (dx >= REACH || r.y >= top || it.end === 2) continue;       // 2: smashed in this frame
+        if (type === 'beam' && r.y + (r.slide > 0 ? LOW : TALL) <= BEAM_Y) continue;
         if (r.power > 0) {
           spend(race, it, 2);
           gain(r, POINTS.smash);
           race.on('smash', r, it);
         } else if (hurt(race, r, it)) spend(race, it, 1);
-      } else if (dx < reach && Math.abs(r.y + 1 - it.y) <= 1.35) {
+      } else if ((r.magnet ? dx : Math.abs(it.lane * LANE_W - r.x)) < (type === 'power' ? REACH : reach) && Math.abs(r.y + 1 - it.y) <= high) {
         spend(race, it, 1);
         take(race, r, it);
+      }
+    }
+  }
+
+  // --- Close calls
+  function near(race, r, it) {
+    r.hair = 0;
+    if (race.time - r.nearAt < T.NEAR_S) return;
+    r.nearAt = race.time;
+    gain(r, POINTS.near);
+    race.on('near', r, it);
+  }
+
+  /** Somebody stepped aside at the last moment, slid under a beam, or only just got over something. */
+  function closeCalls(race) {
+    const items = race.items, list = race.list;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i], top = it.type === 'truck' ? ROOF : HEIGHT[it.type];
+      if (!top || !it.active || it.end || it.met === 2) continue;
+      const z = zOf(race, it);
+      if (z < -TOUCH) continue;
+      const comes = !it.met, gone = z > TOUCH;
+      if (!comes && !gone) continue;
+      it.met = gone ? 2 : 1;
+      for (let j = 0; j < list.length; j++) {
+        const r = list[j];
+        if (!r.alive || r.down > 0 || r.invuln > 0 || r.jet > 0 || r.soft || r.power > 0) continue;
+        if (Math.abs(xOf(it) - r.x) >= REACH) {
+          if (comes && r.y < top && race.time - r.leftAt < T.NEAR_DODGE_S && Math.abs(xOf(it) - r.leftX) < REACH
+            && !(it.type === 'truck' && rampBefore(race, it))) near(race, r, it);
+        } else if (it.type === 'beam' ? r.slide > 0 && r.y < BEAM_Y : !isSolid(it) && r.y >= top && r.y < top + T.NEAR_Y) r.hair = it.id;
+        if (gone && r.hair === it.id) near(race, r, it);
       }
     }
   }
@@ -543,6 +842,14 @@
 
   const canStep = (race, r, dir, s) => Math.abs(r.lane + dir) <= 2 && !wallBeside(race, r, r.lane + dir) && !threat(race, r, r.lane + dir, s);
 
+  /** Is a lane good enough to go into for a prize? Yes when nothing comes, or something the runner would jump or slide past. */
+  function daring(race, r, lane) {
+    const danger = threat(race, r, lane, 0.95);
+    if (!danger) return true;
+    const it = danger.it;
+    return danger.t > 0.42 && it.type !== 'wall' && it.type !== 'truck' && it.type !== 'tram' && (mind(race, r, it) & 2) > 0;
+  }
+
   function think(race, r, dt) {
     r.think -= dt;
     const items = race.items, ai = r.ai;
@@ -563,10 +870,13 @@
     }
     const danger = threat(race, r, r.lane, ai.see);
     if (danger) {
-      const it = danger.it, t = danger.t, m = mind(race, r, it);
-      if (m & 1) return;
+      const it = danger.it, t = danger.t, m = mind(race, r, it), beam = it.type === 'beam';
+      if ((m & 1) || (beam && r.slide > t)) return;
       const left = canStep(race, r, -1, 0.7), right = canStep(race, r, 1, 0.7);
-      if (it.type !== 'wall' && ((m & 2) || (!left && !right))) { if (t < 0.4) command(race, r.id, 'jump'); return; }
+      if (it.type !== 'wall' && it.type !== 'tram' && ((m & 2) || (!left && !right))) {
+        if (t < (beam ? 0.22 : 0.4)) command(race, r.id, beam ? 'slide' : 'jump');
+        return;
+      }
       if (r.think > 0) return;
       let dir = left && right ? (race.rand() < 0.5 ? -1 : 1) : left ? -1 : right ? 1 : 0;
       if (!dir) {
@@ -579,17 +889,27 @@
       return;
     }
     if (r.think > 0) return;
+    if (r.jet > 0) {                                 // up there: along the gems
+      r.think = 0.12;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i], z = zOf(race, it);
+        if (!it.active || it.type !== 'gem' || it.y < 4 || z > -1 || z < -race.speed * 0.4) continue;
+        if (it.lane !== r.lane) step(race, r, Math.sign(it.lane - r.lane));
+        return;
+      }
+      return;
+    }
     r.think = 0.45;
     // Nothing in the way: go for something nice in the next lane.
     let nice = null;
     for (let i = 0; i < items.length && !nice; i++) {
       const it = items[i];
-      if (!it.active || (it.type !== 'gem' && it.type !== 'letter' && it.type !== 'ramp')) continue;
-      if (Math.abs(it.lane - r.lane) !== 1 || it.y >= 2) continue;
+      if (!it.active || (it.type !== 'gem' && it.type !== 'letter' && it.type !== 'ramp' && it.type !== 'power' && it.type !== 'trampoline')) continue;
+      if (Math.abs(it.lane - r.lane) !== 1 || it.y > 3) continue;
       const z = zOf(race, it);
       if (z < -race.speed * 0.3 && z > -race.speed * 0.9) nice = it;
     }
-    if (nice && race.rand() < ai.greed && !wallBeside(race, r, nice.lane) && !threat(race, r, nice.lane, 0.9)) step(race, r, nice.lane - r.lane);
+    if (nice && race.rand() < (nice.type === 'power' ? 0.9 : ai.greed) && !wallBeside(race, r, nice.lane) && daring(race, r, nice.lane)) step(race, r, nice.lane - r.lane);
   }
 
   /** Over with one runner left in the race, or when every person has left it: AI runners alone could
@@ -606,8 +926,8 @@
     const r = Object.prototype.hasOwnProperty.call(race.runners, id) ? race.runners[id] : null;
     if (!r || !r.alive) return;
     r.alive = false;
-    r.down = r.power = 0;
-    r.magnet = false;
+    r.down = r.power = r.slide = r.jet = r.pull = 0;
+    r.magnet = r.shield = r.dive = r.soft = false;
     race.on('retire', r);
     reorder(race);
     if (race.phase !== 'over' && raceOver(race.list)) { race.phase = 'over'; race.on('over'); }
@@ -632,16 +952,22 @@
     const s = snap || {}, scores = s.scores || {}, stats = s.stats || {};
     for (let i = 0; i < race.items.length; i++) race.on('gone', null, race.items[i]);
     race.items.length = race.spent.length = race.path.length = 0;
+    for (const type in race.out) race.out[type] = 0;
     race.busy.fill(0);
+    race.soft.fill(0);
+    race.lately.fill(-1);
+    race.now = null;
+    race.line = race.quiet = race.breaks = race.airNext = race.airEnd = 0;
     race.distance = isNum(s.distance) ? Math.max(0, Math.min(race.length, s.distance)) : 0;
     race.speed = speedAt(race.distance, race.length);
     race.time = race.distance / 30;
     race.dz = 0;
     race.nextRow = race.distance + T.RESUME_CLEAR_M;
-    race.slalom = 0;
-    race.rest = race.keep = race.gate = false;
+    race.gate = false;
     race.marks = 0;
     const share = race.distance / race.length;
+    race.pieces = 0;                             // set pieces that would have been over by now
+    for (let i = 0; i < PIECES.length; i++) if (share >= PIECES[i].share) race.pieces |= 1 << i;
     if (share >= 0.25) race.marks |= 1;
     if (share >= 0.5) race.marks |= 2;
     if (share >= 0.75) race.marks |= 4;
@@ -659,10 +985,11 @@
       if (isNum(st.best)) r.best = Math.max(r.combo, whole(st.best, T.COMBO_MAX));
       r.ready = true;
       r.x = r.lane * LANE_W;
-      r.y = r.vy = r.vx = r.floor = r.down = r.power = r.bumped = r.wish = 0;
+      r.y = r.vy = r.vx = r.floor = r.down = r.power = r.bumped = r.wish = r.slide = r.jet = r.pull = 0;
       // Nobody could line up on the empty road: the first row after "Go" hurts no one. (The countdown uses up its own share.)
       r.invuln = T.COUNT_S + T.BACK_SAFE_S;
-      r.jumping = r.magnet = false;
+      r.jumping = r.magnet = r.shield = r.dive = r.soft = false;
+      r.leftAt = r.nearAt = -9;
     }
     reorder(race);
     race.phase = 'count';
@@ -672,13 +999,15 @@
   }
 
   // --- One frame
-  /** Barrels roll, sliders slide. */
+  /** Barrels roll, trams drive, sliders slide. */
   function shift(race, dt) {
     const items = race.items;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       if (it.type === 'barrel') {
         if (zOf(race, it) > -BARREL_WAKES) { it.rolls = true; it.at -= BARREL_SPEED * dt; }
+      } else if (it.type === 'tram') {
+        if (zOf(race, it) > -TRAM_WAKES) { it.rolls = true; it.at -= TRAM_SPEED * dt; }
       } else if (it.type === 'slider') it.x = (it.from + 0.5 - 0.5 * Math.cos(race.time * 2.4 + it.id)) * LANE_W;
     }
   }
@@ -691,7 +1020,7 @@
     let n = 0;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      if (!it.active || zOf(race, it) > it.len + 12) race.on('gone', null, it);
+      if (!it.active || zOf(race, it) > it.len + 12) { race.out[it.type] -= 1; race.on('gone', null, it); }
       else items[n++] = it;
     }
     items.length = n;
@@ -702,6 +1031,7 @@
       r.power -= dt;
       if (r.power <= 0) { r.power = 0; race.on('powerEnd', r); }
     }
+    if (r.pull > 0) r.pull = Math.max(0, r.pull - dt);
     if (r.down <= 0) return false;
     r.down -= dt;
     if (r.down <= 0) getUp(race, r);
@@ -767,6 +1097,7 @@
     if (share >= 0.75 && !(race.marks & 4)) { race.marks |= 4; race.on('milestone', null, 75); }
     if (share >= 0.9 && !(race.marks & 8)) { race.marks |= 8; race.on('sprint'); }
     road(race);
+    airTrail(race);
     shift(race, dt);
 
     let best = 0, bestPerson = 0, people = false;
@@ -784,14 +1115,16 @@
       if (!r.alive) continue;
       if (timers(race, r, dt)) { r.magnet = false; continue; }
       // Rush pulls things in from the lanes beside, and so does being far behind.
-      r.magnet = r.power > 0 || r.score < best - T.TRAIL_PTS;
+      r.magnet = r.power > 0 || r.pull > 0 || r.score < best - T.TRAIL_PTS;
       gain(r, race.dz * POINTS.metre * multOf(r));
       if (r.isBot) think(race, r, dt);
       move(race, r, dt);
     }
+    pullIn(race, dt);
     // Those in a Rush first: what they smash hurts nobody in this frame.
     for (let i = 0; i < list.length; i++) { const r = list[i]; if (r.alive && r.down <= 0 && r.power > 0) meet(race, r); }
     for (let i = 0; i < list.length; i++) { const r = list[i]; if (r.alive && r.down <= 0 && r.power <= 0) meet(race, r); }
+    closeCalls(race);
     sweep(race);
     race.sorted += dt;
     if (race.sorted >= 0.25) reorder(race);
@@ -800,6 +1133,6 @@
 
   window.SH_RUNNER_RACE = {
     createRace, tick, command, raceOver, rank, snapshot, restore, retire, speedAt, multOf,
-    LANES, LANE_W, ROOF, TRUCK, RAMP, HEIGHT, LENGTHS, POINTS, T, zOf,
+    LANES, LANE_W, ROOF, TRUCK, RAMP, TRAM, BEAM_Y, JET_Y, HEIGHT, LENGTHS, POINTS, T, zOf, PHRASES: PLAIN, PIECES, MOST, FULL_ROAD,
   };
 })();
