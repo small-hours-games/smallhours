@@ -17,6 +17,7 @@ export default function defineGame(sdk) {
     max: 8,
     blurb: '2–8 players • Build from the sevens, be first out!',
     tagline: 'build from the sevens',
+    about: 'Build each suit up or down from the seven. Empty your hand first to win.',
     // round counts moves here: a countdown before each would cover the table after every card.
     roundCountdown: false,
     soloBlurb: 'Solo vs AI • Build from the sevens, beat the bots!',

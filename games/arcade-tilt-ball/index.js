@@ -14,6 +14,7 @@ export default function defineGame() {
     max: 8,
     blurb: '2–8 players • Tilt your phone to knock rivals off the shrinking arena!',
     tagline: 'tilt to knock rivals off',
+    about: 'Tilt your phone to roll your marble and knock the others off a shrinking arena.',
     soloBlurb: 'Solo vs AI • Knock the bots off the shrinking arena!',
     music: true,
     roundCountdown: false,

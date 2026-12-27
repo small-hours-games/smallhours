@@ -17,6 +17,7 @@ export default function defineGame(sdk) {
     max: 2,
     blurb: '2 players • Build sets & runs, knock low!',
     tagline: 'build sets and runs',
+    about: 'Collect sets and runs, then knock before your opponent does. A calm duel for two.',
     soloBlurb: 'Solo vs AI • Knock before Nova-7 does!',
     music: true,
     // The TV gathers and deals the cards itself: a countdown would cover just that, and it
