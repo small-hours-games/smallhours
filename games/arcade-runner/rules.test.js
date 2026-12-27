@@ -6,7 +6,7 @@ const { raceProgress, reportRaceEnd, timerExpired, forfeit } = rules.actions;
 const start = (players = ['p1', 'p2'], config) => rules.setup({ players, config });
 // The TV's actions arrive with playerId null (handleGameAction).
 const tv = payload => ({ ...payload, playerId: null });
-const FRESH = { lives: 3, gems: 0, letters: 0, words: 0, hits: 0, kos: 0, combo: 0, best: 0, alive: true };
+const FRESH = { lives: 3, gems: 0, letters: 0, words: 0, hits: 0, kos: 0, combo: 0, best: 0, shield: 0, alive: true };
 const jsonSafe = state => expect(JSON.parse(JSON.stringify(state))).toEqual(state);
 
 describe('runner: setup', () => {
@@ -56,7 +56,7 @@ describe('runner: reportRaceEnd', () => {
     const { state, events } = reportRaceEnd(start(), tv({
       scores: { p1: 420, p2: 890 },
       stats: {
-        p1: { lives: 0, gems: 3, letters: 6, words: 0, hits: 4, kos: 1, combo: 2, best: 9 },
+        p1: { lives: 0, gems: 3, letters: 6, words: 0, hits: 4, kos: 1, combo: 2, best: 9, shield: 1 },
         p2: { lives: 2, gems: 6, letters: 31, words: 2, hits: 1, kos: 0, combo: 12, best: 20 },
       },
     }));
@@ -64,8 +64,8 @@ describe('runner: reportRaceEnd', () => {
     expect(state.reason).toBe('line');
     expect(state.winner).toBe('p2');
     expect(state.scores).toEqual({ p1: 420, p2: 890 });
-    expect(state.stats.p1).toEqual({ lives: 0, gems: 3, letters: 6, words: 0, hits: 4, kos: 1, combo: 2, best: 9, alive: true });
-    expect(state.stats.p2).toEqual({ lives: 2, gems: 6, letters: 31, words: 2, hits: 1, kos: 0, combo: 12, best: 20, alive: true });
+    expect(state.stats.p1).toEqual({ lives: 0, gems: 3, letters: 6, words: 0, hits: 4, kos: 1, combo: 2, best: 9, shield: 1, alive: true });
+    expect(state.stats.p2).toEqual({ lives: 2, gems: 6, letters: 31, words: 2, hits: 1, kos: 0, combo: 12, best: 20, shield: 0, alive: true });
     expect(events).toEqual([{ type: 'gameEnded', winnerId: 'p2' }]);
     jsonSafe(state);
   });
@@ -94,21 +94,21 @@ describe('runner: reportRaceEnd', () => {
   });
 
   it('refuses what is not a finite number and clamps the rest', () => {
-    const base = raceProgress(start(), tv({ seq: 1, distance: 100, scores: { p1: 700 }, stats: { p1: { lives: 2, gems: 5, letters: 3, words: 1, hits: 2, kos: 1, combo: 4, best: 6 } } })).state;
-    const kept = { lives: 2, gems: 5, letters: 3, words: 1, hits: 2, kos: 1, combo: 4, best: 6, alive: true };
+    const base = raceProgress(start(), tv({ seq: 1, distance: 100, scores: { p1: 700 }, stats: { p1: { lives: 2, gems: 5, letters: 3, words: 1, hits: 2, kos: 1, combo: 4, best: 6, shield: 1 } } })).state;
+    const kept = { lives: 2, gems: 5, letters: 3, words: 1, hits: 2, kos: 1, combo: 4, best: 6, shield: 1, alive: true };
     for (const bad of [NaN, Infinity, -Infinity, true, false, [5], '12', '', null, undefined, {}, () => 9]) {
-      const stats = { p1: { lives: bad, gems: bad, letters: bad, words: bad, hits: bad, kos: bad, combo: bad, best: bad } };
+      const stats = { p1: { lives: bad, gems: bad, letters: bad, words: bad, hits: bad, kos: bad, combo: bad, best: bad, shield: bad } };
       const { state } = reportRaceEnd(base, tv({ scores: { p1: bad }, stats }));
       expect(state.scores.p1).toBe(700);
       expect(state.stats.p1).toEqual(kept);
       jsonSafe(state);
     }
-    const low = reportRaceEnd(base, tv({ scores: { p1: -50 }, stats: { p1: { lives: -1, gems: -3, letters: -1, words: -2, hits: -9, kos: -1, combo: -4, best: -1 } } })).state;
+    const low = reportRaceEnd(base, tv({ scores: { p1: -50 }, stats: { p1: { lives: -1, gems: -3, letters: -1, words: -2, hits: -9, kos: -1, combo: -4, best: -1, shield: -1 } } })).state;
     expect(low.scores.p1).toBe(0);
-    expect(low.stats.p1).toEqual({ lives: 0, gems: 0, letters: 0, words: 0, hits: 0, kos: 0, combo: 0, best: 0, alive: true });
-    const high = reportRaceEnd(base, tv({ scores: { p1: 1e300 }, stats: { p1: { lives: 1e300, gems: 1e300, letters: 1e300, words: 1e300, hits: 1e300, kos: 1e300, combo: 1e300, best: 1e300 } } })).state;
+    expect(low.stats.p1).toEqual({ lives: 0, gems: 0, letters: 0, words: 0, hits: 0, kos: 0, combo: 0, best: 0, shield: 0, alive: true });
+    const high = reportRaceEnd(base, tv({ scores: { p1: 1e300 }, stats: { p1: { lives: 1e300, gems: 1e300, letters: 1e300, words: 1e300, hits: 1e300, kos: 1e300, combo: 1e300, best: 1e300, shield: 1e300 } } })).state;
     expect(high.scores.p1).toBe(MAX_SCORE);
-    expect(high.stats.p1).toEqual({ lives: 3, gems: 999, letters: 31, words: 99, hits: 999, kos: 99, combo: 20, best: 20, alive: true });
+    expect(high.stats.p1).toEqual({ lives: 3, gems: 999, letters: 31, words: 99, hits: 999, kos: 99, combo: 20, best: 20, shield: 1, alive: true });
     const rounded = reportRaceEnd(base, tv({ scores: { p1: 1234.6 }, stats: { p1: { gems: 7.4, combo: 3.5 } } })).state;
     expect(rounded.scores.p1).toBe(1235);
     expect(rounded.stats.p1).toMatchObject({ gems: 7, combo: 4, lives: 2, kos: 1 });

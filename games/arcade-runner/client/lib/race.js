@@ -368,16 +368,23 @@
     return last;
   }
 
+  /** A shield lasts until something hits it, so they pile up: there is a new one only when nobody carries one. */
+  function shielded(race) {
+    for (let i = 0; i < race.list.length; i++) if (race.list[i].shield) return true;
+    return false;
+  }
+
   /** A power on a quiet row, near whoever is last, and a better one the further behind that is. */
   function powerItem(race, at) {
     const last = lastOne(race), far = last && race.best - last.score > T.TRAIL_PTS, n = race.rand();
     const want = last ? last.lane : 0;
     let lane = Math.max(race.safe - 1, Math.min(race.safe + 1, want));
     if (Math.abs(lane) > 2 || race.busy[lane + 2] > at) lane = race.safe;
-    let power = far ? (n < 0.6 ? 'jet' : n < 0.88 ? 'magnet' : 'shield') : n < 0.3 ? 'jet' : n < 0.64 ? 'magnet' : 'shield';
+    let power = far ? (n < 0.6 ? 'jet' : n < 0.88 ? 'magnet' : 'shield') : n < 1 / 3 ? 'jet' : n < 2 / 3 ? 'magnet' : 'shield';
+    if (power === 'shield' && shielded(race)) power = race.breaks & 1 ? 'jet' : 'magnet';
     // No flight that would still be in the air at the line
     if (power === 'jet' && at + race.speed * 6 > race.length) power = 'magnet';
-    put(race, 'power', lane, at, { y: 1.25, power });
+    put(race, 'power', lane, at, { y: 1.25, power, high: true, to: null });
     return lane;
   }
 
@@ -723,9 +730,23 @@
     if (how > (it.end || 0)) it.end = how;
   }
 
-  /** A power. Whoever is far behind gets a shield on top of what it is. */
+  /** Does a pickup that lies in a lane touch this runner? */
+  const touches = (r, it, dx, reach, high) => dx < reach && Math.abs(r.y + 1 - it.y) <= high;
+
+  /** One shield is for one runner: of those who touch it in this frame, whoever has none and the fewest points. */
+  function shieldFor(race, it, first) {
+    let to = null;
+    for (let i = 0; i < race.list.length; i++) {
+      const r = race.list[i];
+      if (!r.alive || r.down > 0 || r.shield || !touches(r, it, Math.abs(it.lane * LANE_W - r.x), REACH, highReach(r))) continue;
+      if (!to || r.score < to.score) to = r;
+    }
+    return to || first;
+  }
+
+  /** A power. Whoever is far behind gets a shield on top of what it is, if nobody has one. */
   function empower(race, r, it) {
-    const behind = r.score < race.best - T.TRAIL_PTS;
+    const behind = r.score < race.best - T.TRAIL_PTS && !shielded(race);
     if (it.power === 'jet') {
       r.jet = T.JET_S;
       r.slide = r.wish = 0;
@@ -742,9 +763,10 @@
   function take(race, r, it) {
     r.combo = Math.min(T.COMBO_MAX, r.combo + 1);
     if (r.combo > r.best) r.best = r.combo;
-    if (it.type === 'power') { empower(race, r, it); return; }
+    if (it.power === 'shield' && !it.to) it.to = shieldFor(race, it, r);
+    if (it.type === 'power' && (!it.to || it.to === r)) { empower(race, r, it); return; }
     const bit = it.type === 'letter' ? 1 << (it.idx % WORD) : 0;
-    if (!bit || (r.letters & bit)) {                 // a letter the runner has already is worth a gem
+    if (!bit || (r.letters & bit)) {                 // a letter the runner has already is worth a gem, somebody else's shield a high one
       r.gems += 1;
       gain(r, it.high ? POINTS.high : POINTS.gem);
       race.on('gem', r, it);
@@ -786,7 +808,7 @@
           gain(r, POINTS.smash);
           race.on('smash', r, it);
         } else if (hurt(race, r, it)) spend(race, it, 1);
-      } else if ((r.magnet ? dx : Math.abs(it.lane * LANE_W - r.x)) < (type === 'power' ? REACH : reach) && Math.abs(r.y + 1 - it.y) <= high) {
+      } else if (touches(r, it, r.magnet ? dx : Math.abs(it.lane * LANE_W - r.x), type === 'power' ? REACH : reach, high)) {
         spend(race, it, 1);
         take(race, r, it);
       }
@@ -942,6 +964,7 @@
       stats[r.id] = {
         lives: whole(r.lives, 3), gems: whole(r.gems, 999), letters: whole(r.letters, FULL), words: whole(r.words, 99),
         hits: whole(r.hits, 999), kos: whole(r.kos, 99), combo: whole(r.combo, T.COMBO_MAX), best: whole(r.best, T.COMBO_MAX),
+        shield: r.shield ? 1 : 0,
       };
     }
     return { scores, stats };
@@ -988,7 +1011,8 @@
       r.y = r.vy = r.vx = r.floor = r.down = r.power = r.bumped = r.wish = r.slide = r.jet = r.pull = 0;
       // Nobody could line up on the empty road: the first row after "Go" hurts no one. (The countdown uses up its own share.)
       r.invuln = T.COUNT_S + T.BACK_SAFE_S;
-      r.jumping = r.magnet = r.shield = r.dive = r.soft = false;
+      r.shield = st.shield === 1;                // it has no time limit, so it is still there
+      r.jumping = r.magnet = r.dive = r.soft = false;
       r.leftAt = r.nearAt = -9;
     }
     reorder(race);

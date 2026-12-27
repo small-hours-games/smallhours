@@ -569,6 +569,55 @@ describe('the powers', () => {
     expect([even.me.pull > 0, even.me.shield]).toEqual([true, false]);
   });
 
+  it('one shield is for one runner: whoever has the fewest points of those who touch it', () => {
+    for (const poor of ['p1', 'p2', 'p3']) {
+      const { race, log, run } = running(['p1', 'p2', 'p3'], [{ ...power('shield'), high: true }]);
+      for (const r of race.list) Object.assign(r, { lane: 0, x: 0, score: r.id === poor ? 100 : 900 });
+      const before = race.list.map(r => r.score);
+      run(0.6);
+      expect(race.list.filter(r => r.shield).map(r => r.id)).toEqual([poor]);
+      expect(log.filter(x => /^power:/.test(x))).toEqual([`power:${poor}`]);
+      expect(log.filter(x => /^gem:/.test(x))).toHaveLength(2);
+      race.list.forEach((r, i) => expect(Math.abs(r.score - before[i] - race.distance * 2 - (r.id === poor ? 0 : 100))).toBeLessThan(6));
+    }
+  });
+
+  it('no shield on top while somebody has one', () => {
+    const t = running(['p1', 'p2'], [power('magnet')]);
+    t.me.lane = 0; t.me.x = 0;
+    Object.assign(t.race.runners.p2, { score: 4000, shield: true });
+    t.run(1);
+    expect([t.me.pull > 0, t.me.shield]).toEqual([true, false]);
+  });
+
+  it('are an even mix, and no new shield comes while somebody has one', () => {
+    const mix = worn => {
+      const n = { jet: 0, magnet: 0, shield: 0 };
+      for (let seed = 1; seed <= 60; seed++) {
+        const race = R.createRace(['p1', 'p2'], { rand: seeded(seed), length: 3600, on: (what, r, it) => { if (what === 'spawn' && it.type === 'power') { n[it.power] += 1; it.active = false; } } });
+        race.phase = 'run';
+        while (race.distance < 1500) { for (const r of race.list) Object.assign(r, { score: 0, shield: worn, invuln: 9 }); R.tick(race, DT * 3); }
+      }
+      const all = n.jet + n.magnet + n.shield;
+      expect(all).toBeGreaterThan(100);
+      return [n.jet / all, n.magnet / all, n.shield / all];
+    };
+    for (const share of mix(false)) expect(Math.abs(share - 1 / 3)).toBeLessThan(0.1);
+    const [jet, magnet, shield] = mix(true);
+    expect(shield).toBe(0);
+    expect(Math.abs(jet - magnet)).toBeLessThan(0.2);
+  }, LONG);
+
+  it('three or four shields at the same time are rare', () => {
+    let many = 0, all = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const race = R.createRace(['p1', 'bot_1', 'bot_2', 'bot_3'], { rand: seeded(seed), length: 2400 });
+      race.phase = 'run';
+      while (race.phase === 'run') { follow(race); R.tick(race, DT); all += 1; if (race.list.filter(r => r.shield).length > 2) many += 1; }
+    }
+    expect(many / all).toBeLessThan(0.02);          // it was 0.17 when shields came whatever anybody had
+  }, LONG);
+
   it('come better and nearer for whoever is far behind', () => {
     const share = gap => {
       let jets = 0, all = 0;
@@ -859,7 +908,7 @@ describe('what the server and the TV keep of a race', () => {
     const snap = R.snapshot(race);
     expect(Object.keys(snap)).toEqual(['scores', 'stats']);
     expect(Object.keys(snap.scores)).toEqual(['p1', 'bot_1']);
-    expect(snap.stats.p1).toEqual({ lives: 2, gems: 1, letters: 4, words: 0, hits: 1, kos: 0, combo: 0, best: 2 });
+    expect(snap.stats.p1).toEqual({ lives: 2, gems: 1, letters: 4, words: 0, hits: 1, kos: 0, combo: 0, best: 2, shield: 0 });
     expect(snap.scores.p1).toBe(Math.round(me.score));
     expect(Number.isInteger(me.score)).toBe(false);
     for (const id of ['p1', 'bot_1']) for (const v of [snap.scores[id], ...Object.values(snap.stats[id])]) expect(Number.isInteger(v)).toBe(true);
@@ -886,7 +935,7 @@ describe('what the server and the TV keep of a race', () => {
       const saved = {
         distance: 1300,
         scores: { p1: 5210, p2: 6100, stranger: 9 },
-        stats: { p1: { lives: 0, gems: 7, letters: 5, words: 1, hits: 2, kos: 1, combo: 4, best: 9 }, p2: { lives: 3, gems: 2 } },
+        stats: { p1: { lives: 0, gems: 7, letters: 5, words: 1, hits: 2, kos: 1, combo: 4, best: 9, shield: 1 }, p2: { lives: 3, gems: 2 } },
       };
       R.restore(race, saved);
       expect([race.phase, race.count, race.distance, race.nextRow]).toEqual(['count', 3, 1300, 1345]);
@@ -895,7 +944,7 @@ describe('what the server and the TV keep of a race', () => {
       expect([race.items.length, race.path.length]).toEqual([0, 0]);
       expect(R.snapshot(race).scores).toEqual({ p1: 5210, p2: 6100 });
       expect(R.snapshot(race).stats.p1).toEqual({ ...saved.stats.p1, lives: 2 });
-      expect(R.snapshot(race).stats.p2).toEqual({ lives: 3, gems: 2, letters: 0, words: 0, hits: 0, kos: 0, combo: 0, best: 0 });
+      expect(R.snapshot(race).stats.p2).toEqual({ lives: 3, gems: 2, letters: 0, words: 0, hits: 0, kos: 0, combo: 0, best: 0, shield: 0 });
       expect(race.list.every(r => r.ready)).toBe(true);
       expect(race.order).toEqual(['p2', 'p1']);
       expect([race.runners.p2.place, race.runners.p1.place]).toEqual([1, 2]);
@@ -914,6 +963,24 @@ describe('what the server and the TV keep of a race', () => {
       expect(race.order).toBe(order);
     }
   }, LONG);
+
+  it('keeps a shield when the TV reloads: it has no time limit', () => {
+    const old = running(['p1', 'p2']);
+    old.me.shield = true;
+    const snap = JSON.parse(JSON.stringify(R.snapshot(old.race)));
+    expect([snap.stats.p1.shield, snap.stats.p2.shield]).toEqual([1, 0]);
+    const { race, me, run, log } = running(['p1', 'p2']);
+    race.runners.p2.shield = true;                  // what the server says counts
+    R.restore(race, { distance: 500, ...snap });
+    expect([me.shield, race.runners.p2.shield]).toEqual([true, false]);
+    race.nextRow = 1e9;
+    me.invuln = 0;
+    race.phase = 'run';
+    race.items.push({ id: 1, type: 'wall', lane: me.lane, at: 510, len: 0, y: 0, active: true });
+    run(0.6);
+    expect(log.filter(x => /shield|hit/.test(x))).toEqual(['shieldBreak:p1']);
+    expect([me.shield, me.lives]).toEqual([false, 3]);
+  });
 
   it('hurts nobody with the first rows after it is picked up, wherever they stand', () => {
     // Nobody can line up during the countdown: the road is empty then, and 45 m is 1.2 s at top speed.
