@@ -323,6 +323,7 @@
             <span class="font-display font-bold text-sm text-[#0b1530] bg-[#38bdf8] rounded-full px-3 py-1 self-start">Step 1</span>
             <h3 class="font-display font-semibold text-2xl">Open the TV screen</h3>
             <p class="leading-relaxed text-[#c3cde3]">Open Smallhours on the big screen and press Create a room. A room code and QR code show up straight away.</p>
+            <a href="#tv-app" class="mt-auto text-sm font-bold text-[#38bdf8] hover:text-white inline-flex items-center gap-2 min-h-[44px]"><i class="fa-brands fa-android"></i> Android TV? Get the app</a>
           </li>
           <li class="night-card rounded-3xl p-7 flex flex-col gap-3.5">
             <span class="font-display font-bold text-sm text-[#0b1530] bg-[#a78bfa] rounded-full px-3 py-1 self-start">Step 2</span>
@@ -335,6 +336,20 @@
             <p class="leading-relaxed text-[#c3cde3]">The room votes on the next game. The most-picked one starts, and the points start counting.</p>
           </li>
         </ol>
+        <!-- The Android TV app: installed from our own download until it is on Google Play. -->
+        <div id="tv-app" class="night-card rounded-3xl p-7 sm:p-9 grid lg:grid-cols-2 gap-8 lg:gap-12 items-start scroll-mt-24">
+          <div class="flex flex-col gap-4">
+            <span class="text-sm font-bold text-[#38bdf8] uppercase tracking-[0.12em]"><i class="fa-brands fa-android"></i> Android TV &amp; Google TV</span>
+            <h3 class="font-display font-semibold text-3xl leading-tight">Smallhours TV, the app for the big screen</h3>
+            <p class="leading-relaxed text-[#c3cde3]">It opens straight into a new room and works with the TV remote. It is free, with no account. Any other TV or laptop needs no app: open <a href="/tv" class="underline text-white">smallhours.se/tv</a> in its browser.</p>
+            <a href="/download/smallhours-tv.apk" class="btn-ghost self-start px-5 min-h-[48px] rounded-2xl font-bold inline-flex items-center gap-2.5 transition"><i class="fa-solid fa-download"></i> <span>Download the app<span id="tvAppVersion"></span></span></a>
+          </div>
+          <ol class="flex flex-col gap-4 text-[#c3cde3] leading-relaxed">
+            <li class="flex gap-3.5"><span class="font-display font-bold text-sm text-[#0b1530] bg-[#38bdf8] rounded-full w-7 h-7 shrink-0 inline-flex items-center justify-center">1</span><span>On the TV, install the <strong class="text-white">Downloader</strong> app from Google Play.</span></li>
+            <li class="flex gap-3.5"><span class="font-display font-bold text-sm text-[#0b1530] bg-[#38bdf8] rounded-full w-7 h-7 shrink-0 inline-flex items-center justify-center">2</span><span>In Downloader, enter <strong class="block text-white">smallhours.se/download/<wbr>smallhours-tv.apk</strong></span></li>
+            <li class="flex gap-3.5"><span class="font-display font-bold text-sm text-[#0b1530] bg-[#38bdf8] rounded-full w-7 h-7 shrink-0 inline-flex items-center justify-center">3</span><span>Say yes when the TV asks if Downloader may install apps, then choose Install. Smallhours TV is now among the TV’s apps.</span></li>
+          </ol>
+        </div>
       </div>
     </section>
 
@@ -700,6 +715,11 @@
     });
 
 
+
+    // The TV app's version next to its download, from the same file the app checks itself against.
+    fetch('/download/smallhours-tv.json').then(r => r.ok ? r.json() : null).then(app => {
+      if (app && app.versionName) document.getElementById('tvAppVersion').textContent = ' (v' + app.versionName + ')';
+    }).catch(() => {});
 
     // Footer: which build is running, e.g. "v2.1.0 · 2dbdd0b · built 7 Nov 2026, 14:02"
     function renderBuildInfo(info) {
