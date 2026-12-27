@@ -10,6 +10,7 @@ function scoreboard(gameType, tvFile) {
   const context = { SH: { registerGame: (id, p) => { plugins[id] = p; }, game: id => plugins[id] || null } };
   const host = read('public/host.html');
   runInNewContext(host.slice(host.indexOf('    function getScoreboardData('), host.indexOf('    function renderScoreboard(')), context);
+  runInNewContext(read('public/js/table-cards.js'), context);
   if (tvFile) {
     // Only the registration matters here: it holds the scoreboard().
     const source = read(tvFile);

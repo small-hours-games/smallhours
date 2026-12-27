@@ -25,7 +25,7 @@
     leave: [[{ opacity: 1 }, { opacity: 0 }], 180],
   };
 
-  const suffix = n => ['', 'st', 'nd', 'rd'][n] || 'th';
+  const suffix = n => (n === 1 ? tr('st##place') : n === 2 ? tr('nd##place') : n === 3 ? tr('rd##place') : tr('th##place'));
   const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v);
   const tenths = s => Math.round(s * 10);      // gaps are taken between the times as written, so they add up
   const clockTime = s => { const t = tenths(s); return `${Math.floor(t / 600)}:${String(Math.floor(t % 600 / 10)).padStart(2, '0')}.${t % 10}`; };
@@ -139,7 +139,7 @@
       }
       return photos[id];
     }
-    const title = car => (car.bot ? specOf(car)?.name || 'Computer' : nameOf(car.id));
+    const title = car => (car.bot ? specOf(car)?.name || tr('Computer') : nameOf(car.id));
     /** Things that show a car: painted again when somebody picks another one. */
     const dressed = [];
     function dress(car, e, img, label) {
@@ -211,9 +211,10 @@
       mark(root, 'lineup', String(line));
       if (line) huds.forEach(h => play(h.card, 'rise'));
     }
-    function say(h, text, seconds, color) {
+    /** text is the English text: its look goes by that, and it is translated here. */
+    function say(h, text, seconds, color, values) {
       const [kind, own] = LOUD[text] || [/ place$/.test(text) ? 'big' : 'pop', null];
-      const again = put(h.call, text) || h.until === 0;
+      const again = put(h.call, tr(text, values)) || h.until === 0;
       style(h.call, 'color', own || color || '#ffffff');
       mark(h.call, 'kind', kind);
       style(h.call, 'opacity', '1');
@@ -228,18 +229,18 @@
     }
 
     const hud = {
-      call(car, text, seconds, color) {
+      call(car, text, seconds, color, values) {
         const h = huds[people.indexOf(car)];
         if (!h || !text) return;
         if (LOUD[text]?.[0] === 'count') off = true;
         lineup();
         if (lined) {
           // The line-up is on: tv.js tells every frame what the phone should do.
-          if (put(h.status, text)) mark(h.icon, 'turn', /left/i.test(text) ? 'left' : /right/i.test(text) ? 'right' : /^wait/i.test(text) ? 'ready' : 'hold');
+          if (put(h.status, tr(text, values))) mark(h.icon, 'turn', /left/i.test(text) ? 'left' : /right/i.test(text) ? 'right' : /^wait/i.test(text) ? 'ready' : 'hold');
           return;
         }
         if (h.final) return;                                   // its place stays on the screen
-        say(h, text, seconds, color);
+        say(h, text, seconds, color, values);
         if (seconds > 100) h.final = now() + MOVE_S;
       },
 
@@ -261,7 +262,7 @@
             if (!first) play(h.placeBox, 'jump');
           }
           const lap = Math.min(race.laps, car.lap + 1);
-          if (put(h.lap, `Lap ${lap}/${race.laps}`) && lap > 1) play(h.lap, 'jump');
+          if (put(h.lap, tr('Lap {n}/{total}', { n: lap, total: race.laps })) && lap > 1) play(h.lap, 'jump');
           mark(h.lap, 'last', String(lap === race.laps && race.laps > 1));
 
           const { charge, tier } = car.drift, boosting = car.boost > 0.02;
@@ -273,10 +274,10 @@
           mark(h.bar, 'on', String(going && (boosting || charge > 0.12)));
           mark(h.bar, 'tier', String(boosting ? h.boostTier : tier));
 
-          const note = !going ? '' : car.wrong > 0.8 ? 'Wrong way' : car.away ? 'Computer is driving' : '';
+          const note = !going ? '' : car.wrong > 0.8 ? trKey('Wrong way') : car.away ? trKey('Computer is driving') : '';
           if (note !== h.note) {
             h.note = note;
-            if (note) { put(h.noteBox, note); mark(h.noteBox, 'bad', String(note === 'Wrong way')); play(h.noteBox, 'pop'); }
+            if (note) { put(h.noteBox, tr(note)); mark(h.noteBox, 'bad', String(note === 'Wrong way')); play(h.noteBox, 'pop'); }
             style(h.noteBox, 'opacity', note ? '1' : '0');
           }
         }
@@ -299,8 +300,8 @@
         if (e.type === 'boost' && h) { h.boostTier = e.tier || 1; h.boostMost = 0; }
         const t = now(), driving = h && race.phase !== 'grid' && !car.finished;
         // Said softly, and never over something else that is being said.
-        if (e.type === 'overtake' && driving && t > h.overAt && t > h.loud) { h.overAt = t + OVERTAKE_S; say(h, 'Overtake!', 1); }
-        if (e.type === 'slipstream' && driving && t > h.slipAt && !h.until) { h.slipAt = t + SLIP_S; say(h, 'Slipstream!', 0.9); }
+        if (e.type === 'overtake' && driving && t > h.overAt && t > h.loud) { h.overAt = t + OVERTAKE_S; say(h, trKey('Overtake!'), 1); }
+        if (e.type === 'slipstream' && driving && t > h.slipAt && !h.until) { h.slipAt = t + SLIP_S; say(h, trKey('Slipstream!'), 0.9); }
         if (e.type !== 'finish') return;
         if (board) hud.results();                              // somebody else came in: fill in the time
         else if (people.every(c => c.finished)) boardAt = now() + BOARD_S;
@@ -319,7 +320,7 @@
         picture('rc-logo', board, LOGO);
         html('rc-flag', board);
         const table = html('rc-table', board), head = html('rc-line-up rc-head', table);
-        for (const s of ['', '', '', 'Time', 'Best lap', 'Gap']) html('', head, s);
+        for (const s of ['', '', '', tr('Time'), tr('Best lap'), tr('Gap')]) html('', head, s);
         list.forEach((r, i) => {
           const car = r.car || race.cars.find(c => c.id === r.id);
           if (!car) return;
@@ -330,9 +331,9 @@
           const src = photo(car), img = picture('rc-b-car', line, src);
           if (!src) img.style.visibility = 'hidden';
           html('rc-b-name', line, title(car));
-          html('rc-b-time', line, r.time ? clockTime(r.time) : race.over ? 'No time' : 'Driving');
+          html('rc-b-time', line, r.time ? clockTime(r.time) : race.over ? tr('No time') : tr('Driving'));
           html('', line, r.best ? clockTime(r.best) : '-');
-          html('', line, !r.time ? '-' : r.gap > 0 ? `+${r.gap.toFixed(1)}` : 'First');
+          html('', line, !r.time ? '-' : r.gap > 0 ? `+${r.gap.toFixed(1)}` : tr('First##racing'));
           if (isNew) line.animate?.([{ transform: 'translateX(-6%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: 120 + (list.length - i) * 90, easing: 'ease-out', fill: 'backwards' });
         });
         if (isNew) play(board, 'rise');
@@ -352,16 +353,16 @@
     return hud;
   }
 
-  /** The screen while the race is being built. step() only moves the bar forward; the caller lets the browser draw. */
+  /** The screen while the race is being built, with the map's name and the steps in English here. step() only moves the bar forward; the caller lets the browser draw. */
   function loading(box, mapName) {
     const el = html('rc-load', box), middle = html('rc-load-in', el);
     picture('rc-logo', middle, LOGO);
-    html('rc-load-map', middle, mapName || '');
+    html('rc-load-map', middle, tr(mapName || ''));
     const bar = html('rc-load-bar', html('rc-load-track', middle)), text = html('rc-load-text', middle, '');
     let full = 0;
     return {
       step(what, share) {
-        if (what != null) put(text, what);
+        if (what != null) put(text, tr(what));
         if (Number.isFinite(share)) full = Math.max(full, clamp(share));
         style(bar, 'transform', `scaleX(${full.toFixed(3)})`);
       },

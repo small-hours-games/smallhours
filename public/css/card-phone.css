@@ -380,6 +380,8 @@ body:has(.cp-screen.active) .toast-container { top: calc(env(safe-area-inset-top
 }
 .cp-meld-first.tc-meld-set::after { content: 'Set'; background: var(--tc-set); color: #04231a; }
 .cp-meld-first.tc-meld-run::after { content: 'Run'; background: var(--tc-run); color: #2a1a00; }
+:lang(sv) .cp-meld-first.tc-meld-set::after { content: 'Lika'; }
+:lang(sv) .cp-meld-first.tc-meld-run::after { content: 'Följd'; }
 
 /* A card that comes to the board or a hand, and one that turns over. */
 .cp-came { animation: cp-came 0.42s cubic-bezier(0, 0, 0.2, 1) backwards; }

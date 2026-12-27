@@ -4,6 +4,7 @@ import { runInNewContext as run } from 'node:vm';
 
 export function runInNewContext(code, context = {}) {
   context.tr ||= globalThis.tr;
+  context.trKey ||= globalThis.trKey;
   context.SH ||= {};
   context.SH.settings ||= () => ({ language: 'en', simpleTiles: false });
   return run(code, context);

@@ -136,7 +136,15 @@
       ctx.font = '700 58px Fredoka, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('F I N I S H', 256, Y + H / 2 + 2);
+      // Between the two rows of checks. A letter with a ring or dots over it (Å) is taller: then all are smaller.
+      const finish = tr('F I N I S H'), size = ctx.measureText(finish), tall = size.actualBoundingBoxAscent + size.actualBoundingBoxDescent;
+      let y = Y + H / 2 + 2;
+      if (tall > 50) {
+        ctx.font = `700 ${Math.floor(58 * 50 / tall)}px Fredoka, system-ui, sans-serif`;
+        const m = ctx.measureText(finish);
+        y = Y + H / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+      }
+      ctx.fillText(finish, 256, y);
       // Trampoline post: a green panel with arrows up
       ctx.fillStyle = '#0f3d2a'; ctx.fillRect(520, Y, 64, H);
       ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 10; ctx.lineJoin = 'miter';
@@ -344,15 +352,17 @@
     }), 27, 27, -62, 36, -88, 4.7);
 
     // --- Text in the world. One atlas for every sign, count and pop: a change moves a few vertices.
-    const GLYPHS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?/+-.,:\u00d7'", COLS = 12, CELL_W = 80, CELL_H = 104;
+    const GLYPHS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?/+-.,:\u00d7'\u00c5\u00c4\u00d6", COLS = 12, CELL_W = 80, CELL_H = 104;
     const GLYPH_ROWS = Math.ceil(GLYPHS.length / COLS), adv = [];
     const glyphTex = S.canvasTexture(THREE, COLS * CELL_W, GLYPH_ROWS * CELL_H, ctx => {
-      ctx.font = '700 78px Fredoka, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
       for (let i = 0; i < GLYPHS.length; i++) {
-        const x = (i % COLS + 0.5) * CELL_W, y = (Math.floor(i / COLS) + 0.54) * CELL_H;
+        // Å, Ä and Ö (the last three) are taller: a little smaller on the same line, they fit in their cells.
+        const tall = i >= GLYPHS.length - 3;
+        ctx.font = `700 ${tall ? 72 : 78}px Fredoka, system-ui, sans-serif`;
+        const x = (i % COLS + 0.5) * CELL_W, y = (Math.floor(i / COLS) + 0.54) * CELL_H + (tall ? 2.2 : 0);
         // Red is the letter, alpha is letter plus outline.
         ctx.strokeStyle = '#000'; ctx.lineWidth = 13; ctx.strokeText(GLYPHS[i], x, y);
         ctx.fillStyle = '#f00'; ctx.fillText(GLYPHS[i], x, y);
@@ -560,7 +570,7 @@
     }
     /** The winner's name, low in front of the three who stand there. */
     function champion(who, x, y, z) {
-      call('wins!', '#facc15', 60, false, who);
+      call(tr('wins!'), '#facc15', 60, false, who);
       callSize = Math.min(0.62, 6.2 / Math.max(1, lights.width + (plate ? plate.w + PLATE_GAP : 0)));
       calls.position.set(x, y, z);
     }
@@ -620,9 +630,9 @@
       ctx.textBaseline = 'middle';
       font(22);
       ctx.fillStyle = '#9fdcff';
-      ctx.textAlign = 'left'; ctx.fillText('RESULTS', 34, 40);
-      ctx.textAlign = 'right'; ctx.fillText('POINTS', 600, 40); ctx.fillText('GEMS', 700, 40); ctx.fillText('COMBO', 990, 40);
-      ctx.textAlign = 'center'; ctx.fillText('HOURS', 780, 40); ctx.fillText('DOWN', 872, 40);
+      ctx.textAlign = 'left'; ctx.fillText(tr('RESULTS'), 34, 40);
+      ctx.textAlign = 'right'; ctx.fillText(tr('POINTS'), 600, 40); ctx.fillText(tr('GEMS'), 700, 40); ctx.fillText(tr('COMBO'), 990, 40);
+      ctx.textAlign = 'center'; ctx.fillText('HOURS', 780, 40); ctx.fillText(tr('DOWN'), 872, 40);
       const top = 64, rowH = Math.min(84, (H - top - (note ? 58 : 20)) / Math.max(1, n));
       for (let i = 0; i < n; i++) {
         const r = rows[i], y = top + i * rowH, mid = y + rowH / 2;
@@ -880,7 +890,7 @@
         if (kmh === speedKmh && left === speedLeft) return;
         speedKmh = kmh;
         speedLeft = left;
-        speedo.set(`${left} m to go   ${kmh} km/h`, '#9fdcff');
+        speedo.set(tr('{left} m to go   {kmh} km/h', { left, kmh }), '#9fdcff');
       },
       /** share 0..1 of the way to the line. */
       setProgress(share) { if (sign.fill) sign.fill.scale.x = Math.max(0.0001, Math.min(1, share)); },

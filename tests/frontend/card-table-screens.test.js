@@ -2,7 +2,8 @@
 // views. Functions are cut out of player.html / host.html and run with node:vm.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { runInContext, runInNewContext } from 'node:vm';
+import { runInContext } from 'node:vm';
+import { runInNewContext } from './page-context.js';
 import { createTestGame, act, viewFor, isOver } from '../engine/game-harness.js';
 import { getHostView } from '../../src/transport/host-view.js';
 import ginRummy from '../../games/card-gin-rummy/rules.js';

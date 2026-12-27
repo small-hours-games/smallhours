@@ -30,7 +30,7 @@
         if (asked === null) asked = now;           // the car from last time: the first word from the TV may be older than our wish
         if (now - asked < ANSWER_S) return false;
         taken.set(g.car, now);
-        g.note = `${cars.find(c => c.id === g.car).name} is taken`;
+        g.note = tr('{name} is taken', { name: cars.find(c => c.id === g.car).name });
       }
       g.car = id;
       return true;

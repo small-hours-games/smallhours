@@ -10,7 +10,7 @@
       centre: 'dealer',
       places: {
         deck: { size: 92, lay: 'deck', bed: false },
-        dealer: { size: 176, lay: 'row', max: 2.3, label: 'Dealer' },
+        dealer: { size: 176, lay: 'row', max: 2.3 },
       },
     };
     const BJ_GAP = 110;        // ms between two dealt cards
@@ -38,13 +38,13 @@
     /** The words on a hand: its value, and how it went once the dealer is done. */
     function bjTvTag(hand, done) {
       const natural = hand.status === 'blackjack';
-      const total = natural ? 'Blackjack' : hand.soft && hand.total < 21 && hand.status === 'active' ? (hand.total - 10) + ' or ' + tcNum(hand.total) : String(tcNum(hand.total));
-      if (hand.status === 'busted') return { text: total + ' Bust', kind: 'bad' };
+      const total = natural ? 'Blackjack' : hand.soft && hand.total < 21 && hand.status === 'active' ? tr('{a} or {b}', { a: hand.total - 10, b: tcNum(hand.total) }) : String(tcNum(hand.total));
+      if (hand.status === 'busted') return { text: tr('{n} Bust', { n: total }), kind: 'bad' };
       if (!done) return { text: total, kind: natural ? 'good' : '' };
       if (hand.outcome === 'blackjack') return { text: 'Blackjack', kind: 'good' };
-      if (hand.outcome === 'win') return { text: total + ' Wins', kind: 'good' };
-      if (hand.outcome === 'push') return { text: natural ? 'Tie' : total + ' Tie', kind: 'tie' };
-      return { text: total + ' Loses', kind: 'bad' };
+      if (hand.outcome === 'win') return { text: tr('{n} Wins', { n: total }), kind: 'good' };
+      if (hand.outcome === 'push') return { text: natural ? tr('Tie') : tr('{n} Tie', { n: total }), kind: 'tie' };
+      return { text: tr('{n} Loses', { n: total }), kind: 'bad' };
     }
 
     /** stage: 'betting', 'playing', 'dealer' (hands are done, the dealer plays) or 'done' (results). dealt: these cards are about to fly in. */
@@ -53,12 +53,12 @@
       const out = { id, turn: id === turn, value: bjTvMoney(seat.chips), marks: [], groups: [] };
       if (bjTvLeft(msg, id)) {
         out.gone = out.out = true;
-        out.value = 'left the table';
-        out.note = { text: 'Gone', kind: 'calm' };
+        out.value = tr('left the table');
+        out.note = { text: tr('Gone'), kind: 'calm' };
         return out;
       }
-      if (stage === 'betting' && !seat.betPlaced) { out.note = { text: 'Choosing a bet', kind: 'calm' }; return out; }
-      if (stage === 'betting') out.marks.push({ text: 'Bet \u2713', kind: 'good' });
+      if (stage === 'betting' && !seat.betPlaced) { out.note = { text: tr('Choosing a bet'), kind: 'calm' }; return out; }
+      if (stage === 'betting') out.marks.push({ text: tr('Bet ✓'), kind: 'good' });
       // The money of this round is paid out in front of everybody, not before the dealer has played.
       if (stage === 'dealer') out.value = bjTvMoney(tcNum(seat.chips) - bjTvPaid(seat));
       const two = seat.hands.length > 1;
@@ -72,7 +72,7 @@
       });
       const amount = stage === 'done' ? bjTvPaid(seat) : bjTvBet(seat);
       out.groups.push({ id: 'bet', where: 'table', lay: 'chips', size: two ? 24 : (seat.hands[0] || { cards: [] }).cards.length > 3 ? 30 : 38, amount });
-      if (msg.phase === 'settled' && stage === 'done' && (msg.nextReady || {})[id]) out.marks.push({ text: 'Ready \u2713', kind: 'good' });
+      if (msg.phase === 'settled' && stage === 'done' && (msg.nextReady || {})[id]) out.marks.push({ text: tr('Ready ✓'), kind: 'good' });
       return out;
     }
 
@@ -100,7 +100,7 @@
         if (!seat.hands.length && s.groups.h0 && s.groups.h0._bjLabel) bjTvLabel(s.groups.h0, 'bj-tag', '');
         const net = bjTvPaid(seat) - bjTvBet(seat), size = bjTvMoney(Math.abs(stage === 'done' ? net : bjTvBet(seat)));
         const cls = 'bj-bet' + (size.length > 5 ? ' is-long' : '');   // long numbers grow away from the cards
-        if (stage === 'done') bjTvLabel(s.groups.bet, cls, net > 0 ? '+' + size : net < 0 ? '\u2212' + size : 'Back', net > 0 ? 'good' : net < 0 ? 'bad' : '');
+        if (stage === 'done') bjTvLabel(s.groups.bet, cls, net > 0 ? '+' + size : net < 0 ? '\u2212' + size : tr('Back##bet'), net > 0 ? 'good' : net < 0 ? 'bad' : '');
         else bjTvLabel(s.groups.bet, cls, size);
       });
       return made;
@@ -113,7 +113,7 @@
       const made = t.place('dealer', {
         cards, slots: cards.length < 3 ? 2 : 0, lazy: dealt,
         count: open.length ? sum : null,
-        label: natural ? 'Dealer: Blackjack' : 'Dealer',
+        label: natural ? tr('Dealer: Blackjack') : tr('Dealer'),
       });
       bjDealer = made ? made.all : [];
       // A third card makes the others move closer together: they slide, they do not jump.
@@ -125,19 +125,19 @@
       const n = msg.players.filter(id => !bjTvLeft(msg, id));
       if (stage === 'betting') {
         const wait = n.filter(id => !msg.seats[id].betPlaced);
-        t.say('Place your bets');
-        t.rule(wait.length < n.length && wait.length < 3 && wait.length ? 'Waiting for ' + wait.map(bjTvName).join(' and ') : (n.length - wait.length) + ' of ' + n.length + ' have bet');
+        t.say(tr('Place your bets'));
+        t.rule(wait.length < n.length && wait.length < 3 && wait.length ? tr('Waiting for {name}', { name: wait.map(bjTvName).join(' ' + tr('and') + ' ') }) : tr('{n} of {total} have bet', { n: n.length - wait.length, total: n.length }));
       } else if (stage === 'playing') {
         const seat = msg.seats[msg.turn], hand = seat && seat.hands[msg.activeHandIndex];
-        t.say(bjTvName(msg.turn) + '\u2019s turn');
-        t.rule(!hand ? '' : 'Has ' + bjTvTag(hand).text + (seat.hands.length > 1 ? (msg.activeHandIndex ? ', second hand' : ', first hand') : '') + '. One more card, or stop?');
+        t.say(tr('{name}’s turn', { name: bjTvName(msg.turn) }));
+        t.rule(!hand ? '' : tr(seat.hands.length < 2 ? 'Has {n}. One more card, or stop?' : msg.activeHandIndex ? 'Has {n}, second hand. One more card, or stop?' : 'Has {n}, first hand. One more card, or stop?', { n: bjTvTag(hand).text }));
       } else if (stage === 'dealer') {
-        t.say('Dealer\u2019s turn');
+        t.say(tr('Dealer’s turn'));
         t.rule('');
       } else {
         const d = msg.dealer || {};
-        t.say(d.isBusted ? 'Dealer is over 21!' : d.isBlackjack ? 'Dealer has Blackjack' : 'Dealer has ' + tcNum(d.total));
-        t.rule(msg.phase === 'settled' ? tcNum(msg.nextReadyCount) + ' of ' + tcNum(msg.nextReadyTotal) + ' ready for the next round' : '');
+        t.say(d.isBusted ? tr('Dealer is over 21!') : tr('Dealer has {n}', { n: d.isBlackjack ? 'Blackjack' : tcNum(d.total) }));
+        t.rule(msg.phase === 'settled' ? tr('{n} of {total} ready for the next round', { n: tcNum(msg.nextReadyCount), total: tcNum(msg.nextReadyTotal) }) : '');
       }
     }
 
@@ -150,10 +150,10 @@
       t.timer(null);
       t.finish({
         id: msg.winner,
-        title: !msg.winner ? 'Game over' : bjTvName(msg.winner) + (alone ? ' ends with ' + bjTvMoney(chips(msg.winner)) : ' wins!'),
-        note: msg.winner && same ? 'With the same chips the first seat wins' : '',
-        places: (alone || !msg.winner ? [] : [{ id: msg.winner, label: bjTvMoney(chips(msg.winner)) + ' chips' }])
-          .concat(order.map(id => ({ id, label: SH.cardTableNth(place[id]) + ' \u00b7 ' + bjTvMoney(chips(id)) })), gone.map(id => ({ id, label: 'left' }))),
+        title: !msg.winner ? tr('Game over') : tr(alone ? '{name} ends with {n}' : '{name} wins!', { name: bjTvName(msg.winner), n: bjTvMoney(chips(msg.winner)) }),
+        note: msg.winner && same ? tr('With the same chips the first seat wins') : '',
+        places: (alone || !msg.winner ? [] : [{ id: msg.winner, label: tr('{n} chips', { n: bjTvMoney(chips(msg.winner)) }) }])
+          .concat(order.map(id => ({ id, label: SH.cardTableNth(place[id]) + ' \u00b7 ' + bjTvMoney(chips(id)) })), gone.map(id => ({ id, label: tr('left') }))),
       });
     }
 
@@ -261,7 +261,7 @@
       const was = {};
       if (prev && !dealt) msg.players.forEach(id => { was[id] = bjTvRects(t, id); });
       const moving = dealt || settling || (!!prev && msg.phase === 'playing');
-      t.place('deck', { cards: 6, label: 'Round ' + tcNum(msg.round) + ' of ' + tcNum(msg.maxRounds) });
+      t.place('deck', { cards: 6, label: tr('Round {n} of {total}', { n: tcNum(msg.round), total: tcNum(msg.maxRounds) }) });
       // The dealer first: a new table draws its cards one at a time, in this order.
       const hidden = settling || (msg.dealer && msg.dealer.hiddenHole);
       const dealerMade = bjTvDealer(t, hidden ? [dealer[0], null] : dealer, false, null, dealt);
@@ -283,7 +283,7 @@
           t.turn(msg.turn);
         } else t.turn(null);
       };
-      if (dealt && at) { t.say('Good luck!'); t.rule(''); }
+      if (dealt && at) { t.say(tr('Good luck!')); t.rule(''); }
       if (at) t.due(at, words); else words();
 
       if (!settling) {
@@ -335,7 +335,7 @@
       scoreboard(msg, { names }) {
         const seats = msg.seats || {};
         return {
-          roundLabel: 'Round ' + (msg.round || 1) + '/' + (msg.maxRounds || 5),
+          roundLabel: tr('Round {n}', { n: (msg.round || 1) + '/' + (msg.maxRounds || 5) }),
           entries: Object.keys(seats).sort((a, b) => seats[b].chips - seats[a].chips).map((id, i) => ({
             id,
             name: names[id] || id,

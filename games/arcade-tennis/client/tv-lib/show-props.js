@@ -79,8 +79,8 @@
       plate(x, 768, 192, 56);
       x.fillStyle = YELLOW;
       for (const k of [0, 1]) { x.beginPath(); x.moveTo(102 + k * 52, 50); x.lineTo(102 + k * 52, 142); x.lineTo(48 + k * 52, 96); x.fill(); }
-      x.fillStyle = WHITE; x.font = font(700, 82); x.fillText('Replay', 196, 68);
-      x.fillStyle = PALE; x.font = font(600, 56); x.fillText('Swing to skip it', 196, 140);
+      x.fillStyle = WHITE; x.font = font(700, 82); x.fillText(tr('Replay'), 196, 68);
+      x.fillStyle = PALE; x.font = font(600, 56); x.fillText(tr('Swing to skip it'), 196, 140);
       sign.map.needsUpdate = true;
     }
 
@@ -124,7 +124,7 @@
         x.fillStyle = WHITE; x.font = font(700, 138);
         [0, 1].forEach(i => x.fillText(String(words.games[i]), mid + (i ? 86 : -86), y + 8));
         x.fillStyle = EDGE; x.beginPath(); x.roundRect(mid - 20, y - 6, 40, 12, 6); x.fill();
-      } else { x.fillStyle = PALE; x.font = font(600, 60); x.fillText('vs', mid, y + 2); }
+      } else { x.fillStyle = PALE; x.font = font(600, 60); x.fillText(tr('vs'), mid, y + 2); }
       card.map.needsUpdate = true;
     }
     paintSign();

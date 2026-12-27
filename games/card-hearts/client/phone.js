@@ -4,7 +4,7 @@
 
     const htEl = id => document.getElementById(id);
     const HT_TAP_FLICK = { vx: 0, vy: -2.4 };   // the button throws like a gentle flick
-    const HT_TEAM = ['Yellow', 'Blue'];
+    const HT_TEAM = [trKey('Yellow##team'), trKey('Blue##team')];   // tr() where it is shown
     const htLock = tcMoveLock(() => htRedraw());
 
     function htSend(action) {
@@ -13,8 +13,8 @@
       htLock.sent();
     }
     function htMe(msg) { return (msg.players || []).find(p => p.playerId === state.playerId); }
-    function htWho(id, msg) { return id === state.playerId ? 'You' : tcName(id, msg); }
-    function htBad(n) { return n + (n === 1 ? ' bad point' : ' bad points'); }
+    function htWho(id, msg) { return id === state.playerId ? tr('You') : tcName(id, msg); }
+    function htBad(n) { return tr(n === 1 ? '{n} bad point' : '{n} bad points', { n }); }
     function htPassing(msg) { return msg.phase === 'pass' && !(msg.myPassed || []).length; }
 
     /** Status band: what I have to do, in words. Pure, for tests. */
@@ -22,52 +22,52 @@
       const me = htMe(msg);
       if (msg.phase === 'finished') {
         const won = me && me.team === msg.winningTeam;
-        return { text: !me ? 'Game over' : won ? '\u{1F3C6} Your team won' : 'Your team lost', mode: won ? 'act' : '' };
+        return { text: !me ? tr('Game over') : won ? '\u{1F3C6} ' + tr('Your team won') : tr('Your team lost'), mode: won ? 'act' : '' };
       }
-      if (msg.phase === 'scoring') return { text: 'Deal ' + tcNum(msg.dealNumber) + ' is over', meta: 'Playing to ' + tcNum(msg.target) };
+      if (msg.phase === 'scoring') return { text: tr('Deal {n} is over', { n: tcNum(msg.dealNumber) }), meta: tr('Playing to {n}', { n: tcNum(msg.target) }) };
       if (msg.phase === 'pass') {
-        return htPassing(msg) && me ? { text: 'Pass 3 cards', meta: 'to ' + tcName(msg.myPassTarget, msg), mode: 'turn' } : { text: 'Waiting for the others' };
+        return htPassing(msg) && me ? { text: tr('Pass 3 cards'), meta: tr('to {name}', { name: tcName(msg.myPassTarget, msg) }), mode: 'turn' } : { text: tr('Waiting for the others') };
       }
-      if (!msg.isMyTurn) return { text: tcName(msg.currentPlayer, msg) + "'s turn" };
-      return { text: 'Your turn', meta: (msg.trick || []).length ? '' : 'You lead', mode: 'turn' };
+      if (!msg.isMyTurn) return { text: tr("{name}'s turn", { name: tcName(msg.currentPlayer, msg) }) };
+      return { text: tr('Your turn'), meta: (msg.trick || []).length ? '' : tr('You lead'), mode: 'turn' };
     }
 
     /** The main button. picked: ids of the picked cards. Pure, for tests. */
     function htCtaState(msg, picked) {
-      if (msg.phase === 'finished') return { label: 'Back to lobby', action: 'toLobby' };
-      if (msg.phase === 'scoring') return { label: 'Next deal', action: 'nextDeal' };
+      if (msg.phase === 'finished') return { label: tr('Back to lobby'), action: 'toLobby' };
+      if (msg.phase === 'scoring') return { label: tr('Next deal'), action: 'nextDeal' };
       if (msg.phase === 'pass') {
-        if (!htPassing(msg)) return { label: 'Waiting for the others…', disabled: true };
+        if (!htPassing(msg)) return { label: tr('Waiting for the others…'), disabled: true };
         const left = 3 - picked.length;
-        if (left > 0) return { label: 'Pick ' + left + (left < 3 ? ' more' : ' cards') + ' for ' + tcName(msg.myPassTarget, msg), disabled: true };
-        return { label: 'Pass 3 cards to ' + tcName(msg.myPassTarget, msg), action: 'pass' };
+        if (left > 0) return { label: tr(left < 3 ? 'Pick {n} more for {name}' : 'Pick {n} cards for {name}', { n: left, name: tcName(msg.myPassTarget, msg) }), disabled: true };
+        return { label: tr('Pass 3 cards to {name}', { name: tcName(msg.myPassTarget, msg) }), action: 'pass' };
       }
-      if (!msg.isMyTurn) return { label: 'Waiting for ' + tcName(msg.currentPlayer, msg) + '…', disabled: true };
+      if (!msg.isMyTurn) return { label: tr('Waiting for {name}…', { name: tcName(msg.currentPlayer, msg) }), disabled: true };
       const legal = msg.myPlayable || [];
       const id = legal.includes(picked[0]) ? picked[0] : legal.length === 1 ? legal[0] : null;
       const card = id && (msg.myHand || []).find(c => c.id === id);
-      return card ? { label: 'Play ' + tcCardShort(card), verb: 'Play', card, action: 'play' } : { label: 'Pick a card to play', disabled: true };
+      return card ? { label: tr('Play {card}', { card: tcCardShort(card) }), verb: tr('Play##card'), card, action: 'play' } : { label: tr('Pick a card to play'), disabled: true };
     }
 
     /** Why a card cannot be played now. Pure, for tests. */
     function htRefusal(msg) {
       const led = (msg.trick || [])[0];
-      if (!led) return msg.trickNumber === 1 ? 'The 2♣ starts' : 'Hearts are not broken yet: lead another suit';
-      if ((msg.myHand || []).some(c => c.suit === led.card.suit)) return 'Follow suit: play a ' + { h: 'heart', d: 'diamond', c: 'club', s: 'spade' }[led.card.suit];
-      return 'No bad points in the first trick';
+      if (!led) return msg.trickNumber === 1 ? tr('The 2♣ starts') : tr('Hearts are not broken yet: lead another suit');
+      if ((msg.myHand || []).some(c => c.suit === led.card.suit)) return { h: tr('Follow suit: play a heart'), d: tr('Follow suit: play a diamond'), c: tr('Follow suit: play a club'), s: tr('Follow suit: play a spade') }[led.card.suit];
+      return tr('No bad points in the first trick');
     }
 
     function htRuleText(msg) {
-      if (msg.phase === 'pass') return 'High spades and high hearts are good to lose';
+      if (msg.phase === 'pass') return tr('High spades and high hearts are good to lose');
       if (msg.phase === 'scoring') {
         const r = msg.result || { points: [0, 0] };
-        return r.moon ? htWho(r.moon, msg) + ' shot the moon!' : 'Yellow +' + r.points[0] + ' · Blue +' + r.points[1];
+        return r.moon ? tr('{name} shot the moon!', { name: htWho(r.moon, msg) }) : tr('Yellow +{a} · Blue +{b}', { a: r.points[0], b: r.points[1] });
       }
       if (msg.phase !== 'play') return '';
       const last = msg.lastTrick;
-      if (!(msg.trick || []).length && last) return htWho(last.winner, msg) + ' took ' + (last.points ? htBad(last.points) : 'the trick') + (msg.isMyTurn ? ': lead a card' : '');
-      if (msg.isMyTurn && (msg.myPlayable || []).length === 1) return 'Only one card can be played';
-      return msg.heartsBroken ? 'Hearts are broken' : 'Hearts cannot be led yet';
+      if (!(msg.trick || []).length && last) return (last.points ? tr('{name} took {points}', { name: htWho(last.winner, msg), points: htBad(last.points) }) : tr('{name} took the trick', { name: htWho(last.winner, msg) })) + (msg.isMyTurn ? tr(': lead a card') : '');
+      if (msg.isMyTurn && (msg.myPlayable || []).length === 1) return tr('Only one card can be played');
+      return msg.heartsBroken ? tr('Hearts are broken') : tr('Hearts cannot be led yet');
     }
 
     /** Both teams, the winners first. Pure, for tests. */
@@ -79,7 +79,7 @@
         name: tcAvatar(p.playerId) + htWho(p.playerId, msg),
         note: htBad(tcNum(msg.totals[p.team])) + (points(p.playerId) ? ' · +' + points(p.playerId) : ''),
       }));
-      return { title: me && me.team === won ? 'Your team wins!' : HT_TEAM[won] + ' team wins!', rows };
+      return { title: me && me.team === won ? tr('Your team wins!') : won ? tr('Blue team wins!') : tr('Yellow team wins!'), rows };
     }
 
     function htRenderTable(msg) {
@@ -96,7 +96,7 @@
         return {
           name: tcName(p.playerId, msg), avatar: tcAvatar(p.playerId), value: msg.phase === 'pass' ? (p.passed ? '✓' : '…') : tcNum(p.taken),
           turn: msg.currentPlayer === p.playerId, chips: play ? [play.card] : [],
-          tag: play ? '' : msg.queenTakenBy === p.playerId ? 'Took Q♠' : me && p.team === me.team ? 'Partner' : HT_TEAM[p.team],
+          tag: play ? '' : msg.queenTakenBy === p.playerId ? tr('Took Q♠') : me && p.team === me.team ? tr('Partner') : tr(HT_TEAM[p.team]),
         };
       }));
       // Between two tricks the last one stays, darker once a new card is asked for.
@@ -105,7 +105,7 @@
       board.classList.toggle('ht-old', !trick.length && !!msg.lastTrick && !!msg.isMyTurn);
       const rule = htRuleText(msg);
       if (htEl('htRule').textContent !== rule) { htEl('htRule').textContent = rule; htEl('htRule').classList.remove('cp-nudge'); }
-      htEl('htScore').innerHTML = me ? 'We · They<b>' + tcNum(msg.totals[me.team]) + ' · ' + tcNum(msg.totals[1 - me.team]) + '</b>' : '';
+      htEl('htScore').innerHTML = me ? tr('We · They') + '<b>' + tcNum(msg.totals[me.team]) + ' · ' + tcNum(msg.totals[1 - me.team]) + '</b>' : '';
     }
 
     function renderHeartsState(msg) {
@@ -125,8 +125,8 @@
       tcPhoneStatus(section, htEl('htStatus'), htStatusText(msg));
       tcBuzz('htWasTurn', !watching && (myTurn || passing));
       htRenderTable(msg);
-      tcPhoneTools({ sort: 'htSortBtn', layout: 'htLayoutBtn', colours: 'htColoursBtn' }, state.htSortMode === 'custom' ? 'Mine' : state.htSortMode === 'rank' ? 'Rank' : 'Suit');
-      tcSetCta('htCta', watching ? { label: TC_WATCHING, disabled: true } : htCtaState(msg, state.htPicked));
+      tcPhoneTools({ sort: 'htSortBtn', layout: 'htLayoutBtn', colours: 'htColoursBtn' }, state.htSortMode === 'custom' ? tr('Mine') : state.htSortMode === 'rank' ? tr('Rank') : tr('Suit'));
+      tcSetCta('htCta', watching ? { label: tr(TC_WATCHING), disabled: true } : htCtaState(msg, state.htPicked));
       tcPhoneFit(section);
 
       const ordered = orderHand(hand, state.htSortMode, state.htOrder);
@@ -161,8 +161,8 @@
         return;
       }
       if (prev.lastEvent && prev.lastEvent.seq === ev.seq) return;
-      if (msg.result && msg.result.moon) tcPhoneCall(table, htWho(msg.result.moon, msg) + ' shot the moon!', 'good');
-      else if (ev.kind === 'trick' && ev.points > 12) tcPhoneCall(table, htWho(ev.winner, msg) + ' took the queen!', ev.winner === state.playerId ? 'bad' : '');
+      if (msg.result && msg.result.moon) tcPhoneCall(table, tr('{name} shot the moon!', { name: htWho(msg.result.moon, msg) }), 'good');
+      else if (ev.kind === 'trick' && ev.points > 12) tcPhoneCall(table, tr('{name} took the queen!', { name: htWho(ev.winner, msg) }), ev.winner === state.playerId ? 'bad' : '');
     }
 
     function htNudge(msg, id) {
@@ -235,8 +235,8 @@
       const target = config.target === 100 ? 100 : 50;
       const button = (n, word) => '<button onclick="setGameOption({ target: ' + n + ' })" aria-pressed="' + (target === n) + '" class="p-2.5 min-h-[44px] rounded-xl border-2 text-xs font-extrabold transition ' +
         (target === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700') + '">' + word + '</button>';
-      return '<div class="grid grid-cols-2 gap-2">' + button(50, 'Short: to 50') + button(100, 'Full: to 100') + '</div>' +
-        '<p class="mt-2 text-xs font-semibold">Teams: the 1st and 3rd to join against the 2nd and 4th.</p>';
+      return '<div class="grid grid-cols-2 gap-2">' + button(50, tr('Short: to 50')) + button(100, tr('Full: to 100')) + '</div>' +
+        '<p class="mt-2 text-xs font-semibold">' + tr('Teams: the 1st and 3rd to join against the 2nd and 4th.') + '</p>';
     }
 
     SH.registerGame('hearts', {

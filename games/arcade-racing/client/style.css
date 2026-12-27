@@ -23,6 +23,7 @@
 #rcPlace { color: #facc15; }
 .rc-standing span:not(:empty)::before { margin-right: 5px; font-size: 14px; color: #b9c5e2; vertical-align: 3px; }
 #rcPlace::before { content: 'Place'; } #rcLap::before { content: 'Lap'; }
+:lang(sv) #rcPlace::before { content: 'Plats'; } :lang(sv) #rcLap::before { content: 'Varv'; }
 .rc-dial { --p: 0%; position: relative; flex: none; width: min(48vmin, 28vmax); width: min(100cqh - 150px, 31cqw, 60cqh); aspect-ratio: 1; padding: min(4vmin, 2.4vmax); border-radius: 50%; margin-top: -10px; }
 .rc-lights { position: absolute; inset: 0; }
 .rc-lights svg, .rc-wheel svg { display: block; width: 100%; height: 100%; }

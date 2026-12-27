@@ -83,7 +83,7 @@
       const plan = tcHandPlan(2, el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), el.clientHeight, { fan: false, max: 175, maxRows: 1 });
       const html = renderHandRack(hole, {
         plan,
-        emptyText: (msg.surrendered || {})[state.playerId] ? 'You left the table' : 'You are out of chips. Enjoy the show!',
+        emptyText: (msg.surrendered || {})[state.playerId] ? tr('You left the table') : tr('You are out of chips. Enjoy the show!'),
         cardOpts: c => ({
           facedown: hidden,
           dim: !!(msg.folded || {})[state.playerId] || (!hidden && !!best && mine && !best.includes(c.id)),
@@ -94,8 +94,8 @@
       if (el._thHtml !== html) { el._thHtml = html; el.innerHTML = html; }
       el.classList.toggle('th-hidden', state.thHideCards);
       thEl('thPeekBtn').hidden = !hole.length;
-      thEl('thPeekBtn').textContent = state.thHideCards ? 'Show' : 'Hide';
-      thEl('thPeekBtn').setAttribute('aria-label', state.thHideCards ? 'Show my cards' : 'Hide my cards');
+      thEl('thPeekBtn').textContent = state.thHideCards ? tr('Show') : tr('Hide');
+      thEl('thPeekBtn').setAttribute('aria-label', state.thHideCards ? tr('Show my cards') : tr('Hide my cards'));
     }
 
     /* ---------- Raising ---------- */
@@ -112,12 +112,12 @@
     function thPresets(msg) {
       const min = msg.myMinRaiseTo;
       const all = msg.myMaxBetTo;
-      const list = [{ label: 'Min', to: min }];
+      const list = [{ label: tr('Min'), to: min }];
       const half = thClampRaise((msg.pot || 0) * 0.5 + msg.currentBet, msg);
       const pot = thClampRaise((msg.pot || 0) + msg.currentBet, msg);
-      if (half > min && half < all) list.push({ label: '\u00bd pot', to: half });
-      if (pot > half && pot < all) list.push({ label: 'Pot', to: pot });
-      if (all > min) list.push({ label: 'All in', to: all });
+      if (half > min && half < all) list.push({ label: tr('½ pot'), to: half });
+      if (pot > half && pot < all) list.push({ label: tr('Pot'), to: pot });
+      if (all > min) list.push({ label: tr('All in'), to: all });
       return list;
     }
 
@@ -140,11 +140,11 @@
 
     /* ---------- What the buttons say. Pure, for tests ---------- */
     function thRaiseLabel(msg) {
-      const verb = tcNum(msg.currentBet) ? 'Raise' : 'Bet';
-      if (!state.thRaising) return verb;
+      const raises = !!tcNum(msg.currentBet);
+      if (!state.thRaising) return raises ? tr('Raise') : tr('Bet##do');
       const to = tcNum(state.thRaiseTo);
-      if (to >= tcNum(msg.myMaxBetTo)) return state.thConfirmAction === 'allin' ? 'Tap again: all in ' + to : 'All in ' + to;
-      return verb + (tcNum(msg.currentBet) ? ' to ' : ' ') + to;
+      if (to >= tcNum(msg.myMaxBetTo)) return state.thConfirmAction === 'allin' ? tr('Tap again: all in {n}', { n: to }) : tr('All in {n}', { n: to });
+      return tr(raises ? 'Raise to {n}' : 'Bet {n}##do', { n: to });
     }
 
     /** Nobody left to play against, or the last hand: the next tap shows the ending. */
@@ -154,22 +154,22 @@
     }
 
     function thCtaState(msg) {
-      if (msg.phase === 'finished') return { label: 'Back to lobby', action: 'toLobby' };
+      if (msg.phase === 'finished') return { label: tr('Back to lobby'), action: 'toLobby' };
       if (msg.phase === 'showdown') {
-        if (thWaiting()) return { label: 'Look at the TV', disabled: true };
+        if (thWaiting()) return { label: tr('Look at the TV'), disabled: true };
         const total = tcNum(msg.nextReadyTotal);
-        const count = tcNum(msg.nextReadyCount) + ' of ' + total;
+        const count = tr('{n} of {total}', { n: tcNum(msg.nextReadyCount), total });
         const plays = (msg.activePlayers || []).includes(state.playerId) && !(msg.surrendered || {})[state.playerId];
-        const next = thLastHand(msg) ? 'See who won' : 'Next hand';
-        if (total && !plays) return { label: next === 'Next hand' ? 'Next hand soon' : 'The end comes soon', disabled: true };
-        if ((msg.nextReady || {})[state.playerId]) return { label: 'Ready \u2713 ' + count + ' \u00b7 Tap to undo', action: 'readyNextHand', quiet: true };
-        return { label: total > 1 ? next + ' (' + count + ' ready)' : next, action: 'readyNextHand' };
+        const ends = thLastHand(msg), next = ends ? tr('See who won') : tr('Next hand');
+        if (total && !plays) return { label: ends ? tr('The end comes soon') : tr('Next hand soon'), disabled: true };
+        if ((msg.nextReady || {})[state.playerId]) return { label: tr('Ready ✓ {count} · Tap to undo', { count }), action: 'readyNextHand', quiet: true };
+        return { label: total > 1 ? next + ' (' + tr('{count} ready', { count }) + ')' : next, action: 'readyNextHand' };
       }
-      if (!msg.isMyTurn) return { label: msg.turn ? 'Waiting for ' + tcName(msg.turn, msg) + '\u2026' : 'Wait\u2026', disabled: true };
-      if (msg.myCanCheck) return { label: 'Check', action: 'check' };
+      if (!msg.isMyTurn) return { label: msg.turn ? tr('Waiting for {name}…', { name: tcName(msg.turn, msg) }) : tr('Wait…'), disabled: true };
+      if (msg.myCanCheck) return { label: tr('Check'), action: 'check' };
       const chips = tcNum((msg.chips || {})[state.playerId]);
       const call = Math.min(tcNum(msg.myToCall), chips);
-      return { label: 'Call ' + call + (call === chips ? ' \u00b7 all in' : ''), action: 'call' };
+      return { label: tr('Call {n}', { n: call }) + (call === chips ? ' \u00b7 ' + tr('all in') : ''), action: 'call' };
     }
 
     function thCtaAction() {
@@ -194,7 +194,7 @@
       if (state.thRaising) {
         tcPhoneBet(thEl('thBet'), {
           value: state.thRaiseTo, min: msg.myMinRaiseTo, max: msg.myMaxBetTo, step: 20, notch: 10, slider: true,
-          label: tcNum(msg.currentBet) ? 'Raise to' : 'Your bet', chips: thPresets(msg),
+          label: tcNum(msg.currentBet) ? tr('Raise to') : tr('Your bet'), chips: thPresets(msg),
           onChange(v) {
             thClearConfirm();
             state.thRaiseTo = thClampRaise(v, state.thLastMsg);
@@ -209,9 +209,9 @@
       raise.classList.toggle('th-open', state.thRaising);
       raise.classList.toggle('th-sure', state.thConfirmAction === 'allin');
       const sure = state.thConfirmAction === 'fold';
-      tcPhoneSecond('thFoldBtn', betting && !watching ? { label: sure ? 'Tap again to fold' : 'Fold', kind: 'warn', disabled: !msg.isMyTurn || locked } : null);
+      tcPhoneSecond('thFoldBtn', betting && !watching ? { label: sure ? tr('Tap again to fold') : tr('Fold'), kind: 'warn', disabled: !msg.isMyTurn || locked } : null);
       thEl('thFoldBtn').classList.toggle('th-sure', sure);
-      const cta = watching && msg.phase !== 'finished' ? { label: TC_WATCHING, disabled: true } : thCtaState(msg);
+      const cta = watching && msg.phase !== 'finished' ? { label: tr(TC_WATCHING), disabled: true } : thCtaState(msg);
       tcMoment(thEl('holdemSection'), [msg.handNumber, msg.phase, msg.turn, msg.currentBet, !!(msg.nextReady || {})[state.playerId]].join(), !!msg.isMyTurn || !betting);
       tcSetCta('thCta', locked ? { label: cta.label, disabled: true } : cta);
     }
@@ -238,23 +238,23 @@
       return won;
     }
 
-    function thWho(id, msg) { return id === state.playerId ? 'You' : tcName(id, msg); }
+    function thWho(id, msg) { return id === state.playerId ? tr('You') : tcName(id, msg); }
 
     function thStatusOf(msg) {
-      const meta = 'Hand ' + tcNum(msg.handNumber) + ' of ' + tcNum(msg.maxHands);
+      const meta = tr('Hand {n} of {total}', { n: tcNum(msg.handNumber), total: tcNum(msg.maxHands) });
       const me = state.playerId;
       if (msg.phase === 'finished') return tcPhoneEndStatus(thEndRows(msg));
       if (msg.phase === 'showdown') {
-        if (thWaiting()) return { text: 'Cards on the table', meta };
+        if (thWaiting()) return { text: tr('Cards on the table'), meta };
         const won = thWonBy(msg.showdown);
-        if (won[me]) return { text: '\u{1F3C6} You win ' + won[me], meta, mode: 'act' };
+        if (won[me]) return { text: '\u{1F3C6} ' + tr('You win {n}', { n: won[me] }), meta, mode: 'act' };
         const ids = Object.keys(won).sort((a, b) => won[b] - won[a]);
-        return { text: ids.length === 1 ? tcName(ids[0], msg) + ' wins' + (tcName(ids[0], msg).length < 13 ? ' ' + won[ids[0]] : '') : ids.length ? ids.length + ' winners' : 'The chips go back', meta };
+        return { text: ids.length === 1 ? tr('{name} wins', { name: tcName(ids[0], msg) }) + (tcName(ids[0], msg).length < 13 ? ' ' + won[ids[0]] : '') : ids.length ? tr('{n} winners', { n: ids.length }) : tr('The chips go back'), meta };
       }
-      if (msg.isMyTurn) return { text: 'Your turn', meta, mode: 'turn' };
-      if ((msg.folded || {})[me]) return { text: 'You folded', meta };
-      if ((msg.allIn || {})[me]) return { text: 'You are all in', meta };
-      return { text: tcName(msg.turn, msg) + "'s turn", meta };
+      if (msg.isMyTurn) return { text: tr('Your turn'), meta, mode: 'turn' };
+      if ((msg.folded || {})[me]) return { text: tr('You folded'), meta };
+      if ((msg.allIn || {})[me]) return { text: tr('You are all in'), meta };
+      return { text: tr("{name}'s turn", { name: tcName(msg.turn, msg) }), meta };
     }
 
     /** One line on the table: what the last one did, or how the hand was won. What it costs me stands on the button. */
@@ -263,34 +263,34 @@
       const me = state.playerId;
       if (msg.phase === 'finished') return '';
       if (msg.phase === 'showdown') {
-        if (thWaiting()) return 'Who has the best five cards?';
-        if (show.reason === 'fold') return 'Everybody else folded';
+        if (thWaiting()) return tr('Who has the best five cards?');
+        if (show.reason === 'fold') return tr('Everybody else folded');
         const won = thWonBy(show);
         const words = show.handWords || {};
         const lines = Object.keys(won).map(id => (Object.keys(won).length > 1 ? thWho(id, msg) + ' +' + won[id] + ': ' : '') + (words[id] || ''));
-        if (words[me] && !won[me]) lines.push('You: ' + words[me] + (Object.keys(won).some(id => words[id] === words[me]) ? ', but lower cards' : ''));
+        if (words[me] && !won[me]) lines.push(tr('You') + ': ' + words[me] + (Object.keys(won).some(id => words[id] === words[me]) ? tr(', but lower cards') : ''));
         return lines.join('\n');
       }
       // Never empty: the shared cards would change size with it.
       const last = msg.lastAction || {};
-      const did = { fold: 'folded', check: 'checked', call: 'called ' + tcNum(last.amount), raise: 'raised to ' + tcNum(last.amount), 'all-in': 'went all in' }[last.type];
-      return did ? thWho(last.playerId, msg) + ' ' + did : msg.phase === 'preflop' ? 'The first bets are in' : 'No bet yet';
+      const did = { fold: trKey('{name} folded'), check: trKey('{name} checked'), call: trKey('{name} called {n}'), raise: trKey('{name} raised to {n}'), 'all-in': trKey('{name} went all in') }[last.type];
+      return did ? tr(did, { name: thWho(last.playerId, msg), n: tcNum(last.amount) }) : msg.phase === 'preflop' ? tr('The first bets are in') : tr('No bet yet');
     }
 
     /** What stands under a name: the last word of this round, or the hand at the end. */
     function thTagOf(id, msg, won) {
-      if ((msg.surrendered || {})[id]) return 'Left';
-      if (!(msg.activePlayers || []).includes(id)) return 'Out';
-      if ((msg.folded || {})[id]) return 'Folded';
+      if ((msg.surrendered || {})[id]) return tr('Left##table');
+      if (!(msg.activePlayers || []).includes(id)) return tr('Out##chips');
+      if ((msg.folded || {})[id]) return tr('Folded');
       if (won[id]) return '+' + won[id];
       if (msg.phase === 'showdown') return '';
-      if ((msg.allIn || {})[id]) return 'All in';
+      if ((msg.allIn || {})[id]) return tr('All in');
       const bet = tcNum((msg.streetBets || {})[id]);
       const last = msg.lastAction && msg.lastAction.playerId === id ? msg.lastAction.type : '';
-      if (last === 'check') return 'Check';
+      if (last === 'check') return tr('Check');
       if (!bet) return '';
-      if (last) return (last === 'raise' ? 'Raise ' : 'Call ') + bet;
-      return (msg.phase === 'preflop' && bet <= 20 && id === msg.sbId ? 'Small ' : msg.phase === 'preflop' && bet <= 20 && id === msg.bbId ? 'Big ' : '') + bet;
+      if (last) return tr(last === 'raise' ? 'Raise {n}' : 'Call {n}', { n: bet });
+      return msg.phase === 'preflop' && bet <= 20 && id === msg.sbId ? tr('Small {n}', { n: bet }) : msg.phase === 'preflop' && bet <= 20 && id === msg.bbId ? tr('Big {n}', { n: bet }) : String(bet);
     }
 
     /** Chips as they were before the pot was paid out, while the TV has not told it. */
@@ -311,8 +311,8 @@
         tag: thTagOf(id, msg, won), chips: open[id] || [], ranksOnly: msg.players.length > 5,   // no room for the suits
       })));
       const pots = msg.phase === 'showdown' ? [msg.pot] : msg.pots || [msg.pot];
-      thEl('thPot').innerHTML = (pots.length > 1 ? 'Main pot' : 'Pot') + ' <b>' + tcNum(pots[0]) + '</b>' +
-        (pots.length > 1 ? ' Side <b>' + pots.slice(1).reduce((sum, p) => sum + tcNum(p), 0) + '</b>' : '');
+      thEl('thPot').innerHTML = (pots.length > 1 ? tr('Main pot') : tr('Pot')) + ' <b>' + tcNum(pots[0]) + '</b>' +
+        (pots.length > 1 ? ' ' + tr('Side##pot') + ' <b>' + pots.slice(1).reduce((sum, p) => sum + tcNum(p), 0) + '</b>' : '');
       const board = thEl('thBoard');
       const cards = (msg.board || []).slice(0, thWaiting() && !show ? state.thHad : 5);
       tcPhoneBoard(board, cards, { slots: 5 });
@@ -332,11 +332,11 @@
       const order = Object.keys(chips).sort((a, b) => (b === msg.winner) - (a === msg.winner) || left(a) - left(b) || (b === msg.surrenderedBy) - (a === msg.surrenderedBy) || chips[b] - chips[a]);
       // The same number of chips is the same place.
       const place = id => (id === msg.winner ? 1 : 1 + order.findIndex((o, at) => at > 0 && chips[o] === chips[id]));
-      return order.map(id => ({ place: place(id), left: left(id), name: tcAvatar(id) + thWho(id, msg), note: tcNum(chips[id]) + ' chips', me: id === state.playerId }));
+      return order.map(id => ({ place: place(id), left: left(id), name: tcAvatar(id) + thWho(id, msg), note: tr('{n} chips', { n: tcNum(chips[id]) }), me: id === state.playerId }));
     }
     function thRenderEnd(msg) {
       tcPhoneEnd(thEl('thEnd'), {
-        title: msg.winner === state.playerId ? 'You win!' : msg.winner ? tcName(msg.winner, msg) + ' wins!' : 'Game over',
+        title: msg.winner === state.playerId ? tr('You win!') : msg.winner ? tr('{name} wins!', { name: tcName(msg.winner, msg) }) : tr('Game over'),
         avatar: tcAvatar(msg.winner),
         rows: thEndRows(msg),
       });
@@ -377,11 +377,11 @@
       ['thPot', 'thBoard'].forEach(id => { thEl(id).hidden = over; });
       thEl('thEnd').hidden = !over;
       if (over) thRenderEnd(msg); else thRenderTable(msg);
-      const role = msg.dealerId === me ? 'you deal' : msg.sbId === me ? 'small blind' : msg.bbId === me ? 'big blind' : '';
+      const role = msg.dealerId === me ? tr('you deal') : msg.sbId === me ? tr('small blind') : msg.bbId === me ? tr('big blind') : '';
       const mine = tcNum((msg.streetBets || {})[me]);
-      thEl('thChips').innerHTML = 'Your chips' + (role && !over ? ' \u00b7 ' + role : '') + '<b>' + thChipsOf(me, msg) +
-        (mine && msg.phase !== 'showdown' ? '<small>' + mine + ' in front of you</small>' : '') + '</b>';
-      tcPhoneTool('thColoursBtn', 'colours', 'Suits', 'Four-colour suits');
+      thEl('thChips').innerHTML = tr('Your chips') + (role && !over ? ' \u00b7 ' + role : '') + '<b>' + thChipsOf(me, msg) +
+        (mine && msg.phase !== 'showdown' ? '<small>' + tr('{n} in front of you', { n: mine }) + '</small>' : '') + '</b>';
+      tcPhoneTool('thColoursBtn', 'colours', tr('Suits'), tr('Four-colour suits'));
       tcSyncColoursBtn('thColoursBtn');
       thRenderControls(msg);
       if (over) return;

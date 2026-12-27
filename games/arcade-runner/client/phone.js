@@ -218,9 +218,9 @@
   }
 
   function hint() {
-    if (rn.motion === 'denied') return 'Motion is blocked: use the button';
-    if (rn.motion === 'touch') return 'Touch the screen once to turn on motion';
-    return rn.sensed ? 'Swipe to dodge · tap or raise the phone to jump' : 'Swipe to dodge · tap to jump';
+    if (rn.motion === 'denied') return tr('Motion is blocked: use the button');
+    if (rn.motion === 'touch') return tr('Touch the screen once to turn on motion');
+    return rn.sensed ? tr('Swipe to dodge · tap or raise the phone to jump') : tr('Swipe to dodge · tap to jump');
   }
 
   function paint() {
@@ -234,27 +234,27 @@
       wrap.classList.toggle('is-rush', rush);
     }
 
-    let title = 'Get ready…', sub = 'Waiting for the TV', jump = 'JUMP', count = '';
+    let title = tr('Get ready…'), sub = tr('Waiting for the TV'), jump = tr('JUMP'), count = '';
     if (view === 'ready') {
-      title = ready ? 'Ready! Waiting for the others' : 'Jump when you are ready!';
-      sub = s.total > 0 ? `${s.readyN} of ${s.total} ready · starts in ${s.left} s` : hint();
-      jump = ready ? 'READY!' : 'JUMP TO START';
+      title = ready ? tr('Ready! Waiting for the others') : tr('Jump when you are ready!');
+      sub = s.total > 0 ? tr('{n} of {total} ready · starts in {s} s', { n: s.readyN, total: s.total, s: s.left }) : hint();
+      jump = ready ? tr('READY!') : tr('JUMP TO START');
     } else if (view === 'count') {
-      title = 'Get set!';
+      title = tr('Get set!');
       sub = hint();
       count = s.n > 0 ? String(s.n) : '';
     } else if (view === 'run') {
-      title = rush ? 'HOURS RUSH!' : 'Run!';
-      sub = rush ? `Smash everything · ${s.power} s` : hint();
+      title = rush ? tr('HOURS RUSH!') : tr('Run!');
+      sub = rush ? tr('Smash everything · {n} s', { n: s.power }) : hint();
     } else if (view === 'down') {
-      title = 'Knocked down';
-      sub = `Back in ${Math.max(1, s.down)}…`;
+      title = tr('Knocked down');
+      sub = tr('Back in {n}…', { n: Math.max(1, s.down) });
     } else if (view === 'finale') {
-      title = s.place > 0 && s.of > 0 ? `Finish! ${s.place} of ${s.of}` : 'Finish!';
-      sub = 'Look at the TV';
+      title = s.place > 0 && s.of > 0 ? tr('Finish! {n} of {total}', { n: s.place, total: s.of }) : tr('Finish!');
+      sub = tr('Look at the TV');
     } else if (view === 'watch') {
-      title = 'Race in progress';
-      sub = 'You are in the next one';
+      title = tr('Race in progress');
+      sub = tr('You are in the next one');
     } else if (view === 'over') {
       title = '';
       sub = '';
@@ -269,7 +269,7 @@
     // Somebody who came in during the race watched it: no hearts, gems or score of their own, at the end either.
     const watching = view === 'watch' || (view === 'over' && !(rn.players || []).includes(myId()));
     const mine = rn.active || rn.over;
-    text('rnMyLives', watching ? 'Watching' : mine ? `${'❤️'.repeat(s.lives)}${'🖤'.repeat(3 - s.lives)} • 💎 ${s.gems}` : HUD_START);
+    text('rnMyLives', watching ? tr('Watching') : mine ? `${'❤️'.repeat(s.lives)}${'🖤'.repeat(3 - s.lives)} • 💎 ${s.gems}` : HUD_START);
     text('rnMyScore', watching ? '' : String(s.score));
     text('rnCombo', racing && s.combo > 0 ? mult(s.combo) : '');
     text('rnPlace', racing && s.place > 0 && s.of > 1 ? `${s.place} / ${s.of}` : '');
@@ -420,7 +420,7 @@
     const bot = SH.aiPersona ? SH.aiPersona(id) : null;
     if (bot && bot.name) return bot.name;
     const names = msg.playerNames || (typeof state !== 'undefined' && state && state.playerNames) || {};
-    return names[id] || 'Runner';
+    return names[id] || tr('Runner');
   }
 
   function resultHtml(msg) {
@@ -439,21 +439,21 @@
     const parts = [];
     if (inRace) {
       const place = order.indexOf(me) + 1;
-      parts.push(`<div class="rn-result-place${me === winner ? ' is-win' : ''}">${me === winner ? 'You win!' : `${place} of ${order.length}`}</div>`);
+      parts.push(`<div class="rn-result-place${me === winner ? ' is-win' : ''}">${me === winner ? tr('You win!') : tr('{n} of {total}', { n: place, total: order.length })}</div>`);
       // After a surrender the server only has the last checkpoint; what the TV said since is newer (see showResult).
       parts.push(`<div class="rn-result-score">${gaveUp ? rn.s.score : num(scores[me], rn.s.score)}</div>`);
       const cell = (label, value) => `<div class="rn-result-cell"><b>${value}</b><span>${label}</span></div>`;
-      parts.push(`<div class="rn-result-grid">${cell('Gems', `💎 ${gaveUp ? rn.s.gems : num(st.gems, rn.s.gems)}`)}${cell('Words', `HOURS ×${num(st.words, 0)}`)}${
-        cell('Best combo', mult(num(st.best, 0)))}${cell('Knock-downs', num(st.kos, 0))}</div>`);
+      parts.push(`<div class="rn-result-grid">${cell(tr('Gems'), `💎 ${gaveUp ? rn.s.gems : num(st.gems, rn.s.gems)}`)}${cell(tr('Words'), `HOURS ×${num(st.words, 0)}`)}${
+        cell(tr('Best combo'), mult(num(st.best, 0)))}${cell(tr('Knock-downs'), num(st.kos, 0))}</div>`);
       const pts = msg.sessionPoints ? msg.sessionPoints[me] : null;
-      if (typeof pts === 'number' && pts > 0) parts.push(`<div class="rn-result-points">+${pts} lobby points</div>`);
+      if (typeof pts === 'number' && pts > 0) parts.push(`<div class="rn-result-points">${tr('+{n} lobby points', { n: pts })}</div>`);
     }
     if (winner && !(inRace && winner === me)) {
       const score = num(scores[winner], null);
-      parts.push(`<div class="rn-result-winner">🏆 ${esc(nameOf(winner, msg))} wins${score == null ? '' : ` · ${score}`}</div>`);
+      parts.push(`<div class="rn-result-winner">🏆 ${score == null ? tr('{name} wins', { name: esc(nameOf(winner, msg)) }) : tr('{name} wins · {score}', { name: esc(nameOf(winner, msg)), score })}</div>`);
     }
-    if (gaveUp) parts.push(`<div class="rn-result-note">${gaveUp === me ? 'You' : esc(nameOf(gaveUp, msg))} gave up</div>`);
-    if (!parts.length) parts.push('<div class="rn-result-winner">Race over</div>');
+    if (gaveUp) parts.push(`<div class="rn-result-note">${gaveUp === me ? tr('You gave up') : tr('{name} gave up', { name: esc(nameOf(gaveUp, msg)) })}</div>`);
+    if (!parts.length) parts.push(`<div class="rn-result-winner">${tr('Race over')}</div>`);
     return parts.join('');
   }
 
@@ -533,20 +533,20 @@
       const av = el('rnMyAvatar');
       if (av) { av.innerHTML = SH.avatarSvg(avatar, { size: 38 }); rn.avatar = avatar; }
     }
-    text('rnMyName', (typeof state !== 'undefined' && state && state.name) || 'Runner');
+    text('rnMyName', (typeof state !== 'undefined' && state && state.name) || tr('Runner'));
     paint();
   }
 
   // ---- The lobby ---------------------------------------------------------------------------
 
-  const LENGTHS = [['short', 'Sprint', '1500 m · 50 s'], ['normal', 'Classic', '2400 m · 80 s'], ['long', 'Marathon', '3600 m · 2 min']];
+  const LENGTHS = [['short', trKey('Sprint##runner'), '1500 m · 50 s'], ['normal', trKey('Classic##runner'), '2400 m · 80 s'], ['long', trKey('Marathon'), '3600 m · 2 min']];
 
   function lobbyOptions(config) {
     const asked = config && config.length;
     const chosen = LENGTHS.some(o => o[0] === asked) ? asked : 'normal';
     const button = ([id, name, more]) => `<button onclick="setGameOption({ length: '${id}' })" aria-pressed="${chosen === id}" class="px-1 py-2 min-h-[48px] rounded-xl border-2 text-xs font-extrabold transition ${
-      chosen === id ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}"><span class="block text-sm">${name}</span><span class="block font-semibold text-slate-600 leading-tight">${more}</span></button>`;
-    return `<div class="mt-3 mb-1 text-xs font-extrabold text-slate-700">Race length</div><div class="grid grid-cols-3 gap-2">${LENGTHS.map(button).join('')}</div>`;
+      chosen === id ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}"><span class="block text-sm">${tr(name)}</span><span class="block font-semibold text-slate-600 leading-tight">${more}</span></button>`;
+    return `<div class="mt-3 mb-1 text-xs font-extrabold text-slate-700">${tr('Race length')}</div><div class="grid grid-cols-3 gap-2">${LENGTHS.map(button).join('')}</div>`;
   }
 
   SH.registerGame('runner', {

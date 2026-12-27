@@ -37,7 +37,7 @@
       return (cards || []).reduce((s, c) => s + Math.min(10, tcNum(c.rank)), 0);
     }
     function grTarget(msg) { return tcNum(msg.targetScore) || 100; }
-    function grPointWord(n) { return n + (n === 1 ? ' point' : ' points'); }
+    function grPointWord(n) { return tcPointWord(n); }
 
     /** The cards the other player could add to the knocker's sets and runs, each with the one it joins. */
     function grJoin(melds, extra) {
@@ -107,10 +107,10 @@
       return Object.keys(cum).map(id => {
         const won = tcNum((msg.boxes || {})[id]);
         const marks = [];
-        if (hands && id === msg.knocker) marks.push(hr.type === 'gin' || hr.type === 'bigGin' ? { text: 'Gin!', kind: 'good' } : { text: 'Knocked' });
-        else if (won && !hands) marks.push({ text: won + (won === 1 ? ' hand won' : ' hands won') });
+        if (hands && id === msg.knocker) marks.push(hr.type === 'gin' || hr.type === 'bigGin' ? { text: tr('Gin!'), kind: 'good' } : { text: tr('Knocked') });
+        else if (won && !hands) marks.push({ text: tr(won === 1 ? '{n} hand won' : '{n} hands won', { n: won }) });
         return {
-          id, marks, turn: id === turn, value: tcNum(cum[id]) - (before && hr.winner === id ? tcNum(hr.points) : 0) + ' of ' + grTarget(msg),
+          id, marks, turn: id === turn, value: tr('{n} of {total}', { n: tcNum(cum[id]) - (before && hr.winner === id ? tcNum(hr.points) : 0), total: grTarget(msg) }),
           pose: over && hr.winner ? (hr.winner === id ? { mood: 'calm', arm: 1, boost: 0.7 } : { mood: 'worried', arm: 0 }) : { mood: 'calm', arm: id === turn ? 0.35 : 0 },
           groups: hands ? (id === msg.knocker ? hands.knocker : hands.other)
             : [{ id: 'hand', where: 'table', lay: 'fan', size: 124, max: 3.05, cards: Math.min(11, tcNum((msg.playerCardCounts || {})[id])) }],
@@ -123,7 +123,7 @@
       Object.keys(msg.cumulative).forEach(id => {
         const box = t.seat(id)?.groups.dead;
         const cards = id === msg.knocker ? msg.knockerDeadwood : (msg.opponentDeadwood || []).concat(joined ? [] : msg.opponentLayoffs || []);
-        if (box && box.dataset) box.dataset.words = 'Left over: ' + grPointWord(grPoints(cards));
+        if (box && box.dataset) box.dataset.words = tr('Left over: {points}', { points: grPointWord(grPoints(cards)) });
       });
     }
 
@@ -133,39 +133,39 @@
       const knocker = msg.knocker, other = Object.keys(msg.cumulative).find(id => id !== knocker);
       const a = grPoints(msg.knockerDeadwood), b = grPoints(msg.opponentDeadwood), pts = tcNum(hr.points);
       const row = (words, n, id) => '<li><span>' + (id ? '<i>' + tcEscape(SH.cardTableFace(id)) + '</i> ' : '') + tcEscape(words) + '</span><b>' + tcEscape(n) + '</b></li>';
-      const left = (id, n) => row('left over', n, id);   // the faces stand at both hands
-      const lines = hr.type === 'undercut' ? left(knocker, a) + left(other, '\u2212' + b) + row('Knocked too early', '+' + (pts - a + b))
+      const left = (id, n) => row(tr('left over'), n, id);   // the faces stand at both hands
+      const lines = hr.type === 'undercut' ? left(knocker, a) + left(other, '\u2212' + b) + row(tr('Knocked too early'), '+' + (pts - a + b))
         : hr.type === 'knock' ? left(other, b) + left(knocker, '\u2212' + a)
-        : left(other, b) + row('For gin', '+' + (pts - b));
-      return '<div class="gin-sum"><p>' + SH.cardTableWords(grName(hr.winner) + ' gets', [grName(hr.winner)]) + '</p><strong>' + pts + '</strong><p>' + (pts === 1 ? 'point' : 'points') + '</p><ul>' + lines + '</ul></div>';
+        : left(other, b) + row(tr('For gin'), '+' + (pts - b));
+      return '<div class="gin-sum"><p>' + SH.cardTableWords(tr('{name} gets', { name: grName(hr.winner) }), [grName(hr.winner)]) + '</p><strong>' + pts + '</strong><p>' + tr(pts === 1 ? 'point' : 'points') + '</p><ul>' + lines + '</ul></div>';
     }
 
     function grOverWords(msg) {
       const hr = msg.handResult || {};
-      if (hr.type === 'cancelled') return 'The deck ran out';
-      if (hr.type === 'gin' || hr.type === 'bigGin') return grName(msg.knocker) + ' has gin!';
-      return grName(msg.knocker) + ' knocked';
+      if (hr.type === 'cancelled') return tr('The deck ran out');
+      if (hr.type === 'gin' || hr.type === 'bigGin') return tr('{name} has gin!', { name: grName(msg.knocker) });
+      return tr('{name} knocked', { name: grName(msg.knocker) });
     }
 
     /** What a knock means, the first time somebody does it. */
     function grKnockWords(msg) {
-      return !grKnockTold && /^(knock|undercut)$/.test((msg.handResult || {}).type) ? 'A knock ends the hand' : '';
+      return !grKnockTold && /^(knock|undercut)$/.test((msg.handResult || {}).type) ? tr('A knock ends the hand') : '';
     }
 
     function grNextWords(msg) {
       const won = Object.values(msg.cumulative).some(n => tcNum(n) >= grTarget(msg));
-      if (won) return 'Tap your phone to see who won';
-      const none = (msg.handResult || {}).type === 'cancelled' ? 'No points. ' : '';
-      return none + (msg.timeLeft != null ? 'Next hand soon' : 'Tap Next hand on a phone');
+      if (won) return tr('Tap your phone to see who won');
+      const none = (msg.handResult || {}).type === 'cancelled' ? tr('No points.') + ' ' : '';
+      return none + (msg.timeLeft != null ? tr('Next hand soon') : tr('Tap Next hand on a phone'));
     }
 
     /** What the player whose turn it is just did, or can do now. */
     function grRule(msg) {
       const ev = msg.lastEvent;
-      if (msg.phase === 'first_turn') return 'Take the open card, or pass';
-      if (msg.turnPhase === 'draw') return msg.phase === 'first_turn_draw' ? 'Both passed: take one from the deck or the pile' : 'Take one from the deck or the pile';
-      if (ev && ev.cards && ev.cards[0] && ev.by === msg.currentPlayer) return 'Took ' + tcCardShort(ev.cards[0]) + ', now throws one away';
-      return 'Took one from the deck, now throws one away';
+      if (msg.phase === 'first_turn') return tr('Take the open card, or pass');
+      if (msg.turnPhase === 'draw') return msg.phase === 'first_turn_draw' ? tr('Both passed: take one from the deck or the pile') : tr('Take one from the deck or the pile');
+      if (ev && ev.cards && ev.cards[0] && ev.by === msg.currentPlayer) return tr('Took {card}, now throws one away', { card: tcCardShort(ev.cards[0]) });
+      return tr('Took one from the deck, now throws one away');
     }
 
     function grPile(msg) {
@@ -181,7 +181,7 @@
 
     function grWords(t, msg) {
       t.turn(msg.currentPlayer);
-      t.say(grName(msg.currentPlayer) + '\u2019s turn');
+      t.say(tr('{name}’s turn', { name: grName(msg.currentPlayer) }));
       t.rule(grRule(msg));
     }
 
@@ -189,7 +189,7 @@
     function grMoveLine(ev) {
       const took = ev.kind === 'gr-draw-discard' || ev.kind === 'gr-take-upcard';
       return { key: ev.seq, id: ev.by, cards: ev.kind === 'gr-draw-stock' ? [null] : ev.cards,
-        note: took ? 'took' : ev.kind === 'gr-draw-stock' ? 'deck' : ev.kind === 'gr-decline-upcard' ? 'passed' : 'threw' };
+        note: took ? tr('took##note') : ev.kind === 'gr-draw-stock' ? tr('deck##note') : ev.kind === 'gr-decline-upcard' ? tr('passed##note') : tr('threw##note') };
     }
 
     /** One move on its way; the seats are already drawn as they are after it. */
@@ -213,7 +213,7 @@
         t.due(land, () => audio.play('place'));
       } else {
         t.place('pile', pile);
-        if (ev.kind === 'gr-decline-upcard') t.tell(grName(ev.by) + ' passed', 1300);
+        if (ev.kind === 'gr-decline-upcard') t.tell(tr('{name} passed', { name: grName(ev.by) }), 1300);
       }
     }
 
@@ -221,8 +221,8 @@
     function grDeal(t, msg, wait, first) {
       const step = grStep;
       t.place('pile', { cards: [], count: null });
-      t.say('Hand ' + tcNum(msg.handNumber));
-      t.rule('First to ' + grTarget(msg) + ' points wins');
+      t.say(tr('Hand {n}', { n: tcNum(msg.handNumber) }));
+      t.rule(tr('First to {n} points wins', { n: grTarget(msg) }));
       t.start('deck', { after: wait, again: !first, then: () => t.due(220, () => {
         if (step !== grStep) return;
         const up = t.place('pile', grPile(msg));
@@ -279,7 +279,7 @@
       const hr = msg.handResult || {}, step = grStep;
       const mine = fn => () => { if (step === grStep) fn(); };
       const gin = hr.type === 'gin' || hr.type === 'bigGin';
-      const word = gin ? 'Gin!' : 'Knock!';
+      const word = gin ? tr('Gin!') : tr('Knock!');
       t.turn(null);
       t.say(grOverWords(msg));
       t.rule(grKnockWords(msg));
@@ -290,7 +290,7 @@
       t.due(extra ? 3400 : 2200, mine(() => {
         grShowSum(t, msg);
         if (grKnockWords(msg)) grKnockTold = true;
-        if (hr.type === 'undercut') t.moment('win', 'Undercut!', 'seat:' + hr.winner); else audio.play('win');
+        if (hr.type === 'undercut') t.moment('win', tr('Undercut!'), 'seat:' + hr.winner); else audio.play('win');
       }));
     }
 
@@ -314,9 +314,9 @@
       const plain = msg.finalScores && tcNum(had[winner]) > 0 && extra > 0;
       t.finish({
         id: winner,
-        note: plain ? grPointWord(tcNum(had[winner])) + ' + ' + (hands ? 20 * hands + ' for ' + hands + (hands === 1 ? ' hand' : ' hands') + ' won + ' : '') + extra + ' for the win' : '',
-        title: winner ? grName(winner) + ' wins!' : 'Game over',
-        places: order.map((id, i) => ({ id, label: id === msg.surrenderedBy ? 'left' : (i ? SH.cardTableNth(i + 1) + ' \u00b7 ' : '') + grPointWord(tcNum(totals[id])) })),
+        note: plain ? grPointWord(tcNum(had[winner])) + ' + ' + (hands ? tr(hands === 1 ? '{points} for {n} hand won' : '{points} for {n} hands won', { points: 20 * hands, n: hands }) + ' + ' : '') + tr('{n} for the win', { n: extra }) : '',
+        title: winner ? tr('{name} wins!', { name: grName(winner) }) : tr('Game over'),
+        places: order.map((id, i) => ({ id, label: id === msg.surrenderedBy ? tr('left') : (i ? SH.cardTableNth(i + 1) + ' \u00b7 ' : '') + grPointWord(tcNum(totals[id])) })),
       });
     }
 
@@ -381,7 +381,7 @@
       render: renderGinRummy,
       onLeave() { grLeave(); },
       scoreboard(msg) {
-        return msg.handNumber != null ? { roundLabel: 'Hand ' + msg.handNumber } : {};
+        return msg.handNumber != null ? { roundLabel: tr('Hand {n}', { n: msg.handNumber }) } : {};
       },
     });
     if (SH.aliasGame) SH.aliasGame('card-gin-rummy', 'gin-rummy');

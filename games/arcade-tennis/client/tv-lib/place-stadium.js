@@ -173,7 +173,7 @@
       ctx.save(); ctx.beginPath(); ctx.rect(0, 320, 1376, 512); ctx.clip(); ctx.globalAlpha = 0.5; slashes(1130, 320, 512, 62); slashes(-70, 320, 512, 62); ctx.restore();
       if (art.mark) { const h = 190, w = h * (art.mark.width / art.mark.height || 1); ctx.drawImage(art.mark, 688 - w / 2, 345, w, h); }
       words('Tennis', 688, 632, 168, '#f8fafc');
-      ctx.globalAlpha = 0.95; words('Night session', 688, 768, 56, '#9fb2ff'); ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.95; words(tr('Night session'), 688, 768, 56, '#9fb2ff'); ctx.globalAlpha = 1;
     }, list);
     // Nothing to see through here, so nothing to blend
     boards.material.blending = THREE.NoBlending;

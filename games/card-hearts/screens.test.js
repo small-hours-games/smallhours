@@ -1,11 +1,13 @@
 // The Hearts phone and TV scripts, run in node:vm with the real card kit and real game views.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runInNewContext as run } from 'node:vm';
 import { createTestGame, act, viewFor, isOver } from '../_sdk/index.js';
 import hearts from './rules.js';
 import { chooseHeartsAction } from './bot.js';
 
+// The page's text helpers, in English (tests/setup.js).
+const runInNewContext = (code, context) => run(code, Object.assign(context, { tr, trKey }));
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
 const KIT = read('../../public/js/table-cards.js');
 const P = ['p1', 'p2', 'p3', 'p4'];

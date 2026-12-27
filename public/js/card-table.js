@@ -42,7 +42,7 @@
 
   function pageName(id) {
     var names = (typeof state !== 'undefined' && state.playerNames) || {};
-    return names[id] || (persona(id) || {}).name || 'Player';
+    return names[id] || (persona(id) || {}).name || tr('Player');
   }
   function pageFace(id) {
     if (isBot(id)) return (persona(id) || {}).avatar || '\u{1F916}';
@@ -52,7 +52,7 @@
   }
 
   /** 1 -> '1st', 2 -> '2nd' ... for places at the table. */
-  function nth(n) { return n + (['', 'st', 'nd', 'rd'][n] || 'th'); }
+  function nth(n) { return tcNth(n); }
   /** { id: 2, ... }: places after the winner, for ids in order (best first). The same value is the same place. */
   function ranks(ids, value) {
     var out = {};
@@ -425,7 +425,7 @@
       o = o || {};
       cover();
       whenClear(function () {
-        if (pieces.length && !flash) tell('Shuffling the cards', 1500);
+        if (pieces.length && !flash) tell(tr('Shuffling the cards'), 1500);
         whenDrawn(function () {
           if (!el.classList.contains('is-undealt')) return;
           sound('shuffle');

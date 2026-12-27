@@ -47,8 +47,8 @@
   const motion = SH.motionAccess({
     onReady: listen,
     onState(state) {
-      if (state === 'touch') showToast?.('Touch the screen once to turn on the motion sensor');
-      else if (state === 'denied') showToast?.('No motion sensor: use the pad');
+      if (state === 'touch') showToast?.(tr('Touch the screen once to turn on the motion sensor'));
+      else if (state === 'denied') showToast?.(tr('No motion sensor: use the pad'));
     },
   });
 
@@ -90,14 +90,14 @@
     const sub = $('fzSub');
     const sec = $('freezeSection');
     sec.dataset.phase = fz.caught ? 'caught' : msg.phase;
-    $('fzRound').textContent = msg.round ? `Round ${msg.round}/${msg.rounds}` : 'Freeze!';
-    $('fzScore').textContent = `${msg.scores?.[state.playerId] ?? 0} pts`;
-    if (msg.phase === 'ready') { word.textContent = 'Get ready'; sub.textContent = 'Hold your phone. Dance when the music plays, freeze when it stops!'; }
-    else if (msg.phase === 'dance') { word.textContent = 'DANCE!'; sub.textContent = 'Move! The more you move, the more points.'; }
+    $('fzRound').textContent = msg.round ? tr('Round {n}', { n: `${msg.round}/${msg.rounds}` }) : 'Freeze!';
+    $('fzScore').textContent = tr('{n} pts', { n: msg.scores?.[state.playerId] ?? 0 });
+    if (msg.phase === 'ready') { word.textContent = tr('Get ready'); sub.textContent = tr('Hold your phone. Dance when the music plays, freeze when it stops!'); }
+    else if (msg.phase === 'dance') { word.textContent = tr('DANCE!'); sub.textContent = tr('Move! The more you move, the more points.'); }
     else if (msg.phase === 'freeze') {
-      word.textContent = fz.caught ? 'Caught!' : 'FREEZE!';
-      sub.textContent = fz.caught ? 'You moved. Next round!' : 'Hold perfectly still…';
-    } else { word.textContent = 'Game over'; sub.textContent = ''; }
+      word.textContent = fz.caught ? tr('Caught!') : tr('FREEZE!');
+      sub.textContent = fz.caught ? tr('You moved. Next round!') : tr('Hold perfectly still…');
+    } else { word.textContent = tr('Game over'); sub.textContent = ''; }
   }
 
   function render(msg) {

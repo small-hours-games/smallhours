@@ -1,7 +1,7 @@
 // The shared TV card table: where people sit, how cards lie, and cards that keep their element.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runInNewContext } from './page-context.js';
 
 const read = file => readFileSync(new URL('../../public/' + file, import.meta.url), 'utf8');
 

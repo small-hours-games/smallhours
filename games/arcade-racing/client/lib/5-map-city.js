@@ -42,7 +42,7 @@
   }
 
   const CITY = {
-    name: 'Midnight City', id: 'city', label: 'Midnight City', width: 15, kerb: 1.1, grass: 5,
+    name: trKey('Midnight City'), id: 'city', label: 'Midnight City', width: 15, kerb: 1.1, grass: 5,
     points: streets([
       [0, -95, 0], [0, 30, 300], [26, 170, 300], [26, 345, 30], [-104, 345, 24], [-104, 455, 27], [-316, 455, 46],
       [-316, 262, 24], [-440, 262, 26], [-440, -20, 52], [-206, -20, 25], [-206, -200, 28], [0, -200, 30],

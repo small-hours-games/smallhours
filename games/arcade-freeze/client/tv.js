@@ -4,7 +4,7 @@
 (function () {
   let fz = null;
 
-  const PHASE_WORD = { ready: 'Get ready…', dance: 'DANCE!', freeze: 'FREEZE!', finished: 'Game over' };
+  const PHASE_WORD = { ready: trKey('Get ready…'), dance: trKey('DANCE!'), freeze: trKey('FREEZE!'), finished: trKey('Game over') };
 
   function mount() {
     const content = document.getElementById('gameContent');
@@ -15,9 +15,9 @@
           <span class="fz-tv-round tc-mono" id="fzTvRound"></span>
           <span class="fz-tv-time tc-mono" id="fzTvTime"></span>
         </div>
-        <div class="fz-tv-word" id="fzTvWord">Get ready…</div>
-        <div class="fz-tv-hint" id="fzTvHint">Hold your phone. Dance when the music plays, freeze when it stops!</div>
-        <div class="fz-tv-hype"><div class="fz-tv-hype-fill" id="fzTvHype"></div><span>Room hype</span></div>
+        <div class="fz-tv-word" id="fzTvWord"></div>
+        <div class="fz-tv-hint" id="fzTvHint"></div>
+        <div class="fz-tv-hype"><div class="fz-tv-hype-fill" id="fzTvHype"></div><span>${tr('Room hype')}</span></div>
         <div class="fz-tv-tiles" id="fzTvTiles"></div>
       </div>`;
     fz.mounted = true;
@@ -29,7 +29,7 @@
     const avatar = av && SH.avatarSvg ? SH.avatarSvg(av) : escapeHtml(av || '🙂');
     const caught = !!msg.caught?.[id];
     const e = msg.hype?.[id] || 0;
-    const status = msg.phase === 'freeze' ? (caught ? '💥 Moved!' : '🧊 Frozen') : msg.phase === 'dance' ? '' : '';
+    const status = msg.phase === 'freeze' ? (caught ? '💥 ' + tr('Moved!') : '🧊 ' + tr('Frozen')) : msg.phase === 'dance' ? '' : '';
     return `<div class="fz-tile${caught ? ' fz-caught' : ''}" data-id="${escapeHtml(id)}">
       <div class="fz-tile-av">${avatar}</div>
       <div class="fz-tile-name">${escapeHtml(names[id] || id)}</div>
@@ -56,13 +56,13 @@
     const root = document.querySelector('.fz-tv');
     if (!root) return;
     root.dataset.phase = msg.phase;
-    document.getElementById('fzTvWord').textContent = PHASE_WORD[msg.phase] || '';
-    document.getElementById('fzTvRound').textContent = msg.round ? `Round ${msg.round} / ${msg.rounds}` : '';
+    document.getElementById('fzTvWord').textContent = tr(PHASE_WORD[msg.phase] || '');
+    document.getElementById('fzTvRound').textContent = msg.round ? tr('Round {n}', { n: `${msg.round} / ${msg.rounds}` }) : '';
     const caught = Object.keys(msg.caught || {}).length;
     document.getElementById('fzTvHint').textContent =
-      msg.phase === 'freeze' ? (caught ? `${caught} moved!` : 'Nobody move…')
-        : msg.phase === 'dance' ? 'Shake it! More moving = more points'
-          : msg.phase === 'ready' ? 'Hold your phone. Dance when the music plays, freeze when it stops!' : '';
+      msg.phase === 'freeze' ? (caught ? tr('{n} moved!', { n: caught }) : tr('Nobody move…'))
+        : msg.phase === 'dance' ? tr('Shake it! More moving = more points')
+          : msg.phase === 'ready' ? tr('Hold your phone. Dance when the music plays, freeze when it stops!') : '';
     const players = msg.players || [];
     const hype = players.length ? players.reduce((s, id) => s + (msg.hype?.[id] || 0), 0) / players.length : 0;
     document.getElementById('fzTvHype').style.transform = `scaleX(${msg.phase === 'dance' ? hype : 0})`;
@@ -79,7 +79,7 @@
       fz = null;
     },
     scoreboard(msg) {
-      return { roundLabel: msg.round ? `Round ${msg.round}/${msg.rounds}` : '' };
+      return { roundLabel: msg.round ? tr('Round {n}', { n: `${msg.round}/${msg.rounds}` }) : '' };
     },
   });
 })();

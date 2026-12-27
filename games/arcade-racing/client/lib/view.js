@@ -42,12 +42,12 @@
     const light = new THREE.HemisphereLight(place.light?.[0] ?? 0xffffff, place.light?.[1] ?? 0x6b7a99, place.light?.[2] ?? 2.6);
     scene.add(light);
     const ctx = { THREE, scene, renderer, track: race.track, race, people };
-    yield 'Rolling out the road';
-    if (window.SH_RACE_ROAD.prepare) for (const step of window.SH_RACE_ROAD.prepare({ ...ctx, style: place.road })) { if (typeof step === 'function') step(); yield 'Rolling out the road'; }
+    yield trKey('Rolling out the road');
+    if (window.SH_RACE_ROAD.prepare) for (const step of window.SH_RACE_ROAD.prepare({ ...ctx, style: place.road })) { if (typeof step === 'function') step(); yield trKey('Rolling out the road'); }
     const parts = [window.SH_RACE_ROAD.build({ ...ctx, style: place.road })];
-    yield 'Building the scenery';
+    yield trKey('Building the scenery');
     if (place.build) parts.push(place.build(ctx));
-    yield 'Polishing the cars';
+    yield trKey('Polishing the cars');
 
     const n = race.cars.length, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), SIZE = new THREE.Vector3(), E = new THREE.Euler();
     const wheels = cars.wheels(THREE, n * 4);
@@ -73,7 +73,7 @@
       b.id = spec.id;
       b.size = cars.size(spec.id);
     }
-    for (const [i] of race.cars.entries()) { setCar(i, looks[i]); if (i % 2) yield 'Polishing the cars'; }
+    for (const [i] of race.cars.entries()) { setCar(i, looks[i]); if (i % 2) yield trKey('Polishing the cars'); }
     const fx = window.SH_RACE_FX.create({ ...ctx, bodies });
     parts.push(fx);
 
@@ -201,7 +201,7 @@
       }
       view.overlay?.draw(renderer, w, h);           // the map and the speed rings
     };
-    yield 'Warming up';
+    yield trKey('Warming up');
     return view;
   }
 
@@ -232,7 +232,7 @@
     const view = s.value;
     await Promise.race([view.renderer.compileAsync(view.scene, view.camera), new Promise(done => setTimeout(done, 8000))]);
     if (!alive()) return gone();
-    step('Ready', 1);
+    step(trKey('Ready'), 1);
     return view;
   }
 

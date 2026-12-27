@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runInNewContext } from './page-context.js';
 import * as THREE from '../../public/vendor/three/three.module.min.js';
 
 const read = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');

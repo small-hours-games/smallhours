@@ -148,7 +148,7 @@
       FAN.forEach((f, n) => { ctx.fillStyle = f; ctx.globalAlpha = 0.85; for (const x of [560, 1230]) { ctx.save(); ctx.translate(x + n * 38, 320); ctx.rotate(0.42); ctx.fillRect(0, -360, 24, 400); ctx.restore(); } });
       ctx.globalAlpha = 1;
       logo(ctx, art, 50, 66, 480);
-      words(ctx, 'First to 11', 290, 236, 58, '#facc15');
+      words(ctx, tr('First to 11'), 290, 236, 58, '#facc15');
       if (art.mark) { const h = 250, w = h * (art.mark.width / art.mark.height || 1); ctx.drawImage(art.mark, 1010 - w / 2, 24, w, h); }
       words(ctx, 'Ping Pong', 1690, 152, 128, '#f8fafc');
     });

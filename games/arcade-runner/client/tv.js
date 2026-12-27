@@ -29,7 +29,7 @@
   const FANFARE_MS = 900;
   const GOLD = '#facc15', SKY = '#38bdf8', ROSE = '#fb7185', GREEN = '#4ade80';
   const CONFETTI = [0x38bdf8, 0xa78bfa, 0xfb7185, 0xfacc15];
-  const MILESTONE = { 25: 'Quarter way', 50: 'Halfway!', 75: 'Last quarter' };
+  const MILESTONE = { 25: trKey('Quarter way'), 50: trKey('Halfway!'), 75: trKey('Last quarter') };
 
   let sim = null;
   let lastMsg = null;
@@ -53,7 +53,7 @@
     if (isBotId(id)) {
       return (typeof SH !== 'undefined' && SH.aiPersona && (SH.aiPersona(id) || {}).name) || 'Cyber Bot';
     }
-    return (state.playerNames || msg?.playerNames || {})[id] || 'Runner';
+    return (state.playerNames || msg?.playerNames || {})[id] || tr('Runner');
   }
 
   // ---- Sound: every call goes through here, so a missing or broken sound never stops the race.
@@ -249,7 +249,7 @@
       restore(race, { distance: msg.progress.distance, scores: msg.scores, stats: msg.stats });
       applyForfeits(msg);
     } else {
-      world.call('Jump when you are ready!', SKY, 60);
+      world.call(tr('Jump when you are ready!'), SKY, 60);
       applyForfeits(msg);
     }
     updateSigns();
@@ -296,7 +296,7 @@
         updateSigns();
         break;
       case 'go':
-        world.call('Go!', GREEN, 0.8, true);
+        world.call(tr('Go!'), GREEN, 0.8, true);
         snd('go');
         tellAll('go');
         sim.kick = 0.4;
@@ -341,7 +341,7 @@
         break;
       case 'down':
         r.fall = 0;
-        if (!r.isBot) world.call('is down', ROSE, 0, false, r.id);
+        if (!r.isBot) world.call(tr('is down'), ROSE, 0, false, r.id);
         snd('knockdown', by(r));
         tell(r, 'down', { n: 3 });
         break;
@@ -374,7 +374,7 @@
         sparks(r.x, r.y + 1.1, 0, 0xfacc15);
         sparks(r.x, r.y + 1.8, 0, 0xffffff);
         world.pop(r.x + r.sideX, r.y + 3.5, 0.3, '+650', GOLD);
-        world.call('spells HOURS!', GOLD, 0, false, r.id);
+        world.call(tr('spells HOURS!'), GOLD, 0, false, r.id);
         snd('wordComplete', by(r));
         tell(r, 'word');
         break;
@@ -389,15 +389,15 @@
         tell(r, 'smash', undefined, true);
         break;
       case 'milestone':
-        world.call(MILESTONE[it] || '', SKY);
+        world.call(tr(MILESTONE[it] || ''), SKY);
         snd('milestone');
         break;
       case 'sprint':
-        world.call('Final sprint!', ROSE);
+        world.call(tr('Final sprint!'), ROSE);
         snd('sprint');
         break;
       case 'finish': {
-        world.call('Finish!', GOLD, 1.2, true);
+        world.call(tr('Finish!'), GOLD, 1.2, true);
         makeResult();
         let of = 0;
         for (let i = 0; i < sim.list.length; i++) if (sim.list[i].alive) of += 1;
@@ -504,7 +504,7 @@
       best.rig.body.win();
       world.champion(best.id, PODIUM[0][0], 3.25, 0.6);
     } else {
-      world.call('Race over', GOLD, 60);
+      world.call(tr('Race over'), GOLD, 60);
     }
   }
 
@@ -551,7 +551,7 @@
         gems: num(st.gems, r.gems), words: num(st.words, r.words), kos: num(st.kos, r.kos), best: num(st.best, r.best),
       });
     }
-    threeApp.world.showBoard(rows, sim.people.length === 1 ? `You ran ${Math.round(Math.min(sim.lengthM, sim.race.distance))} m` : '');
+    threeApp.world.showBoard(rows, sim.people.length === 1 ? tr('You ran {n} m', { n: Math.round(Math.min(sim.lengthM, sim.race.distance)) }) : '');
   }
 
   // ---- One frame
@@ -741,9 +741,9 @@
     if (!sim || !threeApp || (sim.won && !last)) return;
     const world = threeApp.world, race = sim.race, list = sim.list;
     if (race.phase === 'ready' && !last) {
-      for (let i = 0; i < list.length; i++) { world.setScore(i, list[i].ready ? 'Ready!' : '...'); world.setPlace(i, 0); }
+      for (let i = 0; i < list.length; i++) { world.setScore(i, list[i].ready ? tr('Ready!') : '...'); world.setPlace(i, 0); }
       const n = Math.max(0, Math.ceil(race.left));
-      if (n !== sim.noteN) { sim.noteN = n; world.setNote(`Starts in ${n} s`); }
+      if (n !== sim.noteN) { sim.noteN = n; world.setNote(tr('Starts in {n} s', { n })); }
       return;
     }
     for (let i = 0; i < list.length; i++) {
@@ -751,7 +751,7 @@
       world.setScore(i, Math.min(T.MAX_SCORE, Math.round(r.score)));
       world.setPlace(i, r.alive ? r.place : 0);
     }
-    if (last) world.setNote(race.phase === 'finale' ? 'Finish!' : 'Race over');
+    if (last) world.setNote(race.phase === 'finale' ? tr('Finish!') : tr('Race over'));
     else world.setSpeed(running() ? Math.round(race.speed * 4) : 0, Math.max(0, Math.round(race.length - race.distance)));
     world.setProgress(race.distance / race.length);
   }
@@ -774,7 +774,7 @@
     if (!content) return;
 
     if (!content.querySelector('.rn-tv')) {
-      content.innerHTML = '<div class="rn-tv"><div id="rnStage" class="rn-stage"></div><div class="rn-tv-note">Rolling out the night road…</div></div>';
+      content.innerHTML = `<div class="rn-tv"><div id="rnStage" class="rn-stage"></div><div class="rn-tv-note">${tr('Rolling out the night road…')}</div></div>`;
 
       const stage = document.getElementById('rnStage');
       const note = content.querySelector('.rn-tv-note');
@@ -795,7 +795,7 @@
       }).catch(err => {
         console.error('[runner] the road could not be built', err);
         if (!note || document.getElementById('rnStage') !== stage) return;
-        note.textContent = 'Could not build the road. Go back to the lobby and try again.';
+        note.textContent = tr('Could not build the road. Go back to the lobby and try again.');
         note.classList.add('is-error');
         if (!note.parentNode) content.querySelector('.rn-tv')?.appendChild(note);
       });
@@ -861,7 +861,7 @@
         rank: i + 1,
         isOut: out(id),
       }));
-      return { entries, roundLabel: 'Night Race' };
+      return { entries, roundLabel: tr('Night Race') };
     },
   });
 })();

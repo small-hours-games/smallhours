@@ -84,7 +84,8 @@
   }
 
   const CALLS = {                                              // [for the winner, for the loser]
-    ace: ['Ace!', 'Ace'], winner: ['Winner!', 'Too good'], out: ['Out!', 'Out'], net: ['Net!', 'Net'], double: ['Double fault!', 'Double fault'], missed: ['Point!', 'Missed'],
+    ace: [trKey('Ace!##tennis'), trKey('Ace##tennis')], winner: [trKey('Winner!##tennis'), trKey('Too good')], out: [trKey('Out!##tennis'), trKey('Out##tennis')],
+    net: [trKey('Net!##tennis'), trKey('Net##tennis')], double: [trKey('Double fault!'), trKey('Double fault')], missed: [trKey('Point!'), trKey('Missed##tennis')],
   };
 
   function createBoard(THREE, { views = 1, names = ['', ''], colors = ['#fb7185', '#38bdf8'], box, faces = [], inTime = 0.06 }) {
@@ -191,15 +192,15 @@
         ctx.strokeStyle = '#fff'; ctx.lineWidth = a * 0.1;
         for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(c + s * a * 0.62, c, a * 0.42, 0, 7); ctx.stroke(); }
       });
-      cell('second', 0.092, 0.054, (a, b) => { pill(ctx, 0, 0, a, b, b * 0.3, '#e6ff3d'); word('2nd', a / 2, b * 0.54, px(0.041), NAVY); });
+      cell('second', 0.092, 0.054, (a, b) => { pill(ctx, 0, 0, a, b, b * 0.3, '#e6ff3d'); word(tr('2nd##serve'), a / 2, b * 0.54, px(0.041), NAVY); });
       const tab = (name, cw, color, draw) => cell(name, cw, TAB_H, (a, b) => { const r = [0, 0, b * 0.36, b * 0.36]; if (color === NAVY) plate(ctx, 0, 0, a, b, r, px(0.0045)); else pill(ctx, 0, 0, a, b, r, color); draw(a, b); });
-      tab('match', 0.3, YELLOW, (a, b) => word('Match point', a / 2, b * 0.54, px(0.048), NAVY));
-      tab('break', 0.3, YELLOW, (a, b) => word('Break point', a / 2, b * 0.54, px(0.048), NAVY));
-      tab('rally', 0.25, NAVY, (a, b) => word('Rally', px(0.026), b * 0.54, px(0.048), WHITE, 'left'));
+      tab('match', 0.3, YELLOW, (a, b) => word(tr('Match point'), a / 2, b * 0.54, px(0.048), NAVY));
+      tab('break', 0.3, YELLOW, (a, b) => word(tr('Break point'), a / 2, b * 0.54, px(0.048), NAVY));
+      tab('rally', 0.25, NAVY, (a, b) => word(tr('Rally##tab'), px(0.026), b * 0.54, px(0.048), WHITE, 'left'));
       tab('speed', SPEED_W, NAVY, (a, b) => {
         const pad = px(0.022), size = px(0.045);
-        word('Serve', pad, b * 0.54, size, WHITE, 'left');
-        const left = pad + ctx.measureText('Serve').width;
+        word(tr('Serve##tennis'), pad, b * 0.54, size, WHITE, 'left');
+        const left = pad + ctx.measureText(tr('Serve##tennis')).width;
         word('km/h', a - pad, b * 0.54, px(0.038), PALE, 'right');
         gap = (left + a - pad - ctx.measureText('km/h').width) / 2 / T - SPEED_W / 2;     // the number stands between them, in any font
       });
@@ -394,11 +395,11 @@
       speed(n, seconds) { if (!(n > 0)) return; kmh = Math.round(n); speedFor = seconds || SPEED_S; fast = true; beat = 0; stale = true; },
       call(why, { winner, server: by, rally = 0 } = {}) {
         for (const { end } of mine) {
-          if (why === 'fault') api.shout(end, 'Fault', end === by ? 'Second serve' : `${names[by]}: second serve`, YELLOW, 1.3);
-          else if (why === 'let') api.shout(end, 'Let', 'Serve again', YELLOW, 1.3);
+          if (why === 'fault') api.shout(end, tr('Fault##tennis'), end === by ? tr('Second serve') : tr('{name}: second serve', { name: names[by] }), YELLOW, 1.3);
+          else if (why === 'let') api.shout(end, tr('Let##tennis'), tr('Serve again'), YELLOW, 1.3);
           else {
             const mineIsIt = end === winner, words = CALLS[why] || CALLS.missed;
-            api.shout(end, words[mineIsIt ? 0 : 1], rally >= 10 ? `What a rally! ${rally} shots` : mineIsIt ? why === 'missed' ? '' : 'Your point' : `Point ${names[winner]}`, mineIsIt ? why === 'ace' ? YELLOW : MINT : PINK, 1.7);
+            api.shout(end, tr(words[mineIsIt ? 0 : 1]), rally >= 10 ? tr('What a rally! {n} shots', { n: rally }) : mineIsIt ? why === 'missed' ? '' : tr('Your point') : tr('Point {name}', { name: names[winner] }), mineIsIt ? why === 'ace' ? YELLOW : MINT : PINK, 1.7);
           }
         }
       },

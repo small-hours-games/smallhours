@@ -57,7 +57,7 @@
           });
         }
         if (group.name === 'language') {
-          SH.say(make('p', 'settings-note', box), 'The quiz questions and the quiz host follow from the next game. Some games are only in English so far.');
+          SH.say(make('p', 'settings-note', box), 'The quiz questions and the quiz host follow from the next game.');
         }
       }
       const done = make('button', 'settings-done', panel);
