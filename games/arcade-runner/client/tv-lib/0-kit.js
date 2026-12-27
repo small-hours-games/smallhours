@@ -48,8 +48,8 @@
     { t: 0.00, fog: '#3a2f86', amb: [0.70, 0.70, 1.02], high: '#070b2b', mid: '#1b1d5e', lamp: 1.12, clock: 0 },
     { t: 0.30, fog: '#274a92', amb: [0.62, 0.74, 1.02], high: '#060f2e', mid: '#132a66', lamp: 1.12, clock: 120 },
     { t: 0.58, fog: '#6a3f9a', amb: [0.76, 0.68, 1.00], high: '#12103f', mid: '#3a2a78', lamp: 1.06, clock: 220 },
-    { t: 0.80, fog: '#e0708c', amb: [0.96, 0.78, 0.92], high: '#2b2a72', mid: '#8a4c98', lamp: 0.96, clock: 290 },
-    { t: 1.00, fog: '#ffc18a', amb: [1.08, 0.94, 0.86], high: '#4f8fd6', mid: '#ff9f8c', lamp: 0.84, clock: 345 },
+    { t: 0.80, fog: '#ea7488', amb: [0.96, 0.78, 0.92], high: '#33329a', mid: '#a04c9c', lamp: 0.96, clock: 290 },
+    { t: 1.00, fog: '#ffbd86', amb: [1.08, 0.94, 0.86], high: '#4790e6', mid: '#ff9298', lamp: 0.84, clock: 345 },
   ];
 
   const BEND = `

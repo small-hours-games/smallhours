@@ -333,7 +333,7 @@
         snd('wordComplete', by(r));
         tell(r, 'word');
         break;
-      case 'power': snd('power', by(r)); tell(r, 'power', { what: it.power }); break;
+      case 'power': { const o = by(r); o.what = it.power; snd('power', o); } tell(r, 'power', { what: it.power }); break;
       case 'jetEnd': snd('jetEnd', by(r)); break;
       case 'powerEnd': snd('powerEnd', by(r)); tell(r, 'powerEnd'); break;
       case 'smash': snd('smash', by(r)); tell(r, 'smash', undefined, true); break;
@@ -382,6 +382,7 @@
     if (sim.sang) return;
     sim.sang = true;
     snd('wind', 0);
+    snd('jet', 0);
     snd('finish');
     timers.push(setTimeout(() => snd('fanfare'), FANFARE_MS));
     threeApp.world.fx.celebrate(sim);
@@ -512,6 +513,9 @@
     if (sim.clock >= sim.windAt && !sim.won) {
       sim.windAt = sim.clock + 0.25;
       snd('wind', race.phase === 'run' ? fast() : 0);
+      let flying = 0;
+      for (let i = 0; i < sim.list.length; i++) if (sim.list[i].jet > 0 && sim.list[i].alive) flying = 1;
+      snd('jet', flying);
     }
 
     // Pictures painted after the fonts came in go to the chip here, before the race, and not in it.
