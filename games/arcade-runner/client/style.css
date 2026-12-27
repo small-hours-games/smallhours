@@ -1,8 +1,10 @@
-/* Midnight Runner: the night road on the TV and the controller on the phone.
-   The phone's animations are short, move only transform and opacity, and end by themselves. */
+/* Midnight Runner: the picture on the TV and the controller on the phone.
+   The phone shows the TV's own hour: midnight at the start, sunrise at the finish. Nobody looks at it while
+   running, so it is calm. Everything that moves is transform or opacity only, which never holds up a touch,
+   and only the lanes under the runner go on moving, and only during the race. */
 
 @keyframes rnPhPulse {
-  0% { opacity: 0.85; }
+  0% { opacity: 0.9; }
   100% { opacity: 0; }
 }
 
@@ -22,6 +24,15 @@
   100% { transform: scale(1); opacity: 1; }
 }
 
+@keyframes rnPhLanes {
+  0% { transform: rotateX(90deg) translateY(0); }
+  100% { transform: rotateX(90deg) translateY(96px); }
+}
+
+@keyframes rnPhIn {
+  0% { transform: scale(0.6); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
 
 /* TV: the night road fills the screen; scores and lives are part of it (client/lib/world.js). */
 .rn-tv,
@@ -52,19 +63,30 @@
 
 .rn-tv .rn-tv-note.is-error { color: #fda4af; }
 
-/* Phone Responsive Grid Controller */
-/* The controller fills the screen below the page's top bar (phone.js measures --rn-top), and
-   nothing in it scrolls, zooms or selects: every touch is a move in the game. */
+/* ---- The phone ---- */
+/* The controller fills the screen below the page's top bar, edge to edge (phone.js measures --rn-top),
+   and nothing in it scrolls, zooms or selects: every touch is a move in the game. */
 .rn-phone-wrap {
+  --navy: #0b1530;
+  --panel: rgba(11, 21, 48, 0.82);
+  --jump-h: clamp(60px, 10vh, 88px);
+  --arrow-h: clamp(124px, 23vh, 216px);
+  --quiet: 22px;                      /* the gap that does nothing */
+  --rn-deck: calc(var(--jump-h) + var(--arrow-h) + var(--quiet) + 20px);
   position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-areas: "head" "letters" "pad" "deck";
   gap: 8px;
   min-height: 0;
-  height: calc(100vh - var(--rn-top, 76px));
-  height: calc(100dvh - var(--rn-top, 76px) - env(safe-area-inset-bottom, 0px));
+  height: calc(100vh - var(--rn-top, 66px));
+  height: calc(100dvh - var(--rn-top, 66px) - env(safe-area-inset-bottom, 0px));
+  margin: -10px;
+  padding: 10px 12px 12px;
+  overflow: hidden;
+  background: var(--navy);
   font-family: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
   touch-action: none;
   overscroll-behavior: none;
@@ -80,7 +102,6 @@
   position: absolute;
   inset: 0;
   z-index: 5;
-  border-radius: 22px;
   opacity: 0;
   pointer-events: none;
 }
@@ -88,16 +109,153 @@
 .rn-phone-wrap.rn-flash-rose::after { background: #fb7185; animation: rnPhFlash 0.25s ease-out; }
 .rn-phone-wrap.rn-flash-gold::after { background: #facc15; animation: rnPhFlash 0.25s ease-out; }
 
+/* ---- The sky and the road behind it all ----
+   Three skies lie on top of each other and only their opacity follows the hour (--rn-h, 0..1). */
+.rn-sky {
+  --rn-h: 0;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: grid;
+  grid-template-rows: 112px minmax(0, 1fr) var(--rn-deck);
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, #070b2b 0%, #1b1d5e 34%, #4a3a9c 62%);
+}
+
+.rn-sky i { display: block; }
+
+.rn-sky-first,
+.rn-sky-dawn,
+.rn-stars {
+  position: absolute;
+  inset: 0;
+  transition: opacity 1.2s linear;
+}
+
+.rn-sky-first {
+  background: linear-gradient(180deg, #17175a 0%, #57348f 30%, #c65a96 50%, #fb8a86 62%);
+  opacity: calc((var(--rn-h) - 0.35) * 2.6);
+}
+
+.rn-sky-dawn {
+  background: linear-gradient(180deg, #2f62b8 0%, #7a7fd0 22%, #f59aa0 42%, #ffd28a 60%);
+  opacity: calc((var(--rn-h) - 0.72) * 3.6);
+}
+
+.rn-stars {
+  background-image:
+    radial-gradient(circle, #fff 0 1px, transparent 1.6px), radial-gradient(circle, #fef3c7 0 1.4px, transparent 2px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.7) 0 0.8px, transparent 1.4px), radial-gradient(circle, #bae6fd 0 1px, transparent 1.6px);
+  background-size: 131px 97px, 217px 173px, 83px 71px, 179px 139px;
+  background-position: 21px 14px, 150px 60px, 47px 38px, 90px 105px;
+  opacity: calc(1 - var(--rn-h) * 1.5);
+}
+
+.rn-moon {
+  position: absolute;
+  top: 116px;
+  right: 9px;
+  width: 32px;
+  height: 32px;
+  opacity: calc(1.7 - var(--rn-h) * 2);
+  transform: translateY(calc(var(--rn-h) * 110px)) rotate(-14deg);
+  transition: transform 1.2s linear, opacity 1.2s linear;
+}
+
+/* The ground begins at the horizon, inside the pad's place, and ends where the pad ends. */
+.rn-ground {
+  grid-row: 2;
+  position: relative;
+  margin-top: clamp(64px, 17vh, 150px);
+}
+
+.rn-sun {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 66px);
+  width: 132px;
+  height: 132px;
+  margin-left: -66px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbe6 0 30%, #fde68a 46%, rgba(253, 224, 138, 0.55) 49%, rgba(253, 186, 116, 0.28) 60%, rgba(253, 186, 116, 0) 71%);
+  opacity: calc((var(--rn-h) - 0.5) * 5);
+  transform: translateY(calc((1 - var(--rn-h)) * 170px - 26px)) scale(1.35);
+  transition: transform 1.2s linear, opacity 1.2s linear;
+}
+
+.rn-skyline {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% - 1px);
+  width: 100%;
+  height: 84px;
+}
+
+.rn-far { fill: #2c2a78; }
+.rn-near { fill: #151a4a; }
+.rn-windows { fill: #fcd34d; opacity: calc(1.5 - var(--rn-h) * 1.3); transition: opacity 1.2s linear; }
+
+.rn-road {
+  position: absolute;
+  inset: 0 0 -420px;
+  overflow: hidden;
+  perspective: 150px;
+  perspective-origin: 50% 0;
+  background: #4a4196;
+}
+
+/* The haze over the far road, blue at night and golden in the morning. */
+.rn-road::before,
+.rn-road::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, #7a6ad6 0, rgba(90, 78, 184, 0.5) 22px, rgba(43, 43, 120, 0.1) 80px, rgba(11, 21, 48, 0.35) 300px);
+}
+
+.rn-road::after {
+  background: linear-gradient(180deg, #ffd9a0 0, rgba(255, 170, 130, 0.6) 24px, rgba(251, 143, 134, 0.3) 100px, rgba(120, 60, 120, 0.16) 100%);
+  opacity: calc((var(--rn-h) - 0.5) * 2.2);
+  transition: opacity 1.2s linear;
+}
+
+/* The road lies flat and really goes away from you: its lines pass the foot of the pad at full size,
+   five lanes wide, and the runner's lane there is the runner's place on the pad (18 % of the stage). */
+.rn-lanes {
+  position: absolute;
+  left: -2%;
+  width: 104%;
+  height: 1100px;
+  bottom: 292px;
+  transform-origin: 50% calc(100% - 128px);
+  transform: rotateX(90deg);
+  background:
+    linear-gradient(90deg, #a5b4fc 0 1.4%, transparent 0 98.6%, #a5b4fc 0),
+    linear-gradient(0deg, rgba(226, 232, 255, 0.8) 46%, transparent 0) 20% 0 / 1.1% 96px,
+    linear-gradient(0deg, rgba(226, 232, 255, 0.8) 46%, transparent 0) 40% 0 / 1.1% 96px,
+    linear-gradient(0deg, rgba(226, 232, 255, 0.8) 46%, transparent 0) 60% 0 / 1.1% 96px,
+    linear-gradient(0deg, rgba(226, 232, 255, 0.8) 46%, transparent 0) 80% 0 / 1.1% 96px,
+    linear-gradient(#262c6e, #262c6e);
+  background-repeat: no-repeat, repeat-y, repeat-y, repeat-y, repeat-y, no-repeat;
+}
+
+.rn-phone-wrap[data-state="run"] .rn-lanes { animation: rnPhLanes 0.42s linear infinite; }
+.rn-phone-wrap.is-rush .rn-lanes { animation-duration: 0.26s; }
+
+/* ---- Who and how much ---- */
 .rn-phone-header {
   grid-area: head;
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 8px 14px;
-  border-radius: 16px;
-  background: #13234a;
-  border: 2px solid #34467a;
+  padding: 7px 14px 12px 9px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--panel);
 }
 
 .rn-phone-me {
@@ -109,30 +267,54 @@
 
 .rn-avatar {
   flex: none;
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   display: grid;
   place-items: center;
 }
 
+.rn-avatar svg { width: 42px; height: 42px; }
 .rn-phone-me-text { min-width: 0; }
 
 .rn-phone-name {
   color: #f8fafc;
-  font-weight: 700;
-  font-size: 0.9rem;
+  font-weight: 600;
+  font-size: 1rem;
   line-height: 1.2;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.rn-phone-lives {
-  color: #fda4af;
-  font-size: 0.8rem;
-  line-height: 1.3;
-  white-space: nowrap;
+.rn-phone-stock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
 }
+
+.rn-hearts { width: 58px; height: 17px; margin-right: 6px; }
+.rn-hearts path { fill: #fb7185; }
+.rn-phone-wrap[data-lives="2"] .rn-hearts path:nth-child(3),
+.rn-phone-wrap[data-lives="1"] .rn-hearts path:nth-child(n + 2),
+.rn-phone-wrap[data-lives="0"] .rn-hearts path { fill: #3a4778; }
+.rn-gem { width: 16px; height: 16px; }
+.rn-gems { color: #bae6fd; font-weight: 700; font-size: 0.95rem; line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* Read aloud only, except for somebody who watches: they have no hearts of their own. */
+.rn-phone-lives {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  color: #cbd5e1;
+  font-size: 0.85rem;
+}
+
+.rn-phone-wrap[data-state="watch"] .rn-phone-lives { position: static; width: auto; height: auto; clip-path: none; }
+.rn-phone-wrap[data-state="watch"] :is(.rn-phone-stock, .rn-clock, .rn-way) { display: none; }
 
 .rn-phone-numbers { text-align: right; }
 
@@ -148,27 +330,31 @@
 .rn-phone-score {
   color: #facc15;
   font-weight: 700;
-  font-size: 1.3rem;
-  line-height: 1.1;
+  font-size: 1.6rem;
+  line-height: 1.05;
   font-variant-numeric: tabular-nums;
 }
 
 .rn-combo {
-  padding: 0 7px;
+  padding: 1px 8px;
   border-radius: 999px;
   background: #fb7185;
-  color: #0b1530;
+  color: var(--navy);
   font-weight: 700;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
 }
 
 .rn-combo:empty { display: none; }
 
-.rn-place {
+.rn-place,
+.rn-clock {
   color: #cbd5e1;
   font-weight: 600;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
+
+.rn-place { color: #f8fafc; }
 
 /* The line to the TV: green when the fast channel is up. No words, nobody needs to read it. */
 .rn-link-dot {
@@ -181,11 +367,29 @@
 
 .rn-link-dot.is-p2p { background: #34d399; }
 
+/* How far the night has come: the way to the finish, along the foot of the panel. */
+.rn-way {
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: #1c2a58;
+  overflow: hidden;
+}
+
+.rn-way i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #a78bfa 40%, #fb7185 72%, #facc15);
+  transform: translateX(-100%);
+  transition: transform 1.2s linear;
+}
+
+/* ---- H O U R S: cards of the logo fan, face down until they are yours ---- */
 .rn-letters-bar {
   grid-area: letters;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  gap: 7px;
 }
 
 .rn-letter-chip {
@@ -194,130 +398,214 @@
   display: grid;
   place-items: center;
   font-weight: 700;
-  font-size: 1.15rem;
-  background: #13234a;
-  color: #5b6b99;
-  border: 2px solid #34467a;
-  transition: transform 0.18s ease;
+  font-size: 1.2rem;
+  background: rgba(11, 21, 48, 0.6);
+  color: #8393c4;
+  transition: transform 0.25s cubic-bezier(0.3, 1.7, 0.5, 1);
 }
 
 .rn-letter-chip.got {
   background: #38bdf8;
-  color: #0b1530;
-  border-color: #f8fafc;
-  transform: scale(1.06);
+  color: var(--navy);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55), 0 3px 0 rgba(11, 21, 48, 0.55);
+  transform: translateY(-1px) rotate(-3deg) scale(1.04);
 }
 
-/* Each collected letter is one card of the logo fan. */
-.rn-letter-chip.got:nth-child(2) { background: #a78bfa; }
+.rn-letter-chip.got:nth-child(2) { background: #a78bfa; transform: translateY(-1px) rotate(2deg) scale(1.04); }
 .rn-letter-chip.got:nth-child(3) { background: #fb7185; }
-.rn-letter-chip.got:nth-child(4) { background: #facc15; }
+.rn-letter-chip.got:nth-child(4) { background: #facc15; transform: translateY(-1px) rotate(2deg) scale(1.04); }
+.rn-letter-chip.got:nth-child(5) { background: #4ade80; }
 
-/* The pad takes all the height that is left: swipe or tap anywhere on it without looking. */
+/* ---- The pad ---- */
+/* It takes all the height that is left: swipe or tap anywhere on it without looking. */
 .rn-swipe-pad {
   grid-area: pad;
   position: relative;
   min-height: 0;
-  border-radius: 22px;
-  overflow: hidden;
-  background: linear-gradient(180deg, #1c1a55 0%, #0b1530 100%);
-  border: 2px solid #38bdf8;
-  display: grid;
-  place-items: center;
+  margin: 0 -12px;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
-  color: #e2e8f0;
+  color: #f8fafc;
   text-align: center;
 }
 
-/* A ring that answers every move at once. */
+/* Every move is answered at once by a glow on the side it went to. */
 .rn-swipe-pad::after {
   content: '';
   position: absolute;
   inset: 0;
-  border: 5px solid #facc15;
-  border-radius: 20px;
+  background: linear-gradient(0deg, rgba(250, 204, 21, 0) 55%, rgba(250, 204, 21, 0.75));
   opacity: 0;
   pointer-events: none;
 }
 
+.rn-swipe-pad[data-cue="left"]::after { background: linear-gradient(270deg, rgba(56, 189, 248, 0) 62%, rgba(56, 189, 248, 0.85)); }
+.rn-swipe-pad[data-cue="right"]::after { background: linear-gradient(90deg, rgba(56, 189, 248, 0) 62%, rgba(56, 189, 248, 0.85)); }
+.rn-swipe-pad[data-cue="slide"]::after { background: linear-gradient(180deg, rgba(167, 139, 250, 0) 55%, rgba(167, 139, 250, 0.85)); }
 .rn-swipe-pad.pulsing::after { animation: rnPhPulse 0.2s ease-out; }
 
-/* Five lanes of night road, standing still: the race is on the TV. */
-.rn-phone-track-bg {
-  position: absolute;
-  inset: 0 6%;
-  border-left: 2px solid rgba(248, 250, 252, 0.35);
-  border-right: 2px solid rgba(248, 250, 252, 0.35);
-  background-image: linear-gradient(to right, rgba(56, 189, 248, 0.22) 2px, transparent 2px);
-  background-size: 20% 100%;
-  pointer-events: none;
-}
-
 .rn-pad-copy {
-  position: relative;
+  position: absolute;
+  inset: 4px 0 auto;
   z-index: 2;
-  width: 100%;
+  padding: 0 16px;
   pointer-events: none;
+  -webkit-text-stroke: 4px var(--navy);       /* read on a night sky and on the sun */
+  paint-order: stroke fill;
 }
 
 .rn-pad-title {
-  padding: 0 14px;
   font-weight: 700;
-  font-size: clamp(1.15rem, 5.6vw, 1.7rem);
-  line-height: 1.2;
+  font-size: clamp(1.2rem, 6vw, 1.9rem);
+  line-height: 1.15;
 }
 
 .rn-pad-hint {
-  margin-top: 2px;
-  padding: 0 14px;
-  color: #cbd5e1;
-  font-size: 0.82rem;
+  margin-top: 3px;
+  color: #eef2ff;
+  font-weight: 500;
+  font-size: clamp(0.8rem, 3.7vw, 0.95rem);
+  line-height: 1.25;
 }
 
-/* The orb stands in the runner's lane, as the TV reports it: 18 % of this stage is one drawn lane. */
+/* Shield, jet and magnet: in the hint's place, so nothing jumps about when one comes or goes. */
+.rn-powers {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.rn-power {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px 0 7px;
+  border-radius: 999px;
+  color: var(--navy);
+  font-weight: 700;
+  font-size: 0.95rem;
+  -webkit-text-stroke: 0;
+  font-variant-numeric: tabular-nums;
+  animation: rnPhIn 0.2s ease-out;
+}
+
+.rn-power svg { width: 19px; height: 19px; fill: currentColor; }
+.rn-power b { font-weight: 700; }
+.rn-power.is-shield { background: #7dd3fc; }
+.rn-power.is-jet { background: #fdba74; }
+.rn-power.is-pull { background: #c4b5fd; }
+.rn-power.is-pull path:last-child { fill: #fff; }
+.has-shield .is-shield, .has-jet .is-jet, .has-pull .is-pull { display: inline-flex; }
+.rn-phone-wrap:is(.has-shield, .has-jet, .has-pull) .rn-powers { inset: calc(100% - 22px) 0 auto; }
+.rn-phone-wrap:is(.has-shield, .has-jet, .has-pull) .rn-pad-hint { visibility: hidden; }
+
+/* How it is played: before the race only, when people still look at the phone. */
+.rn-legend {
+  position: absolute;
+  inset: auto 0 92px;
+  z-index: 2;
+  display: none;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.rn-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
+  background: var(--panel);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.rn-legend svg { width: 20px; height: 20px; fill: #7dd3fc; }
+.rn-legend span:nth-child(2) svg { fill: #facc15; }
+.rn-legend span:nth-child(3) svg { fill: #c4b5fd; }
+.rn-phone-wrap:is([data-state="wait"], [data-state="ready"]) .rn-legend { display: flex; }
+
+/* The runner stands in its lane, as the TV reports it: 18 % of this stage is one drawn lane. */
 .rn-phone-orb-stage {
-  position: relative;
-  height: 50px;
+  position: absolute;
+  left: 1.1%;
+  bottom: 6px;
   width: 97.8%;
-  margin: 0 auto 6px;
+  height: 74px;
   pointer-events: none;
 }
 
 .rn-css-orb {
   position: absolute;
   left: 50%;
-  bottom: 10px;
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  background: radial-gradient(circle at 32% 30%, #fef9c3, #facc15 60%, #fb7185 100%);
+  bottom: 8px;
+  width: 58px;
+  height: 58px;
   transform: translate(-50%, 0) scale(1);
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), left 0.16s ease-out;
 }
 
-.rn-css-orb.jumping {
-  transform: translate(-50%, -30px) scale(1.14, 1.22);
-}
+.rn-orb-face,
+.rn-orb-face svg { display: block; width: 100%; height: 100%; }
+.rn-css-orb.jumping { transform: translate(-50%, -34px) scale(1.12, 1.18); }
+.rn-css-orb.sliding { transform: translate(-50%, 15px) scale(1.22, 0.56); }
 
 .rn-css-orb-shadow {
   position: absolute;
   left: 50%;
-  bottom: 4px;
-  width: 28px;
-  height: 7px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.65);
+  bottom: 2px;
+  width: 52px;
+  height: 13px;
+  border-radius: 50%;
+  background: rgba(7, 11, 43, 0.7);
   transform: translateX(-50%) scale(1);
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, left 0.16s ease-out;
 }
 
-.rn-css-orb-shadow.jumping {
-  transform: translateX(-50%) scale(0.5);
-  opacity: 0.25;
+.rn-css-orb-shadow.jumping { transform: translateX(-50%) scale(0.55); opacity: 0.45; }
+.rn-css-orb-shadow.sliding { transform: translateX(-50%) scale(1.3, 0.9); }
+
+/* What the runner carries: a bubble, a flame, rings that pull. */
+.rn-bubble,
+.rn-flame,
+.rn-pull {
+  position: absolute;
+  opacity: 0;
+  transition: opacity 0.2s ease;
 }
+
+.rn-bubble {
+  inset: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.85) 0 7%, rgba(186, 230, 253, 0.12) 20% 58%, rgba(125, 211, 252, 0.75) 70%);
+  box-shadow: 0 0 0 2px #e0f2fe;
+}
+
+.rn-pull {
+  inset: -13px;
+  border-radius: 50%;
+  border: 3px solid #c4b5fd;
+  outline: 2px solid rgba(196, 181, 253, 0.45);
+  outline-offset: 5px;
+}
+
+.rn-flame {
+  left: 12%;
+  top: 80%;
+  width: 76%;
+  height: 34px;
+}
+
+.has-shield .rn-bubble, .has-jet .rn-flame, .has-pull .rn-pull { opacity: 1; }
+.rn-phone-wrap.has-jet .rn-css-orb { transform: translate(-50%, -26px) rotate(6deg); }
+.rn-phone-wrap.has-jet .rn-css-orb-shadow { transform: translateX(-50%) scale(0.5); opacity: 0.4; }
 
 /* 3, 2, 1: one large digit. */
 .rn-count {
@@ -326,65 +614,67 @@
   z-index: 3;
   display: none;
   place-items: center;
-  padding-bottom: 12%;
   color: #facc15;
   font-weight: 700;
-  font-size: clamp(110px, 46vw, 230px);
+  font-size: clamp(110px, min(46vw, 26vh), 230px);
   line-height: 1;
+  text-shadow: 0 5px 0 rgba(11, 21, 48, 0.75);
   pointer-events: none;
 }
 
 .rn-phone-wrap[data-state="count"] .rn-count { display: grid; }
-.rn-phone-wrap[data-state="count"] .rn-phone-orb-stage { display: none; }
-.rn-phone-wrap[data-state="count"] .rn-pad-copy { align-self: end; padding-bottom: 12px; }
+.rn-phone-wrap[data-state="count"] :is(.rn-phone-orb-stage, .rn-pad-copy) { display: none; }
 .rn-count[data-n="3"], .rn-count[data-n="1"] { animation: rnPhPopA 0.28s ease-out; }
 .rn-count[data-n="2"] { animation: rnPhPopB 0.28s ease-out; }
 
-/* HOURS Rush: the pad turns gold. */
-.rn-phone-wrap.is-rush .rn-swipe-pad {
-  background: linear-gradient(180deg, #a16207 0%, #3b2a06 100%);
-  border-color: #facc15;
-}
-
+/* HOURS Rush: the whole road turns gold. */
+.rn-phone-wrap.is-rush .rn-road::before { background: linear-gradient(180deg, #fef3c7 0, rgba(250, 204, 21, 0.85) 40px, rgba(217, 119, 6, 0.75) 140px, rgba(146, 64, 14, 0.8) 100%); }
 .rn-phone-wrap.is-rush .rn-pad-title { color: #fde047; }
 
-/* Knocked down: the pad turns rose and the buttons rest. */
-.rn-phone-wrap[data-state="down"] .rn-swipe-pad {
-  background: linear-gradient(180deg, #881337 0%, #2c0a18 100%);
-  border-color: #fb7185;
-}
-
-.rn-phone-wrap[data-state="down"] .rn-phone-orb-stage { opacity: 0.3; }
-.rn-phone-wrap[data-state="down"] .rn-ctrl-btn { opacity: 0.4; }
+/* Knocked down: rose and quiet, and the buttons rest. */
+.rn-phone-wrap[data-state="down"] .rn-road::before { background: linear-gradient(180deg, #fb7185 0, rgba(190, 24, 93, 0.8) 50px, rgba(110, 18, 60, 0.85) 100%); }
+.rn-phone-wrap[data-state="down"] .rn-pad-title { color: #fecdd3; }
+.rn-phone-wrap[data-state="down"] .rn-css-orb { transform: translate(-50%, 9px) rotate(96deg) scale(0.92); }
+.rn-phone-wrap:is([data-state="down"], [data-state="watch"]) .rn-ctrl-btn { --face: #46548c; --lit: #5a69a6; --foot: #232c57; }
+.rn-phone-wrap:is([data-state="down"], [data-state="watch"]) .rn-arrow-glyph { opacity: 0.45; }
 
 /* A late joiner watches this race: nothing to press. */
-.rn-phone-wrap[data-state="watch"] .rn-dpad-row { opacity: 0.3; pointer-events: none; }
+.rn-phone-wrap[data-state="watch"] .rn-dpad-row { pointer-events: none; }
 .rn-phone-wrap[data-state="watch"] .rn-phone-orb-stage,
 .rn-phone-wrap[data-state="watch"] .rn-letters-bar { visibility: hidden; }
 
+/* ---- The buttons ---- */
+/* The arrows lie at the bottom, where the thumbs rest, and jump and slide above them. The wide gap does
+   nothing when touched, so a thumb that lands a little high does not jump. */
 .rn-dpad-row {
   grid-area: deck;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: clamp(60px, 10vh, 88px) clamp(124px, 23vh, 216px);
-  gap: 20px 10px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: var(--jump-h) var(--arrow-h);
+  gap: var(--quiet) 10px;
 }
 
-/* The arrows lie at the bottom, where the thumbs rest, and jump above them. The wide gap does
-   nothing when touched, so a thumb that lands a little high does not jump. */
-.rn-btn-left { grid-column: 1; grid-row: 2; }
-.rn-btn-right { grid-column: 2; grid-row: 2; }
+.rn-ctrl-btn.jump { grid-area: 1 / 1 / 2 / 5; }
+.rn-ctrl-btn.slide { grid-area: 1 / 5 / 2 / 7; }
+.rn-btn-left { grid-area: 2 / 1 / 3 / 4; }
+.rn-btn-right { grid-area: 2 / 4 / 3 / 7; }
 
+/* Thick keys: a light face on a dark foot, which goes down when pressed. */
 .rn-ctrl-btn {
+  --face: #2f9fe8;
+  --lit: #6cd0ff;
+  --foot: #15507f;
   min-height: 0;
-  padding: 6px 10px;
-  border-radius: 20px;
-  background: linear-gradient(180deg, #1e3369 0%, #13234a 100%);
-  color: #f8fafc;
+  min-width: 0;
+  margin-bottom: 7px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 22px;
+  background: linear-gradient(180deg, var(--lit) 0, var(--face) 46%);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.45), 0 7px 0 var(--foot), 0 10px 0 rgba(7, 11, 43, 0.45);
+  color: var(--navy);
   font-family: inherit;
   font-weight: 700;
-  font-size: 1.05rem;
-  border: 2.5px solid #38bdf8;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
@@ -394,65 +684,48 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  transition: transform 0.08s ease;
+  transition: transform 0.06s ease;
 }
 
-.rn-arrow-glyph {
-  font-size: 3.4rem;
-  line-height: 1;
-}
+.rn-arrow-glyph { width: 74px; height: 74px; flex: none; fill: #fff; filter: none; }
+.rn-arrow-label { font-size: 1.1rem; letter-spacing: 0.08em; line-height: 1.1; }
+.rn-ctrl-btn:active { transform: translateY(6px); }
+.rn-ctrl-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
-.rn-arrow-label {
-  font-size: 1rem;
-  letter-spacing: 0.1em;
-}
+.rn-ctrl-btn.jump { --face: #facc15; --lit: #fff08a; --foot: #97690b; flex-direction: row; gap: 10px; }
+.rn-ctrl-btn.slide { --face: #a78bfa; --lit: #d6c8ff; --foot: #55409f; flex-direction: row; gap: 6px; }
+.rn-ctrl-btn:is(.jump, .slide) .rn-arrow-glyph { width: 28px; height: 28px; fill: var(--navy); }
+.rn-ctrl-btn.jump .rn-arrow-label { font-size: clamp(1.05rem, 5.4vw, 1.35rem); letter-spacing: 0.04em; white-space: nowrap; }
+.rn-ctrl-btn.slide .rn-arrow-label { font-size: 1.05rem; letter-spacing: 0.02em; }
+.rn-ctrl-btn.slide .rn-arrow-glyph { width: 20px; height: 20px; }
 
-.rn-ctrl-btn:active {
-  transform: translateY(2px) scale(0.95);
-}
+/* Before the race jump says "I am ready", and is green once it has. */
+.rn-phone-wrap.is-ready .rn-ctrl-btn.jump { --face: #4ade80; --lit: #bbf7d0; --foot: #177a3e; }
 
-.rn-ctrl-btn.jump {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  flex-direction: row;
-  gap: 12px;
-  background: linear-gradient(180deg, #fde047 0%, #facc15 100%);
-  border-color: #fef08a;
-  color: #0b1530;
-}
-
-.rn-ctrl-btn.jump .rn-arrow-glyph { font-size: 2.2rem; }
-.rn-ctrl-btn.jump .rn-arrow-label { font-size: 1.3rem; letter-spacing: 0.06em; }
-
-/* Before the race the button asks for the jump that says "I am ready". */
-.rn-phone-wrap.is-ready .rn-ctrl-btn.jump {
-  background: #4ade80;
-  border-color: #bbf7d0;
-}
-
-/* The end: own place and numbers on the pad, and one button back. */
+/* ---- The end: the own place and numbers in the morning sun, and one button back ---- */
 .rn-result {
   position: absolute;
-  inset: 0;
+  inset: auto 12px 0;
+  max-height: 100%;
   z-index: 4;
   display: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 12px;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 24px;
+  background: rgba(11, 21, 48, 0.95);
   overflow: hidden;
 }
 
 .rn-phone-wrap[data-state="over"] .rn-result { display: flex; }
-.rn-phone-wrap[data-state="over"] .rn-pad-copy,
-.rn-phone-wrap[data-state="over"] .rn-phone-track-bg,
-.rn-phone-wrap[data-state="over"] .rn-dpad-row { display: none; }
+.rn-phone-wrap[data-state="over"] :is(.rn-pad-copy, .rn-phone-orb-stage, .rn-dpad-row) { display: none; }
 
 .rn-result-place {
   color: #f8fafc;
   font-weight: 700;
-  font-size: clamp(1.5rem, 8vw, 2.3rem);
+  font-size: clamp(1.6rem, 8vw, 2.4rem);
   line-height: 1.1;
 }
 
@@ -461,83 +734,112 @@
 .rn-result-score {
   color: #facc15;
   font-weight: 700;
-  font-size: clamp(2.2rem, 13vw, 3.6rem);
-  line-height: 1;
+  font-size: clamp(2.6rem, 17vw, 4.6rem);
+  line-height: 0.95;
   font-variant-numeric: tabular-nums;
 }
 
 .rn-result-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  max-width: 320px;
+  max-width: 340px;
+  margin-top: 4px;
 }
 
 .rn-result-cell {
   display: flex;
   flex-direction: column;
-  padding: 5px 6px;
-  border-radius: 12px;
-  background: #13234a;
-  border: 2px solid #34467a;
+  padding: 8px 6px;
+  border-radius: 14px;
+  background: #1a2856;
+  box-shadow: inset 0 3px 0 #38bdf8;
 }
 
-.rn-result-cell b { color: #f8fafc; font-size: 1rem; }
-.rn-result-cell span { color: #94a3b8; font-size: 0.68rem; letter-spacing: 0.04em; }
-.rn-result-points { color: #4ade80; font-weight: 700; }
+.rn-result-cell:nth-child(2) { box-shadow: inset 0 3px 0 #facc15; }
+.rn-result-cell:nth-child(3) { box-shadow: inset 0 3px 0 #a78bfa; }
+.rn-result-cell:nth-child(4) { box-shadow: inset 0 3px 0 #fb7185; }
+.rn-result-cell b { color: #f8fafc; font-size: 1.2rem; line-height: 1.2; }
+.rn-result-cell span { color: #b6c2e2; font-size: 0.85rem; }
+.rn-result-points { color: #4ade80; font-weight: 700; font-size: 1.05rem; }
 .rn-result-winner { color: #e2e8f0; font-weight: 600; }
-.rn-result-note { color: #fda4af; font-size: 0.82rem; }
+.rn-result-note { color: #fda4af; font-size: 0.9rem; }
 
 .rn-back-btn {
   grid-area: deck;
   display: none;
   min-height: 60px;
-  border-radius: 18px;
-  background: #facc15;
-  border: 2.5px solid #fef08a;
-  color: #0b1530;
+  margin-bottom: 7px;
+  border: 0;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #fff08a 0, #facc15 46%);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.45), 0 7px 0 #97690b;
+  color: var(--navy);
   font-family: inherit;
   font-weight: 700;
-  font-size: 1.15rem;
-  transition: transform 0.08s ease;
+  font-size: 1.25rem;
+  transition: transform 0.06s ease;
 }
 
-.rn-back-btn:active { transform: scale(0.97); }
+.rn-back-btn:active { transform: translateY(6px); }
 .rn-phone-wrap[data-state="over"] .rn-back-btn { display: block; }
+.rn-phone-wrap[data-state="over"] { --rn-deck: 87px; }
+.rn-phone-wrap[data-state="over"] .rn-ground { margin-top: 118px; }
+.rn-phone-wrap[data-state="over"] .rn-sun { transform: translateY(-34px) scale(1.35); }
 
-/* Low phones: the pad keeps its room, the orb goes. */
-@media (max-height: 640px) {
-  .rn-phone-orb-stage { display: none; }
-  .rn-dpad-row { grid-template-rows: clamp(52px, 10vh, 64px) clamp(100px, 22vh, 140px); gap: 16px 8px; }
-  .rn-arrow-glyph { font-size: 2.6rem; }
-  .rn-ctrl-btn.jump .rn-arrow-glyph { font-size: 1.8rem; }
-  .rn-result-grid { grid-template-columns: repeat(4, 1fr); max-width: none; }
+@media (min-width: 641px) {
+  .rn-phone-wrap { margin-inline: -12px; }   /* the page's own padding there */
 }
 
-/* A phone held sideways: left, jump and right in one row under the pad. */
+/* Low phones: the pad keeps its room. */
+@media (max-height: 640px) {
+  .rn-phone-wrap { --jump-h: clamp(52px, 10vh, 64px); --arrow-h: clamp(100px, 22vh, 140px); --quiet: 18px; gap: 6px; }
+  .rn-dpad-row { column-gap: 8px; }
+  .rn-arrow-glyph { width: 56px; height: 56px; }
+  .rn-letter-chip { height: 28px; font-size: 1.05rem; }
+  .rn-css-orb { width: 46px; height: 46px; }
+  .rn-legend { bottom: 66px; }
+  .rn-result { gap: 5px; padding: 8px; }
+  .rn-result-cell { padding: 5px 6px 3px; }
+}
+
+/* A phone held sideways: everything in one row under the pad, the arrows at the thumbs, wide gaps between. */
 @media (max-height: 480px) {
-  .rn-phone-wrap { gap: 6px; }
-  .rn-phone-header { padding: 3px 12px; }
-  .rn-avatar { width: 30px; height: 30px; }
-  .rn-letter-chip { height: 22px; font-size: 0.9rem; border-radius: 7px; }
-  .rn-dpad-row { grid-template-columns: 1.3fr 1fr 1.3fr; grid-template-rows: clamp(58px, 24vh, 92px); gap: 18px; }
-  .rn-dpad-row .rn-btn-left { grid-column: 1; grid-row: 1; }
-  .rn-dpad-row .jump { grid-column: 2; grid-row: 1; }
-  .rn-dpad-row .rn-btn-right { grid-column: 3; grid-row: 1; }
-  .rn-ctrl-btn { flex-direction: row; gap: 10px; }
-  .rn-ctrl-btn.jump .rn-arrow-glyph { font-size: 2rem; }
-  .rn-ctrl-btn.jump .rn-arrow-label { font-size: 1.05rem; }
-  .rn-count { font-size: clamp(44px, 17vh, 84px); padding-bottom: 0; }
-  .rn-phone-wrap[data-state="count"] .rn-pad-copy { display: none; }
-  .rn-pad-title { font-size: 1.05rem; }
-  .rn-result { flex-direction: row; flex-wrap: wrap; gap: 4px 14px; padding: 6px; }
-  .rn-result-score { font-size: 1.8rem; }
-  .rn-result-place { font-size: 1.4rem; }
-  .rn-result-grid { flex: 1 1 100%; }
-  .rn-result-cell { flex-direction: row; align-items: baseline; justify-content: center; gap: 6px; padding: 1px 6px; }
-  .rn-result-cell b { font-size: 0.9rem; }
-  .rn-result-points, .rn-result-winner, .rn-result-note { font-size: 0.85rem; line-height: 1.1; }
+  .player-main:has(> #runnerSection.active) { max-width: none; }
+  .rn-phone-wrap { --rn-deck: calc(var(--arrow-h) + 13px); --arrow-h: clamp(72px, 27vh, 104px); gap: 5px; padding: 6px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); }
+  .rn-phone-header { padding: 3px 14px 8px 8px; }
+  .rn-avatar, .rn-avatar svg { width: 30px; height: 30px; }
+  .rn-phone-me-text { display: flex; align-items: center; gap: 14px; }
+  .rn-phone-numbers { display: flex; align-items: center; gap: 14px; }
+  .rn-letters-bar { gap: 10px; }
+  .rn-letter-chip, .rn-letter-chip.got:nth-child(n) { height: 22px; font-size: 0.95rem; border-radius: 7px; transform: none; }
+  .rn-moon { display: none; }
+  .rn-windows, .rn-bulbs { opacity: 0.2; }
+  .rn-phone-wrap:is(.has-shield, .has-jet, .has-pull) .rn-powers { inset: 4px 12px auto auto; }
+  .rn-phone-wrap:is(.has-shield, .has-jet, .has-pull) .rn-pad-hint { visibility: visible; }
+  .rn-dpad-row { grid-template-columns: 1.5fr 1fr 0.8fr 1.5fr; grid-template-rows: var(--arrow-h); gap: 18px; }
+  .rn-ctrl-btn { flex-direction: row; gap: 8px; }
+  .rn-dpad-row .rn-btn-left { grid-area: 1 / 1; }
+  .rn-dpad-row .jump { grid-area: 1 / 2; }
+  .rn-dpad-row .slide { grid-area: 1 / 3; }
+  .rn-dpad-row .rn-btn-right { grid-area: 1 / 4; }
+  .rn-ctrl-btn.jump .rn-arrow-label { font-size: 1.1rem; white-space: normal; }
+  .rn-arrow-glyph { width: 50px; height: 50px; }
+  .rn-ground, .rn-phone-wrap[data-state="over"] .rn-ground { margin-top: 44px; }
+  .rn-result { inset: 0 12px; }
+  .rn-legend, .rn-phone-wrap:is([data-state="wait"], [data-state="ready"]) .rn-legend { display: none; }
+  .rn-count { font-size: clamp(44px, 25vh, 100px); }
+  .rn-pad-title { font-size: 1.2rem; }
+  .rn-pad-hint { font-size: 0.85rem; margin-top: 0; }
+  .rn-css-orb { width: 38px; height: 38px; bottom: 3px; }
+  .rn-css-orb-shadow { width: 36px; height: 9px; bottom: 0; }
+  .rn-result { flex-direction: row; flex-wrap: wrap; gap: 4px 16px; padding: 6px 12px; }
+  .rn-result-score { font-size: 2rem; }
+  .rn-result-place { font-size: 1.5rem; }
+  .rn-result-grid { flex: 1 1 100%; grid-template-columns: repeat(4, 1fr); max-width: none; margin-top: 0; }
+  .rn-result-cell { flex-direction: row; align-items: baseline; justify-content: center; gap: 6px; padding: 4px 6px 1px; }
+  .rn-result-cell b { font-size: 1rem; }
   .rn-back-btn { min-height: 48px; }
 }
 

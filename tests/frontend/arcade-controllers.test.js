@@ -324,6 +324,7 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
 
 describe('Runner controller: arrows, a big jump button, and raising the phone', () => {
   it('sends left, jump and right, and a jump when the phone is raised fast', () => {
+    expect(runnerPhoneHtml).toContain('id="rnSlideBtn"');
     expect(runnerPhoneHtml).not.toContain('rnMotionToggle');
     expect(runnerPhoneHtml).not.toContain('Tilt:');
     expect(runnerPhoneHtml).toContain('id="rnLeftBtn"');
@@ -509,8 +510,8 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
     expect(h.cmds()).toEqual(['left', 'right', 'jump']);
     h.drag(1, [[100, 150], [103, 100], [104, 40]]);                   // a swipe upwards
     expect(h.cmds()).toEqual(['left', 'right', 'jump', 'jump']);
-    h.drag(1, [[100, 40], [100, 150]]);                               // downwards means nothing
-    expect(h.cmds()).toHaveLength(4);
+    h.drag(1, [[100, 40], [98, 80], [102, 150]]);                     // a swipe downwards
+    expect(h.cmds()).toEqual(['left', 'right', 'jump', 'jump', 'slide']);
 
     // Two fingers at once: each is its own gesture.
     h.wsSent.length = 0;
@@ -574,6 +575,71 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
     expect(h.cmds()).toEqual(['left', 'jump']);
   });
 
+  it('slides on the button, the arrow key and a clear swipe downwards, and never in place of a lane change', () => {
+    const h = runnerPhone();
+    h.play();
+    h.tv(ST);
+    h.els.rnSlideBtn.trigger('pointerdown', { pointerId: 1, clientX: 300, clientY: 100 });
+    for (const key of ['ArrowDown', 's']) h.context.window.emit('keydown', { key, preventDefault: vi.fn() });
+    expect(h.cmds()).toEqual(['slide', 'slide', 'slide']);
+    expect(h.pad.dataset.cue).toBe('slide');
+    expect(h.els.rnCssOrb.classList.contains('sliding')).toBe(true);
+    h.els.rnJumpBtn.trigger('pointerdown');                           // a jump ends the slide on the pad too
+    expect(h.els.rnCssOrb.classList.contains('sliding')).toBe(false);
+    expect(h.els.rnCssOrb.classList.contains('jumping')).toBe(true);
+    h.advance(300);
+    expect(h.els.rnCssOrb.classList.contains('jumping')).toBe(false);
+
+    h.wsSent.length = 0;
+    h.drag(1, [[100, 100], [86, 104]]);                               // a very short flick
+    h.drag(1, [[100, 100], [115, 120], [130, 138]]);                  // a thumb's arc, more down than sideways
+    h.drag(1, [[100, 100], [98, 125], [70, 130]]);                    // starts downwards, then turns
+    h.drag(1, [[100, 100], [101, 115]]);                              // too short to mean anything
+    expect(h.cmds()).toEqual(['left', 'right', 'left']);
+
+    // A swipe that begins on the slide button still changes lane, once.
+    h.wsSent.length = 0;
+    const slide = h.els.rnSlideBtn;
+    slide.trigger('pointerdown', { pointerId: 1, clientX: 300, clientY: 100 });
+    slide.trigger('pointermove', { pointerId: 1, clientX: 260, clientY: 102 });
+    slide.trigger('pointermove', { pointerId: 1, clientX: 200, clientY: 102 });
+    slide.trigger('pointerup', { pointerId: 1, clientX: 200, clientY: 102 });
+    expect(h.cmds()).toEqual(['slide', 'left']);
+  });
+
+  it('shows the shield, the jet and the magnet while they last, and the hour of the race', () => {
+    const h = runnerPhone();
+    const has = () => ['has-shield', 'has-jet', 'has-pull'].map(c => h.els.rnWrap.classList.contains(c));
+    const buzz = h.context.navigator.vibrate;
+    h.play();
+    h.tv(ST);                                                         // a TV page from before they existed
+    expect(has()).toEqual([false, false, false]);
+    expect(h.els.rnClock.textContent).toBe('02:39');
+    expect(h.els.rnWay.style.transform).toBe('translateX(-59%)');
+    expect(h.els.rnWrap.dataset.lives).toBe('2');
+    expect(h.els.rnGems.textContent).toBe('14');
+    h.tv({ ...ST, v: 8, shield: 1, jet: 4, pull: 7, pct: 100 });
+    expect(has()).toEqual([true, true, true]);
+    expect(h.els.rnPadTitle.textContent).toBe('Fly!');
+    expect([h.els.rnJet.textContent, h.els.rnPull.textContent]).toEqual(['Jet 4', 'Magnet 7']);
+    expect(h.els.rnClock.textContent).toBe('05:45');
+    h.tv({ type: 'ev', run: 'k3x9qa', id: 60, kind: 'shieldBreak' });
+    expect(has()).toEqual([false, true, true]);
+    expect(buzz).toHaveBeenLastCalledWith([140, 40, 60]);
+    h.tv({ ...ST, v: 9 });
+    expect(has()).toEqual([false, false, false]);
+
+    // The event shows it before the next state brings the seconds; an unknown one changes nothing.
+    for (const [i, what] of ['magnet', 'jet', 'shield', 'other'].entries()) h.tv({ type: 'ev', run: 'k3x9qa', id: 61 + i, kind: 'power', what });
+    expect(has()).toEqual([true, true, true]);
+    expect(buzz).toHaveBeenLastCalledWith([30, 40, 30, 40, 90]);
+    h.tv({ type: 'ev', run: 'k3x9qa', id: 70, kind: 'near' });
+    expect(buzz).toHaveBeenLastCalledWith([12, 30, 12]);
+    h.tv({ ...EV.down, id: 71 });                                     // knocked down: all of it is gone
+    h.tv({ type: 'ev', run: 'k3x9qa', id: 72, kind: 'up' });
+    expect(has()).toEqual([false, false, false]);
+  });
+
   it('shows what the TV says when it comes over the WebSocket alone', () => {
     const h = runnerPhone();
     h.play();
@@ -604,9 +670,9 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
 
     // The raise is only promised to a phone whose sensor has answered.
     h.tv({ ...ST, v: 11 });
-    expect(h.els.rnPadHint.textContent).toBe('Swipe to dodge · tap to jump');
+    expect(h.els.rnPadHint.textContent).toBe('Swipe to dodge, down to slide · tap to jump');
     h.context.window.emit('devicemotion', { accelerationIncludingGravity: { x: 0, y: 6.9, z: 6.9 }, acceleration: { x: 0, y: 0, z: 0 } });
-    expect(h.els.rnPadHint.textContent).toBe('Swipe to dodge · tap or raise the phone to jump');
+    expect(h.els.rnPadHint.textContent).toBe('Swipe to dodge, down to slide · tap or raise the phone to jump');
   });
 
   it('is ready when the TV says so, and a new race on the TV starts it over', () => {
@@ -740,7 +806,7 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
     h.plugin.render(done);
     expect(h.els.rnWrap.dataset.state).toBe('over');
     const html = h.els.rnResult.innerHTML;
-    for (const part of ['2 of 3', '>3120<', '💎 14', 'HOURS ×2', '×2.4', '>1<', '+60 lobby points', '&lt;Bo&gt; wins · 5000']) expect(html).toContain(part);
+    for (const part of ['2 of 3', '>3120<', '>14<', 'HOURS ×2', '×2.4', '>1<', '+60 lobby points', '&lt;Bo&gt; wins · 5000']) expect(html).toContain(part);
     expect(h.motion.stop).toHaveBeenCalled();
     expect(h.els.rnMyScore.textContent).toBe('3120');
 
@@ -798,7 +864,7 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
     h.plugin.render({ ...end, surrenderedBy: 'p2' });
     expect(h.els.rnMyScore.textContent).toBe('3120');
     expect(h.els.rnMyLives.textContent).toBe('❤️❤️🖤 • 💎 14');
-    for (const part of ['You win!', '>3120<', '💎 14', 'Bo gave up']) expect(h.els.rnResult.innerHTML).toContain(part);
+    for (const part of ['You win!', '>3120<', '>14<', 'Bo gave up']) expect(h.els.rnResult.innerHTML).toContain(part);
     const html = h.els.rnResult.innerHTML;
     h.plugin.render({ ...end, surrenderedBy: 'p2' });
     expect(h.els.rnResult.innerHTML).toBe(html);
@@ -810,7 +876,7 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
     expect(h.els.rnMyScore.textContent).toBe('3180');
     expect(h.els.rnMyLives.textContent).toBe('❤️❤️🖤 • 💎 15');           // score and gems only
     expect(h.els.rnWrap.dataset.state).toBe('over');
-    for (const part of ['You win!', '>3180<', '💎 15']) expect(h.els.rnResult.innerHTML).toContain(part);
+    for (const part of ['You win!', '>3180<', '>15<']) expect(h.els.rnResult.innerHTML).toContain(part);
     h.plugin.render({ ...end, surrenderedBy: 'p2' });
     expect(h.els.rnResult.innerHTML).toContain('>3180<');
 
@@ -818,14 +884,14 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
     ahead.play();
     ahead.tv({ ...ST, score: 2000, gems: 3 });
     ahead.plugin.render({ ...end, surrenderedBy: 'p2' });
-    for (const part of ['>2900<', '💎 12']) expect(ahead.els.rnResult.innerHTML).toContain(part);
+    for (const part of ['>2900<', '>12<']) expect(ahead.els.rnResult.innerHTML).toContain(part);
 
     const line = runnerPhone();                                       // a race that ended at the line: the server has it all
     line.play();
     line.tv(ST);
     line.plugin.render(end);
     expect(line.els.rnMyScore.textContent).toBe('2900');
-    for (const part of ['>2900<', '💎 12']) expect(line.els.rnResult.innerHTML).toContain(part);
+    for (const part of ['>2900<', '>12<']) expect(line.els.rnResult.innerHTML).toContain(part);
   });
 
   it('offers the race length in the lobby', () => {
