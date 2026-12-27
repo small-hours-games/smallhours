@@ -40,13 +40,13 @@
 
   /* ---------- Big moments: a word, a ring of light and a sound, over in 1.4 seconds ---------- */
   var KINDS = {
-    burn: { word: 'Burned!', sound: 'burn', bits: 'ember', n: 12 },
-    gin: { word: 'Gin!', sound: 'bigwin', bits: 'suit', n: 14 },
-    knock: { word: 'Knock!', sound: 'knock', twice: true },
-    blackjack: { word: 'Blackjack!', sound: 'bigwin', bits: 'suit', n: 10 },
-    allin: { word: 'All in!', sound: 'allin', bits: 'chip', n: 10 },
-    bust: { word: 'Bust', sound: 'place' },
-    win: { word: 'Wins!', sound: 'win', bits: 'suit', n: 12 },
+    burn: { word: trKey('Burned!'), sound: 'burn', bits: 'ember', n: 12 },
+    gin: { word: trKey('Gin!'), sound: 'bigwin', bits: 'suit', n: 14 },
+    knock: { word: trKey('Knock!'), sound: 'knock', twice: true },
+    blackjack: { word: trKey('Blackjack!'), sound: 'bigwin', bits: 'suit', n: 10 },
+    allin: { word: trKey('All in!'), sound: 'allin', bits: 'chip', n: 10 },
+    bust: { word: trKey('Bust'), sound: 'place' },
+    win: { word: trKey('Wins!'), sound: 'win', bits: 'suit', n: 12 },
   };
   /** t: { air, go, unit() }. Returns moment(kind, text, rect, small). At most three at once; their elements are used again. */
   function moments(t) {
@@ -67,7 +67,7 @@
       var turn = el._turn = (el._turn || 0) + 1;
       el.hidden = false;
       el.className = 'ct-moment is-' + (KINDS[kind] ? kind : 'win') + (small ? ' is-small' : '');
-      word.textContent = text || k.word;
+      word.textContent = text || tr(k.word);
       // Beside the edge the word moves in, so it is never cut off.
       var half = word.offsetWidth / 2 + 24 * u, x = rect.left + rect.width / 2 - a.left, y = rect.top + rect.height / 2 - a.top;
       el.style.left = Math.max(half, Math.min(a.width - half, x)).toFixed(0) + 'px';

@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 
 /**
- * Generate Android TV launcher icons (legacy + adaptive), splash mark, and the
+ * Generate Android TV launcher icons (legacy + adaptive), splash wordmark, and the
  * Night-Navy 16:9 home-screen banner directly from the canonical brand SVG art.
  * Usage: java GenArt <resDir> <brandImagesDir> [dev]
  * With "dev", every asset gets a gold DEV pill so the dev build is easy to tell apart.
@@ -110,14 +110,21 @@ public class GenArt {
             write(fg, new File(res, "mipmap-" + density[0] + "/ic_launcher_foreground.png"));
         }
 
-        // 3. Dark splash / offline screen emblem (transparent 256x256)
-        BufferedImage splash = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        // 3. The wordmark on the loading screen, cropped like public/images/smallhours-wordmark.svg.
+        // The cards above it are drawn by CardFan.java. The dev app gets as much room on both sides for its pill.
+        double wordScale = 5.0;
+        double side = dev ? 40.0 : 0.0;
+        BufferedImage splash = new BufferedImage((int) ((201.0 + 2 * side) * wordScale), (int) (32.0 * wordScale), BufferedImage.TYPE_INT_ARGB);
         Graphics2D gs = smooth(splash);
-        double splashScale = 232.0 / 64.0;
-        drawCardMark(gs, 128.0 - 32.0 * splashScale, 128.0 - 30.5 * splashScale, splashScale);
-        if (dev) drawDevPill(gs, 128.0, 222.0, 46.0);
+        gs.scale(wordScale, wordScale);
+        gs.translate(side - 77.0, -15.0);
+        for (VectorPath part : wordmark) {
+            gs.setColor(part.fill);
+            gs.fill(part.shape);
+        }
+        if (dev) drawDevPill(gs, 300.0, 34.0, 15.0);
         gs.dispose();
-        write(splash, new File(res, "drawable-xhdpi/splash_mark.png"));
+        write(splash, new File(res, "drawable-nodpi/splash_wordmark.png"));
 
         // 4. Night-Navy 16:9 Android TV home-screen banner (640x360 xhdpi)
         BufferedImage banner = new BufferedImage(640, 360, BufferedImage.TYPE_INT_ARGB);

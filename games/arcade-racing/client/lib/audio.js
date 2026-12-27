@@ -183,7 +183,7 @@
       land: () => { const out = new Float32Array(Math.round(0.42 * RATE)); mixIn(out, hit(58, 0.35, 0.32, 24), 0, 1); mixIn(out, hit(82, 0.5, 0.2, 25), 0.085, 0.45); return shot(out); },
       shift: () => hit(92, 0.9, 0.09, 26, [[1240, 0.2, 0.008]]),
       pop0: () => pop(105, 900, 31), pop1: () => pop(135, 1500, 32), pop2: () => pop(88, 650, 33),
-      boost1: () => whoosh(0.7, 1), boost2: () => whoosh(1.25, 2), boost3: () => whoosh(2, 3),
+      boost1: () => whoosh(0.9, 1), boost2: () => whoosh(1.6, 2), boost3: () => whoosh(2.4, 3),
       /** The turbo lets go: stu-tu-tu-tu, slower and softer. */
       flutter: () => { const r = random(41), f = filter(2300, 1.3); let p = 0; return shot(make(0.5, (t, i) => { p += (31 - t * 22) / RATE; if (i % 16 === 0) f.to(2500 - t * 2600, 1.3); return f.go(r()).band * (0.12 + Math.max(0, Math.cos(TAU * p)) ** 3) * decay(t, 0.17); })); },
       tick: () => shot(make(0.05, t => (Math.sin(TAU * 880 * t) + 0.3 * Math.sin(TAU * 2640 * t)) * decay(t, 0.011))),

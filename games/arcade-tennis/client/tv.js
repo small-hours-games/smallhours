@@ -11,14 +11,18 @@
   const rivals = window.SH_TENNIS_RIVALS, audio = window.SH_TENNIS_AUDIO;
   const { createStage } = window.SH_TENNIS_STAGE, { stake } = window.SH_TENNIS_BOARD, { HIT, DURATION } = window.SH_TENNIS_PLAYERS;
   const SIDES = ['#fb7185', '#38bdf8'], SUN = '#facc15', GOOD = '#7dffb0';
-  const WINGS = { fh: 'Forehand', bh: 'Backhand' }, SHOTS = { flat: '', topspin: 'topspin', slice: 'slice', lob: 'lob', drop: 'drop shot', smash: 'smash' };
-  const HOLD = 'Hold your phone as if you\u2019re reading it', SERVE = 'Your serve: lift to toss, then swing';
-  const LESSON = { fh: 'Forehand: swing with the glass side', bh: 'Backhand: swing with the back', serve: 'Serve: lift to toss, then swing' };
-  const TOUCH = { fh: 'Swipe up to hit', bh: 'Swipe up to hit', serve: 'Your serve: swipe up' };       // a phone without motion
+  // The texts here are keys of tr(), translated where they are said.
+  const SHOTS = {
+    fh: { flat: trKey('Forehand'), topspin: trKey('Forehand topspin'), slice: trKey('Forehand slice'), lob: trKey('Forehand lob'), drop: trKey('Forehand drop shot'), volley: trKey('Forehand volley'), smash: trKey('Smash##stroke') },
+    bh: { flat: trKey('Backhand'), topspin: trKey('Backhand topspin'), slice: trKey('Backhand slice'), lob: trKey('Backhand lob'), drop: trKey('Backhand drop shot'), volley: trKey('Backhand volley'), smash: trKey('Smash##stroke') },
+  };
+  const HOLD = trKey('Hold your phone as if you\u2019re reading it'), SERVE = trKey('Your serve: lift to toss, then swing');
+  const LESSON = { fh: trKey('Forehand: swing with the glass side'), bh: trKey('Backhand: swing with the back'), serve: trKey('Serve: lift to toss, then swing') };
+  const TOUCH = { fh: trKey('Swipe up to hit'), bh: trKey('Swipe up to hit'), serve: trKey('Your serve: swipe up') };       // a phone without motion
   // Why the computer lost a point, for the one who made it happen
-  const SLIPS = { pace: n => `Too fast for ${n}`, reach: n => `${n} could not get there`, spin: n => `${n} misread the spin`, tired: n => `You wore ${n} down` };
-  const WON = { out: 'Out!', net: 'Net!', missed: 'Point!', winner: 'Winner!' };
-  const TOSS_UP = 'Swing when it is up';
+  const SLIPS = { pace: trKey('Too fast for {name}'), reach: trKey('{name} could not get there'), spin: trKey('{name} misread the spin'), tired: trKey('You wore {name} down') };
+  const WON = { out: trKey('Out!##tennis'), net: trKey('Net!##tennis'), missed: trKey('Point!'), winner: trKey('Winner!##tennis') };
+  const TOSS_UP = trKey('Swing when it is up');
   const WAIT_S = 18, LEARN_S = 22;      // nobody waits longer for a phone, nor for somebody to learn everything
   const RESEND_S = 1.2, FINAL_S = 1.6;  // the last point is seen to its end before the server closes the match
   const TELL_EVERY = 4;                 // strokes between two words about the wrong side of the racket
@@ -42,11 +46,11 @@
   const seen = { ball: pic.balls[0], shown: false, players: pic.players };
 
   const isBot = id => String(id).startsWith('bot_');
-  const nameOf = id => (isBot(id) ? rivals.pick((last && last.rival) || id).name : (state.playerNames || {})[id] || (byId[id] && byId[id].name) || 'Player');
+  const nameOf = id => (isBot(id) ? rivals.pick((last && last.rival) || id).name : (state.playerNames || {})[id] || (byId[id] && byId[id].name) || tr('Player'));
   const wall = () => performance.now() / 1000;
   const count = (of, end) => (last[of] || {})[end.id] || 0;
   const started = () => last.pointSerial > 0;            // the TV was loaded again in the middle of a match
-  const goal = () => (last.gamesToWin > 1 ? `First to ${last.gamesToWin} games` : 'One game');
+  const goal = () => (last.gamesToWin > 1 ? tr('First to {n} games', { n: last.gamesToWin }) : tr('One game'));
 
   // --- Phones
   /** Numbers from a phone: a list of `n` finite ones within ±max, or null. */
@@ -149,7 +153,7 @@
   }
   const waitsFor = e => !!rival && e.aimed && e.busy && !e.touch;
   function awayWords() {
-    const text = absentWhy === 'busy' ? HOLD : `${nameOf(absent.id)}\u2019s phone is away`;
+    const text = absentWhy === 'busy' ? tr(HOLD) : tr('{name}\u2019s phone is away', { name: nameOf(absent.id) });
     for (const e of ends) { say(e, text); if (e !== absent) sure(e, { type: 'tip', text }); }
   }
 
@@ -157,8 +161,8 @@
   const say = (end, text, seconds) => { stage.board.note(end.i, text, seconds); end.sayUntil = seconds ? clock + seconds : 0; };
   const shout = (end, text, detail, color, seconds) => stage.board.shout(end.i, text, detail, color, seconds);
   function tip(end, off, seconds) {
-    const far = Math.abs(off) > 0.15 ? 'Too' : 'A bit';
-    stage.board.tip(end.i, `${far} ${off < 0 ? 'early' : 'late'}`, off, seconds);
+    const far = Math.abs(off) > 0.15;
+    stage.board.tip(end.i, tr(off < 0 ? (far ? 'Too early' : 'A bit early') : (far ? 'Too late' : 'A bit late')), off, seconds);
     end.sayUntil = clock + seconds;
     end.timing = { off, until: clock + seconds };
   }
@@ -187,7 +191,7 @@
       say(e, '');
       stage.board.tip(e.i, '');
       sure(e, { type: 'step', step: 'play' });
-      shout(e, 'Play!', started() ? '' : rival ? `${rival.name}: ${rival.about}` : goal(), SUN);
+      shout(e, tr('Play!'), started() ? '' : rival ? `${rival.name}: ${tr(rival.about)}` : goal(), SUN);
       pic.players[e.i].stroke.on = false;
       // They walk to the first serve from where the warm-up left them.
       if (!e.bot) Object.assign(match.ends[e.i], { x: e.play.x * sign(e.i), z: e.play.z * sign(e.i) });
@@ -202,8 +206,8 @@
     for (const e of people) {
       if (e.sayUntil > clock) continue;
       const other = ends[1 - e.i], asked = !other.bot && skips.size;
-      say(e, !e.aimed ? HOLD : startAt !== null ? '' : asked ? (skips.has(e.id) ? `Waiting for ${nameOf(other.id)}` : `${nameOf(other.id)} is ready. Press Skip to start`)
-        : e.play.learned ? (other.aimed ? `${nameOf(other.id)} is still warming up` : `Waiting for ${nameOf(other.id)}`) : (e.touch ? TOUCH : LESSON)[e.play.lesson] || '');
+      say(e, !e.aimed ? tr(HOLD) : startAt !== null ? '' : asked ? tr(skips.has(e.id) ? 'Waiting for {name}' : '{name} is ready. Press Skip to start', { name: nameOf(other.id) })
+        : e.play.learned ? tr(other.aimed ? '{name} is still warming up' : 'Waiting for {name}', { name: nameOf(other.id) }) : tr((e.touch ? TOUCH : LESSON)[e.play.lesson] || ''));
     }
     if (startAt === null) return;
     const left = Math.ceil(startAt - clock);
@@ -223,11 +227,11 @@
         tell(end, phoneHit(e));
         land.on = false;
         if (e.wrong) wrongSide(end, e);
-        else if (e.serve) say(end, e.clean > 0 ? `Serve ${e.speed} km/h` : '', 1.4); else praise(end, e);
+        else if (e.serve) say(end, e.clean > 0 ? tr('Serve {n} km/h', { n: e.speed }) : '', 1.4); else praise(end, e);
       } else if (e.type === 'miss') { tip(end, e.off, 1.6); wave(end, e.wing); }
       else if (e.type === 'bounce') bounced({ ...e, x: e.x * s, z: e.z * s }, b, s);
       else if (e.type === 'net') { stage.fx.net(e.x * s, e.y); audio.net(); }
-      else if (e.type === 'toss') { audio.toss(); say(end, end.touch ? 'Swipe!' : TOSS_UP); }
+      else if (e.type === 'toss') { audio.toss(); say(end, tr(end.touch ? 'Swipe!' : TOSS_UP)); }
       else if (e.type === 'dropped') end.sayUntil = 0;
       else if (e.type === 'over') tell(end, { type: 'rest' });
     }
@@ -337,18 +341,18 @@
     if (match.phase !== 'serve') return;
     const server = ends[match.server], [a, b] = ends.map(e => count('points', e)), s = atStake(match.server), first = !match.second;
     for (const e of ends) {
-      if (first && s.match !== null) shout(e, 'Match point', nameOf(ends[s.match].id), SUN);
-      else if (first && s.broken !== null) shout(e, 'Break point', nameOf(ends[s.broken].id), SUN);
-      else if (first && a >= 3 && a === b) shout(e, 'Deuce', 'Two points in a row win the game', SUN);
+      if (first && s.match !== null) shout(e, tr('Match point'), nameOf(ends[s.match].id), SUN);
+      else if (first && s.broken !== null) shout(e, tr('Break point'), nameOf(ends[s.broken].id), SUN);
+      else if (first && a >= 3 && a === b) shout(e, tr('Deuce'), tr('Two points in a row win the game'), SUN);
       // Said twice, and again to somebody who waits: after that the mark in the score is enough.
-      say(e, e === server && !e.bot ? (!e.aimed ? HOLD : e.serves <= 2 ? serveHow(e) : '') : '');
+      say(e, e === server && !e.bot ? (!e.aimed ? tr(HOLD) : e.serves <= 2 ? serveHow(e) : '') : '');
       if (e.advice) { sure(e, { type: 'tip', text: e.advice }); e.advice = ''; }
     }
     if (first) { if (s.match !== null) audio.call('match point'); else if (s.broken !== null) audio.call('break point'); else if (a >= 3 && a === b) audio.call('deuce'); }
     server.waits = clock + 4;
     if (absent) awayWords();
   }
-  const serveHow = e => (e.touch ? TOUCH.serve : SERVE);
+  const serveHow = e => tr(e.touch ? TOUCH.serve : SERVE);
 
   /** The score goes to the server through a phone, again and again until it is in. */
   function sendReport() {
@@ -363,22 +367,22 @@
     const won = ends[e.winner], lost = ends[1 - e.winner], mine = count('points', won) + 1, game = mine >= 4 && mine - count('points', lost) >= 2;
     const final = game && count('games', won) + 1 >= last.gamesToWin;
     report = { winnerId: won.id, call: e.why, serial: (last.pointSerial || 0) + 1, tries: 0, next: final ? clock + FINAL_S : 0 };
-    gameEnd = game && !final ? { winner: won.i, title: `Game, ${nameOf(won.id)}`, games: ends.map(x => count('games', x) + (x === won ? 1 : 0)) } : null;
+    gameEnd = game && !final ? { winner: won.i, title: tr('Game, {name}', { name: nameOf(won.id) }), games: ends.map(x => count('games', x) + (x === won ? 1 : 0)) } : null;
     for (const x of ends) say(x, '');
     stage.board.matchPoint(null);
     stage.board.breakPoint(null);
     stage.board.call(e.why, { winner: e.winner, server: match.server, rally: e.rally });
     if (rival) {
       const line = !final && Math.random() < 0.3 ? rivals.line(rival, e.rally >= 12 ? 'rally' : won.bot ? 'point' : 'lost') : '';
-      const detail = lost.bot && SLIPS[e.slip] ? SLIPS[e.slip](rival.name) : line ? `${rival.name}: ${line}` : '';
-      if (detail && !won.bot && WON[e.why] && e.rally < 10) shout(won, WON[e.why], detail, GOOD, 1.7);
+      const detail = lost.bot && SLIPS[e.slip] ? tr(SLIPS[e.slip], { name: rival.name }) : line ? `${rival.name}: ${tr(line)}` : '';
+      if (detail && !won.bot && WON[e.why] && e.rally < 10) shout(won, tr(WON[e.why]), detail, GOOD, 1.7);
     }
     // Lost on timing: by how much says more than any big word.
     const off = e.why === 'double' ? null : e.off;
     if (!lost.bot && Number.isFinite(off) && Math.abs(off) > IN_TIME_S && (e.why === 'missed' || e.why === 'winner')) {
       shout(lost, '');
       tip(lost, off, 1.7);
-      lost.advice = off < 0 ? 'Wait a little longer before you swing' : 'Swing a little sooner';
+      lost.advice = tr(off < 0 ? 'Wait a little longer before you swing' : 'Swing a little sooner');
     }
     won.mood = 'win';
     lost.mood = 'lose';
@@ -405,13 +409,13 @@
     if (e.kind === 'smash' && !again) stage.arena.cheer(0.4);
   }
 
-  const wrongSide = (end, e) => say(end, `That was the ${e.wing === 'fh' ? 'glass side' : 'back'}`, 1.4);
+  const wrongSide = (end, e) => say(end, tr(e.wing === 'fh' ? 'That was the glass side' : 'That was the back'), 1.4);
 
   function praise(end, e) {
-    const name = SHOTS[e.kind];
-    if (name === undefined) { say(end, ''); return; }
-    const shot = e.kind === 'smash' ? 'Smash' : `${e.volley ? `${WINGS[e.wing]} volley` : WINGS[e.wing]}${name && !e.volley ? ` ${name}` : ''}`;
-    say(end, e.clean > 0.9 ? `Perfect! ${shot}` : `${shot} ${e.speed} km/h`, 1.2);
+    const own = SHOTS[e.wing] || SHOTS.fh;
+    if (!own[e.kind]) { say(end, ''); return; }
+    const shot = tr(own[e.volley && e.kind !== 'smash' ? 'volley' : e.kind]);
+    say(end, e.clean > 0.9 ? tr('Perfect! {shot}', { shot }) : `${shot} ${e.speed} km/h`, 1.2);
   }
 
   function bounced(e, ball, view = heardAt(1)) {
@@ -452,7 +456,7 @@
     if (first) end.untold -= 1;
     if (e.serve) { say(end, ''); stage.board.speed(e.speed); }
     else if (e.wrong && !end.bot && end.untold <= 0) { end.untold = TELL_EVERY; wrongSide(end, e); }
-    else if (frame) { if (Math.abs(e.off) > IN_TIME_S) tip(end, e.off, 1.2); else say(end, 'Off the frame', 1.2); }
+    else if (frame) { if (Math.abs(e.off) > IN_TIME_S) tip(end, e.off, 1.2); else say(end, tr('Off the frame'), 1.2); }
     else praise(end, e);
   }
 
@@ -462,7 +466,7 @@
       const end = ends[e.by];
       audio.toss();
       tell(end, { type: 'toss' });
-      say(end, end.serves <= 2 ? (end.touch ? 'Swipe!' : TOSS_UP) : '');
+      say(end, end.serves <= 2 ? tr(end.touch ? 'Swipe!' : TOSS_UP) : '');
     } else if (e.type === 'dropped') say(ends[e.by], serveHow(ends[e.by]));
     else if (e.type === 'miss') { if (!ends[e.by].bot) wave(ends[e.by], e.wing); }
     else if (e.type === 'fault') {
@@ -488,7 +492,7 @@
     sendReport();
     const server = ends[match.server];
     if (absent && match.phase !== 'serve') clouded = true;
-    if (match.phase === 'serve' && !server.bot && !filming && !absent && clock > server.waits) { server.waits = Infinity; say(server, server.aimed ? serveHow(server) : HOLD); }
+    if (match.phase === 'serve' && !server.bot && !filming && !absent && clock > server.waits) { server.waits = Infinity; say(server, server.aimed ? serveHow(server) : tr(HOLD)); }
     for (const e of match.step(dt, lives)) { stage.show.mark(e); played(e); }
     const b = match.ball, on = match.phase !== 'idle' && !done, at = pic.balls[0];
     at.x = b.x; at.y = b.y; at.z = b.z; at.spin = b.spin;
@@ -620,8 +624,8 @@
     wordsDue = land.on = false;
     if (filming) { stage.show.skip(); filming = null; }
     match.phase = 'idle';                                    // after a surrender the point was still being played
-    const gone = last.surrenderedBy || last.leftBy, score = `${count('games', won)} \u2013 ${count('games', ends[1 - won.i])}`;
-    const detail = gone ? `${nameOf(gone)} ${last.surrenderedBy ? 'gave up' : 'left'}` : last.gamesToWin > 1 ? `Games ${score}` : 'What a match';
+    const gone = last.surrenderedBy || last.leftBy, score = { a: count('games', won), b: count('games', ends[1 - won.i]) };
+    const detail = gone ? tr(last.surrenderedBy ? '{name} gave up' : '{name} left', { name: nameOf(gone) }) : last.gamesToWin > 1 ? tr('Games {a} \u2013 {b}', score) : tr('What a match');
     badge();
     stage.fx.target(0, 0, false);
     for (const e of ends) {
@@ -630,7 +634,7 @@
       say(e, '');
       stage.board.tip(e.i, '');
       // Two people see one picture of the winner: there it cannot say "you".
-      shout(e, e === won && rival ? 'You win!' : `${nameOf(won.id)} wins!`, detail, SUN, 600);
+      shout(e, e === won && rival ? tr('You win!') : tr('{name} wins!', { name: nameOf(won.id) }), detail, SUN, 600);
     }
     stage.arena.cheer(3);
     audio.crowd(1);
@@ -661,15 +665,15 @@
     if (stage && stage.built) { badge(); if (msg.phase === 'finished') finish(); }
     const content = document.getElementById('gameContent');
     if (!fresh || !content || content.querySelector('.tn-tv')) return;
-    content.innerHTML = `<div class="tn-tv"><div id="tnStage" class="tn-stage"></div><div id="tnLoading" class="tn-loading"><b>${HOLD}</b><span>Rolling the court</span></div></div>`;
-    const box = document.getElementById('tnStage'), loading = document.getElementById('tnLoading');
+    content.innerHTML = `<div class="tn-tv"><div id="tnStage" class="tn-stage"></div></div>`;
+    const box = document.getElementById('tnStage'), loading = SH.cardLoader(box.parentNode, { title: HOLD, text: trKey('Rolling the court') });
     prepare(box);
     const mine = stage;
     SH.loadThree().then(async THREE => {
       if (stage !== mine || !await mine.build(THREE) || stage !== mine) return;
       mine.hold = new THREE.Vector3();
       mine.built = true;
-      loading.remove();
+      loading.done();
       audio.setMuted(muted);
       audio.place(mine.arena.ambience);
       badge();
@@ -681,7 +685,7 @@
     }).catch(err => {
       if (stage !== mine) return;
       console.error('[tennis]', err);
-      loading.textContent = 'The court could not be loaded. Go back to the lobby and start again.';
+      loading.fail(trKey('The court could not be loaded. Go back to the lobby and start again.'));
     });
   }
 
@@ -726,7 +730,7 @@
       const { players = [], games = {}, points = {}, pointLabels = {}, bestOf = 3, rival: who } = { ...last, ...msg };
       const ids = players.slice().sort((a, b) => (games[b] || 0) - (games[a] || 0) || (points[b] || 0) - (points[a] || 0));
       // The seat is the platform's, the character the game's own.
-      return { entries: ids.map((id, i) => ({ id, name: isBot(id) ? rivals.pick(who || id).name : names[id] || nameOf(id), valueText: `${games[id] || 0} G \u00b7 ${pointLabels[id] || '0'}`, rank: i + 1 })), roundLabel: bestOf > 1 ? `Best of ${bestOf} games` : 'One game' };
+      return { entries: ids.map((id, i) => ({ id, name: isBot(id) ? rivals.pick(who || id).name : names[id] || nameOf(id), valueText: `${games[id] || 0} G \u00b7 ${pointLabels[id] || '0'}`, rank: i + 1 })), roundLabel: bestOf > 1 ? tr('Best of {n} games', { n: bestOf }) : tr('One game') };
     },
   });
 })();

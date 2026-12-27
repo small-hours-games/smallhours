@@ -332,6 +332,7 @@
   background: #0f172a;
   color: white;
 }
+:lang(sv) #quizAnswers .answer-btn.selected::after { content: '\2713  Ditt val'; }
 #quizAnswers .answer-btn.eliminated { opacity: 0.2; }
 #quizSection .question-text { font-size: 1rem; line-height: 1.4; }
 

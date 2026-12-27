@@ -181,7 +181,7 @@ function settleShowdown(state) {
       winners,
       revealedHands,
       handNames: Object.fromEntries(contenders.map(id => [id, evals[id].name])),
-      handWords: Object.fromEntries(contenders.map(id => [id, handInWords(evals[id])])),
+      handWords: Object.fromEntries(contenders.map(id => [id, handInWords(evals[id], state.language)])),
       bestCards: Object.fromEntries(contenders.map(id => [id, evals[id].cards.map(c => c.id)])),
       pots,
     },
@@ -324,6 +324,7 @@ export default {
       handNumber: 1,
       maxHands,
       dealerCursor: 0,
+      ...(config.language ? { language: config.language } : {}),   // hands in words
     });
   },
 

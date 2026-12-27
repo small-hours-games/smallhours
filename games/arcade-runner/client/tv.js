@@ -27,7 +27,7 @@
   const DROP_M = 6.5;           // whoever comes back drops in from this high, out of the top of the picture
   const SIGN_AFTER_S = 0.55;    // the sign that counts a knocked-down runner back in comes when the fall has been seen
   const GOLD = '#facc15', SKY = '#38bdf8', ROSE = '#fb7185', GREEN = '#4ade80';
-  const MILESTONE = { 25: 'Quarter way', 50: 'Halfway!', 75: 'Last quarter' };
+  const MILESTONE = { 25: trKey('Quarter way'), 50: trKey('Halfway!'), 75: trKey('Last quarter') };
 
   let sim = null;
   let lastMsg = null;
@@ -51,7 +51,7 @@
     if (isBotId(id)) {
       return (typeof SH !== 'undefined' && SH.aiPersona && (SH.aiPersona(id) || {}).name) || 'Cyber Bot';
     }
-    return (state.playerNames || msg?.playerNames || {})[id] || 'Runner';
+    return (state.playerNames || msg?.playerNames || {})[id] || tr('Runner');
   }
 
   // ---- Sound: every call goes through here, so a missing or broken sound never stops the race.
@@ -282,7 +282,7 @@
       world.jump(race.distance);
       applyForfeits(msg);
     } else {
-      world.hud.call('Jump when you are ready!', SKY, 60);
+      world.hud.call(trKey('Jump when you are ready!'), SKY, 60);
       applyForfeits(msg);
     }
     updateSigns();
@@ -328,7 +328,7 @@
         updateSigns();
         break;
       case 'go':
-        hud.call('Go!', GREEN, 0.8, true);
+        hud.call(trKey('Go!'), GREEN, 0.8, true);
         timers.push(setTimeout(() => snd('go'), 0));   // right after this frame, which has the whole road to lay
         tellAll('go');
         sim.checkAt = sim.clock + 0.25;            // the first checkpoint can wait: this frame has enough to do
@@ -355,7 +355,7 @@
       case 'hit': body.jolt(1, 0); snd('hit', by(r)); tell(r, 'hit'); break;
       case 'down':
         r.fall = 0;
-        if (!r.isBot) hud.call('is down', ROSE, 0, false, r.id);
+        if (!r.isBot) hud.call(trKey('is down'), ROSE, 0, false, r.id);
         snd('knockdown', by(r));
         tell(r, 'down', { n: 3 });
         break;
@@ -384,7 +384,7 @@
         break;
       }
       case 'word':
-        hud.call('spells HOURS!', GOLD, 0, false, r.id);
+        hud.call(trKey('spells HOURS!'), GOLD, 0, false, r.id);
         snd('wordComplete', by(r));
         tell(r, 'word');
         break;
@@ -393,9 +393,9 @@
       case 'powerEnd': snd('powerEnd', by(r)); tell(r, 'powerEnd'); break;
       case 'smash': snd('smash', by(r)); tell(r, 'smash', undefined, true); break;
       case 'milestone': hud.call(MILESTONE[it] || '', SKY); snd('milestone'); break;
-      case 'sprint': hud.call('Final sprint!', ROSE); snd('sprint'); break;
+      case 'sprint': hud.call(trKey('Final sprint!'), ROSE); snd('sprint'); break;
       case 'finish': {
-        hud.call('Finish!', GOLD, 1.2, true);
+        hud.call(trKey('Finish!'), GOLD, 1.2, true);
         makeResult();
         let of = 0;
         for (let i = 0; i < sim.list.length; i++) if (sim.list[i].alive) of += 1;
@@ -493,7 +493,7 @@
       best.rig.body.win();
       hud.champion(best.id);
     } else {
-      hud.call('Race over', GOLD, 60);
+      hud.call(trKey('Race over'), GOLD, 60);
     }
   }
 
@@ -543,7 +543,7 @@
         gems: num(st.gems, r.gems), words: num(st.words, r.words), kos: num(st.kos, r.kos), best: num(st.best, r.best),
       });
     }
-    threeApp.hud.showBoard(rows, sim.people.length === 1 ? `You ran ${Math.round(Math.min(sim.lengthM, sim.race.distance))} m` : '');
+    threeApp.hud.showBoard(rows, sim.people.length === 1 ? tr('You ran {n} m', { n: Math.round(Math.min(sim.lengthM, sim.race.distance)) }) : '');
   }
 
   // ---- One frame
@@ -723,9 +723,9 @@
     if (!sim || !threeApp || (sim.won && !last)) return;
     const world = threeApp.hud, race = sim.race, list = sim.list;
     if (race.phase === 'ready' && !last) {
-      for (let i = 0; i < list.length; i++) { world.setScore(i, list[i].ready ? 'Ready!' : '...'); world.setPlace(i, 0); }
+      for (let i = 0; i < list.length; i++) { world.setScore(i, list[i].ready ? tr('Ready!') : '...'); world.setPlace(i, 0); }
       const n = Math.max(0, Math.ceil(race.left));
-      if (n !== sim.noteN) { sim.noteN = n; world.setNote(`Starts in ${n} s`); }
+      if (n !== sim.noteN) { sim.noteN = n; world.setNote(tr('Starts in {n} s', { n })); }
       return;
     }
     for (let i = 0; i < list.length; i++) {
@@ -735,7 +735,7 @@
       const at = last && sim.won ? sim.won.indexOf(r.id) + 1 : r.place;
       world.setPlace(i, r.alive && !sim.signRows[i].out ? at : 0);
     }
-    if (last) world.setNote(race.phase === 'finale' ? 'Finish!' : 'Race over');
+    if (last) world.setNote(race.phase === 'finale' ? tr('Finish!') : tr('Race over'));
     else world.setSpeed(running() ? Math.round(race.speed * 4) : 0, Math.max(0, Math.round(race.length - race.distance)));
     world.setProgress(race.distance / race.length);
   }
@@ -758,10 +758,10 @@
     if (!content) return;
 
     if (!content.querySelector('.rn-tv')) {
-      content.innerHTML = '<div class="rn-tv"><div id="rnStage" class="rn-stage"></div><div class="rn-tv-note">Rolling out the night road…</div></div>';
+      content.innerHTML = `<div class="rn-tv"><div id="rnStage" class="rn-stage"></div></div>`;
 
       const stage = document.getElementById('rnStage');
-      const note = content.querySelector('.rn-tv-note');
+      const loading = SH.cardLoader(stage.parentNode, { text: trKey('Rolling out the night road…'), bar: true });
       const loadThree = (typeof SH !== 'undefined' && SH.loadThree)
         ? SH.loadThree
         : () => (window.THREE ? Promise.resolve(window.THREE) : import('/vendor/three/three.module.min.js').then(m => (window.THREE = m)));
@@ -771,18 +771,15 @@
       loadThree().then(async THREE => {
         const kinds = await figures.load(THREE, cast);
         if (document.getElementById('rnStage') !== stage || !lastMsg) return;     // everybody left while it loaded
-        const built = await initThreeScene(THREE, stage, msg, cast, kinds, players, share => { if (note) note.textContent = `Rolling out the night road… ${Math.round(share * 100)} %`; });
+        const built = await initThreeScene(THREE, stage, msg, cast, kinds, players, share => loading.step(trKey('Rolling out the night road…'), share));
         if (!built) return;
-        note?.remove();
+        loading.done();
         startLoop();
         // One offer at a time: four at once made the phones' first seconds stutter.
         sim.people.forEach((r, i) => timers.push(setTimeout(() => link.connect(r.id), i * STAGGER_MS)));
       }).catch(err => {
         console.error('[runner] the road could not be built', err);
-        if (!note || document.getElementById('rnStage') !== stage) return;
-        note.textContent = 'Could not build the road. Go back to the lobby and try again.';
-        note.classList.add('is-error');
-        if (!note.parentNode) content.querySelector('.rn-tv')?.appendChild(note);
+        loading.fail(trKey('Could not build the road. Go back to the lobby and try again.'));
       });
       return;
     }
@@ -846,7 +843,7 @@
         rank: i + 1,
         isOut: out(id),
       }));
-      return { entries, roundLabel: 'Night Race' };
+      return { entries, roundLabel: tr('Night Race') };
     },
   });
 })();

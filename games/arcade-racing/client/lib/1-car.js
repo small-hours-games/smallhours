@@ -35,7 +35,10 @@
     road: { grip: 1, drag: 0 }, kerb: { grip: 0.94, drag: 0 },
     grass: { grip: 0.62, drag: 0.22 }, ice: { grip: 0.62, drag: 0 },
   };
-  const DRIFT = { from: 0.17, keep: 0.09, speed: 11, tiers: [0.9, 2.0, 3.4], gives: [0.7, 1.25, 2.0] };
+  // The boost after a drift, by level: the charge it takes, its seconds and its push. A good drifter must beat a clean
+  // driver (the owner's rule), so levels 2 and 3 give much; level 1 is mild, because beginners get it by accident.
+  // It pushes only with the throttle down and off the brake, and fades out at the top speed (fade, m/s).
+  const DRIFT = { from: 0.17, keep: 0.09, speed: 11, tiers: [0.8, 1.5, 2.4], gives: [0.9, 1.6, 2.4], push: [9000, 16000, 21000], fade: [58, 70] };
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const ramp = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -61,7 +64,7 @@
       pitch: 0, roll: 0, pitchV: 0, rollV: 0, lift: 0,   // of the body on its springs, for the picture
       air: false, airTime: 0, landed: 0,
       wheels: [0, 1, 2, 3].map(() => ({ load: still, slide: 0, surface: 'road', spin: 0, locked: false })),
-      drift: { on: false, side: 0, time: 0, charge: 0, tier: 0, angle: 0 },
+      drift: { on: false, side: 0, time: 0, charge: 0, tier: 0, angle: 0, push: 0 },
       boost: 0, reverse: false, stopped: 0, tow: 0,
       loose: 0,                      // 0 the rear grips, 1 it has been made to slide
       throttle: 0, brake: 0, steer: 0, clock: 0,
@@ -72,7 +75,7 @@
     /** Puts the car somewhere, standing still. */
     car.place = (x, y, z, h) => {
       Object.assign(car, { x, y, z, h, u: 0, v: 0, r: 0, vy: 0, turn: 0, ax: 0, ay: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0, lift: 0, air: false, airTime: 0, landed: 0, boost: 0, reverse: false, stopped: 0, loose: 0, hop: 0 });
-      Object.assign(car.drift, { on: false, side: 0, time: 0, charge: 0, tier: 0, angle: 0 });
+      Object.assign(car.drift, { on: false, side: 0, time: 0, charge: 0, tier: 0, angle: 0, push: 0 });
     };
 
     function drifting(events) {
@@ -93,7 +96,7 @@
         d.on = false;
         d.rest = (d.rest || 0) + DT;
         if (d.rest > (Math.abs(car.steer) > 0.75 && car.loose > 0 ? 0.6 : 0.22)) {
-          if (d.tier) { car.boost = Math.max(car.boost, DRIFT.gives[d.tier - 1]); events?.push({ type: 'boost', tier: d.tier }); }
+          if (d.tier) { car.boost = Math.max(car.boost, DRIFT.gives[d.tier - 1]); d.push = Math.max(d.push, DRIFT.push[d.tier - 1]); events?.push({ type: 'boost', tier: d.tier }); }
           d.charge = d.tier = d.time = d.rest = 0;
         }
       }
@@ -157,7 +160,7 @@
       else if (!kept) car.loose = Math.max(0, car.loose - DT * (car.drift.charge > 0 && throttle > 0.2 && Math.abs(steer) > 0.75 && steer * slide < 0 ? 0.5 : 2.6));
       const rearShare = AID.rearBrake + AID.rearBrakeTurn * steering;
       const drive = car.reverse ? -brake * c.reverse * (car.u < -9 ? 0 : 1) : throttle * Math.min(c.pull, c.power / Math.max(8, fast)) * (car.u < -0.5 ? 1.6 : 1);
-      const push = car.boost > 0 ? c.boost : 0;
+      const push = car.boost <= 0 ? 0 : car.drift.push ? car.drift.push * throttle * (1 - brake) * (1 - ramp(car.u, DRIFT.fade[0], DRIFT.fade[1])) : c.boost;
 
       const ay0 = car.ay;
       let fx = 0, fy = 0, spin = 0, dragging = 0;
@@ -242,7 +245,7 @@
       car.pitch += car.pitchV * DT;
       car.roll += car.rollV * DT;
 
-      if (car.boost > 0) car.boost = Math.max(0, car.boost - DT);
+      if (car.boost > 0) car.boost = Math.max(0, car.boost - DT); else car.drift.push = 0;
       drifting(events);
     };
     return car;

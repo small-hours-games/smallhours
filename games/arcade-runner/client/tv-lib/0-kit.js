@@ -65,10 +65,10 @@
 
   /** The four parts of the city, in metres of this race. Each part's scenery is in tv-lib/district-<id>.js. */
   const PARTS = [
-    { id: 'market', name: 'Night Market', share: 0 },
-    { id: 'harbour', name: 'Harbour', share: 0.27 },
-    { id: 'skyway', name: 'Skyway', share: 0.54 },
-    { id: 'sunrise', name: 'Sunrise Park', share: 0.80 },
+    { id: 'market', name: trKey('Night Market'), share: 0 },
+    { id: 'harbour', name: trKey('Harbour'), share: 0.27 },
+    { id: 'skyway', name: trKey('Skyway'), share: 0.54 },
+    { id: 'sunrise', name: trKey('Sunrise Park'), share: 0.80 },
   ];
   function districts(length) {
     return PARTS.map((p, i) => ({

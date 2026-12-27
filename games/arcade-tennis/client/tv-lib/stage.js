@@ -88,7 +88,7 @@
       scene.add(whole);
       if (!await pause()) return false;
       const names = players.map(p => p.name), colors = players.map(p => p.color), faces = players.map(p => (SH.avatarDataUrl ? SH.avatarDataUrl(p.avatar) : ''));
-      stage.show = window.SH_TENNIS_SHOW.createShow(THREE, { views: seats, scene, names, colors, faces, place: { stadium: 'Night at the stadium', seaside: 'Clay by the sea', city: 'Tennis in the city' }[arena.place] || '' });
+      stage.show = window.SH_TENNIS_SHOW.createShow(THREE, { views: seats, scene, names, colors, faces, place: tr({ stadium: trKey('Night at the stadium'), seaside: trKey('Clay by the sea'), city: trKey('Tennis in the city') }[arena.place] || '') });
       stage.board = window.SH_TENNIS_BOARD.createBoard(THREE, { views: seats, names, colors, box, faces });
       // The stadium starts a step softer: at full HD the TV missed frames in the first seconds of play (55 fps, 60 like this).
       stage.governor = S.createFrameGovernor(resize, split ? 2 : place === 'stadium' ? 1 : 0);

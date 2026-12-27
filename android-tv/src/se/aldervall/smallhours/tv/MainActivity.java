@@ -19,9 +19,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -63,6 +60,9 @@ public class MainActivity extends Activity {
     private static final long RETRY_MS = 5000;
     private static final long BACK_EXIT_WINDOW_MS = 2000;
     private static final long BACK_ANSWER_MS = 700;
+    /** A page that never says it is ready (an older server) is shown this long after it has loaded. */
+    private static final long READY_WAIT_MS = 8000;
+    private static final long FADE_MS = 250;
     /** Nobody needs an error message all night: after this long without contact the TV may sleep. */
     private static final long OFFLINE_AWAKE_MS = 10 * 60 * 1000;
     /** A web engine that dies again this soon after a restart gets a new room instead of the old one. */
@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
     private static final String STATE_PAGE = "page";
 
     private static final int NIGHT_NAVY = Color.rgb(11, 21, 48);
+    private static final int NIGHT_GLOW = Color.rgb(28, 47, 99);
     private static final int BUTTON_NAVY = Color.rgb(27, 42, 82);
     private static final int SPLASH_WHITE = Color.rgb(248, 250, 252);
     private static final int SPLASH_GOLD = Color.rgb(250, 204, 21);
@@ -83,6 +84,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private WebView web;          // null while the web engine is missing, too old or being replaced
     private LinearLayout overlay;
+    private CardFan fan;
     private TextView status;
     private Button action;
     private Button skip;
@@ -101,6 +103,21 @@ public class MainActivity extends Activity {
             if (web == null) return;
             pageFailed = false;
             web.loadUrl(page);
+        }
+    };
+
+    /** The page can be seen: the loading screen fades away. */
+    private final Runnable uncover = new Runnable() {
+        @Override
+        public void run() {
+            handler.removeCallbacks(this);
+            if (pageFailed || web == null || overlay.getVisibility() != View.VISIBLE) return;
+            overlay.animate().alpha(0f).setDuration(FADE_MS).withEndAction(new Runnable() {
+                @Override
+                public void run() {
+                    overlay.setVisibility(View.GONE);
+                }
+            });
         }
     };
 
@@ -131,39 +148,38 @@ public class MainActivity extends Activity {
         overlay = new LinearLayout(this);
         overlay.setOrientation(LinearLayout.VERTICAL);
         overlay.setGravity(Gravity.CENTER);
-        overlay.setBackgroundColor(NIGHT_NAVY);
-        int pad = dp(32);
-        overlay.setPadding(pad, pad, pad, pad);
+        int wide = getResources().getDisplayMetrics().widthPixels;
+        int high = getResources().getDisplayMetrics().heightPixels;
+        float unit = Math.min(high * 0.0052f, wide * 0.002925f);
+        GradientDrawable glow = new GradientDrawable();
+        glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        glow.setColors(new int[] { NIGHT_GLOW, NIGHT_NAVY });
+        glow.setGradientCenter(0.5f, 0.45f);
+        glow.setGradientRadius(wide * 0.55f);
+        overlay.setBackground(glow);
 
-        ImageView mark = new ImageView(this);
-        mark.setImageResource(R.drawable.splash_mark);
-        mark.setContentDescription(getString(R.string.app_name));
-        int markSize = dp(128);
-        LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(markSize, markSize);
-        overlay.addView(mark, markParams);
+        // The page's own loading screen looks the same (public/css/card-loader.css)
+        fan = new CardFan(this);
+        fan.setContentDescription(getString(R.string.app_name));
+        overlay.addView(fan, new LinearLayout.LayoutParams(
+                Math.round(CardFan.WIDE * unit), Math.round(CardFan.HIGH * unit)));
 
-        SpannableString brandText = new SpannableString("Smallhours");
-        brandText.setSpan(new ForegroundColorSpan(SPLASH_WHITE), 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        brandText.setSpan(new ForegroundColorSpan(SPLASH_GOLD), 5, 10, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-
-        TextView brand = new TextView(this);
-        brand.setText(brandText);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
-        brand.setGravity(Gravity.CENTER);
+        ImageView brand = new ImageView(this);
+        brand.setImageResource(R.drawable.splash_wordmark);
+        brand.setAdjustViewBounds(true);
         LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        brandParams.topMargin = dp(12);
+                LinearLayout.LayoutParams.WRAP_CONTENT, Math.round(high * 0.09f));
+        brandParams.topMargin = Math.round(high * 0.04f);
         overlay.addView(brand, brandParams);
 
         status = new TextView(this);
         status.setText(R.string.connecting);
         status.setTextColor(SPLASH_MUTED);
-        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        status.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.min(high * 0.034f, wide * 0.02f));
         status.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        statusParams.topMargin = dp(10);
+        statusParams.topMargin = Math.round(high * 0.03f);
         overlay.addView(status, statusParams);
 
         action = overlayButton();
@@ -174,6 +190,15 @@ public class MainActivity extends Activity {
 
         setContentView(root);
         startWeb();
+    }
+
+    /** The loading screen, over the page. The cards move while there is something to wait for. */
+    private void cover(boolean moving) {
+        handler.removeCallbacks(uncover);
+        overlay.animate().cancel();   // its end action does not run then
+        overlay.setAlpha(1f);
+        fan.setMoving(moving);
+        overlay.setVisibility(View.VISIBLE);
     }
 
     private Button overlayButton() {
@@ -267,7 +292,7 @@ public class MainActivity extends Activity {
     private void showEngineProblem(boolean canTry) {
         status.setText(canTry ? R.string.engine_old : R.string.engine_missing);
         status.setTextColor(SPLASH_WHITE);
-        overlay.setVisibility(View.VISIBLE);
+        cover(false);
         final Intent store = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + WEBVIEW_PACKAGE));
         action.setText(R.string.engine_update);
         action.setOnClickListener(new View.OnClickListener() {
@@ -289,6 +314,7 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 status.setText(R.string.connecting);
+                fan.setMoving(true);
                 openWeb();
             }
         });
@@ -316,6 +342,12 @@ public class MainActivity extends Activity {
             }
             return "{\"versionCode\":" + code + ",\"versionName\":\"" + name
                     + "\",\"source\":\"" + (fromPlay() ? "play" : "download") + "\"}";
+        }
+
+        /** The page is drawn, or has a message of its own: the loading screen can go. */
+        @JavascriptInterface
+        public void ready() {
+            handler.post(uncover);
         }
 
         /** The page knows whether anyone is playing: an empty lobby may let the TV sleep. */
@@ -397,7 +429,7 @@ public class MainActivity extends Activity {
         else if (now - offlineSince > OFFLINE_AWAKE_MS) keepAwake(false);
         status.setText(message);
         status.setTextColor(SPLASH_WHITE);
-        overlay.setVisibility(View.VISIBLE);
+        cover(true);
         handler.removeCallbacks(retry);
         handler.postDelayed(retry, RETRY_MS);
     }
@@ -421,6 +453,8 @@ public class MainActivity extends Activity {
             if (offlineSince != 0) return;
             status.setText(R.string.connecting);
             status.setTextColor(SPLASH_MUTED);
+            // Also from the entry page to the room: the screen in between is never seen.
+            if (view == web) cover(true);
         }
 
         @Override
@@ -429,7 +463,9 @@ public class MainActivity extends Activity {
             if (isAllowed(Uri.parse(url))) page = url;
             offlineSince = 0;
             keepAwake(true);   // until the page says otherwise
-            overlay.setVisibility(View.GONE);
+            // The page tells when it is drawn (AppBridge.ready); this is for one that does not.
+            handler.removeCallbacks(uncover);
+            handler.postDelayed(uncover, READY_WAIT_MS);
         }
 
         @Override
@@ -462,7 +498,7 @@ public class MainActivity extends Activity {
             dropWeb();
             status.setText(R.string.restarting);
             status.setTextColor(SPLASH_WHITE);
-            overlay.setVisibility(View.VISIBLE);
+            cover(true);
             handler.removeCallbacks(retry);
             handler.postDelayed(restart, crashes >= CRASH_LIMIT ? 4 * RETRY_MS : 1000);
             return true;

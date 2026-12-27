@@ -1,0 +1,46 @@
+/* The loading screen: the four Smallhours cards open and close like a fan (public/js/card-loader.js).
+   Only `transform` moves, on small layers of their own: the browser keeps that going while a game builds
+   its 3D world. Do not add blur, shadows or anything else that must be drawn again.
+   The Android app draws the same screen (MainActivity.java): keep sizes, angles and the 2.2 s in step. */
+html.tv-start, html.tv-start body { background: #0b1530; }
+
+.card-loader {
+  --k: min(0.52vh, 0.2925vw);          /* one unit of the logo's drawing */
+  position: absolute; inset: 0; z-index: 8;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle 55vw at 50% 45%, #1c2f63, #0b1530);
+  color: #f8fafc; text-align: center;
+  font-family: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
+  transition: opacity 0.25s linear;
+}
+.card-loader.is-page { position: fixed; z-index: 100000; }
+.card-loader.is-done { opacity: 0; pointer-events: none; }
+
+.cl-fan { position: relative; flex: none; width: calc(90 * var(--k)); height: calc(54 * var(--k)); }
+.cl-card {
+  position: absolute; left: 50%; top: 0; box-sizing: border-box;
+  width: calc(24.5 * var(--k)); height: calc(38.5 * var(--k)); margin-left: calc(-12.25 * var(--k));
+  border: calc(2.5 * var(--k)) solid #0b1530; border-radius: calc(6.25 * var(--k));
+  transform-origin: 50% calc(53.25 * var(--k));
+  will-change: transform;
+  animation: cl-fan 2.2s linear infinite;
+}
+.cl-card:nth-child(1) { background: #38bdf8; --shut: -4.5deg; --open: -45deg; }
+.cl-card:nth-child(2) { background: #a78bfa; --shut: -1.5deg; --open: -15deg; }
+.cl-card:nth-child(3) { background: #fb7185; --shut: 1.5deg; --open: 15deg; }
+.cl-card:nth-child(4) { background: #facc15; --shut: 4.5deg; --open: 45deg; }
+.cl-card svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+@keyframes cl-fan {
+  0%, 8% { transform: rotate(var(--shut)); animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1); }
+  50%, 58% { transform: rotate(var(--open)); animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1); }
+  100% { transform: rotate(var(--shut)); }
+}
+/* Something went wrong: the cards stand still, as in the logo. */
+.card-loader.is-failed .cl-card { animation: none; transform: rotate(calc(var(--open) * 0.533)); }
+
+.cl-word { display: block; height: 9vh; width: auto; margin-top: 4vh; }
+.cl-title { margin-top: 3vh; padding: 0 6vw; font-size: min(6vh, 3.4vw); line-height: 1.15; font-weight: 700; }
+.cl-track { width: min(74vh, 60vw); height: 2.6vh; margin-top: 3vh; padding: 0.5vh; box-sizing: border-box; border-radius: 1.3vh; background: #24345f; overflow: hidden; }
+.cl-bar { height: 100%; border-radius: 0.8vh; background: #38bdf8; transform: scaleX(0); transform-origin: left; }
+.cl-text { min-height: 1.4em; margin-top: 3vh; padding: 0 6vw; font-size: min(3.4vh, 2vw); line-height: 1.4; font-weight: 500; color: #b9c5e2; }
+.card-loader.is-failed .cl-text { color: #fff; }

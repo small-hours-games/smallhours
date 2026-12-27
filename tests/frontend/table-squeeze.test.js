@@ -2,7 +2,7 @@
 // final screen says who went out first and who keeps the palace.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runInNewContext } from './page-context.js';
 
 const src = file => readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
 function fn(source, name) {

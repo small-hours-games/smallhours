@@ -22,8 +22,8 @@
     won: [22, 55, 22, 55, 36], lost: 48, game: [24, 50, 24, 50, 24, 130, 60], matchPoint: [18, 90, 18, 280, 18, 90, 18], win: [28, 60, 28, 60, 28, 60, 60],
   };
   const LESSON = {
-    fh: ['Forehand', 'Swing with the glass towards the ball'], bh: ['Backhand', 'Swing with the back towards the ball'],
-    serve: ['Serve', 'Lift to toss, then swing'],
+    fh: [trKey('Forehand'), trKey('Swing with the glass towards the ball')], bh: [trKey('Backhand'), trKey('Swing with the back towards the ball')],
+    serve: [trKey('Serve##tennis'), trKey('Lift to toss, then swing')],
   };
 
   const fresh = () => ({ step: 'warmup', game: {}, rally: 0, said: null, tip: null, lesson: '', second: false, skipAt: -1e9, called: null, games: null, rivalName: '' });
@@ -110,7 +110,7 @@
     }
     else if (d.type === 'net') vibrate(BUZZ.net);        // felt here, heard over there
     else if (d.type === 'toss') vibrate(BUZZ.toss);
-    else if (d.type === 'fault') { tn.racket.straighten(); tn.rally = 0; tn.second = true; say('Fault', 'Second serve'); vibrate(BUZZ.fault); }
+    else if (d.type === 'fault') { tn.racket.straighten(); tn.rally = 0; tn.second = true; say(tr('Fault##tennis'), tr('Second serve')); vibrate(BUZZ.fault); }
     else if (d.type === 'tip') { tn.tip = d.text ? { text: String(d.text).slice(0, 90), until: ms() + TIP_MS } : null; after('tip', TIP_MS + 20, soon); soon(); }
     else if (d.type === 'rally') { tn.rally = Number(d.n) || 0; tn.second = false; soon(); }
     else if (d.type === 'point') scored(d);
@@ -134,13 +134,14 @@
     soon();
   }
 
-  const WON = { ace: 'Ace!', double: 'Double fault' }, LOST = { net: 'Net', out: 'Out', double: 'Double fault', ace: 'Ace', missed: 'Missed it', winner: 'Too good' };
+  const WON = { ace: trKey('Ace!##tennis'), double: trKey('Double fault') };
+  const LOST = { net: trKey('Net##tennis'), out: trKey('Out##tennis'), double: trKey('Double fault'), ace: trKey('Ace##tennis'), missed: trKey('Missed it'), winner: trKey('Too good') };
   function scored(d) {
     tn.racket.straighten();
     tn.rally = 0;
     tn.second = false;
     tn.tip = null;
-    say(d.won ? WON[d.why] || 'Your point!' : LOST[d.why] || 'Lost that one', '', d.won ? 'sun' : '');
+    say(d.won ? tr(WON[d.why] || 'Your point!') : tr(LOST[d.why] || 'Lost that one'), '', d.won ? 'sun' : '');
     tn.said.at = tn.game.pointSerial || 0;              // the score that follows is called out below it
     if (d.sound) audio.mine(!!d.won);
     vibrate(d.won ? BUZZ.won : BUZZ.lost);
@@ -165,11 +166,11 @@
 
   function rivalOf() {
     const id = (tn.game.players || []).find(p => p !== state.playerId);
-    if (String(id).startsWith('bot_')) return { id, name: tn.game.rival || (SH.aiPersona && SH.aiPersona(id) || {}).name || 'Computer' };
+    if (String(id).startsWith('bot_')) return { id, name: tn.game.rival || (SH.aiPersona && SH.aiPersona(id) || {}).name || tr('Computer') };
     // One who left is no longer in the list, and still has a name here.
     const name = (state.playerNames || {})[id];
     if (name) tn.rivalName = name;
-    return { id, name: tn.rivalName || 'Rival' };
+    return { id, name: tn.rivalName || tr('Rival') };
   }
 
   const count = (of, id) => (tn.game[of] || {})[id] || 0;
@@ -183,30 +184,30 @@
   }
 
   /** The score as an umpire says it: the server's first. */
-  const SPOKEN = ['Love', 'Fifteen', 'Thirty', 'Forty'];
+  const SPOKEN = [trKey('Love##tennis'), trKey('Fifteen'), trKey('Thirty'), trKey('Forty')], ALL = [trKey('Love all'), trKey('Fifteen all'), trKey('Thirty all')];
   function callOf(a, b, rival) {
-    if (a >= 3 && b >= 3) return a === b ? 'Deuce' : `Advantage ${a > b ? 'you' : rival.name}`;
-    if (a === b) return `${SPOKEN[a]} all`;
+    if (a >= 3 && b >= 3) return a === b ? tr('Deuce') : a > b ? tr('Advantage you') : tr('Advantage {name}', { name: rival.name });
+    if (a === b) return tr(ALL[a]);
     const [s, r] = tn.game.serverId === state.playerId ? [a, b] : [b, a];
-    return `${SPOKEN[s]} ${SPOKEN[r].toLowerCase()}`;
+    return `${tr(SPOKEN[s])} ${tr(SPOKEN[r]).toLowerCase()}`;
   }
 
   /** [title, hint, tone] for this moment: one short thing at a time. */
   function words(rival, a, b) {
     const { phase, winner, serverId, surrenderedBy, leftBy, pointSerial } = tn.game, touch = tn.motion === 'denied', stake = stakeOf(a, b, rival.id);
-    if (phase === 'finished') return winner === state.playerId ? ['You win!', surrenderedBy ? `${rival.name} gave up` : leftBy ? `${rival.name} left` : 'What a match', 'sun'] : [`${rival.name} wins`, 'Good match!'];
-    if (!tn.aimed) return ['Get ready', ''];
-    if (tn.step === 'replay') return ['Replay', 'Look at the TV'];
-    if (tn.step !== 'play') return touch ? ['Swipe to swing', 'Up for topspin, down for slice'] : LESSON[tn.lesson] || ['Warm up!', 'Glass side is forehand, back is backhand'];
+    if (phase === 'finished') return winner === state.playerId ? [tr('You win!'), surrenderedBy ? tr('{name} gave up', { name: rival.name }) : leftBy ? tr('{name} left', { name: rival.name }) : tr('What a match'), 'sun'] : [tr('{name} wins', { name: rival.name }), tr('Good match!')];
+    if (!tn.aimed) return [tr('Get ready'), ''];
+    if (tn.step === 'replay') return [tr('Replay'), tr('Look at the TV')];
+    if (tn.step !== 'play') return touch ? [tr('Swipe to swing'), tr('Up for topspin, down for slice')] : LESSON[tn.lesson] ? LESSON[tn.lesson].map(t => tr(t)) : [tr('Warm up!'), tr('Glass side is forehand, back is backhand')];
     if (tn.said) return [tn.said.title, tn.said.hint || (tn.said.at < pointSerial ? callOf(a, b, rival) : ''), tn.said.tone];
-    if (tn.rally) return [tn.rally >= 5 ? `Rally ${tn.rally}` : '', ''];
-    const mine = serverId === state.playerId, how = !mine ? '' : touch ? 'Swipe up to serve' : 'Lift to toss, then swing';
-    if (tn.second) return ['Second serve', how];
+    if (tn.rally) return [tn.rally >= 5 ? tr('Rally {n}', { n: tn.rally }) : '', ''];
+    const mine = serverId === state.playerId, how = !mine ? '' : tr(touch ? 'Swipe up to serve' : 'Lift to toss, then swing');
+    if (tn.second) return [tr('Second serve'), how];
     if (stake) {
-      const title = stake.deuce ? 'Deuce' : stake.match ? (stake.mine ? 'Match point!' : 'Save this one!') : stake.broken ? 'Break point!' : 'Game point!';
-      return [title, mine ? `Your serve. ${how}` : stake.deuce ? 'Win two points in a row' : '', stake.mine || stake.deuce ? 'sun' : ''];
+      const title = tr(stake.deuce ? 'Deuce' : stake.match ? (stake.mine ? 'Match point!' : 'Save this one!') : stake.broken ? 'Break point!' : 'Game point!');
+      return [title, mine ? tr(touch ? 'Your serve. Swipe up to serve' : 'Your serve. Lift to toss, then swing') : stake.deuce ? tr('Win two points in a row') : '', stake.mine || stake.deuce ? 'sun' : ''];
     }
-    return mine ? ['Your serve', how] : [`${rival.name} serves`, ''];
+    return mine ? [tr('Your serve'), how] : [tr('{name} serves', { name: rival.name }), ''];
   }
 
   function show() {
@@ -223,7 +224,7 @@
     text('tnHint', hint);
     text('tnMyPoints', label(me));
     text('tnRivalPoints', label(rival.id));
-    text('tnGames', over ? 'Games' : gamesToWin > 1 ? `Games ${games(me)} \u2013 ${games(rival.id)}` : '');
+    text('tnGames', over ? tr('Games##tennis') : gamesToWin > 1 ? tr('Games {a} \u2013 {b}', { a: games(me), b: games(rival.id) }) : '');
     text('tnRivalName', rival.name);
     mark(el('tnMine'), 'serving', String(!over && serverId === state.playerId));
     mark(el('tnTheirs'), 'serving', String(!over && serverId === rival.id));
@@ -231,7 +232,7 @@
     hide('tnCentre', !tn.aimed || tn.motion === 'denied' || over);
     hide('tnSkip', !tn.aimed || over || (tn.step !== 'warmup' && tn.step !== 'replay'));
     const skip = el('tnSkip'), waiting = ms() - tn.skipAt < SKIP_MS;
-    if (skip && skip.disabled !== waiting) { skip.disabled = waiting; text('tnSkip', waiting ? 'Skipping' : 'Skip'); }
+    if (skip && skip.disabled !== waiting) { skip.disabled = waiting; text('tnSkip', tr(waiting ? 'Skipping' : 'Skip')); }
   }
 
   /** A game is won, the last point may be next, or the match is over: felt once, after the point itself. */
@@ -241,7 +242,7 @@
     tn.games = { sum, mine: count('games', me) };
     if (!over && before && sum === before.sum + 1) {
       const mine = tn.games.mine > before.mine;
-      say(mine ? 'Your game!' : `Game, ${rivalOf().name}`, `Games ${count('games', me)} \u2013 ${count('games', rival)}`, mine ? 'sun' : '');
+      say(mine ? tr('Your game!') : tr('Game, {name}', { name: rivalOf().name }), tr('Games {a} \u2013 {b}', { a: count('games', me), b: count('games', rival) }), mine ? 'sun' : '');
       if (mine) after('moment', 350, () => vibrate(BUZZ.game));
     }
     const now = over ? 'over' : stake && stake.match ? `point ${msg.pointSerial}` : '';
@@ -322,30 +323,31 @@
   /** The court as its player sees it, in the colours of the place. */
   const scene = (sky, more, ground, court) => `<svg viewBox="0 0 80 50" class="block w-full rounded-lg" aria-hidden="true"><path fill="${sky}" d="M0 0h80v50H0z"/>${more}<path fill="${ground}" d="M0 21h80v29H0z"/><path d="M29 23h22l19 24H10z" fill="${court}" stroke="#fff" stroke-width="1.3"/><path d="M40 26v21" stroke="#fff" stroke-width="1.1"/><path d="M13 28h54v6H13z" fill="#0b1530" opacity=".6"/><path d="M12 28h56" stroke="#fff" stroke-width="1.5"/><circle cx="40" cy="17" r="3" fill="#dcf52c"/></svg>`;
   const PLACES = [
-    ['surprise', 'Surprise', 'Any place', () => '<svg viewBox="0 0 80 50" class="block w-full rounded-lg" aria-hidden="true"><path fill="#38bdf8" d="M0 0h20v50H0z"/><path fill="#a78bfa" d="M20 0h20v50H20z"/><path fill="#fb7185" d="M40 0h20v50H40z"/><path fill="#facc15" d="M60 0h20v50H60z"/><circle cx="40" cy="25" r="15" fill="#0b1530"/><text x="40" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#fff">?</text></svg>'],
-    ['stadium', 'Stadium', 'At night', () => scene('#11183c', '<path d="M0 10l14 6h52l14-6v14H0z" fill="#33438a"/><path d="M0 15l14 4h52l14-4v2l-14 4H14L0 17z" fill="#5b6cc0"/><path d="M8 2h9v4H8zM63 2h9v4h-9z" fill="#fef3c7"/><path d="M12 6v7M68 6v7" stroke="#94a3b8"/>', '#234a9e', '#6141cc')],
-    ['seaside', 'Seaside', 'On clay', () => scene('#fdba74', '<circle cx="60" cy="10" r="6" fill="#fff3c4"/><path fill="#1f9fb4" d="M0 15h80v9H0z"/><path d="M6 24V11M6 11l-5 2M6 11l5 2M6 11l-3-3M6 11l4-3" stroke="#14532d" stroke-width="1.8"/>', '#a8523a', '#c4643f')],
-    ['city', 'City', 'Fast balls', () => scene('#a5d8ff', '<path d="M0 8h12v16H0zM14 4h11v20H14zM56 6h10v18H56zM68 10h12v14H68z" fill="#d97757"/><path d="M0 8l6-4 6 4zM56 6l5-4 5 4z" fill="#7c2d12"/><path d="M17 8h2v3h-2zM21 8h2v3h-2zM17 14h2v3h-2zM59 10h2v3h-2zM72 14h2v3h-2zM4 12h2v3H4z" fill="#fef3c7"/><circle cx="33" cy="17" r="6" fill="#2f9e60"/><circle cx="48" cy="18" r="5" fill="#2f9e60"/>', '#3d3c92', '#2c68cc')],
+    ['surprise', trKey('Surprise##tennis'), trKey('Any place'), () => '<svg viewBox="0 0 80 50" class="block w-full rounded-lg" aria-hidden="true"><path fill="#38bdf8" d="M0 0h20v50H0z"/><path fill="#a78bfa" d="M20 0h20v50H20z"/><path fill="#fb7185" d="M40 0h20v50H40z"/><path fill="#facc15" d="M60 0h20v50H60z"/><circle cx="40" cy="25" r="15" fill="#0b1530"/><text x="40" y="32" text-anchor="middle" font-size="21" font-weight="700" fill="#fff">?</text></svg>'],
+    ['stadium', trKey('Stadium##tennis'), trKey('At night##tennis'), () => scene('#11183c', '<path d="M0 10l14 6h52l14-6v14H0z" fill="#33438a"/><path d="M0 15l14 4h52l14-4v2l-14 4H14L0 17z" fill="#5b6cc0"/><path d="M8 2h9v4H8zM63 2h9v4h-9z" fill="#fef3c7"/><path d="M12 6v7M68 6v7" stroke="#94a3b8"/>', '#234a9e', '#6141cc')],
+    ['seaside', trKey('Seaside##tennis'), trKey('On clay'), () => scene('#fdba74', '<circle cx="60" cy="10" r="6" fill="#fff3c4"/><path fill="#1f9fb4" d="M0 15h80v9H0z"/><path d="M6 24V11M6 11l-5 2M6 11l5 2M6 11l-3-3M6 11l4-3" stroke="#14532d" stroke-width="1.8"/>', '#a8523a', '#c4643f')],
+    ['city', trKey('City##tennis'), trKey('Fast balls'), () => scene('#a5d8ff', '<path d="M0 8h12v16H0zM14 4h11v20H14zM56 6h10v18H56zM68 10h12v14H68z" fill="#d97757"/><path d="M0 8l6-4 6 4zM56 6l5-4 5 4z" fill="#7c2d12"/><path d="M17 8h2v3h-2zM21 8h2v3h-2zM17 14h2v3h-2zM59 10h2v3h-2zM72 14h2v3h-2zM4 12h2v3H4z" fill="#fef3c7"/><circle cx="33" cy="17" r="6" fill="#2f9e60"/><circle cx="48" cy="18" r="5" fill="#2f9e60"/>', '#3d3c92', '#2c68cc')],
   ];
-  const LEVELS = [['easy', 'Easy', 'Slow and kind'], ['normal', 'Normal', 'A fair fight'], ['hard', 'Hard', 'Fast and wide']];
-  const LENGTHS = [['short', 'Short', '1 game'], ['normal', 'Normal', 'First to 2 games'], ['long', 'Long', 'First to 3 games']];
+  const LEVELS = [['easy', trKey('Easy'), trKey('Slow and kind')], ['normal', trKey('Normal'), trKey('A fair fight')], ['hard', trKey('Hard'), trKey('Fast and wide')]];
+  const LENGTHS = [['short', trKey('Short##tennis'), trKey('1 game##tennis')], ['normal', trKey('Normal'), trKey('First to 2 games')], ['long', trKey('Long##tennis'), trKey('First to 3 games')]];
 
   function lobbyOptions(config) {
     const chosen = (list, value, other) => (list.some(o => o[0] === value) ? value : other);
     const place = chosen(PLACES, config.place, 'surprise'), level = chosen(LEVELS, config.level, 'normal'), length = chosen(LENGTHS, config.length, 'normal');
     const button = (patch, on, body, cls) => `<button onclick="setGameOption(${patch})" aria-pressed="${on}" class="${cls} rounded-xl border-2 text-xs font-extrabold transition ${
       on ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${body}</button>`;
-    const both = (name, more) => `<span class="block text-sm">${name}</span><span class="block font-semibold text-slate-600 leading-tight">${more}</span>`;
+    const both = (name, more) => `<span class="block text-sm">${tr(name)}</span><span class="block font-semibold text-slate-600 leading-tight">${tr(more)}</span>`;
     const row = (title, key, list, now) => `<div class="mt-3 mb-1 text-xs font-extrabold text-slate-700">${title}</div><div class="grid grid-cols-3 gap-2">${list.map(([id, name, more]) => button(`{ ${key}: '${id}' }`, now === id, both(name, more), 'px-1 py-2 min-h-[48px]')).join('')}</div>`;
     const places = PLACES.map(([id, name, more, picture]) => button(`{ place: '${id}' }`, place === id, `${picture()}<span class="block pt-1">${both(name, more)}</span>`, 'p-1')).join('');
     // Two people play each other: the level is the computer's.
     const pair = typeof connectedCount === 'function' && connectedCount() > 1;
-    return `<div class="grid grid-cols-4 gap-2">${places}</div>${pair ? '' : row('Computer', 'level', LEVELS, level)}${row('Match', 'length', LENGTHS, length)}`;
+    return `<div class="grid grid-cols-4 gap-2">${places}</div>${pair ? '' : row(tr('Computer'), 'level', LEVELS, level)}${row(tr('Match##tennis'), 'length', LENGTHS, length)}`;
   }
 
   SH.registerGame('tennis', {
     section: 'tennisSection',
     render,
+    redraw: () => soon(),
     lobbyOptions,
     onRtcSignal(msg) {
       const sig = msg.signal;

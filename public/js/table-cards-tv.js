@@ -43,7 +43,7 @@
     function tvFanHtml(count, size, max) {
       count = tcNum(count);
       const shown = Math.min(max || 10, count || 0);
-      let html = '<div class="tc-fan" aria-label="' + (count || 0) + ' cards in hand">';
+      let html = '<div class="tc-fan" aria-label="' + tr('{n} cards in hand', { n: count || 0 }) + '">';
       for (let i = 0; i < shown; i++) html += renderTableCard(null, { size: size || 'sm', facedown: true, dataId: '' });
       if (count > shown) html += '<span class="tc-fan-more">+' + (count - shown) + '</span>';
       return html + '</div>';
@@ -52,7 +52,7 @@
     function tvSeatHtml(pid, names, opts) {
       const cls = 'tc-seat' + (opts.turn ? ' tc-seat-turn' : '') + (opts.out ? ' tc-seat-out' : '');
       return '<div class="' + cls + '" data-player-id="' + escapeHtml(pid) + '"' + (opts.turn ? ' aria-current="true"' : '') + '>' +
-        '<div class="tc-seat-head"><div class="tc-seat-name">' + playerAvatarHtml(pid) + '<span>' + escapeHtml(names[pid] || 'Player') + '</span></div>' +
+        '<div class="tc-seat-head"><div class="tc-seat-name">' + playerAvatarHtml(pid) + '<span>' + escapeHtml(names[pid] || tr('Player')) + '</span></div>' +
         (opts.tag ? '<span class="tc-seat-tag ' + (opts.tagClass || '') + '">' + escapeHtml(opts.tag) + '</span>' : '') + '</div>' +
         (opts.stats ? '<div class="tc-seat-stats">' + opts.stats + '</div>' : '') +
         (opts.cards ? '<div class="tc-seat-cards">' + opts.cards + '</div>' : '') +

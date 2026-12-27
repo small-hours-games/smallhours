@@ -556,7 +556,7 @@
       ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 104);
       S.drawFanStrip(ctx, 0, 0, 1024, 9, 6); S.drawFanStrip(ctx, 0, 95, 1024, 9, 6);
       if (art.logo) { const h = 58, wd = h * art.logo.width / art.logo.height; for (const x of [170, 854]) ctx.drawImage(art.logo, x - wd / 2, 23, wd, h); }
-      ctx.fillStyle = '#fff3d6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 50px Fredoka, system-ui, sans-serif'; ctx.fillText('SUNRISE PARK', 512, 54);
+      ctx.fillStyle = '#fff3d6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 50px Fredoka, system-ui, sans-serif'; ctx.fillText(tr('SUNRISE PARK'), 512, 54);
       // 1: the big screen (640 x 384 at 0, 112)
       ctx.save(); ctx.translate(0, 112);
       const sky = ctx.createLinearGradient(0, 0, 0, 384);
@@ -578,7 +578,7 @@
         ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(320, 250, 92, 0, 6.3); ctx.fill();
         if (art.mark) { const h = 190, wd = h * art.mark.width / art.mark.height; ctx.drawImage(art.mark, 320 - wd / 2, 62, wd, h); }
         ctx.fillStyle = '#0b1530'; ctx.fillRect(0, 298, 640, 86);
-        ctx.fillStyle = '#fff3d6'; ctx.font = '700 58px Fredoka, system-ui, sans-serif'; ctx.fillText('GOOD MORNING!', 320, 344);
+        ctx.fillStyle = '#fff3d6'; ctx.font = '700 58px Fredoka, system-ui, sans-serif'; ctx.fillText(tr('GOOD MORNING!'), 320, 344);
       }
       ctx.restore();
     }

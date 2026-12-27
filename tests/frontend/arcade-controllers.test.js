@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { runInNewContext } from './page-context.js';
 
 const inputLinkJs = readFileSync(new URL('../../public/js/input-link.js', import.meta.url), 'utf8');
 const motionAccessJs = readFileSync(new URL('../../public/js/motion-access.js', import.meta.url), 'utf8');

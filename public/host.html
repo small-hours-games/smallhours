@@ -33,13 +33,15 @@
       window.addEventListener('resize', function () { clearTimeout(timer); timer = setTimeout(apply, 120); });
     })();
   </script>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="/js/tailwind-config.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script>
+    // The TV app: night blue from the first moment (card-loader.css)
+    if (/[?&]tv=1\b/.test(location.search)) document.documentElement.classList.add('tv-start');
+  </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fredoka:wght@500;600;700&family=Barlow+Condensed:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/card-loader.css">
   <link rel="stylesheet" href="/css/smallhours.css">
   <link rel="stylesheet" href="/css/host.css">
   <link rel="stylesheet" href="/css/light-lobby.css">
@@ -57,6 +59,15 @@
   <link rel="apple-touch-icon" href="/images/smallhours-icon.png">
 </head>
 <body class="light-lobby host-screen text-slate-800 font-sans min-h-screen flex flex-col">
+
+  <!-- The TV app sees the card fan until the lobby is drawn (uncover below) -->
+  <script src="/js/game-api.js"></script>
+  <script src="/js/card-loader.js"></script>
+  <script>if (document.documentElement.classList.contains('tv-start')) SH.loadingCover.show({ limit: 15000 });</script>
+  <!-- Here and not in the head: the card fan is on the screen before these heavy ones run, and nothing below is drawn before them -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="/js/tailwind-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
   <!-- Studio ambient spotlights (lobby only) -->
   <div class="studio-spotlights" aria-hidden="true"></div>
@@ -174,12 +185,11 @@
     </div>
   </div>
 
+  <script src="/js/i18n.js"></script>
+  <script src="/js/lang-sv.js"></script>
   <script src="/js/card-sounds.js"></script>
   <script src="/js/table-cards.js"></script>
   <script src="/js/table-cards-tv.js"></script>
-  <script src="/js/game-api.js"></script>
-  <script src="/js/i18n.js"></script>
-  <script src="/js/lang-sv.js"></script>
   <script src="/js/settings.js"></script>
   <script src="/js/input-link.js"></script>
   <script src="/js/get-ready.js"></script>
@@ -475,6 +485,7 @@
           return;
         }
         setConnectionStatus('disconnected', 'Disconnected');
+        if (state.lobby) uncover();   // nobody will say when the game is ready
         if (e?.code === 4005 && document.visibilityState === 'hidden') state.away = true;
         else scheduleReconnect();
       };
@@ -584,6 +595,7 @@
           renderHostVotes();
           renderPotTv();
           if (state.gameState && state.gameType) renderGameState({ ...state.gameState, playerNames: state.playerNames });
+          syncCover();
           break;
 
         case 'PLAYER_JOINED':
@@ -635,6 +647,7 @@
             state.gameEvents.push(...msg.events);
           }
           renderGameState(msg);
+          uncover();
           break;
 
         case 'GAME_EVENT':
@@ -660,6 +673,7 @@
             clearTimeout(state.reconnectTimer);
             location.replace(TV_MODE ? '/tv' : '/');
           }
+          if (msg.startFailed) uncover();
           if (msg.startFailed) showToast(SH.trMessage(msg.message), 'error');
           break;
 
@@ -762,6 +776,27 @@
     }
 
     // --- Render: Game ---
+    // --- The loading screen over the page (public/js/card-loader.js) ---
+    let uncovered = !TV_MODE;
+    /** While the server prepares a game, if that takes a moment. A 3D game shows its own when it builds its world. */
+    function syncCover() {
+      if (state.lobby.starting && !lobbyTimer) {
+        const type = state.lobby.pot ? state.lobby.pot.gameType : state.lobby.leadingGame;
+        SH.loadingCover.show({ title: type ? shGame(type).label : '', text: trKey('Getting the game ready'), after: 400, limit: 45000 });
+      } else if (!state.lobby.game) uncover();
+    }
+    /** The first time it waits for the letters too, and tells the app to take its own loading screen away. */
+    function uncover() {
+      if (uncovered) { SH.loadingCover.hide(); return; }
+      uncovered = true;
+      const letters = document.fonts?.ready || Promise.resolve();
+      Promise.race([letters, new Promise(done => setTimeout(done, 1500))]).then(() => setTimeout(() => {
+        document.documentElement.classList.remove('tv-start');
+        if (!state.lobby?.starting || state.gameType) SH.loadingCover.hide();
+        window.SHTv?.ready?.();
+      }, 50));
+    }
+
     function showGameView(msg) {
       try { audio.init(); } catch {}   // the sounds are there before the first card
       SH.game(state.gameType)?.onEnter?.(msg);

@@ -111,8 +111,27 @@ const SUIT_WORDS = { h: 'hearts', d: 'diamonds', c: 'clubs', s: 'spades' };
 const one = rank => RANK_WORDS[rank] || String(rank);
 const many = rank => (rank === 6 ? 'sixes' : one(rank) + 's');
 
+const SV_ONE = { 2: 'tvåan', 3: 'trean', 4: 'fyran', 5: 'femman', 6: 'sexan', 7: 'sjuan', 8: 'åttan', 9: 'nian', 10: 'tian', 11: 'knekten', 12: 'damen', 13: 'kungen', 14: 'esset' };
+const SV_MANY = { 2: 'tvåor', 3: 'treor', 4: 'fyror', 5: 'femmor', 6: 'sexor', 7: 'sjuor', 8: 'åttor', 9: 'nior', 10: 'tior', 11: 'knektar', 12: 'damer', 13: 'kungar', 14: 'ess' };
+const SV_SUITS = { h: 'hjärter', d: 'ruter', c: 'klöver', s: 'spader' };
+function handInSwedish(ev) {
+  const [a, b] = ev.tiebreakers;
+  switch (ev.category) {
+    case 8: return ev.name === 'Royal Flush' ? 'Royal flush' : `Färgstege: upp till ${SV_ONE[a]}`;
+    case 7: return `Fyrtal i ${SV_MANY[a]}`;
+    case 6: return `Kåk: ${SV_MANY[a]} och ${SV_MANY[b]}`;
+    case 5: return `Färg: bara ${SV_SUITS[ev.cards?.[0]?.suit] || 'en färg'}`;
+    case 4: return `Stege: upp till ${SV_ONE[a]}`;
+    case 3: return `Triss i ${SV_MANY[a]}`;
+    case 2: return `Två par: ${SV_MANY[a]} och ${SV_MANY[b]}`;
+    case 1: return `Par i ${SV_MANY[a]}`;
+    default: return `Högsta kort: ${SV_ONE[a]}`;
+  }
+}
+
 /** A hand as people say it: "Two pairs: kings and fours". Takes what evaluateBestHand returned. */
-export function handInWords(ev) {
+export function handInWords(ev, language) {
+  if (language === 'sv') return handInSwedish(ev);
   const [a, b] = ev.tiebreakers;
   switch (ev.category) {
     case 8: return ev.name === 'Royal Flush' ? 'Royal flush' : `Straight flush: up to the ${one(a)}`;

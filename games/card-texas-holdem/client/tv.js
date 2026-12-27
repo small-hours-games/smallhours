@@ -46,26 +46,26 @@
     function thWinLine(msg) {
       const won = thWon(msg);
       const ids = Object.keys(won).sort((a, b) => won[b] - won[a]);
-      if (!ids.length) return 'The chips go back';
+      if (!ids.length) return tr('The chips go back');
       const main = ((msg.showdown.pots || [])[0] || {}).winners || ids;
       if (ids.length > main.length && ids.length > 1) {   // each took a part of the pot; their seats say how much
-        return ids.length > 3 ? ids.length + ' players win' : ids.slice(0, -1).map(thName).join(', ') + ' and ' + thName(ids[ids.length - 1]) + ' win';
+        return ids.length > 3 ? tr('{n} players win', { n: ids.length }) : tr('{a} and {b} win', { a: ids.slice(0, -1).map(thName).join(', '), b: thName(ids[ids.length - 1]) });
       }
-      if (main.length === 1) return thName(main[0]) + ' wins ' + thMoney(won[main[0]]);
-      return (main.length === 2 ? thName(main[0]) + ' and ' + thName(main[1]) : main.length + ' players') + ' share the pot';
+      if (main.length === 1) return tr('{name} wins {n}', { name: thName(main[0]), n: thMoney(won[main[0]]) });
+      return main.length === 2 ? tr('{a} and {b} share the pot', { a: thName(main[0]), b: thName(main[1]) }) : tr('{n} players share the pot', { n: main.length });
     }
 
     function thWhy(msg) {
       const show = msg.showdown || {};
-      if (show.reason === 'fold') return 'Everybody else folded';
+      if (show.reason === 'fold') return tr('Everybody else folded');
       const best = ((show.pots || [])[0] || {}).winners || [];
       const words = show.handWords || {};
       const same = Object.keys(words).some(id => !best.includes(id) && words[id] === words[best[0]]);
-      return (words[best[0]] || '') + (same ? ', with the higher cards' : '');
+      return (words[best[0]] || '') + (same ? tr(', with the higher cards') : '');
     }
 
     /** The pot in words: its parts while somebody is all in, and at the end who won which part. */
-    function thPotText(msg, ended) {
+    function thPotText(msg, ended, given) {
       const pots = [];
       if (ended && msg.showdown && msg.showdown.pots) {
         msg.showdown.pots.filter(p => !p.back).forEach(p => {
@@ -74,21 +74,31 @@
           else pots.push({ amount: tcNum(p.amount), who: p.winners });
         });
       } else (msg.pots || []).forEach(amount => pots.push({ amount: tcNum(amount), who: null }));
-      if (pots.length < 2) return 'Pot ' + thMoney(ended && pots.length ? pots[0].amount : msg.pot);
-      const names = p => (p.who.length > 2 ? p.who.length + ' players' : p.who.map(thName).join(' and '));
-      if (ended && pots.length > 2) return 'Pot ' + thMoney(pots.reduce((sum, p) => sum + p.amount, 0)) + ' in ' + pots.length + ' parts';   // each seat says how much
-      if (ended) return pots.map((p, i) => (i ? 'Side pot ' : 'Main pot ') + thMoney(p.amount) + ' to ' + names(p)).join(' \u00b7 ');
+      if (pots.length < 2) return tr(given ? 'Pot was {n}' : 'Pot {n}', { n: thMoney(ended && pots.length ? pots[0].amount : msg.pot) });
+      const names = p => (p.who.length > 2 ? tr('{n} players', { n: p.who.length }) : p.who.map(thName).join(' ' + tr('and') + ' '));
+      if (ended && pots.length > 2) return tr(given ? 'Pot was {n} in {parts} parts' : 'Pot {n} in {parts} parts', { n: thMoney(pots.reduce((sum, p) => sum + p.amount, 0)), parts: pots.length });   // each seat says how much
+      if (ended) return pots.map((p, i) => tr(i ? 'Side pot {n} to {name}' : 'Main pot {n} to {name}', { n: thMoney(p.amount), name: names(p) })).join(' \u00b7 ');
       const side = pots.slice(1), more = side.reduce((sum, p) => sum + p.amount, 0);
       // With two left in the hand, what one bet above the other's last chip only goes back.
       const still = (msg.activePlayers || []).filter(id => !(msg.folded || {})[id]);
-      if (still.length === 2) return msg.turn ? 'Pot ' + thMoney(msg.pot) : 'Pot ' + thMoney(pots[0].amount) + ' \u00b7 ' + thMoney(more) + ' goes back';
-      return 'Main pot ' + thMoney(pots[0].amount) + ' \u00b7 Side pot' + (side.length > 1 ? 's ' : ' ') + thMoney(more);
+      if (still.length === 2) return msg.turn ? tr('Pot {n}', { n: thMoney(msg.pot) }) : tr('Pot {n}', { n: thMoney(pots[0].amount) }) + ' \u00b7 ' + tr('{n} goes back', { n: thMoney(more) });
+      return tr('Main pot {n}', { n: thMoney(pots[0].amount) }) + ' \u00b7 ' + tr(side.length > 1 ? 'Side pots {n}' : 'Side pot {n}', { n: thMoney(more) });
+    }
+
+    /** Is the pot told in parts (main pot and side pots)? Then the words are smaller, on two lines. */
+    function thParts(msg, ended) {
+      if (!tcNum(msg.pot)) return false;
+      if (ended && msg.showdown && msg.showdown.pots) {
+        const who = msg.showdown.pots.filter(p => !p.back).map(p => p.winners.join());
+        return who.some((w, i) => i && w !== who[i - 1]);
+      }
+      return (msg.pots || []).length > 1 && (msg.activePlayers || []).filter(id => !(msg.folded || {})[id]).length !== 2;
     }
 
     function thRule(msg) {
-      const hand = 'Hand ' + tcNum(msg.handNumber) + ' of ' + tcNum(msg.maxHands);
+      const hand = tr('Hand {n} of {total}', { n: tcNum(msg.handNumber), total: tcNum(msg.maxHands) });
       const owes = tcNum(msg.currentBet) - tcNum((msg.streetBets || {})[msg.turn]);
-      return hand + ' \u00b7 ' + (owes > 0 ? thMoney(owes) + ' to call' : tcNum(msg.currentBet) ? 'Check or raise' : 'No bet yet');
+      return hand + ' \u00b7 ' + (owes > 0 ? tr('{n} to call', { n: thMoney(owes) }) : tcNum(msg.currentBet) ? tr('Check or raise') : tr('No bet yet'));
     }
 
     /**
@@ -106,18 +116,18 @@
       const left = !!(msg.surrendered || {})[id];
       if (left || !at) {
         seat.gone = true;
-        seat.value = left ? 'left the table' : 'no chips';
-        seat.note = { text: left ? 'Gone' : 'Out', kind: 'stake is-end' };
+        seat.value = left ? tr('left the table') : tr('no chips');
+        seat.note = { text: left ? tr('Gone') : tr('Out##chips'), kind: 'stake is-end' };
         seat.pose = { mood: 'worried' };
         return seat;
       }
-      if (msg.dealerId === id) seat.marks.push({ text: 'Dealer', kind: 'dealer' });
+      if (msg.dealerId === id) seat.marks.push({ text: tr('Dealer##button'), kind: 'dealer' });
       if (look.ended) {
-        if ((msg.nextReady || {})[id]) seat.marks = [{ text: 'Ready \u2713', kind: 'good' }];
+        if ((msg.nextReady || {})[id]) seat.marks = [{ text: tr('Ready ✓'), kind: 'good' }];
       }
 
       // The small and the big blind are bets that two players must make before the cards are seen.
-      const blind = msg.phase !== 'preflop' ? '' : msg.sbId === id ? 'Small blind' : msg.bbId === id ? 'Big blind' : '';
+      const blind = msg.phase !== 'preflop' ? '' : msg.sbId === id ? tr('Small blind') : msg.bbId === id ? tr('Big blind') : '';
       const size = (msg.players || []).length === 2 ? 124 : 80;
       const cards = look.open && (show.revealedHands || {})[id];
       const best = look.ended && thWon(msg)[id] ? (show.bestCards || {})[id] || [] : null;
@@ -128,13 +138,13 @@
       const bet = tcNum((look.bets || {})[id]);
       if (bet) seat.groups.push({ id: 'stake', where: 'table', lay: 'chips', size: 34, amount: bet });
       const won = look.ended ? thWon(msg)[id] : 0;
-      const word = folded ? 'Folded' : allIn ? 'All in' : (thWords[id] || (bet ? blind : ''));
+      const word = folded ? tr('Folded') : allIn ? tr('All in') : (thWords[id] || (bet ? blind : ''));
       if (look.ended && !folded) {
         const hand = ((show.handWords || {})[id] || '').split(':')[0];
         const told = won && !look.paying, sum = thMoney(won);
         if (won || hand) seat.note = { text: told ? '+' + sum : hand, sub: told ? hand : '', kind: 'stake' + (told ? ' is-won' + (sum.length > 5 ? ' is-long' : '') : ' is-end') };
       } else if (word || bet) {
-        seat.note = { text: (word + (bet && !folded && word !== 'Check' ? ' ' + thMoney(bet) : '')).trim(), kind: 'stake' + (allIn ? ' is-allin' : '') + (bet ? '' : ' is-end') };
+        seat.note = { text: (word + (bet && !folded && word !== tr('Check') ? ' ' + thMoney(bet) : '')).trim(), kind: 'stake' + (allIn ? ' is-allin' : '') + (bet ? '' : ' is-end') };
       }
       seat.gone = folded;
       seat.pose = won ? { mood: 'calm', arm: 1, boost: 0.8 } : folded ? { mood: 'worried' }
@@ -153,9 +163,7 @@
 
     /** given: the chips lie at the winner's now, only the words are left. */
     function thPot(t, msg, ended, given) {
-      let words = tcNum(msg.pot) ? thPotText(msg, ended) : '';
-      if (given) words = words.replace(/^Pot /, 'Pot was ');
-      words = words.replace('Side pot', 'Side\u00a0pot');   // never broken over two lines
+      const words = (tcNum(msg.pot) ? thPotText(msg, ended, given) : '').replace('Side pot', 'Side\u00a0pot');   // never broken over two lines
       t.place('pot', { amount: given ? 0 : tcNum(msg.pot), text: words });
       return words;
     }
@@ -168,7 +176,7 @@
       const pot = look.before || msg;
       const words = thPot(t, pot, look.ended, look.ended && !look.paying && Object.keys(thWon(msg)).length > 0);
       if (t.el) {
-        t.el.classList.toggle('th-parts', /^Main|parts/.test(words));   // several pots: smaller words on two lines
+        t.el.classList.toggle('th-parts', thParts(pot, look.ended));   // several pots: smaller words on two lines
         t.el.classList.toggle('th-duel', msg.players.length === 2);
         t.el.classList.toggle('th-three', msg.players.length === 3);
       }
@@ -181,13 +189,13 @@
       const won = ended ? Object.keys(thWon(msg)) : [];
       thDraw(t, msg, { bets: ended ? {} : msg.streetBets, open: ended, ended, cards: 5, turn: ended ? (won.length === 1 ? won[0] : null) : msg.turn, ...look });
       if (!ended) {
-        t.say(msg.turn ? thName(msg.turn) + '\u2019s turn' : '');
+        t.say(msg.turn ? tr('{name}’s turn', { name: thName(msg.turn) }) : '');
         t.rule(thRule(msg));
         return;
       }
       const ready = tcNum(msg.nextReadyCount), all = tcNum(msg.nextReadyTotal);
       t.say(thWinLine(msg));
-      t.rule(thWhy(msg) + (thLastHand(msg) ? '  \u00b7  Tap your phone to see who won' : all > 1 ? '  \u00b7  Ready ' + ready + ' of ' + all : ''));
+      t.rule(thWhy(msg) + (thLastHand(msg) ? '  \u00b7  ' + tr('Tap your phone to see who won') : all > 1 ? '  \u00b7  ' + tr('Ready {n} of {total}', { n: ready, total: all }) : ''));
     }
 
     /** The cards of somebody who folds slide away to the middle. */
@@ -202,7 +210,7 @@
       const after = first ? 0 : t.collect(['seats', 'board'], dealer);
       const ends = msg.phase === 'showdown';   // the blinds took the last chips: nobody can bet
       thDraw(t, msg, { bets: ends ? msg.pot && msg.streetBets : msg.streetBets, cards: 0, turn: null });
-      t.tell('Hand ' + tcNum(msg.handNumber) + ' of ' + tcNum(msg.maxHands), 1800);
+      t.tell(tr('Hand {n} of {total}', { n: tcNum(msg.handNumber), total: tcNum(msg.maxHands) }), 1800);
       t.start(dealer, { again: !first, after, then() { audio.play('chip'); then(); } });
     }
 
@@ -212,7 +220,7 @@
       if (show.reason === 'fold') return start;
       const step = (ms, fn) => t.due(ms, fn);
       step(start, () => {
-        t.say('Cards on the table');
+        t.say(tr('Cards on the table'));
         const made = thDraw(t, msg, { open: true, cards: had, turn: null });
         const cards = Object.keys(show.revealedHands || {}).flatMap(id => (made[id] && made[id].hand ? made[id].hand.fresh : []));
         t.flip(cards, { gap: 110, each: i => { if (i % 2 === 0) audio.play('flip'); } });
@@ -244,7 +252,7 @@
       const bets = Object.assign({}, prev.streetBets);
       if (paid) bets[id] = tcNum(bets[id]) + paid;
       const folds = (msg.players || []).filter(p => (msg.folded || {})[p] && !(prev.folded || {})[p]);
-      if (act.type && act.type !== 'fold') thWords[id] = { check: 'Check', call: 'Call', raise: tcNum(prev.currentBet) ? 'Raise' : 'Bet', 'all-in': 'All in' }[act.type] || '';
+      if (act.type && act.type !== 'fold') thWords[id] = { check: tr('Check'), call: tr('Call'), raise: tcNum(prev.currentBet) ? tr('Raise') : tr('Bet##stake'), 'all-in': tr('All in') }[act.type] || '';
 
       folds.forEach(p => thMuck(t, p));
       const had = (prev.board || []).length;
@@ -259,7 +267,7 @@
         if (land) t.appear([first && (el.groups || {}).stake, el.note].filter(Boolean), land - 100);
         t.due(land && land - 160, () => { if (next) thDraw(t, msg, { bets, cards: had, turn: null }); else thRest(t, msg); });
       }
-      if (act.type === 'all-in' && !(prev.allIn || {})[id] && paid) t.moment('allin', 'All in!', 'seat:' + id);
+      if (act.type === 'all-in' && !(prev.allIn || {})[id] && paid) t.moment('allin', tr('All in!'), 'seat:' + id);
       else if (folds.length || paid) audio.play(folds.length ? 'draw' : paid >= 100 ? 'chips' : 'chip');   // a check is silent
       if (act.type) t.robotsReact(act.type === 'all-in' ? 'allin' : act.type, id, 'holdem');
       if (!next) return;
@@ -281,7 +289,7 @@
       if (msg.phase === 'showdown') ms = thShowdown(t, msg, had, ms);
       else if (thBetting(msg)) {
         t.due(ms, () => {
-          t.tell({ 3: 'The first three cards', 4: 'The fourth card', 5: 'The last card' }[msg.board.length] || '', 1000);
+          t.tell({ 3: tr('The first three cards'), 4: tr('The fourth card'), 5: tr('The last card') }[msg.board.length] || '', 1000);
           thNewCards(t, msg, 5, { bets: {}, turn: null });
         });
         ms += msg.board.length === 3 ? 1150 : 900;
@@ -324,9 +332,9 @@
       const rest = order.filter(id => id !== msg.winner && !left[id]), place = SH.cardTableRanks(rest, id => tcNum(chips[id]));
       t.finish({
         id: msg.winner,
-        note: msg.winner && rest.some(id => tcNum(chips[id]) === tcNum(chips[msg.winner])) ? 'With the same chips the first seat wins' : '',
-        title: msg.winner ? thName(msg.winner) + ' wins!' : 'Game over',
-        places: order.map(id => ({ id, label: id === msg.winner ? thMoney(chips[id]) + ' chips' : left[id] ? 'left' : SH.cardTableNth(place[id]) + ' \u00b7 ' + thMoney(chips[id]) })),
+        note: msg.winner && rest.some(id => tcNum(chips[id]) === tcNum(chips[msg.winner])) ? tr('With the same chips the first seat wins') : '',
+        title: msg.winner ? tr('{name} wins!', { name: thName(msg.winner) }) : tr('Game over'),
+        places: order.map(id => ({ id, label: id === msg.winner ? tr('{n} chips', { n: thMoney(chips[id]) }) : left[id] ? tr('left') : SH.cardTableNth(place[id]) + ' \u00b7 ' + thMoney(chips[id]) })),
       });
     }
 
@@ -380,7 +388,7 @@
       scoreboard(msg, { names }) {
         const chips = msg.chips || {};
         return {
-          roundLabel: 'Hand ' + (msg.handNumber || 1) + '/' + (msg.maxHands || 10),
+          roundLabel: tr('Hand {n}', { n: (msg.handNumber || 1) + '/' + (msg.maxHands || 10) }),
           entries: Object.keys(chips).sort((a, b) => chips[b] - chips[a]).map((id, i) => ({
             id,
             name: names[id] || id,

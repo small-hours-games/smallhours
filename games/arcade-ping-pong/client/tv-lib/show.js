@@ -301,8 +301,8 @@
       x.fillStyle = '#facc15';
       for (const k of [0, 1]) { x.beginPath(); x.moveTo(102 + k * 52, 50); x.lineTo(102 + k * 52, 142); x.lineTo(48 + k * 52, 96); x.fill(); }
       x.textBaseline = 'middle';
-      x.fillStyle = '#f8fafc'; x.font = `700 ${font(82)}`; x.fillText('Replay', 196, 68);
-      x.fillStyle = '#c9d2f5'; x.font = `600 ${font(56)}`; x.fillText('Swing to skip it', 196, 140);
+      x.fillStyle = '#f8fafc'; x.font = `700 ${font(82)}`; x.fillText(tr('Replay'), 196, 68);
+      x.fillStyle = '#c9d2f5'; x.font = `600 ${font(56)}`; x.fillText(tr('Swing to skip it'), 196, 140);
       print.needsUpdate = true;
     }
     paint();

@@ -21,9 +21,9 @@
   // Said by the gate and its confetti already
   const QUIET = { 'Quarter way': 1, 'Last quarter': 1 };
   // The first time each of these comes at somebody: what to do about it
-  const TEACH = { barrier: ['Jump!', 'hop', 1], beam: ['Slide!', 'down', 2], wall: ['Dodge!', 'side', 4], ramp: ['Run up!', 'hop', 8] };
-  const HOW = [['Change lane', 'swipe sideways'], ['Jump', 'swipe up or tap'], ['Slide', 'swipe down']];
-  const POWER = { shield: ['Shield!', SKY], jet: ['Jet pack!', ORANGE], magnet: ['Magnet!', VIOLET] };
+  const TEACH = { barrier: [trKey('Jump!'), 'hop', 1], beam: [trKey('Slide!'), 'down', 2], wall: [trKey('Dodge!'), 'side', 4], ramp: [trKey('Run up!'), 'hop', 8] };
+  const HOW = [[trKey('Change lane'), trKey('swipe sideways')], [trKey('Jump'), trKey('swipe up or tap')], [trKey('Slide'), trKey('swipe down')]];
+  const POWER = { shield: [trKey('Shield!'), SKY], jet: [trKey('Jet pack!'), ORANGE], magnet: [trKey('Magnet!'), VIOLET] };
 
   const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v);
   const smooth = k => k * k * (3 - 2 * k);
@@ -142,7 +142,7 @@
         sticker(g, str, w / 2, 224, 250, 40, from, to);
       });
       word('3', '3', 215, '#fff3b0', '#facc15'); word('2', '2', 215, '#fff3b0', '#facc15'); word('1', '1', 170, '#fff3b0', '#facc15');
-      word('Go!', 'Go!', 520, '#d9ffe6', '#4ade80'); word('Finish!', 'Finish!', 890, '#fff3b0', '#facc15');
+      word('Go!', tr('Go!'), 520, '#d9ffe6', '#4ade80'); word('Finish!', tr('Finish!'), 890, '#fff3b0', '#facc15');
       cell('wave', 200, 200, g => { g.strokeStyle = '#fff'; g.lineWidth = 9; disc(g, 100, 100, 92); g.stroke(); });
       paintPeople();
       // Shapes that are stretched: only their corners keep their form
@@ -377,7 +377,7 @@
     // ================================================================ The strip at the top
     const CHIP_W = 400, BOT_W = 280, CHIP_H = 84, CHIP_GAP = 16, CHIP_Y = 540 - 78, ROUTE_Y = 540 - 154, ROUTE_W = 1130, WAY_X = -372, WAY_W = 690;
     const parts = kit.districts.map((d, i) => ({
-      name: d.name, tint: S.FAN[i % 4], from: i ? clamp(d.from / kit.length) : 0, to: i + 1 < kit.districts.length ? clamp(kit.districts[i + 1].from / kit.length) : 1,
+      name: tr(d.name), tint: S.FAN[i % 4], from: i ? clamp(d.from / kit.length) : 0, to: i + 1 < kit.districts.length ? clamp(kit.districts[i + 1].from / kit.length) : 1,
     }));
     let stripDirty = true, note = '', started = false, share = 0, left = 0, minute = -1, clock = '00:00', enter = 0, away = 0, place = -1;
     let many = false;                         // two people or more: over a runner stands its name, the points are collected in the strip
@@ -460,12 +460,12 @@
         b.ink(INK); b.num(text, p.place, L + 78, -27, 25, 0.5);
       }
       b.ink(WHITE); b.name(p.nameSmall, L + 98, 18, 29, 48, p.bot ? W - 118 : W - 202);
-      if (p.say || p.out) { b.ink(p.say === 'Ready!' && !p.out ? GREEN : PALE); b.text(text, p.out ? 'Out' : p.say === '...' ? 'Jump to start' : p.say, L + 101, -19, 33); return; }
+      if (p.say || p.out) { b.ink(p.say === tr('Ready!') && !p.out ? GREEN : PALE); b.text(text, p.out ? tr('Out##runner') : p.say === '...' ? tr('Jump to start') : p.say, L + 101, -19, 33); return; }
       b.ink(first || rush ? '#ffe04a' : '#eaf0ff'); b.num(text, p.score, L + 101, -19, 39);
       if (p.bot) return;
       if (p.gainT > 0) { b.ink('#ffe04a', clamp(p.gainT / 0.3)); b.text(text, '+', W / 2 - 26 - numWidth(text, p.gain, 30), 19, 30, 1); b.num(text, p.gain, W / 2 - 26, 19, 30, 1); }
       else if (many && r && r.combo >= 3) { b.ink('#c9d6ff'); mult(b, text, r.combo, W / 2 - 78, 19, 27); }
-      if (rush) { b.ink(WHITE); b.text(text, 'RUSH!', W / 2 - 24, -18, 42, 1); return; }
+      if (rush) { b.ink(WHITE); b.text(text, tr('RUSH!'), W / 2 - 24, -18, 42, 1); return; }
       const mask = r ? r.letters : 0;
       for (let i = 0; i < 5; i++) {
         const x = W / 2 - 38 - (4 - i) * 28, on = mask >> i & 1;
@@ -556,7 +556,8 @@
       c.px = Math.min(c.champ ? 118 : c.hold ? 84 : 104, (c.champ ? 800 : 1500) / Math.max(1, w) * big.px);
       c.total = w * c.px / big.px;
     }
-    /** `hold`: seconds it stays, instead of a moment. `big`: the countdown, right over the runners.
+    /** str: the English words; say() translates them.
+     *  `hold`: seconds it stays, instead of a moment. `big`: the countdown, right over the runners.
      *  `who`: the id of a runner whose name goes in front of the text. */
     function call(str, hex, hold, huge, who) {
       const c = call0, word = str === 'spells HOURS!', p = who != null ? byId[who] : null;
@@ -576,10 +577,10 @@
     }
     function say(str, hex, hold, huge, who) {
       const c = call0;
-      c.str = String(str);
+      c.str = tr(String(str));
       c.hex = hex || GOLD;
       c.plate = who != null ? byId[who] || null : null;
-      c.cellOf = huge ? c.str : null;
+      c.cellOf = huge ? String(str) : null;
       c.hold = !!hold; c.champ = c.then = c.rush = false;
       c.left = hold || 1.7;
       c.age = 0;
@@ -591,7 +592,7 @@
     }
     /** The winner's name over the three who stand there. */
     function champion(who) {
-      call(players.length > 1 ? 'wins!' : share > 0.99 ? 'made it!' : 'is done!', GOLD, 60, false, who);
+      call(players.length > 1 ? trKey('wins!') : share > 0.99 ? trKey('made it!') : trKey('is done!'), GOLD, 60, false, who);
       call0.champ = true;
       call0.y = 318;
       measure();
@@ -603,8 +604,8 @@
         b.at((i - 1) * 296, 40 - (1 - k) * 20, 1, k);
         b.ink('#101b4a', 0.92); b.slice(cells.fill, 0, 0, 276, 196, 30);
         b.ink(WHITE); b.sprite(cells['how' + i], 0, 34, 170, 112);
-        b.text(text, HOW[i][0], 0, -42, 38, 0.5);
-        b.ink(PALE); b.text(text, HOW[i][1], 0, -75, 26, 0.5);
+        b.text(text, tr(HOW[i][0]), 0, -42, 38, 0.5);
+        b.ink(PALE); b.text(text, tr(HOW[i][1]), 0, -75, 26, 0.5);
       }
     }
     /** clock: seconds since the first picture. */
@@ -645,7 +646,7 @@
             x = b.glyph(big, c.str.charCodeAt(i), x, y - (1 - easeOut(a)) * 40 + bob, c.px, 0, pop(a));
           }
         }
-        if (c.left <= 0 && c.then) { say('HOURS RUSH! Smash everything!', GOLD, 0, false); c.rush = true; c.left = 2; }
+        if (c.left <= 0 && c.then) { say(trKey('HOURS RUSH! Smash everything!'), GOLD, 0, false); c.rush = true; c.left = 2; }
       } else if (title.next >= 0) { title.i = title.next; title.next = -1; title.age = 0; }
       else if (later.str && title.age >= 2.6 && !nearGate() && !rushing()) { say(later.str, later.hex); later.str = ''; }
       if (title.age < 2.6 && title.i >= 0) {
@@ -714,8 +715,8 @@
         if (!t || p.taught & t[2] || !it.active || it.lane !== r.lane || ahead > race.speed * 1.25 || ahead < race.speed * 0.6) continue;
         p.taught |= t[2];
         // Side by side they are told once: whoever runs beside somebody who is being told can read it there.
-        for (let k = 0; k < badges.length; k++) if (k !== n && pops[k].kind === 'teach' && pops[k].say === t[0] && pops[k].life > 0.3 && Math.abs(badges[k].sx - badges[n].sx) < 160) return;
-        overHead(n, 'teach', t[0], 0, WHITE, 54, t[1]);
+        for (let k = 0; k < badges.length; k++) if (k !== n && pops[k].kind === 'teach' && pops[k].say === tr(t[0]) && pops[k].life > 0.3 && Math.abs(badges[k].sx - badges[n].sx) < 160) return;
+        overHead(n, 'teach', tr(t[0]), 0, WHITE, 54, t[1]);
         sign.life = 1.15;
         return;
       }
@@ -779,8 +780,8 @@
       // Has this one jumped to say so? (AI runners are always ready.)
       if (waiting && !p.bot) {
         if (r.ready) {
-          const w = width(big, 'Ready!', 38) + 40;
-          L.at(-w / 2, y + 8, 1, 1, n); L.ink(WHITE); L.sprite(cells.tick, 17, 0, 40, 40); L.ink(GREEN); L.text(big, 'Ready!', 42, 0, 38);
+          const w = width(big, tr('Ready!'), 38) + 40;
+          L.at(-w / 2, y + 8, 1, 1, n); L.ink(WHITE); L.sprite(cells.tick, 17, 0, 40, 40); L.ink(GREEN); L.text(big, tr('Ready!'), 42, 0, 38);
           wide = Math.max(wide, w);
         } else {
           const k = Math.abs(Math.sin(now * 4));
@@ -860,15 +861,15 @@
       };
       const p = r => byId[r.id] || {}, falls = rows.reduce((n, r) => n + (r.kos || 0), 0);
       const all = [
-        won('Word wizard', 'card0', r => r.words || 0, '\u00d7 HOURS', '\u00d7 HOURS', 1),
-        won('Close-call king', 'bolt', r => p(r).near || 0, 'near misses', 'near miss', 2),
-        won('Gem collector', 'gem', r => r.gems || 0, 'gems', 'gem', 5),
-        won('Combo master', 'star', r => r.best || 0, 'in a row', 'in a row', 5),
-        won('Wrecking ball', 'jet', r => p(r).smashes || 0, 'things smashed', 'thing smashed', 2),
-        won('Elbows out', 'fist', r => p(r).shoves || 0, 'shoves', 'shove', 2),
-        won('Untouchable', 'shield', r => (falls || rows.length === 1) && !r.out && !r.kos ? 1 : 0, 'never knocked out', 'never knocked out', 1),
-        won('Kangaroo', 'hop', r => p(r).jumps || 0, 'jumps', 'jump', 5),
-        won('Tough cookie', 'heart', r => (r.out ? 0 : r.kos || 0), 'times back up', 'time back up', 1),
+        won(trKey('Word wizard'), 'card0', r => r.words || 0, '\u00d7 HOURS', '\u00d7 HOURS', 1),
+        won(trKey('Close-call king'), 'bolt', r => p(r).near || 0, trKey('near misses'), trKey('near miss'), 2),
+        won(trKey('Gem collector'), 'gem', r => r.gems || 0, trKey('gems'), trKey('gem'), 5),
+        won(trKey('Combo master'), 'star', r => r.best || 0, trKey('in a row'), trKey('in a row'), 5),
+        won(trKey('Wrecking ball'), 'jet', r => p(r).smashes || 0, trKey('things smashed'), trKey('thing smashed'), 2),
+        won(trKey('Elbows out'), 'fist', r => p(r).shoves || 0, trKey('shoves'), trKey('shove'), 2),
+        won(trKey('Untouchable'), 'shield', r => (falls || rows.length === 1) && !r.out && !r.kos ? 1 : 0, trKey('never knocked out'), trKey('never knocked out'), 1),
+        won(trKey('Kangaroo'), 'hop', r => p(r).jumps || 0, trKey('jumps'), trKey('jump'), 5),
+        won(trKey('Tough cookie'), 'heart', r => (r.out ? 0 : r.kos || 0), trKey('times back up'), trKey('time back up'), 1),
       ].filter(Boolean);
       const out = [], had = {};
       for (let round = 0; round < 4 && out.length < 4; round++) for (const a of all) {
@@ -897,7 +898,7 @@
       const b = sheet, t = board.age, n = board.rows.length;
       b.begin();
       const rowH = n > 4 ? 134 : 156, h = 82 + n * rowH + (board.note ? 50 : 12), kin = easeOut(clamp(t / 0.4)), px = half - 26 - PANEL / 2 + (1 - kin) * 520, py = -44;
-      panel(b, px, py, PANEL, h, 'Results', kin);
+      panel(b, px, py, PANEL, h, tr('Results'), kin);
       b.ink(WHITE); b.sprite(cells.mark, PANEL / 2 - 52, h / 2 - 41, 52, 52);
       for (let i = 0; i < n; i++) {
         const r = board.rows[i], p = byId[r.id], k = clamp((t - 0.35 - (n - 1 - i) * 0.16) / 0.3), y = py + h / 2 - 78 - rowH * (i + 0.5);
@@ -924,7 +925,7 @@
       const m = board.awards.length;
       if (m) {
         const aH = 128, ah = 82 + m * aH + 12, k0 = easeOut(clamp((t - 1.1) / 0.4)), ax = -half + 26 + PANEL / 2 - (1 - k0) * 520;
-        if (k0 > 0) panel(b, ax, py, PANEL, ah, 'Awards', k0);
+        if (k0 > 0) panel(b, ax, py, PANEL, ah, tr('Awards'), k0);
         for (let i = 0; i < m; i++) {
           const a = board.awards[i], p = byId[a.row.id], k = clamp((t - 1.4 - i * 0.22) / 0.32);
           if (k <= 0) continue;
@@ -932,11 +933,11 @@
           const L = -PANEL / 2 + 14, W = PANEL - 28;
           b.ink('#17235c'); b.slice(cells.fill, 0, 0, W, aH - 12, 26);
           b.ink(WHITE); b.sprite(p.face3, L + 58, 3, 100, 100);
-          b.ink(GOLD); b.text(text, a.title, L + 118, 28, 35);
+          b.ink(GOLD); b.text(text, tr(a.title), L + 118, 28, 35);
           b.ink(WHITE); b.name(p.nameSmall, L + 115, -5, 26, 48, W - 200);
           b.ink('#a9d8ff');
-          if (a.title === 'Untouchable') b.text(text, a.unit, L + 118, -35, 24);
-          else b.text(text, a.unit, b.num(text, a.value, L + 118, -35, 24) + 8, -35, 24);
+          if (a.title === 'Untouchable') b.text(text, tr(a.unit), L + 118, -35, 24);
+          else b.text(text, tr(a.unit), b.num(text, a.value, L + 118, -35, 24) + 8, -35, 24);
           b.ink(WHITE);
           if (a.icon === 'card0') b.sprite(cells.card0, W / 2 - 40, 0, 44, 57); else b.sprite(cells[a.icon], W / 2 - 42, 0, 58, 58);
         }
@@ -1009,8 +1010,8 @@
             break;
           case 'word': if (me) { if (many) gained(p, POINTS.word); else overHead(n, 'word', '', POINTS.word, GOLD, 72); } break;
           case 'smash': p.smashes += 1; if (me) { if (quiet) gained(p, POINTS.smash); else overHead(n, 'smash', '', POINTS.smash, ORANGE, 42); } break;
-          case 'near': p.near += 1; if (me) { if (quiet) gained(p, POINTS.near); else overHead(n, 'near', 'Close!', POINTS.near, WHITE, 40); } break;
-          case 'power': if (me && it && POWER[it.power]) overHead(n, 'power', POWER[it.power][0], 0, POWER[it.power][1], many ? 42 : 52); break;
+          case 'near': p.near += 1; if (me) { if (quiet) gained(p, POINTS.near); else overHead(n, 'near', tr('Close!'), POINTS.near, WHITE, 40); } break;
+          case 'power': if (me && it && POWER[it.power]) overHead(n, 'power', tr(POWER[it.power][0]), 0, POWER[it.power][1], many ? 42 : 52); break;
           case 'jump': p.jumps += 1; break;
           case 'bump': {                                   // `it` shoved r
             const o = it && byId[it.id];
@@ -1019,7 +1020,7 @@
             if (o.bot || !it.rig || !it.rig.badge) break;
             if (many) gained(o, POINTS.shove);
             // Two who shove each other: the first one is told, not both.
-            if (shoveIn <= 0) { shoveIn = 0.9; overHead(it.rig.badge.n, 'shove', 'Shove!', many ? 0 : POINTS.shove, GREEN, 38); }
+            if (shoveIn <= 0) { shoveIn = 0.9; overHead(it.rig.badge.n, 'shove', tr('Shove!'), many ? 0 : POINTS.shove, GREEN, 38); }
             break;
           }
         }

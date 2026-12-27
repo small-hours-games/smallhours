@@ -110,7 +110,7 @@
     }
     function tcName(id, msg) {
       const names = (msg && msg.playerNames) || state.playerNames || {};
-      return names[id] || 'Player';
+      return names[id] || tr('Player');
     }
     function tcAvatar(id) {
       if (String(id).startsWith('bot_')) return ((SH.aiPersona(id) || {}).avatar || '\u{1F916}') + ' ';
@@ -133,7 +133,7 @@
           slow = setTimeout(() => { if (typeof checkConnection === 'function') checkConnection(); }, 800);
           late = setTimeout(() => {
             late = null;
-            showToast("That move didn't go through. Try again.", 'error');
+            showToast(tr("That move didn't go through. Try again."), 'error');
             redraw();
           }, 8000);
         },
@@ -163,7 +163,7 @@
     }, true);
 
     /** Somebody who came in the middle of a game only watches: no hand, a larger table. ids: who plays. */
-    const TC_WATCHING = 'You are watching this game';
+    const TC_WATCHING = trKey('You are watching this game');   // tr() where it is shown
     function tcWatching(section, ids) {
       const watching = !ids.includes(state.playerId);
       section.classList.toggle('cp-watch', watching);
@@ -263,9 +263,9 @@
     /** The tools every hand has: sorting (sortWord), fan or rows, four colours. */
     function tcPhoneTools(ids, sortWord) {
       const fan = tcLayout() === 'fan';
-      tcPhoneTool(ids.sort, 'sort', sortWord, 'Sort: ' + sortWord);
-      tcPhoneTool(ids.layout, fan ? 'fan' : 'rack', fan ? 'Fan' : 'Rows', fan ? 'Hand as a fan' : 'Hand in rows');
-      tcPhoneTool(ids.colours, 'colours', 'Suits', 'Four-colour suits');
+      tcPhoneTool(ids.sort, 'sort', sortWord, tr('Sort: {what}', { what: sortWord }));
+      tcPhoneTool(ids.layout, fan ? 'fan' : 'rack', fan ? tr('Fan') : tr('Rows'), fan ? tr('Hand as a fan') : tr('Hand in rows'));
+      tcPhoneTool(ids.colours, 'colours', tr('Suits'), tr('Four-colour suits'));
       tcSyncColoursBtn(ids.colours);
     }
 
@@ -428,10 +428,10 @@
     function tcPhoneBet(el, b) {
       el._bet = b;
       if (!el.querySelector('.cp-bet')) {
-        el.innerHTML = '<div class="cp-bet"><button type="button" class="cp-step" data-dir="-1" aria-label="Less">−</button>' +
+        el.innerHTML = '<div class="cp-bet"><button type="button" class="cp-step" data-dir="-1" aria-label="' + tr('Less') + '">−</button>' +
           '<div class="cp-amount" role="status"><small></small><b></b></div>' +
-          '<button type="button" class="cp-step" data-dir="1" aria-label="More">+</button></div>' +
-          '<input type="range" class="cp-slider" aria-label="Amount"><div class="cp-chips"></div>';
+          '<button type="button" class="cp-step" data-dir="1" aria-label="' + tr('More') + '">+</button></div>' +
+          '<input type="range" class="cp-slider" aria-label="' + tr('Amount') + '"><div class="cp-chips"></div>';
         const set = v => {
           const now = el._bet;
           const to = Math.max(now.min, Math.min(now.max, v));
@@ -455,7 +455,7 @@
       slider.min = b.min; slider.max = b.max; slider.step = 1;
       if (Number(slider.value) !== b.value) slider.value = b.value;
       slider.style.setProperty('--cp-fill', (b.max > b.min ? (b.value - b.min) / (b.max - b.min) * 100 : 100) + '%');
-      el.querySelector('.cp-amount small').textContent = b.label || 'Your bet';
+      el.querySelector('.cp-amount small').textContent = b.label || tr('Your bet');
       el.querySelector('.cp-amount b').textContent = tcNum(b.value);
       const steps = el.querySelectorAll('.cp-step');
       steps[0].disabled = b.value <= b.min;
@@ -524,12 +524,12 @@
       el.classList.toggle('cp-end-many', rows.length > 6);
       const html = (e.avatar ? '<i class="cp-end-face">' + TC_CROWN + escapeHtml(String(e.avatar).trim()) + '</i>' : '') + '<p>' + escapeHtml(e.title) + '</p>' +
         rows.map(r => '<div class="' + (r.place === 1 ? 'cp-first' : '') + (r.me ? ' cp-me' : '') + '"><span>' + escapeHtml(r.left ? '\u2013' : r.mark || (r.place ? tcNth(r.place) : '')) + '</span><span>' + escapeHtml(r.name) + '</span>' +
-          (r.left || r.note ? '<em>' + escapeHtml(r.left ? 'left' : r.note) + '</em>' : '') + '</div>').join('') + (e.foot ? '<small>' + escapeHtml(e.foot) + '</small>' : '');
+          (r.left || r.note ? '<em>' + escapeHtml(r.left ? tr('left') : r.note) + '</em>' : '') + '</div>').join('') + (e.foot ? '<small>' + escapeHtml(e.foot) + '</small>' : '');
       if (el._html !== html) { el._html = html; el.innerHTML = html; }   // a redraw must not drop the crown again
     }
     /** The status line at the end says my own place; who won stands under it. */
     function tcPhoneEndStatus(rows) {
       const mine = rows.find(r => r.me);
-      if (!mine || !mine.place || rows.length < 2) return { text: 'Game over' };
-      return { text: (mine.place === 1 ? '\u{1F3C6} You came ' : 'You came ') + tcNth(mine.place), meta: rows.length + ' players', mode: mine.place === 1 ? 'act' : '' };
+      if (!mine || !mine.place || rows.length < 2) return { text: tr('Game over') };
+      return { text: (mine.place === 1 ? '\u{1F3C6} ' : '') + tr('You came {place}', { place: tcNth(mine.place) }), meta: tr('{n} players', { n: rows.length }), mode: mine.place === 1 ? 'act' : '' };
     }

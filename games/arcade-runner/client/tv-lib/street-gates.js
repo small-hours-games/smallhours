@@ -9,12 +9,12 @@
   const W = 1024, H = 1024, SIGN = 232, FLAG = 96;         // the picture with all signs: four of 1024 x 232, three banners below
   const SIGN_W = 11.4, SIGN_H = SIGN_W * SIGN / W;         // metres
   const NAMES = [
-    { id: 'market', text: 'Night Market', a: '#38206a', b: '#1a1140', face: '#fff0cf', deep: '#b4472f', rim: '#ffc46a', clock: '#facc15' },
-    { id: 'harbour', text: 'Harbour', a: '#0d4a72', b: '#082a4c', face: '#f2fbff', deep: '#14709c', rim: '#6fd8ff', clock: '#facc15' },
-    { id: 'skyway', text: 'Skyway', a: '#4a2f8f', b: '#22164f', face: '#ffffff', deep: '#7c4fd6', rim: '#c3a6ff', clock: '#ffb0c8' },
-    { id: 'sunrise', text: 'Sunrise Park', a: '#a43f6c', b: '#6a2a5c', face: '#fffaf0', deep: '#d9583f', rim: '#ffe08a', clock: '#ffe08a' },
+    { id: 'market', text: trKey('Night Market'), a: '#38206a', b: '#1a1140', face: '#fff0cf', deep: '#b4472f', rim: '#ffc46a', clock: '#facc15' },
+    { id: 'harbour', text: trKey('Harbour'), a: '#0d4a72', b: '#082a4c', face: '#f2fbff', deep: '#14709c', rim: '#6fd8ff', clock: '#facc15' },
+    { id: 'skyway', text: trKey('Skyway'), a: '#4a2f8f', b: '#22164f', face: '#ffffff', deep: '#7c4fd6', rim: '#c3a6ff', clock: '#ffb0c8' },
+    { id: 'sunrise', text: trKey('Sunrise Park'), a: '#a43f6c', b: '#6a2a5c', face: '#fffaf0', deep: '#d9583f', rim: '#ffe08a', clock: '#ffe08a' },
   ];
-  const FLAGS = [{ share: 0.25, text: '25%', c: '#38bdf8' }, { share: 0.5, text: 'Halfway', c: '#a78bfa' }, { share: 0.75, text: '75%', c: '#fb7185' }];
+  const FLAGS = [{ share: 0.25, text: '25%', c: '#38bdf8' }, { share: 0.5, text: trKey('Halfway'), c: '#a78bfa' }, { share: 0.75, text: '75%', c: '#fb7185' }];
 
   // A row above 0 is a bulb: its light runs along with the others.
   const VERT = `
@@ -326,7 +326,7 @@
         g.addColorStop(0, n.a); g.addColorStop(1, n.b);
         c.fillStyle = g; c.fillRect(0, y, W, SIGN);
         c.strokeStyle = n.rim; c.lineWidth = 7; round(c, 13, y + 13, W - 26, SIGN - 26, 26); c.stroke();
-        word(c, n.text, 366, y + SIGN / 2, 138, 610, n.face, n.deep);
+        word(c, tr(n.text), 366, y + SIGN / 2, 138, 610, n.face, n.deep);
         c.fillStyle = '#0b1230'; round(c, 706, y + 44, 278, SIGN - 88, 34); c.fill();
         c.strokeStyle = n.clock; c.lineWidth = 5; c.stroke();
         word(c, digits(times[i]), 845, y + SIGN / 2 + 5, 104, 236, n.clock, '#0b1230');
@@ -335,7 +335,7 @@
         const w = W / 3, x = i * w, y = SIGN * 4;
         c.fillStyle = '#101a42'; c.fillRect(x, y, w, FLAG);
         c.fillStyle = f.c; c.fillRect(x, y, w, 7); c.fillRect(x, y + FLAG - 7, w, 7);
-        word(c, f.text, x + w / 2, y + FLAG / 2 - 1, 62, w * 0.8, '#ffffff', f.c);
+        word(c, tr(f.text), x + w / 2, y + FLAG / 2 - 1, 62, w * 0.8, '#ffffff', f.c);
       });
     });
   }

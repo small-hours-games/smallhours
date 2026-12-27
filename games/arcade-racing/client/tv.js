@@ -14,7 +14,7 @@
   let aiming = {}, aimed = {}, started = false;
   const tiers = new Map();              // the drift each player's phone was last told about
 
-  const nameOf = id => (state.playerNames || {})[id] || last?.playerNames?.[id] || 'Player';
+  const nameOf = id => (state.playerNames || {})[id] || last?.playerNames?.[id] || tr('Player');
   const num = (v, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0);
   const link = SH.tvLink({ label: 'racing-input', onMessage: fromPhone });
 
@@ -58,10 +58,10 @@
   }
   const put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   const time = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
-  const nth = n => n + (['', 'st', 'nd', 'rd'][n] || 'th');
+  const PLACES = ['', trKey('1st place'), trKey('2nd place'), trKey('3rd place'), trKey('4th place'), trKey('5th place'), trKey('6th place'), trKey('7th place'), trKey('8th place')];
 
   async function init(THREE, box, loading) {
-    loading.step('Drawing the map', 0);
+    loading.step(trKey('Drawing the map'), 0);
     await new Promise(done => requestAnimationFrame(() => setTimeout(done, 0)));      // let the loading picture show first
     if (!last) return false;
     const track = createTrack(MAPS[last.map] || MAPS.test), ids = last.players;
@@ -82,13 +82,14 @@
     return true;
   }
 
-  function call(car, text, seconds, color) { app.hud.call(car, text, seconds, color); }
+  /** text: the English text; the HUD translates it and fills in the values. */
+  function call(car, text, seconds, color, values) { app.hud.call(car, text, seconds, color, values); }
 
   function waiting() {
     const missing = app.people.filter(c => !aimed[c.id]);
     // Somebody whose phone is ready at once still gets a moment to choose a car.
     if ((!missing.length && clock > CHOOSE_S) || clock > WAIT_S) { started = true; return; }
-    for (const c of app.people) call(c, aimed[c.id] ? (missing.length ? `Waiting for ${nameOf(missing[0].id)}` : 'Pick your car on the phone') : aiming[c.id] === 'left' ? 'Turn left as far as you like' : aiming[c.id] === 'right' ? 'Now turn right' : 'Hold your phone sideways', 0.3);
+    for (const c of app.people) call(c, aimed[c.id] ? (missing.length ? trKey('Waiting for {name}') : trKey('Pick your car on the phone')) : aiming[c.id] === 'left' ? trKey('Turn left as far as you like') : aiming[c.id] === 'right' ? trKey('Now turn right') : trKey('Hold your phone sideways'), 0.3, undefined, missing.length ? { name: nameOf(missing[0].id) } : undefined);
   }
 
   function happened(e) {
@@ -96,15 +97,15 @@
     app.view.event(e, car);
     app.hud.event?.(e, car);
     audio.event?.(e, car, mine);
-    if (e.type === 'go') { for (const c of app.people) { call(c, 'GO!', 0.9, '#facc15'); tell(c.id, { type: 'go' }); } }
+    if (e.type === 'go') { for (const c of app.people) { call(c, trKey('GO!'), 0.9, '#facc15'); tell(c.id, { type: 'go' }); } }
     if (e.type === 'bump') { const other = app.race.cars.find(c => c.id === e.other); for (const c of [car, other]) if (app.people.includes(c)) { app.view.shake(c, e.power); tell(c.id, { type: 'hit', power: e.power }); } }
     if (!mine) return;
     if (e.type === 'wall' || e.type === 'land') { app.view.shake(car, e.power); tell(car.id, { type: 'hit', power: e.power }); }
-    if (e.type === 'boost') { tell(car.id, { type: 'boost', tier: e.tier }); call(car, ['', 'Nice drift!', 'Great drift!', 'Super drift!'][e.tier], 0.9, '#67e8f9'); }
-    if (e.type === 'lap') call(car, e.lap === app.race.laps ? 'Last lap!' : `Lap ${time(e.time)}`, 1.6, '#facc15');
-    if (e.type === 'finish') { call(car, `${nth(car.place)} place`, 999, '#facc15');}
-    if (e.type === 'start' && e.quality) { const say = { perfect: 'Rocket start!', good: 'Good start!', early: 'Too early!' }[e.quality]; if (say) call(car, say, 1.1, e.quality === 'early' ? '#fb7185' : '#facc15'); }
-    if (e.type === 'beam') { app.view.shake(car, 0.5); tell(car.id, { type: 'hit', power: 0.5 }); call(car, 'Beamed!', 0.9, '#a78bfa'); }
+    if (e.type === 'boost') { tell(car.id, { type: 'boost', tier: e.tier }); call(car, ['', trKey('Nice drift!'), trKey('Great drift!'), trKey('Super drift!')][e.tier], 0.9, '#67e8f9'); }
+    if (e.type === 'lap') call(car, e.lap === app.race.laps ? trKey('Last lap!') : trKey('Lap {time}'), 1.6, '#facc15', { time: time(e.time) });
+    if (e.type === 'finish') { call(car, PLACES[car.place], 999, '#facc15');}
+    if (e.type === 'start' && e.quality) { const say = { perfect: trKey('Rocket start!'), good: trKey('Good start!'), early: trKey('Too early!') }[e.quality]; if (say) call(car, say, 1.1, e.quality === 'early' ? '#fb7185' : '#facc15'); }
+    if (e.type === 'beam') { app.view.shake(car, 0.5); tell(car.id, { type: 'hit', power: 0.5 }); call(car, trKey('Beamed!'), 0.9, '#a78bfa'); }
   }
 
   function finished() {
@@ -184,14 +185,14 @@
     const box = document.getElementById('rcStage');
     audio.load();
     window.SH_RACE_DRIVERS?.preload(last.players);
-    const loading = window.SH_RACE_HUD.loading?.(box, MAPS[last.map]?.name || '') || { step() {}, done() {} };
+    const loading = SH.cardLoader(box, { title: MAPS[last.map]?.name || '', bar: true });
     for (const id of last.players) link.connect(id);          // the phones can be set up while the TV builds the map
     SH.loadThree().then(async THREE => {
       if (!box.isConnected || app || !await init(THREE, box, loading)) return;
       loading.done();
       startLoop();
       window.__race = app;                 // for the frame-rate measurements on the TV
-    }).catch(err => { console.error('[racing]', err); box.textContent = 'The race could not be loaded. Go back to the lobby and start again.'; });
+    }).catch(err => { console.error('[racing]', err); loading.fail(trKey('The race could not be loaded. Go back to the lobby and start again.')); });
   }
 
   function leave() {
@@ -226,7 +227,7 @@
     alwaysScoreboard: true,
     scoreboard(msg, { names }) {
       const ids = msg.players.slice().sort((a, b) => msg.scores[b] - msg.scores[a]);
-      return { entries: ids.map((id, i) => ({ id, name: names[id] || nameOf(id), valueText: String(msg.scores[id]), rank: i + 1 })), roundLabel: `${msg.laps} laps` };
+      return { entries: ids.map((id, i) => ({ id, name: names[id] || nameOf(id), valueText: String(msg.scores[id]), rank: i + 1 })), roundLabel: tr('{n} laps', { n: msg.laps }) };
     },
   });
 })();

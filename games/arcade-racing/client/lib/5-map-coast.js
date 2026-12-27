@@ -9,7 +9,7 @@
   'use strict';
 
   const COAST = {
-    name: 'Sunny Coast', id: 'coast', label: 'Sunny Coast', width: 15.5, grass: 5.5,
+    name: trKey('Sunny Coast'), id: 'coast', label: 'Sunny Coast', width: 15.5, grass: 5.5,
     points: [
       [0, -40, 3], [0, 60, 3], [0, 160, 3], [-6, 250, 3], [-22, 330, 4], [-4, 410, 6.5], [58, 466, 9.5], [140, 476, 11.5], [215, 452, 12],
       [290, 456, 12], [350, 492, 11.5], [414, 500, 10], [452, 456, 8.5], [450, 390, 9.8], [462, 320, 6.5],

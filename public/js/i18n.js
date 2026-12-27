@@ -9,6 +9,8 @@
 // Texts written in the HTML are translated without any markup: this script notes them as it loads,
 // before anything a person typed can be on the page. SH.say(el, text, values) is for a text that a
 // script sets once and that must follow a later change of language.
+// A word that needs two translations gets a note after ##, which nobody sees: tr('Draw##card'), tr('Draw##tie').
+// trKey('text') only marks a text in a table that goes through tr() later, so the test can find it.
 // tr() does not escape. Escape names yourself when the result goes into innerHTML.
 
 (function (root) {
@@ -23,7 +25,7 @@
 
   function tr(text, values) {
     const found = language !== 'en' && texts[language] && texts[language][text];
-    const out = found || String(text == null ? '' : text);
+    const out = found || String(text == null ? '' : text).replace(/##.*$/, '');
     return values ? out.replace(/\{(\w+)\}/g, (all, name) => (name in values ? String(values[name]) : all)) : out;
   }
 
@@ -107,6 +109,7 @@
     lastSettings: () => ({ language: remembered('sh_language') === 'sv' ? 'sv' : 'en', simpleTiles: remembered('sh_simple_tiles') === '1' }),
   });
   root.tr = tr;
+  root.trKey = text => text;
 
   if (doc && doc.body) {
     noteFixedTexts(doc.body);

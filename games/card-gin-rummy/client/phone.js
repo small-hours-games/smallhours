@@ -31,45 +31,45 @@
 
     /** The main button: what the next move is. Pure, for tests. left: seconds until the next hand. */
     function grCtaState(msg, selectedId, left) {
-      if (msg.phase === 'scoring') return { label: (grTargetReached(msg) ? 'See who won' : 'Next hand') + (left != null ? ' (' + Math.ceil(left) + ' s)' : ''), action: 'nextHand' };
-      if (msg.phase === 'finished') return { label: 'Back to lobby', action: 'toLobby' };
-      if (!msg.isMyTurn) return { label: 'Waiting for ' + tcName(grOpponentId(msg), msg) + '…', disabled: true };
-      if (msg.phase === 'first_turn') return { label: 'Take ' + tcCardShort(msg.discardTop), action: 'takeUpcard', verb: 'Take', card: msg.discardTop };
-      if (msg.turnPhase === 'draw') return { label: 'Take from the deck', action: 'drawStock' };
+      if (msg.phase === 'scoring') return { label: (grTargetReached(msg) ? tr('See who won') : tr('Next hand')) + (left != null ? ' (' + Math.ceil(left) + ' s)' : ''), action: 'nextHand' };
+      if (msg.phase === 'finished') return { label: tr('Back to lobby'), action: 'toLobby' };
+      if (!msg.isMyTurn) return { label: tr('Waiting for {name}…', { name: tcName(grOpponentId(msg), msg) }), disabled: true };
+      if (msg.phase === 'first_turn') return { label: tr('Take {card}', { card: tcCardShort(msg.discardTop) }), action: 'takeUpcard', verb: tr('Take'), card: msg.discardTop };
+      if (msg.turnPhase === 'draw') return { label: tr('Take from the deck'), action: 'drawStock' };
       const card = (msg.myHand || []).find(c => c.id === selectedId);
-      if (card && selectedId === msg.lastDrawnCardId) return { label: 'You just took this one', disabled: true };
-      if (card) return { label: 'Throw away ' + tcCardShort(card), action: 'discard', verb: 'Throw away', card };
-      if (msg.canKnock && msg.myDeadwoodValue === 0) return { label: 'Gin!', action: 'knock-gin' };
-      return { label: 'Pick a card to throw away', disabled: true };
+      if (card && selectedId === msg.lastDrawnCardId) return { label: tr('You just took this one'), disabled: true };
+      if (card) return { label: tr('Throw away {card}', { card: tcCardShort(card) }), action: 'discard', verb: tr('Throw away'), card };
+      if (msg.canKnock && msg.myDeadwoodValue === 0) return { label: tr('Gin!'), action: 'knock-gin' };
+      return { label: tr('Pick a card to throw away'), disabled: true };
     }
 
     /** The quieter button beside it: pass, or knock. Pure, for tests. */
     function grSecondState(msg, selectedId) {
-      if (msg.phase === 'first_turn' && msg.isMyTurn) return { label: 'Pass', action: 'declineUpcard' };
+      if (msg.phase === 'first_turn' && msg.isMyTurn) return { label: tr('Pass##turn'), action: 'declineUpcard' };
       if (!grIsDiscard(msg) || !msg.canKnock) return null;
-      if (msg.myDeadwoodValue === 0) return selectedId ? { label: 'Gin!', action: 'knock' } : null;
-      return { label: 'Knock (' + tcNum(msg.myDeadwoodValue) + ')', action: 'knock' };
+      if (msg.myDeadwoodValue === 0) return selectedId ? { label: tr('Gin!'), action: 'knock' } : null;
+      return { label: tr('Knock ({n})', { n: tcNum(msg.myDeadwoodValue) }), action: 'knock' };
     }
 
     /** Status band: whose turn, in words. Pure, for tests. */
     function grStatusText(msg) {
-      const hand = 'Hand ' + tcNum(msg.handNumber || 1);
+      const n = tcNum(msg.handNumber || 1), hand = tr('Hand {n}', { n });
       if (msg.phase === 'finished') return tcPhoneEndStatus(grEndRows(msg));
-      if (msg.phase === 'scoring') return { text: hand + ' is over', meta: 'First to ' + grTarget(msg) };
-      if (!msg.isMyTurn) return { text: tcName(msg.currentPlayer || grOpponentId(msg), msg) + "'s turn", meta: hand };
-      const meta = msg.phase === 'first_turn' ? 'Take it or pass' : msg.turnPhase === 'draw' ? 'Take a card' : 'Throw one away';
-      return { text: 'Your turn', meta, mode: 'turn' };
+      if (msg.phase === 'scoring') return { text: tr('Hand {n} is over', { n }), meta: tr('First to {n}', { n: grTarget(msg) }) };
+      if (!msg.isMyTurn) return { text: tr("{name}'s turn", { name: tcName(msg.currentPlayer || grOpponentId(msg), msg) }), meta: hand };
+      const meta = msg.phase === 'first_turn' ? tr('Take it or pass') : msg.turnPhase === 'draw' ? tr('Take a card') : tr('Throw one away');
+      return { text: tr('Your turn'), meta, mode: 'turn' };
     }
 
     /** One move in plain words. Pure, for tests. */
     function grMoveText(ev, msg) {
-      const who = ev.by === state.playerId ? 'You' : tcName(ev.by, msg);
+      const who = ev.by === state.playerId ? tr('You') : tcName(ev.by, msg);
       const card = tcCardShort((ev.cards || [])[0]);
       switch (ev.kind) {
-        case 'gr-draw-stock': return who + ' took a card from the deck';
-        case 'gr-draw-discard': case 'gr-take-upcard': return who + ' took ' + card + ' from the pile';
-        case 'gr-discard': return who + ' threw away ' + card;
-        case 'gr-decline-upcard': return who + ' passed';
+        case 'gr-draw-stock': return tr('{name} took a card from the deck', { name: who });
+        case 'gr-draw-discard': case 'gr-take-upcard': return tr('{name} took {card} from the pile', { name: who, card });
+        case 'gr-discard': return tr('{name} threw away {card}', { name: who, card });
+        case 'gr-decline-upcard': return tr('{name} passed', { name: who });
         default: return '';
       }
     }
@@ -78,12 +78,12 @@
     function grRuleText(msg) {
       const ev = msg.lastEvent;
       const last = ev && ev.by !== state.playerId ? grMoveText(ev, msg) : '';
-      if (!msg.isMyTurn) return last || (msg.phase === 'first_turn' ? tcName(msg.currentPlayer || grOpponentId(msg), msg) + ' may take the open card' : 'Knock with 10 points or less left over');
-      if (msg.phase === 'first_turn') return last ? last + '. Do you want the open card?' : 'Do you want the open card?';
-      if (msg.phase === 'first_turn_draw') return 'Both passed: take one from the deck or the pile';
-      if (msg.turnPhase === 'draw') return last || 'Take one from the deck or the pile';
-      if (msg.canKnock) return msg.myDeadwoodValue === 0 ? 'Every card fits: you have gin!' : 'You can knock, or throw a card away';
-      return 'Tap a card, or swipe it up';
+      if (!msg.isMyTurn) return last || (msg.phase === 'first_turn' ? tr('{name} may take the open card', { name: tcName(msg.currentPlayer || grOpponentId(msg), msg) }) : tr('Knock with 10 points or less left over'));
+      if (msg.phase === 'first_turn') return (last ? last + '. ' : '') + tr('Do you want the open card?');
+      if (msg.phase === 'first_turn_draw') return tr('Both passed: take one from the deck or the pile');
+      if (msg.turnPhase === 'draw') return last || tr('Take one from the deck or the pile');
+      if (msg.canKnock) return msg.myDeadwoodValue === 0 ? tr('Every card fits: you have gin!') : tr('You can knock, or throw a card away');
+      return tr('Tap a card, or swipe it up');
     }
 
     /** The other one, or both for somebody who only watches. */
@@ -94,7 +94,7 @@
         return {
           name: tcName(id, msg), avatar: tcAvatar(id), value: tcNum(counts[id] != null ? counts[id] : msg.opponentCardCount), cards: true,
           turn: playing && (msg.currentPlayer ? msg.currentPlayer === id : !msg.isMyTurn),
-          tag: tcNum(msg.cumulative[id]) + ' of ' + grTarget(msg) + (won ? ' · ' + won + ' won' : ''),
+          tag: tr('{n} of {total}', { n: tcNum(msg.cumulative[id]), total: grTarget(msg) }) + (won ? ' · ' + tr('{n} won', { n: won }) : ''),
         };
       }));
     }
@@ -107,15 +107,15 @@
       const canDiscard = !!msg.discardTop && (grIsDraw(msg) || (!!msg.isMyTurn && msg.phase === 'first_turn'));
       const canDrop = grIsDiscard(msg) && !!state.grSelectedCard && state.grSelectedCard !== msg.lastDrawnCardId;
       grEl('grMiddle').hidden = !playing;
-      grEl('grStockStack').innerHTML = renderTableStack(null, stock, { size: 'md', facedown: true, emptyLabel: 'Empty' });
-      grEl('grStockCount').textContent = stock + ' left';
-      grEl('grDiscardStack').innerHTML = renderMessyPile(preview, count, { size: 'md', emptyLabel: 'Empty' });
-      grEl('grDiscardCount').textContent = count + (count === 1 ? ' card' : ' cards');
+      grEl('grStockStack').innerHTML = renderTableStack(null, stock, { size: 'md', facedown: true, emptyLabel: tr('Empty') });
+      grEl('grStockCount').textContent = tr('{n} left', { n: stock });
+      grEl('grDiscardStack').innerHTML = renderMessyPile(preview, count, { size: 'md', emptyLabel: tr('Empty') });
+      grEl('grDiscardCount').textContent = tcCardWord(count);
       grEl('grDiscardWell').classList.toggle('cp-hot', canDrop);
       // Off turn a button is out of sight but keeps its room, so the piles stand still.
       grEl('grTakeStockBtn').disabled = !canStock;
       grEl('grTakeDiscardBtn').disabled = !canDiscard;
-      if (canDiscard) grEl('grTakeDiscardBtn').textContent = 'Take ' + tcCardShort(msg.discardTop);
+      if (canDiscard) grEl('grTakeDiscardBtn').textContent = tr('Take {card}', { card: tcCardShort(msg.discardTop) });
       const rule = playing ? grRuleText(msg) : '';
       if (grEl('grRule').textContent !== rule) { grEl('grRule').textContent = rule; grEl('grRule').classList.remove('cp-nudge'); }
     }
@@ -139,7 +139,7 @@
       const wait = msg.phase === 'scoring' && state.grCountUntil ? state.grCountUntil - performance.now() : 0;
       const watching = msg.phase !== 'finished' && !(state.playerId in (msg.cumulative || {}));
       tcMoment(grEl('ginRummySection'), [msg.handNumber, msg.phase, msg.turnPhase, !!msg.isMyTurn].join(), !!msg.isMyTurn || msg.phase === 'scoring' || msg.phase === 'finished');
-      tcSetCta('grCta', watching ? { label: TC_WATCHING, disabled: true } : wait > 0 ? { label: 'Counting the cards…', disabled: true } : grCtaState(msg, state.grSelectedCard, grSecondsLeft()));
+      tcSetCta('grCta', watching ? { label: tr(TC_WATCHING), disabled: true } : wait > 0 ? { label: tr('Counting the cards…'), disabled: true } : grCtaState(msg, state.grSelectedCard, grSecondsLeft()));
       tcPhoneSecond('grSecond', grSecondState(msg, state.grSelectedCard));
       if (msg.phase === 'scoring' && (wait > 0 || state.grNextAt != null)) state.grTick = setTimeout(grButtons, wait > 0 ? Math.min(wait + 20, 500) : 500);
     }
@@ -173,11 +173,11 @@
       // Tools, what is left over, my points
       const melds = msg.myMelds || [];
       const sortMode = state.grSortMode || 'melds';
-      tcPhoneTools({ sort: 'grSortBtn', layout: 'grLayoutBtn', colours: 'grColoursBtn' }, { custom: 'Mine', suit: 'Suit', rank: 'Rank' }[sortMode] || 'Sets');
+      tcPhoneTools({ sort: 'grSortBtn', layout: 'grLayoutBtn', colours: 'grColoursBtn' }, { custom: tr('Mine'), suit: tr('Suit'), rank: tr('Rank') }[sortMode] || tr('Sets'));
       const loose = tcNum(msg.myDeadwoodValue);
-      grEl('grLoose').innerHTML = 'Left over<b' + (loose <= 10 ? ' class="gin-low"' : '') + '>' + loose + '</b>';
+      grEl('grLoose').innerHTML = tr('Left over') + '<b' + (loose <= 10 ? ' class="gin-low"' : '') + '>' + loose + '</b>';
       const won = tcNum((msg.boxes || {})[state.playerId]);
-      grEl('grScore').innerHTML = (won ? 'You · ' + won + ' won' : 'You') + '<b>' + tcNum((msg.cumulative || {})[state.playerId]) + '<small> of ' + grTarget(msg) + '</small></b>';
+      grEl('grScore').innerHTML = (tr('You') + (won ? ' · ' + tr('{n} won', { n: won }) : '')) + '<b>' + tcNum((msg.cumulative || {})[state.playerId]) + '<small> ' + tr('of {total}', { total: grTarget(msg) }) + '</small></b>';
       tcPhoneSecond('grSecond', grSecondState(msg, state.grSelectedCard));
       if (playing) grRenderHand(msg, section, hand, melds, sortMode);
       else state.grPrevStock = null;
@@ -240,7 +240,7 @@
 
     function grRefuse(id) {
       tcShake(grEl('grHand'), id);
-      grEl('grRule').textContent = 'You just took that card: throw away another';
+      grEl('grRule').textContent = tr('You just took that card: throw away another');
       tcPhoneNudge(grEl('grRule'));
     }
 
@@ -319,47 +319,47 @@
       const group = (cards, words, cls) => '<div class="gin-group' + (cls ? ' ' + cls : '') + '"><div>' + cards.map(c => renderTableCard(c, { size: 'sm', dataId: '' })).join('') + '</div><small>' + escapeHtml(words) + '</small></div>';
       const rest = (left || []).slice().sort((a, b) => a.rank - b.rank);
       return '<section><h4>' + escapeHtml(title) + '</h4><div class="gin-groups">' +
-        (melds || []).map(m => group(m.cards || [], m.type === 'run' ? 'Run' : 'Set', m.type === 'run' ? 'gin-run' : 'gin-set')).join('') +
+        (melds || []).map(m => group(m.cards || [], m.type === 'run' ? tr('Run##cards') : tr('Set##cards'), m.type === 'run' ? 'gin-run' : 'gin-set')).join('') +
         ((extra || []).length ? group(extra, extraWords, 'gin-extra') : '') +
-        (rest.length ? group(rest, 'Left over: ' + grPointWord(grPoints(rest)), 'gin-left') : '<small>Nothing left over</small>') + '</div></section>';
+        (rest.length ? group(rest, tr('Left over: {points}', { points: grPointWord(grPoints(rest)) }), 'gin-left') : '<small>' + tr('Nothing left over') + '</small>') + '</div></section>';
     }
 
     /** Between two hands: who got how many points, and why. Pure, for tests. */
     function grSheetHtml(msg) {
       const hr = msg.handResult || {}, me = state.playerId;
-      const name = id => (id === me ? 'You' : tcName(id, msg));
+      const name = id => (id === me ? tr('You') : tcName(id, msg));
       const oppId = Object.keys(msg.cumulative || {}).find(id => id !== msg.knocker);
-      const kind = hr.type === 'cancelled' ? 'The deck ran out'
-        : hr.type === 'gin' || hr.type === 'bigGin' ? name(msg.knocker) + (msg.knocker === me ? ' have gin!' : ' has gin!')
-        : hr.type === 'undercut' ? name(msg.knocker) + ' knocked too early: ' + (oppId === me ? 'you' : name(oppId)) + ' had as little or less'
-        : name(msg.knocker) + ' knocked';
-      const title = hr.winner ? name(hr.winner) + (hr.winner === me ? ' get ' : ' gets ') + grPointWord(tcNum(hr.points)) : 'No points this hand';
+      const kind = hr.type === 'cancelled' ? tr('The deck ran out')
+        : hr.type === 'gin' || hr.type === 'bigGin' ? (msg.knocker === me ? tr('You have gin!') : tr('{name} has gin!', { name: name(msg.knocker) }))
+        : hr.type === 'undercut' ? tr('{name} knocked too early: {other} had as little or less', { name: name(msg.knocker), other: oppId === me ? tr('you') : name(oppId) })
+        : tr('{name} knocked', { name: name(msg.knocker) });
+      const title = hr.winner ? tr(hr.winner === me ? '{name} get {points}' : '{name} gets {points}', { name: name(hr.winner), points: grPointWord(tcNum(hr.points)) }) : tr('No points this hand');
       let html = '<p class="gin-kind">' + escapeHtml(kind) + '</p><p class="gin-title' + (hr.winner === me ? ' gin-good' : '') + '">' + escapeHtml(title) + '</p>';
       if (msg.knocker) {
-        const to = msg.knocker === me ? 'Added to yours' : 'Added to ' + name(msg.knocker) + "'s";
+        const to = msg.knocker === me ? tr('Added to yours') : tr("Added to {name}'s", { name: name(msg.knocker) });
         const mine = grOpenHtml(name(msg.knocker), msg.knockerMelds, msg.knockerDeadwood);
         const other = grOpenHtml(name(oppId), msg.opponentMelds, msg.opponentDeadwood, msg.opponentLayoffs, to);
         html += '<div class="gin-hands">' + (msg.knocker === me ? mine + other : other + mine) + '</div>';
       }
       return html + '<div class="gin-totals">' + Object.keys(msg.cumulative || {}).sort((a, b) => (b === me) - (a === me)).map(id =>
-        '<span>' + escapeHtml(name(id)) + ' <b>' + tcNum(msg.cumulative[id]) + '</b></span>').join('') + '<span>First to ' + grTarget(msg) + '</span></div>';
+        '<span>' + escapeHtml(name(id)) + ' <b>' + tcNum(msg.cumulative[id]) + '</b></span>').join('') + '<span>' + tr('First to {n}', { n: grTarget(msg) }) + '</span></div>';
     }
 
     function grEndRows(msg) {
       const me = state.playerId;
       const totals = msg.finalScores || msg.scores || msg.cumulative || {};
       return Object.keys(totals).sort((a, b) => (b === msg.winner) - (a === msg.winner) || totals[b] - totals[a])
-        .map((id, i) => ({ place: i + 1, left: id === msg.surrenderedBy, name: tcAvatar(id) + (id === me ? 'You' : tcName(id, msg)), me: id === me, note: grPointWord(tcNum(totals[id])) }));
+        .map((id, i) => ({ place: i + 1, left: id === msg.surrenderedBy, name: tcAvatar(id) + (id === me ? tr('You') : tcName(id, msg)), me: id === me, note: grPointWord(tcNum(totals[id])) }));
     }
     function grRenderEnd(msg) {
       const me = state.playerId;
       const award = tcNum((msg.sessionPoints || {})[me]);
       tcPhoneEnd(grEl('grEnd'), {
-        title: msg.winner === me ? 'You win!' : tcName(msg.winner, msg) + ' wins!',
+        title: msg.winner === me ? tr('You win!') : tr('{name} wins!', { name: tcName(msg.winner, msg) }),
         avatar: tcAvatar(msg.winner) || '🙂',
         rows: grEndRows(msg),
-        foot: [msg.finalScores ? 'With 20 for each hand won and ' + (Object.values(msg.cumulative || {}).some(n => !tcNum(n)) ? 200 : 100) + ' for the win' : '',
-          award ? '+' + award + ' for you in the lobby' : ''].filter(Boolean).join(' · '),
+        foot: [msg.finalScores ? tr('With 20 for each hand won and {n} for the win', { n: Object.values(msg.cumulative || {}).some(n => !tcNum(n)) ? 200 : 100 }) : '',
+          award ? tr('+{n} for you in the lobby', { n: award }) : ''].filter(Boolean).join(' · '),
       });
     }
 
@@ -389,11 +389,11 @@
       lobbyOptions(config) {
         const cur = config.handTimeLimitSec || 0;
         const opts = [
-          { sec: 0, label: 'No limit', sub: 'Tap for next hand' },
-          { sec: 20, label: '20 sec', sub: 'Between hands' },
-          { sec: 10, label: '10 sec', sub: 'Between hands' },
+          { sec: 0, label: tr('No limit'), sub: tr('Tap for next hand') },
+          { sec: 20, label: tr('{n} sec', { n: 20 }), sub: tr('Between hands') },
+          { sec: 10, label: tr('{n} sec', { n: 10 }), sub: tr('Between hands') },
         ];
-        return '<div class="text-[11px] font-bold text-slate-600 mb-1">Time limit between hands</div><div class="grid grid-cols-3 gap-2">' + opts.map(o =>
+        return '<div class="text-[11px] font-bold text-slate-600 mb-1">' + tr('Time limit between hands') + '</div><div class="grid grid-cols-3 gap-2">' + opts.map(o =>
           '<button onclick="setGrHandTimer(' + o.sec + ')" class="p-2 rounded-xl border-2 text-xs font-extrabold transition ' +
           (cur === o.sec ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700') + '">' +
           o.label + '<br><span class="font-normal text-[10px] opacity-75">' + o.sub + '</span></button>'

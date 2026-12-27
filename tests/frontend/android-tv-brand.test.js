@@ -50,7 +50,7 @@ describe('Android TV Night-Navy rebrand & art generation', () => {
     expect(genArt).toContain('/ic_launcher.png');
     expect(genArt).toContain('/ic_launcher_round.png');
     expect(genArt).toContain('/ic_launcher_foreground.png');
-    expect(genArt).toContain('drawable-xhdpi/splash_mark.png');
+    expect(genArt).toContain('drawable-nodpi/splash_wordmark.png');
     expect(genArt).toContain('drawable-xhdpi/banner.png');
     expect(genArt).toContain('new BufferedImage(640, 360, BufferedImage.TYPE_INT_ARGB)');
 
@@ -95,7 +95,7 @@ describe('Android TV Night-Navy rebrand & art generation', () => {
   it('aligns MainActivity splash & offline view to Night-Navy branding', () => {
     const activity = readRepoFile('android-tv/src/se/aldervall/smallhours/tv/MainActivity.java');
     expect(activity).toContain('Color.rgb(11, 21, 48)');
-    expect(activity).toContain('R.drawable.splash_mark');
+    expect(activity).toContain('R.drawable.splash_wordmark');
     expect(activity).toContain('R.string.connecting');
     expect(activity).toContain('R.string.offline');
     expect(activity).not.toContain('Color.rgb(224, 242, 254)');

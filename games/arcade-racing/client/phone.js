@@ -226,19 +226,19 @@
       shake(power);
       if (power > 0.35) flash('#fb7185', 0.35 * power, 220);
     }
-    else if (d.type === 'boost') { driftTier(0); buzz([20, 20, 40, 20, 60]); flash(['#67e8f9', '#38bdf8', '#facc15', '#fb7185'][d.tier] || '#67e8f9', 0.5, 380); shout('Boost!', 0.9); }
+    else if (d.type === 'boost') { driftTier(0); buzz([20, 20, 40, 20, 60]); flash(['#67e8f9', '#38bdf8', '#facc15', '#fb7185'][d.tier] || '#67e8f9', 0.5, 380); shout(tr('Boost!'), 0.9); }
     else if (d.type === 'drift') driftTier(d.tier || 0);
     else if (d.type === 'kerb') buzz([9, 45, 9, 45, 9], true);
-    else if (d.type === 'go') { rc.going = true; buzz(120); shout('Go!', 0.9); }
+    else if (d.type === 'go') { rc.going = true; buzz(120); shout(tr('Go!'), 0.9); }
   }
 
   const STEPS = {
-    centre: ['Hold the phone sideways', 'Like a steering wheel, and still for a second'],
-    left: ['Turn left', 'As far as is comfortable'],
-    right: ['Now turn right', 'As far as is comfortable'],
+    centre: [trKey('Hold the phone sideways'), trKey('Like a steering wheel, and still for a second')],
+    left: [trKey('Turn left'), trKey('As far as is comfortable')],
+    right: [trKey('Now turn right'), trKey('As far as is comfortable')],
   };
 
-  const nth = n => n + (['', 'st', 'nd', 'rd'][n] || 'th');
+  const PLACES = ['', trKey('1st place'), trKey('2nd place'), trKey('3rd place'), trKey('4th place'), trKey('5th place'), trKey('6th place'), trKey('7th place'), trKey('8th place')];
 
   function menu(open) {
     rc.menuUntil = open ? clock() + MENU_S : 0;
@@ -258,7 +258,7 @@
     let picture = '';
     try { picture = (car && window.SH_RACE_CARS.thumb?.(car.id)) || ''; } catch { /* the name will do */ }
     el('rcCar').innerHTML = picture;
-    text('rcCarName', car ? car.name : 'Your car');
+    text('rcCarName', car ? car.name : tr('Your car'));
   }
   function pick(dir) {
     if (!choosing() || !garage.step(dir, clock())) return;
@@ -280,17 +280,17 @@
     pad.dataset.motion = rc.motion;
     for (const [id, isGas] of [['rcLeft', rc.swap], ['rcRight', !rc.swap]]) {
       el(id).className = `rc-pedal ${isGas ? 'rc-gas' : 'rc-stop'}`;
-      el(id).querySelector('span').textContent = isGas ? 'Throttle' : 'Brake';
+      el(id).querySelector('span').textContent = isGas ? tr('Throttle') : tr('Brake');
     }
     const mine = (rc.game.results || []).find(r => r.id === state.playerId);
-    if (over) { text('rcTitle', mine ? `${nth(mine.place)} place` : 'Race over'); text('rcHint', ''); }
-    else if (rc.motion === 'touch' && !rc.wheel.hasPose) { text('rcTitle', 'Touch the screen'); text('rcHint', 'to turn on the steering'); }
+    if (over) { text('rcTitle', mine ? tr(PLACES[mine.place]) : tr('Race over')); text('rcHint', ''); }
+    else if (rc.motion === 'touch' && !rc.wheel.hasPose) { text('rcTitle', tr('Touch the screen')); text('rcHint', tr('to turn on the steering')); }
     else if (rc.cal) {
       const [title, hint] = STEPS[rc.cal.step] || STEPS.centre;
-      text('rcTitle', title); text('rcHint', hint);
+      text('rcTitle', tr(title)); text('rcHint', tr(hint));
     }
-    else if (step === 'wait') { text('rcTitle', 'Ready!'); text('rcHint', 'Waiting for the others'); }
-    else { const say = rc.shout || rc.info.call || ''; text('rcTitle', say); text('rcHint', say ? '' : rc.motion === 'denied' ? 'Slide here to steer' : rc.flipped ? 'Turn on rotation lock on your phone' : rc.info.lap > 1 ? '' : 'Brake into a corner to drift'); }
+    else if (step === 'wait') { text('rcTitle', tr('Ready!')); text('rcHint', tr('Waiting for the others')); }
+    else { const say = rc.shout || rc.info.call || ''; text('rcTitle', say); text('rcHint', say ? '' : rc.motion === 'denied' ? tr('Slide here to steer') : rc.flipped ? tr('Turn on rotation lock on your phone') : rc.info.lap > 1 ? '' : tr('Brake into a corner to drift')); }
     text('rcPlace', rc.info.place ? `${rc.info.place}/${rc.info.of}` : '');
     text('rcLap', rc.info.lap ? `${rc.info.lap}/${rc.info.laps}` : '');
   }
@@ -352,10 +352,10 @@
       const laps = config.laps || 3, maps = mapList(window.SH_RACE_TRACK.MAPS), map = maps.some(m => m.id === config.map) || config.map === 'random' ? config.map : 'coast';
       const button = (patch, on, body, cls) => `<button onclick="setGameOption(${patch})" aria-pressed="${on}" class="${cls} rounded-xl border-2 text-xs font-extrabold transition ${
         on ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${body}</button>`;
-      const pictures = [...maps, { id: 'random', name: 'Surprise' }].map(m =>
-        button(`{ map: '${m.id}' }`, map === m.id, `${mapPicture(m.id, window.SH_RACE_TRACK.MAPS[m.id])}<span class="block pt-1">${m.name}</span>`, 'p-1.5')).join('');
+      const pictures = [...maps, { id: 'random', name: trKey('Surprise') }].map(m =>
+        button(`{ map: '${m.id}' }`, map === m.id, `${mapPicture(m.id, window.SH_RACE_TRACK.MAPS[m.id])}<span class="block pt-1">${tr(m.name)}</span>`, 'p-1.5')).join('');
       return `<div class="grid grid-cols-2 gap-2">${pictures}</div><div class="grid grid-cols-3 gap-2 mt-2">${
-        [1, 3, 5].map(n => button(`{ laps: ${n} }`, laps === n, `${n} lap${n > 1 ? 's' : ''}`, 'p-2.5 min-h-[44px]')).join('')}</div>`;
+        [1, 3, 5].map(n => button(`{ laps: ${n} }`, laps === n, n > 1 ? tr('{n} laps', { n }) : tr('1 lap'), 'p-2.5 min-h-[44px]')).join('')}</div>`;
     },
     reset() {
       if (rc.raf !== null) cancelAnimationFrame(rc.raf);

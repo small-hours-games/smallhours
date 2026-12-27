@@ -156,9 +156,9 @@
       cell('disc', DISC, DISC, (cw, ch) => pill(ctx, 1, 1, cw - 2, ch - 2, cw / 2, '#fff'));
       cell('flat', 0.012, 0.012, (cw, ch) => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, ch); });
       const tab = (name, cw, color, draw) => cell(name, cw, 0.07, (a, b) => { const r = [0, 0, b * 0.36, b * 0.36]; if (color === NAVY) plate(ctx, 0, 0, a, b, r, px(0.0045)); else pill(ctx, 0, 0, a, b, r, color); draw(a, b); });
-      tab('serve', 0.16, YELLOW, (a, b) => word('Serve', a / 2, b * 0.54, px(0.048), NAVY));
-      tab('match', 0.3, YELLOW, (a, b) => word('Match point', a / 2, b * 0.54, px(0.048), NAVY));
-      tab('rally', 0.235, NAVY, (a, b) => word('Rally', px(0.022), b * 0.54, px(0.048), WHITE, 'left'));
+      tab('serve', 0.16, YELLOW, (a, b) => word(tr('Serve##pingpong'), a / 2, b * 0.54, px(0.048), NAVY));
+      tab('match', 0.3, YELLOW, (a, b) => word(tr('Match point'), a / 2, b * 0.54, px(0.048), NAVY));
+      tab('rally', 0.235, NAVY, (a, b) => word(tr('Rally##tab'), px(0.022), b * 0.54, px(0.048), WHITE, 'left'));
       cell('track', TRACK_W, TRACK_H, (a, b) => {
         pill(ctx, 0, b * 0.14, a, b * 0.72, b * 0.36, TRACK);
         const good = a * IN_TIME_S / TRACK_S;

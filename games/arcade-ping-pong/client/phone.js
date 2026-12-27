@@ -115,12 +115,13 @@
     if (pp.step === 'play' && !pp.rally) { pp.rally = 1; soon(); }
   }
 
+  const LOST = { net: trKey('Net##pingpong'), out: trKey('Out##pingpong'), fault: trKey('Fault##pingpong') };
   function scored(d) {
     pp.racket.straighten();
     pp.rally = 0;
     pp.tip = null;
     const net = !d.won && d.why === 'net' && ms() - pp.netAt > 1500;
-    pp.said = { title: d.won ? (d.why === 'ace' ? 'Ace!' : 'Your point!') : { net: 'Net', out: 'Out', fault: 'Fault' }[d.why] || 'Lost that one', won: !!d.won };
+    pp.said = { title: d.won ? tr(d.why === 'ace' ? 'Ace!##pingpong' : 'Your point!') : tr(LOST[d.why] || 'Lost that one'), won: !!d.won };
     if (net) audio.net();
     audio.mine(!!d.won);
     vibrate(net ? BUZZ.net : d.won ? BUZZ.won : BUZZ.lost);
@@ -147,11 +148,11 @@
 
   function rivalOf() {
     const id = (pp.game.players || []).find(p => p !== state.playerId);
-    if (String(id).startsWith('bot_')) return { id, name: pp.game.rival || (SH.aiPersona && SH.aiPersona(id) || {}).name || 'Computer' };
+    if (String(id).startsWith('bot_')) return { id, name: pp.game.rival || (SH.aiPersona && SH.aiPersona(id) || {}).name || tr('Computer') };
     // One who left is no longer in the list, and still has a name here.
     const name = (state.playerNames || {})[id];
     if (name) pp.rivalName = name;
-    return { id, name: pp.rivalName || 'Rival' };
+    return { id, name: pp.rivalName || tr('Rival') };
   }
 
   /** null, or { mine } when the next point can end the match; deuce when it is level at the top. */
@@ -163,15 +164,15 @@
   /** [title, hint, tone] for this moment: one short thing at a time. */
   function words(rival, a, b) {
     const { phase, winner, serverId, surrenderedBy, leftBy } = pp.game, touch = pp.motion === 'denied', edge = edgeOf(a, b);
-    if (phase === 'finished') return winner === state.playerId ? ['You win!', surrenderedBy ? `${rival.name} gave up` : leftBy ? `${rival.name} left` : 'What a match', 'sun'] : [`${rival.name} wins`, 'Good match!'];
-    if (!pp.aimed) return ['Get ready', ''];
-    if (pp.step === 'replay') return ['Replay', 'Look at the TV'];
-    if (pp.step !== 'play') return touch ? ['Swipe to swing', 'Up for topspin, down for backspin'] : ['Warm up!', 'Glass side is forehand, back is backhand'];
+    if (phase === 'finished') return winner === state.playerId ? [tr('You win!'), surrenderedBy ? tr('{name} gave up', { name: rival.name }) : leftBy ? tr('{name} left', { name: rival.name }) : tr('What a match'), 'sun'] : [tr('{name} wins', { name: rival.name }), tr('Good match!')];
+    if (!pp.aimed) return [tr('Get ready'), ''];
+    if (pp.step === 'replay') return [tr('Replay'), tr('Look at the TV')];
+    if (pp.step !== 'play') return touch ? [tr('Swipe to swing'), tr('Up for topspin, down for backspin')] : [tr('Warm up!'), tr('Glass side is forehand, back is backhand')];
     if (pp.said) return [pp.said.title, '', pp.said.won ? 'sun' : ''];
-    if (pp.rally) return [pp.rally >= 5 ? `Rally ${pp.rally}` : '', ''];
-    const mine = serverId === state.playerId, how = !mine ? '' : touch ? 'Swipe up to serve' : 'Lift to toss, then swing';
-    if (edge) return [edge.deuce ? 'Deuce' : edge.mine ? 'Match point!' : 'Save this one!', mine ? `Your serve. ${how}` : edge.deuce ? 'Two points ahead wins' : '', 'sun'];
-    return mine ? ['Your serve', how] : [`${rival.name} serves`, ''];
+    if (pp.rally) return [pp.rally >= 5 ? tr('Rally {n}', { n: pp.rally }) : '', ''];
+    const mine = serverId === state.playerId, how = !mine ? '' : tr(touch ? 'Swipe up to serve' : 'Lift to toss, then swing');
+    if (edge) return [tr(edge.deuce ? 'Deuce' : edge.mine ? 'Match point!' : 'Save this one!'), mine ? tr(touch ? 'Your serve. Swipe up to serve' : 'Your serve. Lift to toss, then swing') : edge.deuce ? tr('Two points ahead wins') : '', 'sun'];
+    return mine ? [tr('Your serve'), how] : [tr('{name} serves', { name: rival.name }), ''];
   }
 
   function show() {
@@ -194,7 +195,7 @@
     hide('ppCentre', !pp.aimed || pp.motion === 'denied' || over);
     hide('ppSkip', !pp.aimed || over || (pp.step !== 'warmup' && pp.step !== 'replay'));
     const skip = el('ppSkip'), waiting = ms() - pp.skipAt < SKIP_MS;
-    if (skip && skip.disabled !== waiting) { skip.disabled = waiting; text('ppSkip', waiting ? 'Skipping' : 'Skip'); }
+    if (skip && skip.disabled !== waiting) { skip.disabled = waiting; text('ppSkip', tr(waiting ? 'Skipping' : 'Skip')); }
   }
 
   /** The last point may be next, or the match is over: felt once, after the point itself. */
@@ -276,27 +277,28 @@
   // --- The lobby
   const scene = (sky, more) => `<svg viewBox="0 0 80 44" class="block w-full rounded-lg" aria-hidden="true"><rect width="80" height="44" fill="${sky}"/>${more}<path d="M18 31h44l5 6H13z" fill="#1d6fd1"/><path d="M13 37h54" stroke="#fff" stroke-width="1.6"/><path d="M38.5 27h3v10h-3z" fill="#fff"/><path d="M18 38v6M62 38v6" stroke="#0b1530" stroke-width="2"/></svg>`;
   const PLACES = [
-    ['surprise', 'Surprise', () => '<svg viewBox="0 0 80 44" class="block w-full rounded-lg" aria-hidden="true"><path fill="#38bdf8" d="M0 0h20v44H0z"/><path fill="#a78bfa" d="M20 0h20v44H20z"/><path fill="#fb7185" d="M40 0h20v44H40z"/><path fill="#facc15" d="M60 0h20v44H60z"/><circle cx="40" cy="22" r="14" fill="#0b1530"/><text x="40" y="29" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">?</text></svg>'],
-    ['hall', 'Hall', () => scene('#16204a', '<path d="M0 26 12 6h56l12 20v18H0z" fill="#24316b"/><path d="M12 6h56l4 7H8z" fill="#33438a"/><path d="M20 3h10v3H20zM50 3h10v3H50z" fill="#fef3c7"/><path d="M0 34h80v10H0z" fill="#b3353f"/>')],
-    ['rooftop', 'Rooftop', () => scene('#1b1440', '<circle cx="64" cy="9" r="5" fill="#fde68a"/><path d="M0 18h10v-6h9v9h8V9h10v12h9v-7h9v5h9v-4h16v29H0z" fill="#3b2a78"/><path d="M12 15h2v2h-2zM30 13h2v2h-2zM30 18h2v2h-2zM50 17h2v2h-2zM68 19h2v2h-2z" fill="#facc15"/><path d="M0 33h80v11H0z" fill="#57534e"/>')],
-    ['beach', 'Beach', () => scene('#7dd3fc', '<circle cx="15" cy="9" r="5" fill="#fef08a"/><path d="M0 17h80v10H0z" fill="#0ea5b7"/><path d="M0 26h80v18H0z" fill="#f5d58f"/>')],
+    ['surprise', trKey('Surprise##pingpong'), () => '<svg viewBox="0 0 80 44" class="block w-full rounded-lg" aria-hidden="true"><path fill="#38bdf8" d="M0 0h20v44H0z"/><path fill="#a78bfa" d="M20 0h20v44H20z"/><path fill="#fb7185" d="M40 0h20v44H40z"/><path fill="#facc15" d="M60 0h20v44H60z"/><circle cx="40" cy="22" r="14" fill="#0b1530"/><text x="40" y="29" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">?</text></svg>'],
+    ['hall', trKey('Hall##pingpong'), () => scene('#16204a', '<path d="M0 26 12 6h56l12 20v18H0z" fill="#24316b"/><path d="M12 6h56l4 7H8z" fill="#33438a"/><path d="M20 3h10v3H20zM50 3h10v3H50z" fill="#fef3c7"/><path d="M0 34h80v10H0z" fill="#b3353f"/>')],
+    ['rooftop', trKey('Rooftop##pingpong'), () => scene('#1b1440', '<circle cx="64" cy="9" r="5" fill="#fde68a"/><path d="M0 18h10v-6h9v9h8V9h10v12h9v-7h9v5h9v-4h16v29H0z" fill="#3b2a78"/><path d="M12 15h2v2h-2zM30 13h2v2h-2zM30 18h2v2h-2zM50 17h2v2h-2zM68 19h2v2h-2z" fill="#facc15"/><path d="M0 33h80v11H0z" fill="#57534e"/>')],
+    ['beach', trKey('Beach##pingpong'), () => scene('#7dd3fc', '<circle cx="15" cy="9" r="5" fill="#fef08a"/><path d="M0 17h80v10H0z" fill="#0ea5b7"/><path d="M0 26h80v18H0z" fill="#f5d58f"/>')],
   ];
-  const LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
+  const LEVELS = [['easy', trKey('Easy')], ['normal', trKey('Normal')], ['hard', trKey('Hard')]];
 
   function lobbyOptions(config) {
     const place = PLACES.some(p => p[0] === config.place) ? config.place : 'surprise', level = LEVELS.some(l => l[0] === config.level) ? config.level : 'normal';
     const button = (patch, on, body, cls) => `<button onclick="setGameOption(${patch})" aria-pressed="${on}" class="${cls} rounded-xl border-2 text-xs font-extrabold transition ${
       on ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${body}</button>`;
-    const places = PLACES.map(([id, name, picture]) => button(`{ place: '${id}' }`, place === id, `${picture()}<span class="block pt-1">${name}</span>`, 'p-1.5')).join('');
+    const places = PLACES.map(([id, name, picture]) => button(`{ place: '${id}' }`, place === id, `${picture()}<span class="block pt-1">${tr(name)}</span>`, 'p-1.5')).join('');
     // Two people play each other: the level is the computer's.
     const pair = typeof connectedCount === 'function' && connectedCount() > 1;
-    const levels = pair ? '' : `<div class="grid grid-cols-3 gap-2 mt-2">${LEVELS.map(([id, name]) => button(`{ level: '${id}' }`, level === id, name, 'p-2.5 min-h-[44px]')).join('')}</div>`;
+    const levels = pair ? '' : `<div class="grid grid-cols-3 gap-2 mt-2">${LEVELS.map(([id, name]) => button(`{ level: '${id}' }`, level === id, tr(name), 'p-2.5 min-h-[44px]')).join('')}</div>`;
     return `<div class="grid grid-cols-4 gap-2">${places}</div>${levels}`;
   }
 
   SH.registerGame('pingpong', {
     section: 'pingPongSection',
     render,
+    redraw: () => soon(),
     lobbyOptions,
     onRtcSignal(msg) {
       const sig = msg.signal;

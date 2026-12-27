@@ -31,7 +31,7 @@
     var sjResumed = false;   // the TV came back in the middle of a game: nothing is dealt again
 
     const sjTvName = SH.cardTableName;
-    function sjCards(n) { return !n ? 'no cards left' : n + (n === 1 ? ' card' : ' cards'); }
+    function sjCards(n) { return !n ? tr('no cards left') : tcCardWord(n); }
 
     /** What a suit looks like. up / down: the rank that can come next there, or null. Pure, for tests. */
     function sjLane(msg, suit) {
@@ -52,13 +52,13 @@
       return list.sort((a, b) => Math.abs(b.spot - top) - Math.abs(a.spot - top));
     }
 
-    /** What happened between two views: { kind: 'play' | 'draw' | 'pass' | 'left', id, card }. Pure, for tests. */
+    /** What happened between two views: { kind: 'play' | 'draw' | 'pass' | tr('left'), id, card }. Pure, for tests. */
     function sjMove(prev, msg) {
       if (!prev) return null;
       const play = msg.lastPlay, was = prev.lastPlay;
       if (play && play.card && !(was && was.card && was.card.id === play.card.id)) return { kind: 'play', id: play.playerId, card: play.card };
       const left = Object.keys(msg.handCounts).find(id => prev.handCounts[id] > 0 && !msg.handCounts[id]);
-      if (left) return { kind: 'left', id: left };
+      if (left) return { kind: tr('left'), id: left };
       if (tcNum(msg.deckCount) < tcNum(prev.deckCount)) return { kind: 'draw', id: (msg.lastResult || {}).playerId || prev.turn };
       if (msg.phase === 'play' && msg.round > prev.round) return { kind: 'pass', id: prev.turn };
       return null;
@@ -68,12 +68,12 @@
       const left = tcNum(msg.handCounts[id]), turn = msg.phase === 'play' && id === msg.turn;
       const seat = { id, turn, value: sjCards(left), marks: [], groups: [] };
       if (!left && id !== msg.winner) {
-        return { ...seat, out: true, gone: true, value: 'left the table', note: { text: 'Gone', kind: 'calm' } };
+        return { ...seat, out: true, gone: true, value: tr('left the table'), note: { text: tr('Gone'), kind: 'calm' } };
       }
-      if (!left) seat.value = 'no cards left';
-      if (move && move.id === id && move.kind === 'pass') seat.marks.push({ text: 'Passed' });
+      if (!left) seat.value = tr('no cards left');
+      if (move && move.id === id && move.kind === 'pass') seat.marks.push({ text: tr('Passed') });
       if (move && move.id === id && move.kind === 'draw') seat.marks.push({ text: '+1' });
-      if (left === 1) seat.marks.push({ text: 'Last card!', kind: 'hot' });
+      if (left === 1) seat.marks.push({ text: tr('Last card!'), kind: 'hot' });
       seat.pose = { mood: left > 10 ? 'worried' : 'calm', arm: turn ? 0.35 : 0 };
       seat.groups.push({ id: 'hand', where: 'table', lay: 'fan', size: n === 2 ? 108 : 84, cards: Math.min(14, left), max: n === 2 ? 2.6 : 3.5, step: 0.5 });
       return seat;
@@ -100,7 +100,7 @@
         // Right above the highest card and right below the lowest one, wherever they are now.
         const above = SJ_LANE.top + (l.high > 7 ? 0 : SJ_LANE.y), below = SJ_LANE.top + 1.42 + (l.low < 7 ? 2 : 1) * SJ_LANE.y;
         [[l.up, above, '-104%'], [l.down, below, '4%']].forEach(([rank, y, own], k) => {
-          const el = lane.children[k], html = rank != null ? renderCardChip({ suit, rank }) : done && !k ? '<b>Closed</b>' : '';
+          const el = lane.children[k], html = rank != null ? renderCardChip({ suit, rank }) : done && !k ? '<b>' + tr('Closed') + '</b>' : '';
           if (el._html !== html) { el._html = html; el.innerHTML = html; }
           el.style.transform = 'translate(-50%, calc(var(--tc-w) * ' + y.toFixed(2) + ')) translateY(' + own + ')';
         });
@@ -124,13 +124,13 @@
     function sjMoveLine(m, key) {
       if (m.kind === 'play') return { key, id: m.id, cards: [m.card] };
       if (m.kind === 'draw') return { key, id: m.id, cards: [null], note: '+1' };
-      return { key, id: m.id, note: m.kind };
+      return { key, id: m.id, note: m.kind === 'pass' ? tr('pass') : m.kind === 'left' ? tr('left') : m.kind };
     }
 
     function sjRuleText(msg) {
       if (msg.phase !== 'play') return '';
-      if (!SJ_SUITS.some(s => ((msg.laid || {})[s] || []).length)) return 'Start with a 6 or an 8';
-      return tcNum(msg.deckCount) ? 'One up or one down from a bright card' : 'No deck left: play a card or pass';
+      if (!SJ_SUITS.some(s => ((msg.laid || {})[s] || []).length)) return tr('Start with a 6 or an 8');
+      return tcNum(msg.deckCount) ? tr('One up or one down from a bright card') : tr('No deck left: play a card or pass');
     }
 
     function sjFinish(t, msg, counts) {
@@ -141,10 +141,10 @@
       const stuck = !!((msg.lastResult || {}).stuck);
       t.finish({
         id: winner,
-        title: winner ? sjTvName(winner) + ' wins!' : 'Game over',
-        note: stuck ? 'No card fits. ' + (rest.some(id => count(id) === count(winner)) ? 'Fewest cards win; with the same number, the first seat.' : 'Fewest cards win.') : '',
+        title: winner ? tr('{name} wins!', { name: sjTvName(winner) }) : tr('Game over'),
+        note: stuck ? tr('No card fits.') + ' ' + (rest.some(id => count(id) === count(winner)) ? tr('Fewest cards win; with the same number, the first seat.') : tr('Fewest cards win.')) : '',
         places: (winner && winner in counts ? [{ id: winner, label: sjCards(count(winner)) }] : [])
-          .concat(rest.map(id => ({ id, label: !count(id) ? 'left' : SH.cardTableNth(place[id]) + ' · ' + sjCards(count(id)) }))),
+          .concat(rest.map(id => ({ id, label: !count(id) ? tr('left') : SH.cardTableNth(place[id]) + ' · ' + sjCards(count(id)) }))),
       });
     }
 
@@ -177,7 +177,7 @@
       sjCloth(t);
 
       const settle = () => { t.place('suits', { cards: sjBoard(msg) }); sjShowNext(t, msg); t.rule(sjRuleText(msg)); };
-      const say = () => t.say(over ? '' : sjTvName(msg.turn) + '’s turn');
+      const say = () => t.say(over ? '' : tr('{name}’s turn', { name: sjTvName(msg.turn) }));
       let ms = 0;
       const flying = from && sjLaneCards(msg, move.card.suit).find(c => c.card.rank === move.card.rank);
       if (flying) {
@@ -197,10 +197,10 @@
 
       if (move) {
         if (over && msg.winner) t.robotsReact('out', msg.winner, 'sjuan');
-        else if (move.kind !== 'left') t.robotsReact(move.kind, move.id, 'sjuan');
+        else if (move.kind !== tr('left')) t.robotsReact(move.kind, move.id, 'sjuan');
       }
-      if (move && move.kind === 'play' && !over && msg.handCounts[move.id] === 1) t.tell(sjTvName(move.id) + ' has one card left!');
-      if (move && move.kind === 'left') t.tell(sjTvName(move.id) + ' left the table');
+      if (move && move.kind === 'play' && !over && msg.handCounts[move.id] === 1) t.tell(tr('{name} has one card left!', { name: sjTvName(move.id) }));
+      if (move && move.kind === 'left') t.tell(tr('{name} left the table', { name: sjTvName(move.id) }));
 
       if (first && !sjResumed && !msg.lastPlay && msg.round === 1) {
         t.start('deck');
@@ -209,7 +209,7 @@
       if (over && !sjOver) {
         sjOver = true;
         const stuck = !!(msg.lastResult && msg.lastResult.stuck);
-        if (stuck) { t.say('No card fits'); t.rule('The deck is empty, so the fewest cards win'); }
+        if (stuck) { t.say(tr('No card fits')); t.rule(tr('The deck is empty, so the fewest cards win')); }
         t.later(stuck ? 1400 : ms + 350, () => sjFinish(t, msg, msg.handCounts));
       }
     }

@@ -25,12 +25,12 @@
   var TV_LIMIT_S = 15, SEEN_MS = 700;
   var HAND_KEY = 'sh-hand';
   var HINTS = {
-    still: 'Hold still for a moment',
-    moving: 'Hold still for a moment',
-    flat: 'Lift it up, as if you\u2019re reading it',
-    sideways: 'Turn the phone upright',
-    touch: 'Touch the screen once to turn on motion',
-    wait: 'Looking for the motion sensor',
+    still: trKey('Hold still for a moment'),
+    moving: trKey('Hold still for a moment'),
+    flat: trKey('Lift it up, as if you\u2019re reading it'),
+    sideways: trKey('Turn the phone upright'),
+    touch: trKey('Touch the screen once to turn on motion'),
+    wait: trKey('Looking for the motion sensor'),
   };
 
   /** Is this how somebody reads their phone? 'still' (fine), 'flat' or 'sideways'. Lying on a sofa is fine too. */
@@ -84,7 +84,7 @@
     if (!document.body || !document.createElement) return null;
     var root = make('div', 'gr-screen', document.body), pick = null;
     root.setAttribute('role', 'status');
-    make('h2', 'gr-title', root, 'Face the TV and hold your phone as if you\u2019re reading it');
+    make('h2', 'gr-title', root, tr('Face the TV and hold your phone as if you\u2019re reading it'));
     var dial = make('div', 'gr-dial', root);
     dial.innerHTML = '<svg viewBox="0 0 200 200" aria-hidden="true"><circle class="gr-track" cx="100" cy="100" r="88"/><circle class="gr-ring" cx="100" cy="100" r="88"/>' +
       '<g class="gr-phone"><rect x="68" y="44" width="64" height="112" rx="12"/><path d="M80 72h40M80 88h40M80 104h26"/></g><path class="gr-tick" d="M66 102l24 24 46-52"/></svg>';
@@ -93,8 +93,8 @@
     if (withHand) {
       pick = make('div', 'gr-hands', root);
       pick.setAttribute('role', 'group');
-      pick.setAttribute('aria-label', 'Which hand do you play with?');
-      [['left', 'Left hand'], ['right', 'Right hand']].forEach(function (h) {
+      pick.setAttribute('aria-label', tr('Which hand do you play with?'));
+      [['left', tr('Left hand')], ['right', tr('Right hand')]].forEach(function (h) {
         var b = make('button', 'gr-hand', pick, h[1]);
         b.type = 'button';
         b.dataset.hand = h[0];
@@ -104,7 +104,7 @@
     return {
       show: function (step, hand, done) {
         ring.style.strokeDashoffset = RING * (1 - (done ? 1 : step.progress));
-        var text = done ? 'Ready!' : HINTS[step.state];
+        var text = tr(done ? 'Ready!' : HINTS[step.state]);
         if (hint.textContent !== text) hint.textContent = text;
         root.classList.toggle('is-ready', !!done);
         if (pick) Array.prototype.forEach.call(pick.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.hand === hand)); });
@@ -215,7 +215,7 @@
 
     if (opts.box) {
       root = make('div', 'gr-tv', opts.box);
-      make('div', 'gr-tv-title', root, 'Hold your phone as if you\u2019re reading it');
+      make('div', 'gr-tv-title', root, tr('Hold your phone as if you\u2019re reading it'));
       var list = make('div', 'gr-tv-list', root);
       opts.players.forEach(function (p) {
         var row = rows[p.id] = make('div', 'gr-tv-row', list);
@@ -229,7 +229,7 @@
       var row = rows[id], ok = ready[id] || String(id).indexOf('bot_') === 0;
       if (!row) return;
       row.classList.toggle('is-ready', !!ok);
-      row.state.textContent = ok ? 'Ready' : 'Getting ready';
+      row.state.textContent = tr(ok ? 'Ready' : 'Getting ready');
     }
     function start() {
       if (!waiting) return;

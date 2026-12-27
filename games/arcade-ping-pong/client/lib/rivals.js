@@ -18,29 +18,29 @@
   // serves. serve: strokes per m/s, slowest and fastest, and spin either way. echo: gives back what it got.
   const LIST = [
     {
-      id: 'nova', name: 'Nova-7', avatar: '\u{1F916}', style: 'all-rounder', about: 'Does a bit of everything',
+      id: 'nova', name: 'Nova-7', avatar: '\u{1F916}', style: 'all-rounder', about: trKey('Does a bit of everything'),
       pace: [3.9, 4.9], top: 0.35, chop: 0.15, spin: 0.55, wide: 0.55, away: 0.4, attack: 0.75, slip: 0.09, tire: 0.009, haste: 1, feet: 1.95, read: 0.2, calm: 1.1, serve: [2.5, 5.5], cut: 0.4, echo: 0,
-      lines: { hello: ['Paddle calibrated.', 'Let us begin.'], point: ['As calculated.', 'Expected.'], lost: ['Recalculating\u2026', 'Good angle.'], rally: ['Impressive data!'], win: ['Match complete.'], loss: ['You exceed my model.'] },
+      lines: { hello: ['Paddle calibrated.', 'Let us begin.'], point: [trKey('As calculated.'), trKey('Expected.')], lost: [trKey('Recalculating\u2026'), trKey('Good angle.')], rally: [trKey('Impressive data!')], win: ['Match complete.'], loss: ['You exceed my model.'] },
     },
     {
-      id: 'glitch', name: 'Glitch', avatar: '\u{1F47E}', style: 'spinner', about: 'Spins everything',
+      id: 'glitch', name: 'Glitch', avatar: '\u{1F47E}', style: 'spinner', about: trKey('Spins everything'),
       pace: [3, 4.3], top: 0.5, chop: 0.38, spin: 1, wide: 0.7, away: 0.25, attack: 0.6, slip: 0.075, tire: 0.007, haste: 0.8, feet: 2.15, read: 0.2, calm: 0.9, serve: [3, 5], cut: 0.9, echo: 0,
-      lines: { hello: ['Sp-sp-spin time!', 'Which way is up?'], point: ['Wheee!', 'It c-c-curved!'], lost: ['Oopsie.', 'Error 404: ball.'], rally: ['Don\u2019t st-stop!'], win: ['Not a bug!'], loss: ['Reboot? Again?'] },
+      lines: { hello: ['Sp-sp-spin time!', 'Which way is up?'], point: [trKey('Wheee!'), trKey('It c-c-curved!')], lost: [trKey('Oopsie.'), trKey('Error 404: ball.')], rally: [trKey('Don\u2019t st-stop!')], win: ['Not a bug!'], loss: ['Reboot? Again?'] },
     },
     {
-      id: 'byte', name: 'Prof. Byte', avatar: '\u{1F9E0}', style: 'wall', about: 'Gets everything back',
+      id: 'byte', name: 'Prof. Byte', avatar: '\u{1F9E0}', style: 'wall', about: trKey('Gets everything back'),
       pace: [2.9, 3.7], top: 0.1, chop: 0.4, spin: 0.5, wide: 0.4, away: 0.15, attack: 0.15, slip: 0.045, tire: 0.008, haste: 0.7, feet: 2.5, read: 0.17, calm: 1.5, serve: [2.2, 3.8], cut: 0.4, echo: 0,
-      lines: { hello: ['Patience wins, my friend.', 'Shall we?'], point: ['Patience.', 'Quite so.'], lost: ['Most irregular.', 'Well struck!'], rally: ['Splendid rally!'], win: ['Class dismissed.'], loss: ['Top marks to you.'] },
+      lines: { hello: ['Patience wins, my friend.', 'Shall we?'], point: [trKey('Patience.'), trKey('Quite so.')], lost: [trKey('Most irregular.'), trKey('Well struck!')], rally: [trKey('Splendid rally!')], win: ['Class dismissed.'], loss: ['Top marks to you.'] },
     },
     {
-      id: 'turbo', name: 'Turbo', avatar: '\u{1F680}', style: 'hitter', about: 'Hits hard, misses more',
+      id: 'turbo', name: 'Turbo', avatar: '\u{1F680}', style: 'hitter', about: trKey('Hits hard, misses more'),
       pace: [4.2, 5.7], top: 0.3, chop: 0, spin: 0.5, wide: 0.6, away: 0.5, attack: 1, slip: 0.13, tire: 0.01, haste: 0.8, feet: 2.3, read: 0.18, calm: 0.75, serve: [4.5, 7.5], cut: 0.2, echo: 0,
-      lines: { hello: ['Full speed!', 'Ready? GO!'], point: ['Zoom!', 'Too fast!'], lost: ['Too much gas!', 'Speed bump!'], rally: ['Faster! Faster!'], win: ['Chequered flag!'], loss: ['Out of fuel!'] },
+      lines: { hello: ['Full speed!', 'Ready? GO!'], point: [trKey('Zoom!'), trKey('Too fast!')], lost: [trKey('Too much gas!'), trKey('Speed bump!')], rally: [trKey('Faster! Faster!')], win: ['Chequered flag!'], loss: ['Out of fuel!'] },
     },
     {
-      id: 'echo', name: 'Echo', avatar: '\u{1F6F0}\u{FE0F}', style: 'copycat', about: 'Plays your own shots back',
+      id: 'echo', name: 'Echo', avatar: '\u{1F6F0}\u{FE0F}', style: 'copycat', about: trKey('Plays your own shots back'),
       pace: [3.1, 4.4], top: 0.3, chop: 0.2, spin: 0.6, wide: 0.5, away: 0.3, attack: 0.6, slip: 0.05, tire: 0.007, haste: 0.7, feet: 2.2, read: 0.24, calm: 1.2, serve: [2.5, 5], cut: 0.5, echo: 0.75,
-      lines: { hello: ['Hello\u2026 hello\u2026', 'Your serve\u2026 serve\u2026'], point: ['Point\u2026 point\u2026'], lost: ['Missed\u2026 missed\u2026'], rally: ['Again\u2026 again\u2026'], win: ['Won\u2026 won\u2026'], loss: ['Well played\u2026 played\u2026'] },
+      lines: { hello: ['Hello\u2026 hello\u2026', 'Your serve\u2026 serve\u2026'], point: [trKey('Point\u2026 point\u2026')], lost: [trKey('Missed\u2026 missed\u2026')], rally: [trKey('Again\u2026 again\u2026')], win: ['Won\u2026 won\u2026'], loss: ['Well played\u2026 played\u2026'] },
     },
   ].map(r => Object.freeze({ ...r, avatarOf: r.name }));
 

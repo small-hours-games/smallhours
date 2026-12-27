@@ -24,12 +24,12 @@
     var shOut = [];
 
     function shitheadRuleHintText(pileTopRank, pileCount) {
-      if (!pileCount) return 'Empty pile: play anything';
+      if (!pileCount) return tr('Empty pile: play anything');
       const top = pileTopRank == null ? null : Number(pileTopRank);
-      if (top == null || isNaN(top)) return 'A 2 is on top: play anything';
-      if (top === 7) return 'Play 7 or lower, or a 10';
-      if (top === 14) return 'Play an ace, or a 2 or 10';
-      return 'Play ' + tcRankLabel(top) + ' or higher, or a 2 or 10';
+      if (top == null || isNaN(top)) return tr('A 2 is on top: play anything');
+      if (top === 7) return tr('Play 7 or lower, or a 10');
+      if (top === 14) return tr('Play an ace, or a 2 or 10');
+      return tr('Play {rank} or higher, or a 2 or 10', { rank: tcRankLabel(top) });
     }
 
     const shName = SH.cardTableName;
@@ -56,17 +56,17 @@
       const left = tcNum(p.handCount) + (p.faceUp || []).length + tcNum(p.faceDownCount);
       const turn = id === who;
       const ready = msg.phase === 'swap' && (msg.swapConfirmed || {})[id];
-      const seat = { id, turn, value: left + (left === 1 ? ' card' : ' cards'), marks: [], groups: [] };
+      const seat = { id, turn, value: tcCardWord(left), marks: [], groups: [] };
       if (out) {
         seat.out = true;
         seat.gone = place < 0;
-        seat.value = place < 0 ? 'left the table' : 'safe';
-        seat.note = place < 0 ? { text: 'Gone', kind: 'calm' } : { text: SH.cardTableNth(place + 1), sub: 'out of cards' };
+        seat.value = place < 0 ? tr('left the table') : tr('safe');
+        seat.note = place < 0 ? { text: tr('Gone'), kind: 'calm' } : { text: SH.cardTableNth(place + 1), sub: tr('out of cards') };
         seat.pose = { mood: 'calm', arm: 1, boost: 0.8 };
         return seat;
       }
-      if (ready) seat.value = 'Ready \u2713';
-      if (msg.phase === 'play' && left === 1) seat.marks.push({ text: 'Last card!', kind: 'hot' });
+      if (ready) seat.value = tr('Ready ✓');
+      if (msg.phase === 'play' && left === 1) seat.marks.push({ text: tr('Last card!'), kind: 'hot' });
       seat.pose = { mood: tcNum(p.handCount) > 9 ? 'worried' : 'calm', arm: turn ? 0.35 : 0 };
       const hand = Math.min(12, tcNum(p.handCount));
       if (n === 2) seat.groups.push({ id: 'hand', where: 'table', lay: 'fan', size: 88, cards: hand, max: 3.2, step: 0.5 });
@@ -92,7 +92,7 @@
 
     function shMoveLine(ev) {
       if (ev.kind === 'burn') return { key: ev.seq, id: ev.by, cards: ev.cards, note: '\u{1F525}' };
-      if (ev.kind === 'pickup') return { key: ev.seq, id: ev.by, note: 'took ' + tcNum(ev.count) };
+      if (ev.kind === 'pickup') return { key: ev.seq, id: ev.by, note: tr('took {n}', { n: tcNum(ev.count) }) };
       if (ev.kind === 'blind-miss') return { key: ev.seq, id: ev.by, cards: ev.cards, note: '+' + tcNum(ev.count) };
       return { key: ev.seq, id: ev.by, cards: ev.cards };
     }
@@ -109,7 +109,7 @@
         if (ev.kind === 'blind-miss') {
           wait = t.toss('pile', ev.cards, from.rects, { flick: ev.flick, flip: true }) + 420;
           t.due(wait - 420, () => audio.play('place'));
-          t.moment('bust', 'Oops!', 'pile');
+          t.moment('bust', tr('Oops!'), 'pile');
         }
         const free = t.hold('pile');
         t.place('pile', pile);
@@ -119,7 +119,7 @@
         };
         if (hand) t.appear(hand.fresh, wait + TC_DRAW_MS);
         if (wait) t.later(wait, sweep); else sweep();
-        t.tell(shName(ev.by) + ' took ' + tcNum(ev.count) + (tcNum(ev.count) === 1 ? ' card' : ' cards'));
+        t.tell(tr(tcNum(ev.count) === 1 ? '{name} took {n} card' : '{name} took {n} cards', { name: shName(ev.by), n: tcNum(ev.count) }));
         return wait + TC_DRAW_MS;
       }
       const land = t.toss('pile', ev.cards || [], from.rects, { flick: ev.flick, flip: from.blind, max: ev.kind === 'burn' ? 7 : 5 });
@@ -138,10 +138,10 @@
         return land;
       }
       t.later(land + 60, () => {
-        t.moment('burn', 'Burned!', 'pile');
+        t.moment('burn', tr('Burned!'), 'pile');
         t.later(t.burn('pile'), free);
       });
-      t.tell(shName(ev.by) + ' burned the pile');
+      t.tell(tr('{name} burned the pile', { name: shName(ev.by) }));
       return land + 740;
     }
 
@@ -152,10 +152,10 @@
       const left = (msg.players || []).filter(p => p.playerId !== winner && !order.includes(p.playerId) && (p.isOut || p.playerId === msg.surrenderedBy)).map(p => p.playerId);
       t.finish({
         id: winner,
-        title: winner ? shName(winner) + ' wins!' : 'Game over',
-        places: [...order.slice(1).map((id, i) => ({ id, label: SH.cardTableNth(i + 2) })), ...left.map(id => ({ id, label: 'left' }))],
+        title: winner ? tr('{name} wins!', { name: shName(winner) }) : tr('Game over'),
+        places: [...order.slice(1).map((id, i) => ({ id, label: SH.cardTableNth(i + 2) })), ...left.map(id => ({ id, label: tr('left') }))],
         // When the others left there is a winner, but nobody who lost.
-        last: msg.loser && msg.loser !== winner && !left.length ? { id: msg.loser, label: 'Palace keeper' } : null,
+        last: msg.loser && msg.loser !== winner && !left.length ? { id: msg.loser, label: tr('Palace keeper') } : null,
       });
     }
 
@@ -194,8 +194,8 @@
       t.place('deck', { cards: Math.min(6, Math.ceil(deck / 5)), count: deck || null });
       t.history(shLog.slice().reverse().map(shMoveLine));
 
-      const say = () => t.say(msg.phase === 'swap' ? 'Build your palace' : msg.phase === 'finished' ? '' : shName(msg.currentPlayer) + '\u2019s turn');
-      const rule = () => t.rule(msg.phase === 'swap' ? 'Best cards face up, then tap Done' : msg.phase === 'finished' ? '' : shitheadRuleHintText(msg.pileTopRank, pileCount));
+      const say = () => t.say(msg.phase === 'swap' ? tr('Build your palace') : msg.phase === 'finished' ? '' : tr('{name}’s turn', { name: shName(msg.currentPlayer) }));
+      const rule = () => t.rule(msg.phase === 'swap' ? tr('Best cards face up, then tap Done') : msg.phase === 'finished' ? '' : shitheadRuleHintText(msg.pileTopRank, pileCount));
 
       let ms = 0;
       if (fresh) ms = shShowMove(t, ev, msg, from, made, pile);
@@ -245,14 +245,14 @@
         ];
         const cardsLeft = id => {
           const p = (msg.players || []).find(x => x.playerId === id);
-          if (!p) return 'Playing';
+          if (!p) return tr('Playing');
           const n = (p.handCount || 0) + (p.faceUp || []).length + (p.faceDownCount || 0);
-          return n + (n === 1 ? ' card' : ' cards');
+          return tcCardWord(n);
         };
         return { entries: rankedIds.map((id, i) => ({
           id,
           name: names[id] || id,
-          valueText: finishOrder.includes(id) ? 'Place ' + (i + 1) : over ? '💩 Palace' : cardsLeft(id),
+          valueText: finishOrder.includes(id) ? tr('Place {n}', { n: i + 1 }) : over ? '💩 Palace' : cardsLeft(id),
           rank: i + 1,
           isOut: finishOrder.includes(id) && !over,   // at the end the places say it all
         })) };

@@ -105,8 +105,8 @@
       boostBtn.classList.toggle('tb-cooling', cooling);
       boostBtn.style.setProperty('--cooldown-pct', `${pct.toFixed(1)}%`);
       boostBtn.textContent = cooling
-        ? `⏳ Recharging (${(remaining / 1000).toFixed(1)}s)`
-        : '⚡ DASH BOOST';
+        ? '⏳ ' + tr('Recharging ({s}s)', { s: (remaining / 1000).toFixed(1) })
+        : '⚡ ' + tr('DASH BOOST');
     }
   }
 
@@ -260,7 +260,7 @@
     onState(s) {
       ready.motion(s);
       const hint = document.getElementById('tbPadHint');
-      if (hint) hint.textContent = { on: 'Tilt your phone or drag the pad to steer', touch: 'Touch the screen once to steer by tilting', denied: 'Motion is blocked: drag the pad to steer' }[s];
+      if (hint) hint.textContent = { on: tr('Tilt your phone or drag the pad to steer'), touch: tr('Touch the screen once to steer by tilting'), denied: tr('Motion is blocked: drag the pad to steer') }[s];
     },
   });
 
@@ -307,17 +307,17 @@
     if (tb.active) { ready.start(); motion.start(); } else ready.stop();
 
     document.getElementById('tbRoundPill').textContent = 'R' + msg.round + '/' + msg.maxRounds;
-    document.getElementById('tbScorePill').textContent = tcNum(msg.scores?.[state.playerId] || 0) + ' pts';
+    document.getElementById('tbScorePill').textContent = tcNum(msg.scores?.[state.playerId] || 0) + ' ' + tr('pts');
     const nextBtn = document.getElementById('tbNextBtn');
     const boostBtn = document.getElementById('tbBoostBtn');
     if (nextBtn) nextBtn.hidden = msg.phase !== 'round_over';
     if (boostBtn) boostBtn.hidden = msg.phase !== 'playing';
 
     const statusText = msg.phase === 'finished'
-      ? 'Game Over!'
+      ? tr('Game Over!')
       : msg.phase === 'round_over'
-        ? (msg.lastRoundWinner === state.playerId ? '🏆 You won the round!' : (tcName(msg.lastRoundWinner, msg) || 'Round') + ' won!')
-        : 'Tilt to knock rivals off!';
+        ? (msg.lastRoundWinner === state.playerId ? '🏆 ' + tr('You won the round!') : tr('{name} won!', { name: tcName(msg.lastRoundWinner, msg) }))
+        : tr('Tilt to knock rivals off!');
     tcSetStatus('tb', statusText, msg.phase === 'playing');
     document.getElementById('tiltBallSection')?.classList.toggle('tc-my-turn-glow', msg.phase === 'playing');
     updatePadVisual();

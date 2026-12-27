@@ -165,7 +165,7 @@
       roundReported = sim.round;
       const winnerId = alive[0]?.id || sim.elimOrder[sim.elimOrder.length - 1] || null;
       const names = state.playerNames || lastMsg.playerNames || {};
-      sim.banner = winnerId ? `🏆 ${names[winnerId] || winnerId} wins Round ${sim.round}!` : 'Draw!';
+      sim.banner = winnerId ? '🏆 ' + tr('{name} wins Round {n}!', { name: names[winnerId] || winnerId, n: sim.round }) : tr('Draw!##tie');
       audio.play('win');
 
       const humanId = (lastMsg.players || []).find(id => !id.startsWith('bot_'));
@@ -337,15 +337,15 @@
       content.innerHTML = `
         <div class="tb-tv">
           <div class="tb-tv-bar">
-            <span class="tb-tv-badge" id="tbTvRound">Round ${msg.round}/${msg.maxRounds}</span>
-            <span class="tb-tv-hint">Tilt your phone to knock rivals off the shrinking ring!</span>
+            <span class="tb-tv-badge" id="tbTvRound"></span>
+            <span class="tb-tv-hint">${tr('Tilt your phone to knock rivals off the shrinking ring!')}</span>
           </div>
           <canvas id="tbCanvas" width="${W}" height="${H}"></canvas>
         </div>
       `;
     }
     const badge = document.getElementById('tbTvRound');
-    if (badge) badge.textContent = msg.phase === 'finished' ? 'Final Results' : `Round ${msg.round}/${msg.maxRounds}`;
+    if (badge) badge.textContent = msg.phase === 'finished' ? tr('Final Results') : tr('Round {n}', { n: `${msg.round}/${msg.maxRounds}` });
 
     if (!sim || (msg.phase === 'playing' && (prevPhase !== 'playing' || prevRound !== msg.round))) {
       roundReported = 0;
@@ -378,7 +378,7 @@
     if (msg.phase === 'finished' && sim) {
       const names = state.playerNames || msg.playerNames || {};
       const top = [...(msg.players || [])].sort((a, b) => (msg.scores?.[b] || 0) - (msg.scores?.[a] || 0))[0];
-      sim.banner = top ? `🏆 ${names[top] || top} wins Tilt-Ball Arena!` : 'Game Over!';
+      sim.banner = top ? '🏆 ' + tr('{name} wins Tilt-Ball Arena!', { name: names[top] || top }) : tr('Game Over!');
     }
 
     if (rafId === null) loop(performance.now());
@@ -390,11 +390,11 @@
     scoreboard(msg, { names }) {
       const scores = msg.scores || {};
       return {
-        roundLabel: `Round ${msg.round || 1}/${msg.maxRounds || 3}`,
+        roundLabel: tr('Round {n}', { n: `${msg.round || 1}/${msg.maxRounds || 3}` }),
         entries: Object.keys(scores).sort((a, b) => scores[b] - scores[a]).map((id, i) => ({
           id,
           name: names[id] || id,
-          valueText: (scores[id] || 0) + ' pts',
+          valueText: tr('{n} pts', { n: scores[id] || 0 }),
           rank: i + 1,
         })),
       };

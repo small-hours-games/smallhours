@@ -12,12 +12,18 @@
   const rivals = window.SH_PONG_RIVALS;
   const audio = window.SH_PONG_AUDIO;
   const SIDES = ['#fb7185', '#38bdf8'], SUN = '#facc15', GOOD = '#7dffb0', BAD = '#ffb4bf', DEAD = '#94a3b8';
-  const SHOTS = { topspin: 'topspin', chop: 'backspin', drive: 'drive', lob: 'lob', smash: 'smash' }, WINGS = { fh: 'Forehand', bh: 'Backhand' };
-  const LESSON = { fh: 'Forehand: swing with the glass side', bh: 'Backhand: swing with the back' };
-  const HOLD = 'Hold your phone as if you\u2019re reading it', SERVE = 'Your serve: lift to toss, then swing';
-  const TOUCH = { lesson: 'Swipe up to hit', serve: 'Your serve: swipe up' };       // a phone without motion
+  // The texts here are keys of tr(), translated where they are said.
+  const SHOTS = {
+    fh: { topspin: trKey('Forehand topspin'), chop: trKey('Forehand backspin'), drive: trKey('Forehand drive'), lob: trKey('Forehand lob'), smash: trKey('Forehand smash') },
+    bh: { topspin: trKey('Backhand topspin'), chop: trKey('Backhand backspin'), drive: trKey('Backhand drive'), lob: trKey('Backhand lob'), smash: trKey('Backhand smash') },
+    none: { topspin: trKey('Topspin'), chop: trKey('Backspin'), drive: trKey('Drive##pingpong'), lob: trKey('Lob##stroke'), smash: trKey('Smash##stroke') },
+  };
+  const LESSON = { fh: trKey('Forehand: swing with the glass side'), bh: trKey('Backhand: swing with the back') };
+  const HOLD = trKey('Hold your phone as if you\u2019re reading it'), SERVE = trKey('Your serve: lift to toss, then swing');
+  const TOUCH = { lesson: trKey('Swipe up to hit'), serve: trKey('Your serve: swipe up') };       // a phone without motion
   // Why the computer lost a point, for the one who made it happen
-  const SLIPS = { pace: n => `Too fast for ${n}`, reach: n => `Out of ${n}\u2019s reach`, spin: n => `${n} misread the spin`, tired: () => 'You wore them down' };
+  const SLIPS = { pace: trKey('Too fast for {name}'), reach: trKey('Out of {name}\u2019s reach'), spin: trKey('{name} misread the spin'), tired: trKey('You wore them down') };
+  const LOST = { net: trKey('Net##pingpong'), out: trKey('Out##pingpong'), fault: trKey('Fault##pingpong'), ace: trKey('Ace##pingpong') };
   const WAIT_S = 18, LEARN_S = 16;      // nobody waits longer for a phone, nor for somebody to learn both sides
   const RESEND_S = 1.2, FINAL_S = 1.6;  // the last point is seen to its end before the server closes the match
   const IN_TIME_S = 0.045;              // closer than this a miss was not about timing
@@ -36,7 +42,7 @@
   const seen = { ball: pic.balls[0], shown: false, rackets: pic.rackets };
 
   const isBot = id => String(id).startsWith('bot_');
-  const nameOf = id => (isBot(id) ? rivals.pick((last && last.rival) || id).name : (state.playerNames || {})[id] || (byId[id] && byId[id].name) || 'Player');
+  const nameOf = id => (isBot(id) ? rivals.pick((last && last.rival) || id).name : (state.playerNames || {})[id] || (byId[id] && byId[id].name) || tr('Player'));
   const wall = () => performance.now() / 1000;
   const scoreOf = end => (last.scores || {})[end.id] || 0;
   const started = () => last.pointSerial > 0;            // the TV was loaded again in the middle of a match
@@ -139,7 +145,7 @@
     else { for (const e of ends) say(e, ''); if (match.phase === 'serve') ends[match.server].waits = clock; }
   }
   function awayWords() {
-    const text = `${nameOf(absent.id)}\u2019s phone is away`;
+    const text = tr('{name}\u2019s phone is away', { name: nameOf(absent.id) });
     for (const e of ends) { say(e, text); if (e !== absent) sure(e, { type: 'tip', text }); }
   }
 
@@ -147,8 +153,8 @@
   const say = (end, text, seconds) => { stage.board.note(end.i, text, seconds); end.sayUntil = seconds ? clock + seconds : 0; };
   const shout = (end, text, detail, color, seconds) => stage.board.shout(end.i, text, detail, color, seconds);
   function tip(end, off, seconds) {
-    const far = Math.abs(off) > 0.12 ? 'Too' : 'A bit';
-    stage.board.tip(end.i, `${far} ${off < 0 ? 'early' : 'late'}`, off, seconds);
+    const far = Math.abs(off) > 0.12;
+    stage.board.tip(end.i, tr(off < 0 ? (far ? 'Too early' : 'A bit early') : (far ? 'Too late' : 'A bit late')), off, seconds);
     end.sayUntil = clock + seconds;
     end.timing = { off, until: clock + seconds };
   }
@@ -170,7 +176,7 @@
     stage.board.count(0);
     stage.board.low(false);
     audio.count(true);
-    for (const e of ends) { say(e, ''); stage.board.tip(e.i, ''); sure(e, { type: 'step', step: 'play' }); shout(e, 'Play!', started() ? '' : 'First to 11', SUN); }
+    for (const e of ends) { say(e, ''); stage.board.tip(e.i, ''); sure(e, { type: 'step', step: 'play' }); shout(e, tr('Play!'), started() ? '' : tr('First to 11'), SUN); }
     nextServe = clock + 0.9;
     badge();
   }
@@ -181,8 +187,8 @@
     for (const e of people) {
       if (e.sayUntil > clock) continue;
       const other = ends[1 - e.i], asked = !other.bot && skips.size;
-      say(e, !e.aimed ? HOLD : startAt !== null ? '' : asked ? (skips.has(e.id) ? `Waiting for ${nameOf(other.id)}` : `${nameOf(other.id)} is ready. Press Skip to start`)
-        : e.play.learned ? (other.aimed ? `${nameOf(other.id)} is still warming up` : `Waiting for ${nameOf(other.id)}`) : e.touch && e.play.lesson ? TOUCH.lesson : LESSON[e.play.lesson] || '');
+      say(e, !e.aimed ? tr(HOLD) : startAt !== null ? '' : asked ? tr(skips.has(e.id) ? 'Waiting for {name}' : '{name} is ready. Press Skip to start', { name: nameOf(other.id) })
+        : e.play.learned ? tr(other.aimed ? '{name} is still warming up' : 'Waiting for {name}', { name: nameOf(other.id) }) : tr(e.touch && e.play.lesson ? TOUCH.lesson : LESSON[e.play.lesson] || ''));
     }
     if (startAt === null) return;
     const left = Math.ceil(startAt - clock);
@@ -199,7 +205,7 @@
       if (e.type === 'tap' || e.type === 'hit') {
         if (!e.again) { strike(end, e, { x: b.x * s, y: b.y, z: b.z * s }); tell(end, phoneHit(e)); }
         if (e.type !== 'hit') continue;
-        if (e.wing && play.lesson && e.wing !== play.lesson) say(end, `That was the ${e.wing === 'fh' ? 'glass side' : 'back'}`, 1.3); else praise(end, e);
+        if (e.wing && play.lesson && e.wing !== play.lesson) say(end, tr(e.wing === 'fh' ? 'That was the glass side' : 'That was the back'), 1.3); else praise(end, e);
       } else if (e.type === 'table') { stage.fx.bounce(e.x * s, e.z * s, SIDES[end.i], b.spin); audio.table({ x: e.x * s, z: e.z * s, pace: Math.hypot(b.vx, b.vz) }); } else if (e.type === 'missed') {
         tell(end, { type: 'rest' });
         if (e.off !== null) tip(end, e.off, 1.6);
@@ -235,17 +241,17 @@
     if (match.phase !== 'serve') return;
     const [a, b] = ends.map(scoreOf), point = Math.max(a, b) >= 10, server = ends[match.server];
     for (const e of ends) {
-      if (point && a !== b) shout(e, 'Match point', nameOf(ends[a > b ? 0 : 1].id), SUN);
-      else if (point) shout(e, 'Deuce', 'Two points ahead wins', SUN);
+      if (point && a !== b) shout(e, tr('Match point'), nameOf(ends[a > b ? 0 : 1].id), SUN);
+      else if (point) shout(e, tr('Deuce'), tr('Two points ahead wins'), SUN);
       // Said twice, and again to somebody who waits: after that the yellow mark is enough.
-      say(e, e === server && !e.bot ? (!e.aimed ? HOLD : e.serves <= 2 ? serveHow(e) : '') : '');
+      say(e, e === server && !e.bot ? (!e.aimed ? tr(HOLD) : e.serves <= 2 ? serveHow(e) : '') : '');
       if (e.advice) { sure(e, { type: 'tip', text: e.advice }); e.advice = ''; }
     }
     if (point) audio.call(a === b ? 'Deuce' : 'Match point');
     server.waits = clock + 4;
     if (absent) awayWords();
   }
-  const serveHow = e => (e.touch ? TOUCH.serve : SERVE);
+  const serveHow = e => tr(e.touch ? TOUCH.serve : SERVE);
 
   /** The score goes to the server through a phone, again and again until it is in. */
   function sendReport() {
@@ -260,15 +266,15 @@
     const won = ends[e.winner], lost = ends[1 - e.winner], a = scoreOf(won) + 1, final = a >= 11 && a - scoreOf(lost) >= 2;
     report = { winnerId: won.id, serial: (last.pointSerial || 0) + 1, tries: 0, next: final ? clock + FINAL_S : 0 };
     const who = rival && rival.name, chat = rival && !final && Math.random() < 0.3 ? rivals.line(rival, e.rally >= 12 ? 'rally' : won.bot ? 'point' : 'lost') : '';
-    const detail = e.rally >= 12 ? `What a rally! ${e.rally} shots` : lost.bot && SLIPS[e.slip] ? SLIPS[e.slip](who) : chat ? `${who}: ${chat}` : '';
+    const detail = e.rally >= 12 ? tr('What a rally! {n} shots', { n: e.rally }) : lost.bot && SLIPS[e.slip] ? tr(SLIPS[e.slip], { name: who }) : chat ? `${who}: ${tr(chat)}` : '';
     for (const x of ends) say(x, '');
-    shout(won, e.why === 'ace' ? 'Ace!' : 'Point!', detail, GOOD);
+    shout(won, tr(e.why === 'ace' ? 'Ace!##pingpong' : 'Point!'), detail, GOOD);
     // Lost on timing: by how much says more than any big word.
     const off = lost.swung && e.why !== 'net' && e.why !== 'out' && e.why !== 'fault' ? lost.swung.off : null;
     if (off !== null && Math.abs(off) > IN_TIME_S) {
       tip(lost, off, 1.6);
-      lost.advice = off < 0 ? 'Wait a little longer before you swing' : 'Swing a little sooner';
-    } else shout(lost, { net: 'Net', out: 'Out', fault: 'Fault', ace: 'Ace' }[e.why] || 'Missed it', lost.bot ? '' : detail, BAD);
+      lost.advice = tr(off < 0 ? 'Wait a little longer before you swing' : 'Swing a little sooner');
+    } else shout(lost, tr(LOST[e.why] || 'Missed it'), lost.bot ? '' : detail, BAD);
     won.mood = 'win';
     lost.mood = 'lose';
     for (const end of ends) tell(end, { type: 'point', won: end === won, why: e.why });
@@ -291,10 +297,10 @@
   }
 
   function praise(end, e) {
-    const name = SHOTS[e.kind];
+    const name = (SHOTS[e.wing] || SHOTS.none)[e.kind];
     if (!name) { say(end, ''); return; }
-    const shot = WINGS[e.wing] ? `${WINGS[e.wing]} ${name}` : name[0].toUpperCase() + name.slice(1);
-    say(end, e.clean > 0.9 && e.rally !== 0 ? `Perfect! ${shot}` : `${shot} ${Math.round(e.pace * 3.6)} km/h`, 1.1);
+    const shot = tr(name);
+    say(end, e.clean > 0.9 && e.rally !== 0 ? tr('Perfect! {shot}', { shot }) : `${shot} ${Math.round(e.pace * 3.6)} km/h`, 1.1);
   }
 
   function hitSeen(e) {
@@ -312,13 +318,13 @@
       if (n >= 8) stage.arena.cheer(Math.min(0.25, 0.08 + n * 0.01));
     }
     if (e.kind === 'edge' && off && Math.abs(off) > IN_TIME_S) tip(end, off, 1.1);
-    else if (e.kind === 'edge') say(end, 'Off the edge', 1.1); else praise(end, e);
+    else if (e.kind === 'edge') say(end, tr('Off the edge'), 1.1); else praise(end, e);
   }
 
   function played(e) {
     const b = match.ball, quiet = replaying;                 // what is left of the last point under a replay
     if (e.type === 'hit') hitSeen(e);
-    else if (e.type === 'toss') { audio.toss(); if (ends[e.by].serves <= 2) say(ends[e.by], ends[e.by].touch ? 'Swipe!' : 'Swing!'); else say(ends[e.by], ''); } else if (e.type === 'dropped') say(ends[e.by], serveHow(ends[e.by]));
+    else if (e.type === 'toss') { audio.toss(); if (ends[e.by].serves <= 2) say(ends[e.by], tr(ends[e.by].touch ? 'Swipe!' : 'Swing!')); else say(ends[e.by], ''); } else if (e.type === 'dropped') say(ends[e.by], serveHow(ends[e.by]));
     else if (e.type === 'point') pointWon(e);
     else if (e.type === 'ready') { nextServe = clock + 0.25; for (const end of ends) tell(end, { type: 'rest' }); } else if (quiet) return;
     else if (e.type === 'table') { stage.fx.bounce(e.x, e.z, e.live ? SIDES[1 - e.side] : DEAD, b.spin); audio.table({ x: e.x, z: e.z, pace: Math.hypot(b.vx, b.vz) }); } else if (e.type === 'cord') { stage.fx.net(b.x, b.y); audio.cord(); } else if (e.type === 'net') {
@@ -352,7 +358,7 @@
     serveNext();
     sendReport();
     const server = ends[match.server];
-    if (match.phase === 'serve' && !server.bot && !replaying && !absent && clock > server.waits) { server.waits = Infinity; say(server, server.aimed ? serveHow(server) : HOLD); }
+    if (match.phase === 'serve' && !server.bot && !replaying && !absent && clock > server.waits) { server.waits = Infinity; say(server, server.aimed ? serveHow(server) : tr(HOLD)); }
     for (const e of match.step(dt, poses)) { stage.show.mark(e); played(e); }
     const b = match.ball, on = match.phase !== 'idle' && !done, at = pic.balls[0];
     at.x = b.x; at.y = b.y; at.z = b.z; at.spin = b.spin;
@@ -474,13 +480,13 @@
     if (replaying) { replaying = false; filmed = null; jumped = true; }
     match.phase = 'idle';                                    // after a surrender the point was still being played
     const gone = last.surrenderedBy || last.leftBy, score = `${scoreOf(won)} \u2013 ${scoreOf(ends[1 - won.i])}`;
-    const detail = gone ? `${nameOf(gone)} ${last.surrenderedBy ? 'gave up' : 'left'} at ${score}` : score;
+    const detail = gone ? tr(last.surrenderedBy ? '{name} gave up at {score}' : '{name} left at {score}', { name: nameOf(gone), score }) : score;
     badge();
     for (const e of ends) {
       e.mood = e === won ? 'win' : 'lose';
       say(e, '');
       stage.board.tip(e.i, '');
-      shout(e, e === won ? 'You win!' : `${nameOf(won.id)} wins!`, detail, SUN, 600);
+      shout(e, e === won ? tr('You win!') : tr('{name} wins!', { name: nameOf(won.id) }), detail, SUN, 600);
     }
     stage.board.low(true);
     stage.arena.cheer(3);
@@ -512,14 +518,14 @@
     if (stage && stage.built) { badge(); if (msg.phase === 'finished') finish(); }
     const content = document.getElementById('gameContent');
     if (!fresh || !content || content.querySelector('.pp-tv')) return;
-    content.innerHTML = `<div class="pp-tv"><div id="ppStage" class="pp-stage"></div><div id="ppLoading" class="pp-loading"><b>${HOLD}</b><span>Setting up the table</span></div></div>`;
-    const box = document.getElementById('ppStage'), loading = document.getElementById('ppLoading');
+    content.innerHTML = `<div class="pp-tv"><div id="ppStage" class="pp-stage"></div></div>`;
+    const box = document.getElementById('ppStage'), loading = SH.cardLoader(box.parentNode, { title: HOLD, text: trKey('Setting up the table') });
     prepare(box);
     const mine = stage;
     SH.loadThree().then(async THREE => {
       if (stage !== mine || !await mine.build(THREE) || stage !== mine) return;
       mine.built = true;
-      loading.remove();
+      loading.done();
       audio.setMuted(muted);
       audio.place(mine.arena.ambience);
       badge();
@@ -528,14 +534,14 @@
       else if (!started()) {
         flying = true;
         mine.board.low(true);
-        for (const e of people) { const other = ends[1 - e.i]; shout(e, other.bot ? rival.name : `vs ${nameOf(other.id)}`, other.bot ? rival.about : 'First to 11', '#fff', 2.3); }
+        for (const e of people) { const other = ends[1 - e.i]; shout(e, other.bot ? rival.name : tr('vs {name}', { name: nameOf(other.id) }), other.bot ? tr(rival.about) : tr('First to 11'), '#fff', 2.3); }
       }
       window.__pong = { stage, match, info: () => ({ step, clock, replaying, flying }) };      // for measuring on the TV
       startLoop();
     }).catch(err => {
       if (stage !== mine) return;
       console.error('[pingpong]', err);
-      loading.textContent = 'The table could not be loaded. Go back to the lobby and start again.';
+      loading.fail(trKey('The table could not be loaded. Go back to the lobby and start again.'));
     });
   }
 
@@ -576,7 +582,7 @@
     scoreboard(msg, { names }) {
       const { players = [], scores = {}, rival: who } = { ...last, ...msg }, ids = players.slice().sort((a, b) => scores[b] - scores[a]);
       // The seat is the platform's, the character the game's own.
-      return { entries: ids.map((id, i) => ({ id, name: isBot(id) ? rivals.pick(who || id).name : names[id] || nameOf(id), valueText: String(scores[id]), rank: i + 1 })), roundLabel: 'First to 11' };
+      return { entries: ids.map((id, i) => ({ id, name: isBot(id) ? rivals.pick(who || id).name : names[id] || nameOf(id), valueText: String(scores[id]), rank: i + 1 })), roundLabel: tr('First to 11') };
     },
   });
 })();

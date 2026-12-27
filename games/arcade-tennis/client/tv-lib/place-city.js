@@ -177,7 +177,7 @@
     ctx.fillStyle = '#3a3a92'; ctx.fillRect(...SHEET.flag);
     if (art.mark) ctx.drawImage(art.mark, 900, 200, 82, 82 * art.mark.height / art.mark.width);
     ctx.save(); ctx.beginPath(); ctx.rect(...SHEET.moon); ctx.clip(); S.drawMoon(ctx, 914, 348, 38, '#f4dfc0'); ctx.restore();
-    for (const [[x, y, w, h], text, tint] of [[SHEET.cafe, 'CAF\u00c9', '#7c2f56'], [SHEET.books, 'BOOKS', '#205a68'], [SHEET.bakery, 'BAKERY', '#3b3a86']]) {
+    for (const [[x, y, w, h], text, tint] of [[SHEET.cafe, tr('CAF\u00c9'), '#7c2f56'], [SHEET.books, tr('BOOKS'), '#205a68'], [SHEET.bakery, tr('BAKERY'), '#3b3a86']]) {
       S.roundRect(ctx, x + 4, y + 4, w - 8, h - 8, 18);
       ctx.fillStyle = tint;
       ctx.fill();

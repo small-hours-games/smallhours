@@ -5,10 +5,10 @@
 // Engine cards are { id, suit: 'h'|'d'|'c'|'s', rank }.
 
 var TC_SUITS = {
-  h: { symbol: '♥', red: true, order: 1, name: 'hearts' },
-  d: { symbol: '♦', red: true, order: 3, name: 'diamonds' },
-  c: { symbol: '♣', red: false, order: 2, name: 'clubs' },
-  s: { symbol: '♠', red: false, order: 0, name: 'spades' },
+  h: { symbol: '♥', red: true, order: 1, name: trKey('hearts') },
+  d: { symbol: '♦', red: true, order: 3, name: trKey('diamonds') },
+  c: { symbol: '♣', red: false, order: 2, name: trKey('clubs') },
+  s: { symbol: '♠', red: false, order: 0, name: trKey('spades') },
 };
 var TC_RANK_LABELS = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 var TC_COURT_NAMES = { 1: 'ACE', 11: 'JACK', 12: 'QUEEN', 13: 'KING', 14: 'ACE' };
@@ -45,7 +45,15 @@ function tcNum(value) {
 }
 
 /** A place in words, the same on the TV and the phone: 1st, 2nd, 3rd, 4th. */
-function tcNth(n) { return n + (['', 'st', 'nd', 'rd'][n] || 'th'); }
+function tcNth(n) {
+  if (typeof SH !== 'undefined' && SH.settings && SH.settings().language === 'sv') return n + (/(^|[^1])[12]$/.test(String(n)) ? ':a' : ':e');
+  return n + (['', 'st', 'nd', 'rd'][n] || 'th');
+}
+/** "1 card", "5 cards", "1 point", "20 points", in the room's language. */
+function tcCardWord(n) { return tr(n === 1 ? '{n} card' : '{n} cards', { n: n }); }
+function tcPointWord(n) { return tr(n === 1 ? '{n} point' : '{n} points', { n: n }); }
+/** "7 of hearts", for screen readers. */
+function tcCardName(card) { return tr('{rank} of {suit}', { rank: tcRankLabel(card.rank), suit: tr(TC_SUITS[card.suit].name) }); }
 /** The winner's crown. */
 var TC_CROWN = '<svg viewBox="0 0 120 80" aria-hidden="true"><path d="M12 66 4 20l28 20L60 4l28 36 28-20-8 46z" fill="#facc15" stroke="#7a5a05" stroke-width="3" stroke-linejoin="round"/><path d="M14 68h92v9H14z" fill="#eab308" stroke="#7a5a05" stroke-width="3"/><circle cx="60" cy="46" r="7" fill="#e8364f"/><circle cx="32" cy="52" r="5" fill="#38bdf8"/><circle cx="88" cy="52" r="5" fill="#a78bfa"/></svg>';
 
@@ -87,7 +95,7 @@ function renderTableCard(card, opts) {
 
   if (opts.facedown || !card || !TC_SUITS[card.suit]) {
     classes.push('tc-back');
-    return '<div class="' + classes.join(' ') + '"' + attrs + ' aria-label="Face-down card">' +
+    return '<div class="' + classes.join(' ') + '"' + attrs + ' aria-label="' + tr('Face-down card') + '">' +
       '<div class="tc-back-inner"><div class="tc-back-logo"></div></div></div>';
   }
 
@@ -102,14 +110,14 @@ function renderTableCard(card, opts) {
   // On the 9 and 10 the deck's top-left pip reaches just below the index; a taller patch hides it.
   if (label === '9' || label === '10') ten += ' tc-cidx-tall';
   var badge = '';
-  if (opts.isNew) badge = '<span class="tc-badge tc-badge-new">NEW</span>';
+  if (opts.isNew) badge = '<span class="tc-badge tc-badge-new">' + tr('NEW') + '</span>';
   else if (opts.badge) badge = '<span class="tc-badge">' + tcEscape(opts.badge) + '</span>';
-  else if (opts.meld === 'set') badge = '<span class="tc-badge tc-badge-set">SET</span>';
-  else if (opts.meld === 'run') badge = '<span class="tc-badge tc-badge-run">RUN</span>';
+  else if (opts.meld === 'set') badge = '<span class="tc-badge tc-badge-set">' + tr('SET') + '</span>';
+  else if (opts.meld === 'run') badge = '<span class="tc-badge tc-badge-run">' + tr('RUN') + '</span>';
   // A stack of same-rank cards in the hand: the count sits on the corner, outside the face.
   var stackCount = opts.count > 1 ? '<span class="tc-stack-count">×' + tcNum(opts.count) + '</span>' : '';
 
-  return '<div class="' + classes.join(' ') + '"' + attrs + ' aria-label="' + tcEscape(label + ' of ' + suit.name) + '">' +
+  return '<div class="' + classes.join(' ') + '"' + attrs + ' aria-label="' + tcEscape(tcCardName(card)) + '">' +
     '<div class="tc-face">' +
       '<div class="tc-art" style="background-image:url(' + tcFaceUrl(card) + ')"></div>' +
       '<div class="tc-cidx tc-cidx-tl' + ten + '">' + index + '</div>' +
@@ -143,7 +151,7 @@ function renderTableStack(cards, count, opts) {
   var cls = 'tc-stack tc-stack-' + size + (opts.highlight ? ' tc-stack-hot' : '');
   if (!total) {
     return '<div class="' + cls + '"><div class="tc-card tc-' + size + ' tc-empty"><span>' +
-      tcEscape(opts.emptyLabel || 'Empty') + '</span></div></div>';
+      tcEscape(opts.emptyLabel || tr('Empty')) + '</span></div></div>';
   }
   var layers = Math.min(3, total - 1);
   var html = '<div class="' + cls + '">';
@@ -322,7 +330,7 @@ function renderHandRack(cards, opts) {
   var width = Math.max(cardW, opts.width || 340);
   var slots = opts.stack ? tcStackHand(cards) : (cards || []).map(function (c) { return { card: c, cards: [c] }; });
   var n = slots.length;
-  if (!n) return '<div class="tc-rack tc-rack-empty">' + tcEscape(opts.emptyText || 'No cards') + '</div>';
+  if (!n) return '<div class="tc-rack tc-rack-empty">' + tcEscape(opts.emptyText || tr('No cards')) + '</div>';
   if (opts.plan) return tcPlannedRack(slots, opts);
   var rowsCount = opts.layout === 'fan' ? 1 : (opts.stack ? (n <= 5 ? 1 : (n <= 12 ? 2 : 3)) : (n <= 6 ? 1 : (n <= 20 ? 2 : 3)));
   var perRow = Math.ceil(n / rowsCount);
@@ -769,7 +777,7 @@ function renderMessyPile(cards, count, opts) {
   var cls = 'tc-pile' + (opts.highlight ? ' tc-pile-hot' : '');
   if (!total || !preview.length) {
     return '<div class="' + cls + '"><div class="tc-card tc-' + size + ' tc-empty"><span>' +
-      tcEscape(opts.emptyLabel || 'Empty') + '</span></div></div>';
+      tcEscape(opts.emptyLabel || tr('Empty')) + '</span></div></div>';
   }
   var html = '<div class="' + cls + '">';
   preview.forEach(function (card, i) {
@@ -797,9 +805,9 @@ function tcLogPush(log, ev, max) {
 
 /** A small, always-readable card tile (rank + suit) for logs and opponent rows. */
 function renderCardChip(card) {
-  if (!card || !TC_SUITS[card.suit]) return '<span class="tc-chip tc-chip-back" aria-label="Face-down card"></span>';
+  if (!card || !TC_SUITS[card.suit]) return '<span class="tc-chip tc-chip-back" aria-label="' + tr('Face-down card') + '"></span>';
   var suit = TC_SUITS[card.suit];
-  return '<span class="tc-chip tc-chip-' + card.suit + (suit.red ? ' tc-chip-red' : '') + '" aria-label="' + tcEscape(tcRankLabel(card.rank) + ' of ' + suit.name) + '">' +
+  return '<span class="tc-chip tc-chip-' + card.suit + (suit.red ? ' tc-chip-red' : '') + '" aria-label="' + tcEscape(tcCardName(card)) + '">' +
     tcEscape(tcRankLabel(card.rank)) + tcSuitSvg(card.suit, 'tc-chip-suit') + '</span>';
 }
 
@@ -816,21 +824,21 @@ function tcEventText(ev, name) {
   var n = tcNum(ev.count);
   var pts = ev.points != null ? ' (+' + tcNum(ev.points) + ')' : '';
   switch (ev.kind) {
-    case 'play': return who + ' played ' + tcCardsShort(ev.cards);
-    case 'burn': return who + ' burned the pile with ' + tcCardsShort(ev.cards);
-    case 'pickup': return who + ' picked up ' + n + (n === 1 ? ' card' : ' cards');
-    case 'blind-miss': return who + ' flipped ' + tcCardsShort(ev.cards) + ' blind and picked up ' + n;
-    case 'gr-take-upcard': return who + ' took the upcard ' + tcCardsShort(ev.cards);
-    case 'gr-decline-upcard': return who + ' declined the upcard';
-    case 'gr-draw-stock': return who + ' drew from stock';
-    case 'gr-draw-discard': return who + ' took ' + tcCardsShort(ev.cards) + ' from discard';
-    case 'gr-discard': return who + ' discarded ' + tcCardsShort(ev.cards);
-    case 'gr-knock': return who + ' knocked' + pts;
-    case 'gr-gin': return who + ' got Gin!' + pts;
-    case 'gr-big-gin': return who + ' got Big Gin!' + pts;
-    case 'gr-undercut': return who + ' knocked — undercut!' + pts;
-    case 'gr-cancelled': return 'Stock ran out — hand cancelled';
-    default: return who + ' moved';
+    case 'play': return tr('{name} played {card}', { name: who, card: tcCardsShort(ev.cards) });
+    case 'burn': return tr('{name} burned the pile with {card}', { name: who, card: tcCardsShort(ev.cards) });
+    case 'pickup': return tr(n === 1 ? '{name} picked up {n} card' : '{name} picked up {n} cards', { name: who, n: n });
+    case 'blind-miss': return tr('{name} flipped {card} blind and picked up {n}', { name: who, card: tcCardsShort(ev.cards), n: n });
+    case 'gr-take-upcard': return tr('{name} took the upcard {card}', { name: who, card: tcCardsShort(ev.cards) });
+    case 'gr-decline-upcard': return tr('{name} declined the upcard', { name: who });
+    case 'gr-draw-stock': return tr('{name} drew from stock', { name: who });
+    case 'gr-draw-discard': return tr('{name} took {card} from discard', { name: who, card: tcCardsShort(ev.cards) });
+    case 'gr-discard': return tr('{name} discarded {card}', { name: who, card: tcCardsShort(ev.cards) });
+    case 'gr-knock': return tr('{name} knocked', { name: who }) + pts;
+    case 'gr-gin': return tr('{name} got Gin!', { name: who }) + pts;
+    case 'gr-big-gin': return tr('{name} got Big Gin!', { name: who }) + pts;
+    case 'gr-undercut': return tr('{name} knocked — undercut!', { name: who }) + pts;
+    case 'gr-cancelled': return tr('Stock ran out — hand cancelled');
+    default: return tr('{name} moved', { name: who });
   }
 }
 
@@ -839,7 +847,7 @@ function renderMoveLog(log, opts) {
   opts = opts || {};
   var items = (log || []).slice(-(opts.max || 3)).reverse();
   if (!items.length) return '';
-  return '<ol class="tc-log" aria-label="Recent moves">' + items.map(function (ev, i) {
+  return '<ol class="tc-log" aria-label="' + tr('Recent moves') + '">' + items.map(function (ev, i) {
     var cards = (ev.kind === 'pickup' || ev.kind === 'gr-draw-stock')
       ? renderCardChip(null)
       : (ev.cards || []).slice(0, 4).map(renderCardChip).join('');
