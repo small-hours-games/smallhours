@@ -7,16 +7,18 @@
 //   stateOf(race, r, run, v, into)   the "st" of runner r; `into` is an object to fill again (optional)
 //   fastChanged(a, b)                does anything a phone shows differ?
 //   slowChanged(a, b)                does anything worth a WebSocket message differ?
-//   eventOf(run, id, kind, extra)    an "ev"
+//   eventOf(run, id, kind, extra)    an "ev"; kinds: count go ready hit stumble bump shove bounce down up gem letter word
+//                                    power {what: 'shield' | 'jet' | 'magnet'} shieldBreak near powerEnd smash finish
 //   orderFrom(msg, localOrder)       who stands where when the race is over
 (function () {
   'use strict';
 
   // Key order is part of the contract: the phone's tests compare whole objects.
   const KEYS = ['type', 'run', 'v', 'phase', 'n', 'left', 'ready', 'readyN', 'total', 'alive', 'down', 'lives', 'gems',
-    'letters', 'score', 'combo', 'power', 'lane', 'place', 'of', 'pct'];
+    'letters', 'score', 'combo', 'power', 'lane', 'place', 'of', 'pct', 'shield', 'jet', 'pull'];
   const FAST = KEYS.slice(3);
-  const SLOW = ['phase', 'n', 'ready', 'readyN', 'total', 'alive', 'down', 'lives', 'letters', 'lane', 'place', 'of'];
+  const SLOW = ['phase', 'n', 'ready', 'readyN', 'total', 'alive', 'down', 'lives', 'letters', 'lane', 'place', 'of', 'shield'];
+  const RUNS_DOWN = ['power', 'jet', 'pull'];   // seconds: worth a message when they begin and end
   const MAX_SCORE = 99999;
 
   const whole = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
@@ -54,6 +56,9 @@
     s.place = whole(r.place, 1, 99);
     s.of = of;
     s.pct = Math.floor(100 * Math.min(1, Math.max(0, race.distance / (race.length || 1))));
+    s.shield = r.shield ? 1 : 0;
+    s.jet = ceil(r.jet, 5);
+    s.pull = ceil(r.pull, 7);
     return s;
   }
 
@@ -64,7 +69,11 @@
   }
 
   const fastChanged = (a, b) => differs(a, b, FAST);
-  const slowChanged = (a, b) => differs(a, b, SLOW) || (a.power > 0) !== (b.power > 0);
+  function slowChanged(a, b) {
+    if (differs(a, b, SLOW)) return true;
+    for (let i = 0; i < RUNS_DOWN.length; i++) if ((a[RUNS_DOWN[i]] > 0) !== (b[RUNS_DOWN[i]] > 0)) return true;
+    return false;
+  }
 
   /** Copies one "st" into another without making anything. */
   function copy(from, into) {

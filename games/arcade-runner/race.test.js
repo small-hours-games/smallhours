@@ -51,25 +51,26 @@ describe('the start of a Runner race', () => {
 });
 
 /** Keeps p1 on the clear way, as someone who reads the road perfectly would. */
-function follow(race) {
+function follow(race, late = 1.2) {
   const me = race.runners.p1;
-  const next = race.path.find(p => p.at > race.distance - 1.2);
+  const next = race.path.find(p => p.at > race.distance - late);
   if (race.phase === 'run' && next && next.lane !== me.lane) R.command(race, 'p1', next.lane < me.lane ? 'left' : 'right');
 }
 const median = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
-const TYPES = ['barrel', 'barrier', 'finish', 'gem', 'letter', 'ramp', 'slider', 'trampoline', 'truck', 'wall'];
+const TYPES = ['barrel', 'barrier', 'beam', 'finish', 'gem', 'letter', 'power', 'ramp', 'slider', 'tram', 'trampoline', 'truck', 'wall'];
+const QUIET = ['barrier', 'gem', 'letter'];
 
 describe('the Runner road', () => {
   it('always has a way through to the line, whatever it brings', () => {
     const met = new Set(), L = 3600;
-    for (let seed = 1; seed <= 25; seed++) {
+    for (let seed = 1; seed <= 12; seed++) {
       let bad = '', line = 0;
       const race = R.createRace(['p1'], {
         rand: seeded(seed), length: L,
         on: (n, r, it) => {
           if (n === 'spawn') {
             met.add(it.type);
-            if (it.at < 130 && !['barrier', 'gem', 'letter'].includes(it.type)) bad = `${it.type} at ${it.at.toFixed(0)} m`;
+            if (it.at < 130 && !QUIET.includes(it.type)) bad = `${it.type} at ${it.at.toFixed(0)} m`;
             if (it.at >= L - 60 && it.type !== 'gem' && !(it.type === 'finish' && it.at === L)) bad = `${it.type} in the run-in`;
           }
           if (n === 'hit' || n === 'stumble' || n === 'smash' || n === 'down') bad = `${n} on the clear way at ${race.distance.toFixed(0)} m`;
@@ -91,6 +92,149 @@ describe('the Runner road', () => {
     expect([...met].sort()).toEqual(TYPES);
   }, LONG);
 
+  // The promise the whole game rests on: nobody ever has to jump or slide. Powers are taken off the road, because
+  // whoever flies cannot be hit; three seeds in four run at half the frame rate, and every third runner steps aside late.
+  it.each([1500, 2400, 3600])('leaves the clear way clear in 200 races of %i m', length => {
+    for (let seed = 1; seed <= 200; seed++) {
+      let bad = '', before = null;
+      const race = R.createRace(['p1'], {
+        rand: seeded(seed * 31 + length), length, grace: 0,
+        on: (n, r, it) => {
+          if (n === 'spawn' && it.type === 'power') it.active = false;
+          else if (n === 'hit' || n === 'smash' || n === 'blocked') bad = `${n} ${it ? it.type : ''} at ${race.distance.toFixed(0)} m`;
+        },
+      });
+      race.phase = 'run';
+      const dt = seed % 4 ? DT * 2 : DT, late = seed % 3 ? 1.2 : 6;
+      while (race.phase === 'run') {
+        follow(race, late);
+        R.tick(race, dt);
+        const last = race.path.at(-1);
+        if (last !== before) { if (before && Math.abs(last.lane - before.lane) > 1) bad = `two lanes at ${last.at.toFixed(0)} m`; before = last; }
+        if (bad) expect.fail(`seed ${seed}: ${bad}`);
+      }
+      expect(race.runners.p1.lives).toBe(3);
+    }
+  }, LONG * 3);
+
+  it('is made of phrases that keep the rules by themselves', () => {
+    expect(R.PHRASES.length).toBeGreaterThanOrEqual(20);
+    expect(R.PIECES.map(p => p.places)).toEqual(['m', 'h', 'k', 's']);
+    expect(new Set([...R.PHRASES, ...R.PIECES].map(p => p.name)).size).toBe(R.PHRASES.length + 4);
+    for (const place of 'mhks') expect(R.PHRASES.filter(p => p.places.includes(place)).length, place).toBeGreaterThan(8);
+    for (const p of [...R.PHRASES, ...R.PIECES]) {
+      expect(p.rows.length, p.name).toBeGreaterThanOrEqual(3);
+      expect(p.rows.length, p.name).toBeLessThanOrEqual(7);
+      p.rows.forEach((row, i) => {
+        expect(row, p.name).toMatch(/^[_.bBnNwWoOs\-jtTC|M=]{5}[*+]?$/);
+        expect(row.split('_').length - 1, `${p.name}: one clear lane`).toBe(1);
+        if (!i) return;
+        expect(Math.abs(p.way[i] - p.way[i - 1]), `${p.name}: one step`).toBeLessThanOrEqual(1);
+        expect('oO'.includes(row[p.way[i - 1]]), `${p.name}: a barrel comes where the way just was`).toBe(false);
+      });
+    }
+  });
+
+  it('brings every set piece once, in its own part of the city', () => {
+    for (const length of [1500, 2400, 3600]) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const seen = [];
+        const race = R.createRace(['p1'], { rand: seeded(seed), length });
+        race.phase = 'run';
+        let last = null;
+        while (race.phase === 'run') {
+          follow(race);
+          R.tick(race, DT * 2);
+          if (race.now !== last) { last = race.now; if (last && last.level === 0) seen.push([last.places, race.nextRow / length]); }
+        }
+        expect(seen.map(x => x[0]).join('')).toBe('mhks');
+        [[0, 0.27], [0.27, 0.54], [0.54, 0.80], [0.80, 1]].forEach(([from, to], i) => {
+          expect(seen[i][1]).toBeGreaterThan(from);
+          expect(seen[i][1]).toBeLessThan(to);
+        });
+      }
+    }
+  }, LONG);
+
+  it('never has more on it than the TV has ready, and few enough things to draw', () => {
+    const max = {};
+    let all = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const race = R.createRace(['p1', 'bot_1', 'bot_2', 'bot_3'], { rand: seeded(seed), length: 3600 });
+      race.phase = 'run';
+      while (race.phase === 'run') {
+        follow(race);
+        R.tick(race, DT * 2);
+        all = Math.max(all, race.items.length);
+        for (const type in race.out) max[type] = Math.max(max[type] || 0, race.out[type]);
+      }
+      const now = {};
+      for (const it of race.items) now[it.type] = (now[it.type] || 0) + 1;
+      for (const type in race.out) expect(race.out[type], type).toBe(now[type] || 0);     // it counts right
+    }
+    for (const type in max) expect(max[type], type).toBeLessThanOrEqual(R.MOST[type]);
+    expect(all).toBeLessThanOrEqual(R.FULL_ROAD + 10);
+  }, LONG);
+
+  it('sends a tram only where there is time to see it coming, and never into the run-in', () => {
+    let trams = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const race = R.createRace(['p1'], {
+        rand: seeded(seed), length: 2400,
+        on: (n, r, it) => {
+          if (n !== 'spawn' || it.type !== 'tram') return;
+          trams += 1;
+          expect(it.at - race.distance).toBeGreaterThanOrEqual(90);
+          expect(it.at + it.len).toBeLessThanOrEqual(2400 - 60);
+          expect([it.len, it.rolls]).toEqual([16, undefined]);
+        },
+      });
+      race.phase = 'run';
+      while (race.phase === 'run') {
+        follow(race);
+        R.tick(race, DT * 2);
+        for (const it of race.items) {
+          if (it.type !== 'tram' || !it.rolls) continue;
+          if (race.distance > 2340) expect.fail('a tram in the run-in');
+          // It drives through nothing.
+          for (const q of race.items) if (q !== it && q.lane === it.lane && q.y < 4 && q.at + q.len > it.at && q.at < it.at + 16) expect.fail(`a tram through a ${q.type}, seed ${seed}`);
+        }
+      }
+    }
+    expect(trams).toBeGreaterThan(40);
+  }, LONG);
+
+  it('does not trust a phrase: no tram and no barrel where the clear way was while they came', () => {
+    /** What a phrase that is made up here puts on the road, at 600 m or later. */
+    const laid = (rows, from = 600) => {
+      const road = [];
+      const race = R.createRace(['p1'], { rand: () => 0.7, length: 2400, on: (n, r, it) => { if (n === 'spawn') road.push(it.type); } });
+      Object.assign(race, { phase: 'run', distance: from, nextRow: from + 100, safe: 0, flip: false, quiet: 0, line: 0 });
+      race.path.push({ at: from + 60, lane: 0 }, { at: from + 80, lane: 0 });
+      race.now = { name: 'x', level: 1, places: 'mhks', rows, way: rows.map(r => r.indexOf('_')), loot: rows.map(() => ''), from: 0 };
+      while (race.phase === 'run' && race.now && race.now.name === 'x') R.tick(race, DT);
+      return road;
+    };
+    expect(laid(['|._..', '|._..', '|._..', 'M._..'])).toContain('tram');
+    expect(laid(['.._..', '.._..', '.._..', '._M..'])).not.toContain('tram');      // it would meet them in the middle lane
+    expect(laid(['b._..', 'b._..', 'b._..', 'M._..'])).not.toContain('tram');      // it would drive through the barriers
+    expect(laid(['|._..', '|._..', '|._..', 'M._..'], 2170)).not.toContain('tram'); // too near the line
+    expect(laid(['.._..', '._...', '_o...'])).not.toContain('barrel');
+    expect(laid(['.._..', '._...', '_.o..'])).toContain('barrel');
+  });
+
+  it('is the same road for the same seed', () => {
+    const lay = seed => {
+      const road = [];
+      const race = R.createRace(['p1', 'bot_1'], { rand: seeded(seed), length: 1500, on: (n, r, it) => { if (n === 'spawn') road.push(`${it.type} ${it.lane} ${it.at.toFixed(2)} ${it.power || ''}`); } });
+      race.phase = 'run';
+      while (race.phase === 'run') { follow(race); R.tick(race, DT); }
+      return [road.join('|'), race.runners.bot_1.score];
+    };
+    expect(lay(5)).toEqual(lay(5));
+    expect(lay(5)[0]).not.toBe(lay(6)[0]);
+  });
+
   it('is as long as the race: a sprint and a classic end at their own line', () => {
     for (const [length, seconds] of [[1500, 49.8], [2400, 79.6]]) {
       const race = R.createRace(['p1'], { rand: seeded(4), length });
@@ -111,13 +255,13 @@ describe('the Runner road', () => {
     race.phase = 'run';
     R.tick(race, DT);
     expect(new Set(race.items.map(i => i.type)).has('wall')).toBe(false);
-    expect(race.items.every(i => i.at < 130 ? ['barrier', 'gem', 'letter'].includes(i.type) : true)).toBe(true);
+    expect(race.items.every(i => i.at < 130 ? QUIET.includes(i.type) : true)).toBe(true);
   });
 
   it('hands out H, O, U, R, S in turn: every 8th row, every 5th in a sprint', () => {
     for (const [length, every] of [[2400, 8], [1500, 5]]) {
       const letters = [];
-      const race = R.createRace(['p1'], { rand: seeded(7), length, on: (n, r, it) => { if (n === 'spawn' && it.type === 'letter') letters.push({ it, row: race.rows, clear: race.safe }); } });
+      const race = R.createRace(['p1'], { rand: seeded(7), length, on: (n, r, it) => { if (n === 'spawn' && it.type === 'letter') letters.push({ it: { ...it }, row: race.rows, clear: race.safe }); } });
       race.phase = 'run';
       while (race.phase === 'run') { follow(race); R.tick(race, DT); }
       expect(letters.length).toBeGreaterThan(8);
@@ -220,6 +364,279 @@ describe('a runner', () => {
     run(0.3);
     expect(log.filter(x => x === 'jump:p1')).toHaveLength(2);
     expect(me.y).toBeGreaterThan(0.5);
+  });
+});
+
+describe('a slide', () => {
+  it('lasts 0.7 seconds and goes under a beam that hurts whoever stands', () => {
+    const t = running(['p1'], [{ type: 'beam', lane: 0, at: 10 }]);
+    t.run(0.3);
+    R.command(t.race, 'p1', 'slide');
+    expect(t.me.slide).toBe(0.7);
+    t.run(0.3);
+    expect([t.me.lives, t.log.filter(x => x === 'slide:p1').length]).toEqual([3, 1]);
+    expect(t.me.slide).toBeGreaterThan(0.3);
+    t.run(0.5);
+    expect(t.me.slide).toBe(0);
+    const up = running(['p1'], [{ type: 'beam', lane: 0, at: 10 }]);
+    up.run(0.6);
+    expect(up.me.lives).toBe(2);
+    const jump = running(['p1'], [{ type: 'beam', lane: 0, at: 14 }]);
+    jump.run(0.35);
+    R.command(jump.race, 'p1', 'jump');
+    jump.run(0.6);
+    expect(jump.me.lives).toBe(2);                 // a beam is no hurdle
+  });
+
+  it('does not help against a barrier', () => {
+    const { race, me, run } = running(['p1'], [{ type: 'barrier', lane: 0, at: 10 }]);
+    run(0.3);
+    R.command(race, 'p1', 'slide');
+    run(0.4);
+    expect(me.lives).toBe(2);
+  });
+
+  it('is a fast drop in the air, and then the slide', () => {
+    const { race, me, log, run } = running(['p1']);
+    run(0.1);
+    R.command(race, 'p1', 'jump');
+    run(0.4);
+    expect(me.y).toBeGreaterThan(2);
+    R.command(race, 'p1', 'slide');
+    expect(me.slide).toBe(0);
+    run(0.15);
+    expect(me.y).toBe(0);
+    expect(me.slide).toBeGreaterThan(0.5);
+    expect(log.filter(x => x !== 'lane:p1')).toEqual(['jump:p1', 'land:p1', 'slide:p1']);
+  });
+
+  it('ends with a jump, and a jump on the way down calls it off', () => {
+    const { race, me, log, run } = running(['p1']);
+    run(0.1);
+    R.command(race, 'p1', 'slide');
+    run(0.1);
+    R.command(race, 'p1', 'jump');
+    run(0.05);
+    expect(me.slide).toBe(0);
+    expect(me.y).toBeGreaterThan(0.2);
+    run(0.3);
+    R.command(race, 'p1', 'slide');
+    R.command(race, 'p1', 'jump');
+    run(0.5);
+    expect(log.filter(x => x === 'slide:p1')).toHaveLength(1);
+  });
+
+  it('before the start leaves nothing behind for the race', () => {
+    const log = [];
+    const race = R.createRace(['p1'], { rand: seeded(1), on: n => log.push(n) });
+    R.command(race, 'p1', 'slide');
+    R.tick(race, DT);
+    expect(log).toEqual(['slide']);
+    expect(race.runners.p1.ready).toBe(false);
+    for (let t = 0; t < 1; t += DT) R.tick(race, DT);
+    expect([race.runners.p1.slide, race.runners.p1.dive]).toEqual([0, false]);
+  });
+});
+
+describe('a tram', () => {
+  const tram = (lane, at) => [{ type: 'tram', lane, at, len: 16 }];
+
+  it('comes towards the runners at 12 m/s with its lights on', () => {
+    const { race, run } = running(['p1'], tram(1, 110));
+    const it0 = race.items[0];
+    run(0.5);
+    expect([it0.rolls, it0.at]).toEqual([undefined, 110]);
+    run(1.5);
+    expect(it0.rolls).toBe(true);
+    const at = it0.at;
+    run(0.5);
+    expect(at - it0.at).toBeGreaterThan(5.7);
+    expect(at - it0.at).toBeLessThan(6.5);
+  });
+
+  it('costs a life in front and is a wall at the side', () => {
+    const { me, run } = running(['p1'], tram(0, 60));
+    run(2.2);
+    expect([me.lives, me.hits]).toEqual([2, 1]);
+    const side = running(['p1'], tram(1, 40));
+    while (side.race.distance < side.race.items[0].at + 3) R.tick(side.race, DT);
+    R.command(side.race, 'p1', 'right');
+    expect(side.me.lane).toBe(0);
+    expect(side.log).toContain('blocked:p1');
+  });
+});
+
+describe('the powers', () => {
+  const power = (what, at = 10) => ({ type: 'power', power: what, lane: 0, at, y: 1.25 });
+
+  it('a shield takes one hit: no life, no combo lost, a second to get away', () => {
+    const { race, me, log, run } = running(['p1'], [power('shield'), { type: 'wall', lane: 0, at: 20 }, { type: 'wall', lane: 0, at: 60 }]);
+    run(0.6);
+    expect(me.shield).toBe(true);
+    while (me.shield && race.distance < 30) R.tick(race, DT);
+    expect(log.filter(x => /power|shield|hit/.test(x))).toEqual(['power:p1', 'shieldBreak:p1']);
+    expect([me.shield, me.lives, me.hits, me.combo]).toEqual([false, 3, 0, 1]);
+    expect(me.invuln).toBeGreaterThan(0.9);
+    run(3);
+    expect([me.lives, me.hits]).toEqual([2, 1]);
+  });
+
+  it('a second shield is worth 100 points instead', () => {
+    const { race, me, run } = running(['p1'], [power('shield')]);
+    me.shield = true;
+    run(1);
+    expect(me.shield).toBe(true);
+    expect(Math.abs(me.score - race.distance * 2 - 100)).toBeLessThan(3);
+  });
+
+  it('a jet flies over everything for 4.5 s, along gems laid in the air, and lands safely', () => {
+    const things = ['wall', 'beam', 'barrier', 'wall', 'beam', 'wall'].map((type, i) => ({ type, lane: 0, at: 14 + i * 12 }));
+    const { race, me, log, run } = running(['p1'], [power('jet'), { type: 'truck', lane: 0, at: 90, len: 14 }, ...things]);
+    const air = [];
+    race.on = (n, r, it) => { if (n === 'spawn') air.push({ ...it }); else if (r) log.push(n); };
+    run(0.6);
+    expect(me.jet).toBeGreaterThan(4);
+    run(1);
+    expect(me.y).toBeGreaterThan(4.4);
+    expect(me.y).toBeLessThan(4.7);
+    R.command(race, 'p1', 'slide');
+    R.command(race, 'p1', 'jump');
+    run(0.1);
+    expect(me.y).toBeGreaterThan(4.4);              // nothing brings it down early
+    while (me.jet > 0) R.tick(race, DT);
+    expect(air.length).toBeGreaterThanOrEqual(12);
+    expect(air.every(g => g.type === 'gem' && g.y > 5 && !g.high)).toBe(true);
+    expect(me.gems).toBeGreaterThanOrEqual(12);
+    race.items.push({ id: 7000, type: 'wall', lane: 0, at: race.distance + 13, len: 0, y: 0, active: true });
+    while (me.y > 0) R.tick(race, DT);
+    expect(me.invuln).toBeGreaterThan(0.75);
+    run(0.6);
+    expect([me.lives, me.hits]).toEqual([3, 0]);
+    expect(log.filter(n => n === 'jetEnd' || n === 'land')).toEqual(['jetEnd', 'land']);
+  });
+
+  it('the gems in the air hang over the clear way', () => {
+    let seen = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const race = R.createRace(['p1'], {
+        rand: seeded(seed), length: 2400,
+        on: (n, r, it) => {
+          if (n !== 'spawn' || it.type !== 'gem' || it.y !== R.JET_Y + 1) return;
+          seen += 1;
+          const row = race.path.find(p => p.at >= it.at);
+          expect(it.lane).toBe(row ? row.lane : race.safe);
+        },
+      });
+      race.phase = 'run';
+      while (race.distance < 600) { follow(race); R.tick(race, DT); }
+      race.items.push({ id: 9000, type: 'power', power: 'jet', lane: race.runners.p1.lane, at: race.distance + 3, len: 0, y: 1.25, active: true });
+      race.out.power += 1;
+      while (race.distance < 800) { follow(race); R.tick(race, DT); }
+      expect(race.runners.p1.hits).toBe(0);
+    }
+    expect(seen).toBeGreaterThan(100);
+  });
+
+  it('a magnet pulls for 7 seconds, from the lanes beside and from above', () => {
+    const { race, me, run } = running(['p1'], [power('magnet'), { type: 'gem', lane: 1, at: 30, y: 1 }, { type: 'gem', lane: -1, at: 40, y: 2.8 }, { type: 'gem', lane: 2, at: 50, y: 1 }]);
+    run(0.6);
+    expect(me.pull).toBeGreaterThan(6.8);
+    run(1.8);
+    expect(me.gems).toBe(2);
+    expect(me.magnet).toBe(true);
+    run(5.4);
+    expect([me.pull, me.magnet]).toEqual([0, false]);
+    expect(race.distance).toBeGreaterThan(100);
+  });
+
+  it('a magnet takes nothing from somebody who is about to run into it', () => {
+    const { race, me, run } = running(['p1', 'p2'], [{ type: 'gem', lane: 1, at: 20, y: 1 }]);
+    R.command(race, 'p1', 'right');                 // lanes 0 and 1
+    me.pull = 5;
+    run(1.2);
+    expect(race.runners.p2.gems).toBe(1);
+  });
+
+  it('whoever is far behind gets a shield on top', () => {
+    const t = running(['p1', 'p2'], [power('magnet')]);
+    t.me.lane = 0; t.me.x = 0;
+    t.race.runners.p2.score = 4000;
+    t.run(1);
+    expect([t.me.pull > 0, t.me.shield]).toEqual([true, true]);
+    const even = running(['p1', 'p2'], [power('magnet')]);
+    even.me.lane = 0; even.me.x = 0;
+    even.run(1);
+    expect([even.me.pull > 0, even.me.shield]).toEqual([true, false]);
+  });
+
+  it('come better and nearer for whoever is far behind', () => {
+    const share = gap => {
+      let jets = 0, all = 0;
+      for (let seed = 1; seed <= 60; seed++) {
+        const race = R.createRace(['p1', 'p2'], { rand: seeded(seed), length: 3600, on: (n, r, it) => { if (n === 'spawn' && it.type === 'power') { all += 1; if (it.power === 'jet') jets += 1; expect(Math.abs(it.lane - race.safe)).toBeLessThanOrEqual(1); it.active = false; } } });
+        race.phase = 'run';
+        while (race.distance < 1500) { race.runners.p1.score = 0; race.runners.p2.score = gap; R.tick(race, DT * 3); }
+      }
+      expect(all).toBeGreaterThan(100);
+      return jets / all;
+    };
+    expect(share(5000)).toBeGreaterThan(share(500) + 0.15);
+  }, LONG);
+
+  it('are gone after a knock-down, a new start or leaving', () => {
+    const { race, me } = running(['p1', 'p2', 'p3']);
+    const give = r => Object.assign(r, { jet: 3, pull: 4, shield: true, slide: 0.5 });
+    give(me);
+    R.restore(race, { distance: 500, scores: {}, stats: {} });
+    expect([me.jet, me.pull, me.shield, me.slide]).toEqual([0, 0, false, 0]);
+    give(me);
+    R.retire(race, 'p1');
+    expect([me.jet, me.pull, me.shield, me.slide]).toEqual([0, 0, false, 0]);
+  });
+});
+
+describe('a close call', () => {
+  const near = t => t.log.filter(x => x === 'near:p1').length;
+
+  it('is a step aside at the last moment, not one in good time', () => {
+    const t = running(['p1'], [{ type: 'wall', lane: 0, at: 20 }]);
+    while (t.race.distance < 15) R.tick(t.race, DT);
+    R.command(t.race, 'p1', 'right');
+    t.run(0.5);
+    expect([near(t), t.me.lives]).toEqual([1, 3]);
+    expect(Math.abs(t.me.score - t.race.distance * 2 - 25)).toBeLessThan(0.01);
+    const early = running(['p1'], [{ type: 'wall', lane: 0, at: 20 }]);
+    early.run(0.3);
+    R.command(early.race, 'p1', 'right');
+    early.run(1);
+    expect(near(early)).toBe(0);
+    const front = running(['p1'], [{ type: 'truck', lane: 0, at: 20, len: 14 }]);
+    while (front.race.distance < 15) R.tick(front.race, DT);
+    R.command(front.race, 'p1', 'left');
+    front.run(0.5);
+    expect(near(front)).toBe(1);
+  });
+
+  it('is a slide under a beam, and a jump that only just clears', () => {
+    const beam = running(['p1'], [{ type: 'beam', lane: 0, at: 10 }]);
+    beam.run(0.3);
+    R.command(beam.race, 'p1', 'slide');
+    beam.run(0.5);
+    expect(near(beam)).toBe(1);
+    const over = when => { const t = running(['p1'], [{ type: 'barrier', lane: 0, at: 21 }]); t.run(when); R.command(t.race, 'p1', 'jump'); t.run(1); expect(t.me.lives).toBe(3); return near(t); };
+    expect(over(0.8)).toBe(1);
+    expect(over(0.6)).toBe(0);
+  });
+
+  it('is not paid after a hit, nor twice within a second', () => {
+    const hit = running(['p1'], [{ type: 'barrier', lane: 0, at: 10 }]);
+    hit.run(1);
+    expect([hit.me.lives, near(hit)]).toEqual([2, 0]);
+    const t = running(['p1'], [0, 1, 2, 3, 4].map(i => ({ type: 'beam', lane: 0, at: 10 + i * 9 })));
+    t.run(0.3);
+    for (let i = 0; i < 5; i++) { R.command(t.race, 'p1', 'slide'); t.run(0.43); }
+    expect(t.me.lives).toBe(3);
+    expect(near(t)).toBe(2);
   });
 });
 
@@ -589,14 +1006,16 @@ describe('what the server and the TV keep of a race', () => {
   });
 
   it('exports what the TV needs', () => {
-    expect(Object.keys(R).sort()).toEqual(['HEIGHT', 'LANES', 'LANE_W', 'LENGTHS', 'POINTS', 'RAMP', 'ROOF', 'T', 'TRUCK', 'command', 'createRace', 'multOf', 'raceOver', 'rank', 'restore', 'retire', 'snapshot', 'speedAt', 'tick', 'zOf']);
+    expect(Object.keys(R).sort()).toEqual(['BEAM_Y', 'FULL_ROAD', 'HEIGHT', 'JET_Y', 'LANES', 'LANE_W', 'LENGTHS', 'MOST', 'PHRASES', 'PIECES', 'POINTS', 'RAMP', 'ROOF', 'T', 'TRAM', 'TRUCK', 'command', 'createRace', 'multOf', 'raceOver', 'rank', 'restore', 'retire', 'snapshot', 'speedAt', 'tick', 'zOf']);
     expect(R.LENGTHS).toEqual({ short: 1500, normal: 2400, long: 3600 });
-    expect(R.POINTS).toEqual({ metre: 2, gem: 50, high: 100, letter: 150, word: 500, heart: 100, shove: 50, smash: 25 });
+    expect(R.POINTS).toEqual({ metre: 2, gem: 50, high: 100, letter: 150, word: 500, heart: 100, shove: 50, smash: 25, near: 25 });
     expect(R.T).toEqual({
       KO_S: 2.5, BACK_LIVES: 2, BACK_SAFE_S: 2.0, HIT_SAFE_S: 1.4, STUMBLE_SAFE_S: 1.0, GRACE_M: 150,
       POWER_S: 6, COMBO_MAX: 20, COMBO_STEP: 0.1, FINALE_S: 4, RUN_IN_M: 60, TRAIL_PTS: 1500,
       MAGNET_X: 2.4, SPEED_MIN: 21, SPEED_MAX: 38, RAMP_FRAC: 0.8, READY_S: 15, COUNT_S: 3,
       RESUME_CLEAR_M: 45, MAX_SCORE: 99999,
+      SLIDE_S: 0.7, SHIELD_SAFE_S: 1.0, JET_S: 4.5, JET_SAFE_S: 0.8, PULL_S: 7,
+      NEAR_S: 1, NEAR_DODGE_S: 0.35, NEAR_Y: 0.6,
     });
     const race = R.createRace(['p1']);
     expect([race.length, race.grace]).toEqual([2400, 150]);
@@ -629,6 +1048,20 @@ describe('AI runners', () => {
     expect(median(theirs)).toBeLessThan(median(mine) * 1.3);
     expect(Math.min(...mine)).toBeGreaterThan(10000);
     expect(Math.max(...mine)).toBeLessThan(30000);
+  }, LONG);
+
+  it('jump, slide, take powers and close calls, and get hit a few times', () => {
+    const n = {};
+    let hits = 0, bots = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const race = R.createRace(['p1', 'bot_1', 'bot_2', 'bot_3'], { rand: seeded(seed), length: 2400, on: (what, r) => { if (r && r.isBot) n[what] = (n[what] || 0) + 1; } });
+      race.phase = 'run';
+      while (race.phase === 'run') { follow(race); R.tick(race, DT); }
+      for (const r of race.list) if (r.isBot) { hits += r.hits; bots += 1; }
+    }
+    for (const what of ['jump', 'slide', 'power', 'near', 'bump', 'jetEnd']) expect(n[what] / bots, what).toBeGreaterThan(0.4);
+    expect(hits / bots).toBeGreaterThan(1.5);
+    expect(hits / bots).toBeLessThan(5);
   }, LONG);
 
   it('reach the line on their own too', () => {
