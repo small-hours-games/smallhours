@@ -157,6 +157,7 @@ public class MainActivity extends Activity {
         glow.setGradientCenter(0.5f, 0.45f);
         glow.setGradientRadius(wide * 0.55f);
         overlay.setBackground(glow);
+        overlay.setClipChildren(false);   // the turning cards reach a little over the edge of their view
 
         // The page's own loading screen looks the same (public/css/card-loader.css)
         fan = new CardFan(this);
