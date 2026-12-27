@@ -18,7 +18,7 @@ export const MAX_SCORE = 99999;
 const WATCHDOG_EXTRA_S = 90;
 
 // Upper limits of what a TV may report per runner; the lower limit is always 0.
-const STAT_MAX = { lives: 3, gems: 999, letters: 31, words: 99, hits: 999, kos: 99, combo: 20, best: 20 };
+const STAT_MAX = { lives: 3, gems: 999, letters: 31, words: 99, hits: 999, kos: 99, combo: 20, best: 20, shield: 1 };
 const STAT_KEYS = Object.keys(STAT_MAX);
 
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -36,7 +36,7 @@ function reported(value, max, previous) {
 }
 
 function freshStats(alive = true) {
-  return { lives: 3, gems: 0, letters: 0, words: 0, hits: 0, kos: 0, combo: 0, best: 0, alive };
+  return { lives: 3, gems: 0, letters: 0, words: 0, hits: 0, kos: 0, combo: 0, best: 0, shield: 0, alive };
 }
 
 // The scores and stats after a report from the TV. Never throws, whatever the payload is.
