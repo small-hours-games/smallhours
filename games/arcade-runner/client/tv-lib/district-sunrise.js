@@ -84,18 +84,19 @@
       }
       ctx.restore();
       ctx.fillStyle = '#ffffff'; ctx.fillRect(250, 122, 12, 12);
-    });
+    }, true);
     leaves.wrapS = leaves.wrapT = THREE.RepeatWrapping;
     const PLAIN = [0.5, 0.75, 0.5, 0.75];
 
     // --- The kit's shape, and beside it bodies that bring a colour for every corner. Those (crowns, crowd, lawn: most of the
     // park) go straight into the lists below: through the kit's add they took twice as long
     function shape(leafy) {
-      const s = kit.shape(), add = s.add, setRow = s.row, geometry = s.geometry, count = s.count, own = { pos: [], paint: [], row: [], uv: [], idx: [] };
+      const s = kit.shape(), add = s.add, quads = s.quads, setRow = s.row, geometry = s.geometry, count = s.count, own = { pos: [], paint: [], row: [], uv: [], idx: [] };
       let row = 0;
       s.own = own;
       s.row = z => { row = z; return setRow(z); };
       s.add = (g, m, color, o) => add(g, m, color, leafy && !(o && o.uv) ? { ...o, uv: PLAIN } : o);
+      s.quads = (list, color, o) => quads(list, color, leafy && !(o && o.uv) ? { ...o, uv: PLAIN } : o);
       s.count = () => count() + own.idx.length / 3;
       s.painted = (pos, paint, idx, uv) => {
         const first = own.pos.length / 3, n = pos.length / 3;
@@ -362,32 +363,75 @@
 
     // --- People, flags, balloons: the moving mesh
     const SHIRTS = ['#38bdf8', '#a78bfa', '#fb7185', '#facc15', '#ffffff', '#4ade80', '#ff9f5a', '#f472b6', '#5b7cf0'], SKIN = ['#f6c7a0', '#e2a578', '#b97850', '#8a5638', '#ffdcbf'], HAIR = ['#3a2a35', '#6b4030', '#d99a4a', '#2b3157', '#c2523f', '#f1d9a8'];
-    const HEADS = [new THREE.OctahedronGeometry(0.34, 0), new THREE.IcosahedronGeometry(0.31, 0)].map(g => g.attributes.position);
-    const TRUNKS = [4, 5].map(n => kit.own(new THREE.CylinderGeometry(0.2, 0.38, 1, n, 1, true).translate(0, 0.5, 0)));
-    /** One of the crowd: a peg with a head and arms. Looks to the road (-k) and a little back towards the runners. fine: seen from near. */
+    // A person is put together once per look and side, and then only moved, coloured and made bigger: eight hundred of them
+    // would take too long. Sides that no camera on the road can see are left out, half of every round body.
+    const SHIRT = 0, FACE = 1, TOP = 2, HAT = 3, INK = 4, LEGS = 5, MOUTH = 6, LOOKS = 8, folk = new Map();
+    const HATS = [...FAN, '#ffffff', '#ff9f5a'], TROUSERS = ['#39406a', '#4a5a94', '#6b4a5a', '#d8c8b0'];
+    function makePerson(k, fine, no) {
+      const look = 0.5 + 0.7 * ((no * 0.37) % 1), fx = -k * Math.cos(look), fz = Math.sin(look), sx = -fz, sz = fx, out = { pos: [], slot: [], light: [], sway: [], idx: [], sx, sz };
+      const EYES = [[-k * 0.95, 0.25, 0.2], [-k * 0.6, 0.2, 0.77], [-k * 0.2, 0.15, 0.97], [-k * 0.6, 0.6, 0.5]];
+      const world = p => [sx * p[0] + fx * p[2], p[1], sz * p[0] + fz * p[2]];
+      const LOW = CROWD + 0.45, up = no % 4 !== 3, dressed = no % 3;                 // 0: hair, 1: a hat, 2: a cap or a bun
+      /** One triangle or square: corners [aside, up, ahead], n: which way each looks. */
+      const face = (ps, ns, slot, sway = LOW, l = 1, keep) => {
+        const w = ns.map(world);
+        if (!keep && !EYES.some(v => w.some(n => n[0] * v[0] + n[1] * v[1] + n[2] * v[2] > 0.05))) return;
+        const first = out.pos.length / 3;
+        ps.forEach((p, i) => { const q = world(p), n = w[i], d = Math.max(0, n[0] * -0.42 + n[1] * 0.72 + n[2] * 0.55); out.pos.push(...q); out.slot.push(slot); out.light.push(l * (0.72 + 0.32 * d + 0.08 * n[1])); out.sway.push(Array.isArray(sway) ? sway[i] : sway); });
+        out.idx.push(first, first + 1, first + 2); if (ps.length > 3) out.idx.push(first + 2, first + 1, first + 3);
+      };
+      /** Rings one over the other: [height, half width, half depth, how far ahead]. slotOf(ring, ahead 1 .. behind -1) */
+      const rings = (list, n, slotOf, tilt = 0.2) => {
+        const at = (r, i) => { const a = (i + 0.5) / n * 6.2832; return [Math.sin(a) * r[1], r[0], Math.cos(a) * r[2] + (r[3] || 0)]; };
+        const nor = (r, i, y) => { const a = (i + 0.5) / n * 6.2832, c = Math.sqrt(1 - y * y); return [Math.sin(a) * c, y, Math.cos(a) * c]; };
+        for (let j = 0; j < list.length - 1; j++) for (let i = 0; i < n; i++) {
+          const p = list[j], q = list[j + 1], y0 = p[4] ?? tilt, y1 = q[4] ?? tilt, a = [at(p, i), at(p, i + 1), at(q, i), at(q, i + 1)], m = [nor(p, i, y0), nor(p, i + 1, y0), nor(q, i, y1), nor(q, i + 1, y1)], slot = slotOf(j, Math.cos((i + 1) / n * 6.2832));
+          if (q[1] < 0.02) face(a.slice(0, 3), m.slice(0, 3), slot); else if (p[1] < 0.02) face([a[0], a[3], a[2]], [m[0], m[3], m[2]], slot); else face(a, m, slot);
+        }
+      };
+      if (fine) {
+        rings([[0, 0.2, 0.18], [0.36, 0.25, 0.2]], 6, () => LEGS, 0);
+        rings([[0.34, 0.3, 0.25, 0, 0], [0.72, 0.31, 0.25, 0, 0.05], [0.98, 0.27, 0.2, 0, 0.6], [1.12, 0.1, 0.1, 0, 0.8]], 6, j => (j === 1 && no % 4 === 1 ? HAT : SHIRT));
+        const C = 1.42, r = 0.31, ball = [[-1, 0], [-0.62, 0.78], [-0.05, 1], [0.42, 0.9], [0.8, 0.6], [1, 0]].map(([y, w]) => [C + y * r, w * r, w * r, 0, y]);
+        rings(ball, 7, (j, ahead) => (j >= 3 || (ahead < 0.2 && j >= 1) ? TOP : FACE));
+        const dot = (x, y, w, h, slot, l) => face([[x, y - h, 0], [x + w, y, 0], [x - w, y, 0], [x, y + h, 0]].map(([u, v]) => [u, v, Math.sqrt(Math.max(0, 0.325 * 0.325 - u * u - (v - C) * (v - C)))]), Array(4).fill([0, 0, 1]), slot, LOW, l, true);
+        for (const e of [-1, 1]) dot(e * 0.105, C + 0.03, 0.035, 0.062, INK, 1);
+        dot(0, C - 0.125, 0.1, 0.045, MOUTH, 1);
+        if (dressed === 1) { rings([[1.55, 0.44, 0.44, 0, 0.7], [1.6, 0.27, 0.27, 0, 0.7], [1.8, 0.22, 0.22, 0, 0.3], [1.83, 0, 0, 0, 1]], 7, () => HAT); }
+        else if (dressed === 2) { if (no % 2) { rings([[1.52, 0.33, 0.33, 0, 0.1], [1.7, 0.25, 0.25, 0, 0.5], [1.79, 0, 0, 0, 1]], 7, () => HAT); face([[-0.2, 1.53, 0.28], [0.2, 1.53, 0.28], [-0.14, 1.53, 0.54], [0.14, 1.53, 0.54]], Array(4).fill([0, 1, 0]), HAT, LOW, 0.9, true); } else rings([[1.68, 0.05, 0.05, 0, -0.5], [1.8, 0.14, 0.14, 0, 0], [1.93, 0, 0, 0, 1]], 5, () => TOP); }
+      } else {
+        rings([[0, 0.24, 0.2, 0, 0], [0.92, 0.29, 0.22, 0, 0.1], [1.12, 0.1, 0.1, 0, 0.8]], 5, () => SHIRT);
+        rings([[1.12, 0.12, 0.12, 0, -0.8], [1.32, 0.29, 0.29, 0, -0.1], [1.57, 0.27, 0.27, 0, 0.5], [1.75, 0, 0, 0, 1]], 6, (j, ahead) => (j === 2 || ahead < -0.2 ? (dressed === 1 ? HAT : TOP) : FACE));
+        for (const e of [-1, 1]) face([[e * 0.1 - 0.045, 1.42, 0.3], [e * 0.1 + 0.045, 1.42, 0.3], [e * 0.1, 1.51, 0.3]], Array(3).fill([0, 0, 1]), INK, LOW, 1, true);
+      }
+      for (const e of [-1, 1]) {                     // arms: up in the air, or down
+        const h = up ? 0.68 + 0.2 * ((no * 0.29 + (e > 0 ? 0.4 : 0)) % 1) : -0.42, o = up ? 0.46 + 0.14 * ((no * 0.43) % 1) : 0.4, A = [e * 0.24, 0.93, 0], B = [e * o, 0.93 + h, 0.12], M = [0, 1, 2].map(i => A[i] + (B[i] - A[i]) * 0.8), t = 0.085, S = [LOW, LOW, 0.85, 0.85];
+        const sq = (p, q, w, d) => [[p[0] - w, p[1], p[2] + d], [p[0] + w, p[1] + (up ? -0.03 : 0), p[2] + d], [q[0] - w * 0.8, q[1], q[2] + d], [q[0] + w * 0.8, q[1], q[2] + d]];
+        face(sq(A, M, t, 0.08), Array(4).fill([0, 0.1, 1]), SHIRT, S, 1, true);
+        if (fine) {                                  // the arm's other side, and a round hand
+          const q = [[A[0] + e * t, A[1], 0.08], [A[0] + e * t, A[1], -0.08], [M[0] + e * t * 0.8, M[1], M[2] + 0.08], [M[0] + e * t * 0.8, M[1], M[2] - 0.08]]; face(q, Array(4).fill([e, 0, 0]), SHIRT, S);
+          const g = 0.1, H = [[-g, 0, 0], [0, -g, 0], [0, 0, g], [g, 0, 0], [0, g, 0]].map(v => [B[0] + v[0], B[1] + v[1], B[2] + v[2]]);
+          for (const [a, b, c] of [[0, 1, 2], [1, 3, 2], [3, 4, 2], [4, 0, 2]]) face([H[a], H[b], H[c]], [[0, 0, 1], [0, 0, 1], [0, 0.3, 1]], FACE, 0.95, 1, true);
+        } else face(sq(M, B, t, 0.08), Array(4).fill([0, 0.2, 1]), FACE, [0.85, 0.85, 0.95, 0.95], 1, true);
+      }
+      out.up = up;
+      return out;
+    }
+    /** One of the crowd. Looks to the road (-k) and a little back towards the runners. fine: seen from near, with a face. */
     function person(w, x, y, z, k, scale, fine) {
-      const ph = range(0, 6.283), low = CROWD + 0.45, uv = [ph, low, ph, low], shirt = pick(SHIRTS), skin = pick(SKIN), face = rgb(skin), hair = rgb(pick(HAIR));
-      const look = range(0.5, 1.2), fx = -k * Math.cos(look), fz = Math.sin(look), sx = -fz, sz = fx, head = HEADS[fine ? 1 : 0];
-      w.add(TRUNKS[fine ? 1 : 0], put(null, x, y, z, scale, scale, scale, rand()), shirt, { uv, shade: 0.35 });
-      const pos = [], paint = [], u = [], idx = [];
-      for (let i = 0; i < head.count; i += 3) {      // hair on top and behind
-        let up = 0, back = 0;
-        for (let j = i; j < i + 3; j++) { up += head.getY(j); back -= head.getX(j) * fx + head.getZ(j) * fz; }
-        const c = up > 0.5 || (back > 0.25 && up > -0.4) ? hair : face;
-        for (let j = i; j < i + 3; j++) { pos.push(x + head.getX(j) * scale, y + (1.2 + head.getY(j)) * scale, z + head.getZ(j) * scale); paint.push(...mixed(c, c, 0, 0.96 + head.getY(j) * 0.5)); u.push(ph, low); idx.push(j); }
+      const no = Math.floor(rand() * LOOKS * 3), key = `${k}${fine}${no}`, ph = range(0, 6.283);
+      let t = folk.get(key); if (!t) folk.set(key, t = makePerson(k, fine, no));
+      const shirt = pick(SHIRTS), colors = [shirt, pick(SKIN), pick(HAIR), pick(HATS.filter(c => c !== shirt)), '#3a2036', pick(TROUSERS), '#9c2f45'].map(rgb), n = t.slot.length, pos = new Array(n * 3), paint = new Array(n * 3), u = new Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        const c = colors[t.slot[i]], l = t.light[i];
+        pos[i * 3] = x + t.pos[i * 3] * scale; pos[i * 3 + 1] = y + t.pos[i * 3 + 1] * scale; pos[i * 3 + 2] = z + t.pos[i * 3 + 2] * scale;
+        paint[i * 3] = c[0] * l; paint[i * 3 + 1] = c[1] * l; paint[i * 3 + 2] = c[2] * l; u[i * 2] = ph; u[i * 2 + 1] = t.sway[i];
       }
-      const up = rand() < 0.72, sleeve = rgb(shirt), hop = CROWD + 0.55;
-      for (const j of [-1, 1]) {                     // arms: up in the air, or down
-        const n = pos.length / 3, high = up ? range(0.62, 0.86) : -0.12, out = up ? range(0.42, 0.62) : 0.52;
-        const p = (o, h, f) => pos.push(x + (sx * j * o + fx * f) * scale, y + h * scale, z + (sz * j * o + fz * f) * scale);
-        p(0.2, 0.72, 0); p(0.13, 0.95, 0); p(out, 0.8 + high, 0.16); p(out - 0.2, 0.84 + high + (up ? 0.04 : 0.2), 0.16);
-        paint.push(...sleeve, ...sleeve, ...face, ...face); u.push(ph, hop, ph, hop, ph, 0.95, ph, 0.95); idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
+      patch(w, pos, paint, t.idx, u);
+      if (t.up && rand() < 0.2) {                    // a little flag in the hand
+        const { sx, sz } = t, c = rgb(pick(FAN)), h = y + 1.6 * scale, X = x + sx * 0.5, Z = z + sz * 0.5;
+        patch(w, [X, h, Z, X, h + 0.75, Z, X + sx * 0.85, h + 0.72, Z + sz * 0.85, X + sx * 0.85, h + 0.25, Z + sz * 0.85], [...c, ...c, ...c, ...c], [0, 1, 2, 0, 2, 3], [ph, 0.95, ph, 0.95, ph, 0.98, ph, 0.98]);
       }
-      if (up && rand() < 0.2) {                      // a little flag in the hand
-        const c = rgb(pick(FAN)), h = y + 1.6 * scale, n = pos.length / 3, X = x + sx * 0.5, Z = z + sz * 0.5;
-        pos.push(X, h, Z, X, h + 0.75, Z, X + sx * 0.85, h + 0.72, Z + sz * 0.85, X + sx * 0.85, h + 0.25, Z + sz * 0.85); paint.push(...c, ...c, ...c, ...c); u.push(ph, 0.95, ph, 0.95, ph, 0.98, ph, 0.98); idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
-      }
-      patch(w, pos, paint, idx, u);
     }
     /** A tall flag: pole into the still mesh, cloth into the moving one. */
     function flag(s, w, x, z, h, color, second, k = Math.sign(x)) {
@@ -437,11 +481,13 @@
     function park(s, from, to, len) {
       const m = kit.scenery(s.geometry(), { loop: len, front: len === ONCE ? BACK : kit.FRONT, span: [from, to], map: leaves });
       m.material.fragmentShader = 'uniform sampler2D map; varying vec2 vUv; varying mediump vec3 vC; varying mediump vec4 vF; void main(){ gl_FragColor = vec4(vC * texture2D(map, vUv).rgb + vF.rgb, 1.0); }';
+      // The first tree's shadow lies towards us: it ends where the park does, and does not hang in the air over the city
+      if (from === span[0]) m.material.vertexShader = m.material.vertexShader.replace('paint(z);', 'if (position.y < 0.6) z = min(z, uAt - uSpan.x); paint(z);');
       meshes.push([m, from]);
       return m;
     }
-    function moving(s, from, to, len) {
-      const m = kit.scenery(s.geometry(), { span: [from, to] });
+    function moving(s, from, to, len, all) {
+      const m = kit.scenery(s.geometry(), { loop: len, front: len === ONCE ? BACK : kit.FRONT, span: [from, to], all });
       m.material.dispose();
       m.material = kit.mat(MOVE, MOVE_COLOR, { uniforms: { uLen: lenOf(len), uFront: lenOf(len === ONCE ? BACK : kit.FRONT), uLine: lenOf(LINE + 33), uSpan: lenOf(new THREE.Vector2(from, to)) }, opts: { side: THREE.DoubleSide } });
       meshes.push([m, from]);
@@ -497,10 +543,10 @@
       const x = 19 + i * 2.4, y = 20 + Math.abs(i - 3) * 0.9, z = -52 - i, ph = i * 0.1, c = rgb('#ffffff'), d = rgb('#ffe3d0'), b = BIRD, f = BIRD + 0.95;
       patch(air, [x, y, z + 0.35, x, y, z - 0.45, x - 1, y + 0.1, z - 0.2, x + 1, y + 0.1, z - 0.2], [...c, ...c, ...d, ...d], [0, 1, 2, 0, 3, 1], [ph, b, ph, b, ph, f, ph, f]);
     }
-    moving(air, span[0], LINE + BEHIND + 200, ONCE);
+    moving(air, span[0], LINE + BEHIND + 200, ONCE, true);      // these go their own way, wherever their row is
 
     // ===== The last stretch and the plaza
-    let winner = null, face = null, paintWords = null;
+    let winner = null, face = null, behind = '#fff6e6', paintWords = null;
     const signs = shape(), words = kit.paint(1024, 512, (ctx, art) => { paintWords = () => paintSigns(ctx, art); paintWords(); });
     function paintSigns(ctx, art) {
       const S = SH.stage3d;
@@ -522,8 +568,9 @@
       ctx.restore();
       if (winner) {
         ctx.fillStyle = winner.color; ctx.beginPath(); ctx.arc(320, 168, 128, 0, 6.3); ctx.fill();
-        ctx.fillStyle = '#fff6e6'; ctx.beginPath(); ctx.arc(320, 168, 114, 0, 6.3); ctx.fill();
+        ctx.save(); ctx.fillStyle = behind; ctx.beginPath(); ctx.arc(320, 168, 114, 0, 6.3); ctx.fill(); ctx.clip();
         if (face) ctx.drawImage(face, 206, 54, 228, 228);
+        ctx.restore();
         ctx.fillStyle = '#0b1530'; ctx.fillRect(0, 298, 640, 86);
         ctx.fillStyle = '#facc15'; let px = 60; do { ctx.font = `700 ${px}px Fredoka, system-ui, sans-serif`; px -= 4; } while (ctx.measureText(winner.name).width > 600 && px > 20);
         ctx.fillText(winner.name, 320, 344);
@@ -539,7 +586,7 @@
     const BANNER = uvOf(0, 0, 1024, 104), SCREEN = uvOf(0, 112, 640, 384);
 
     /** One stand: steps with people, a banner along its foot. m: metre of its near end; k: side; x0: its front. */
-    function stand(s, w, k, m, len, x0, rows, roof, fine) {
+    function stand(s, w, k, m, len, x0, rows, roof, close, near = 2) {
       const RISE = 0.78, DEEP = 1.15, FOOT = 1.35, z0 = -m, z1 = -m - len, X = i => k * (x0 + i * DEEP);
       s.row(z0); w.row(z0); signs.row(z0);
       for (let i = 0; i < rows; i++) {
@@ -559,8 +606,8 @@
         signs.quad(k > 0 ? [[f, 0.1, b], [f, 0.1, a], [f, 1.32, b], [f, 1.32, a]] : [[f, 0.1, a], [f, 0.1, b], [f, 1.32, a], [f, 1.32, b]], '#ffffff', { flat: true, uv: BANNER });
       }
       s.box(0.16, 0.12, len, k * (x0 - 0.03), 1.32, (z0 + z1) / 2, BRAND.yellow, { flat: true });
-      const gap = fine ? 1.36 : 1.5, seats = Math.floor(len / gap);
-      for (let i = 0; i < rows; i++) for (let j = 0; j < seats; j++) if (rand() < 0.93) person(w, X(i + 0.5), FOOT + i * RISE, z0 - 0.7 - j * gap - (i % 2) * 0.5, k, range(1.05, 1.24), fine);
+      const gap = close ? 1.36 : 1.5, seats = Math.floor(len / gap);
+      for (let i = 0; i < rows; i++) for (let j = 0; j < seats; j++) if (rand() < 0.93) person(w, X(i + 0.5), FOOT + i * RISE, z0 - 0.7 - j * gap - (i % 2) * 0.5, k, range(1.05, 1.24), i < near);
       if (roof) {
         const y0 = top + 3.6, bays = Math.round(len / 2.2);
         for (let i = 0; i <= 3; i++) s.cyl(0.13, 0.13, y0 + 0.4, X(rows) + k * 0.2, 0, z0 - len * i / 3, '#f4eaf0', { sides: 5, open: true });
@@ -610,7 +657,7 @@
     }
     for (const k of [-1, 1]) {
       stand(b, bw, k, P + 13, 30, 11.5, 5, null, true);
-      stand(b, bw, k, LINE + 4, 22, 11.5, 4, null);
+      stand(b, bw, k, LINE + 4, 22, 11.5, 4, null, false, 1);
       for (const [x, d, h, r, C] of [[9.8, 50, 6, 4.2, ROSE], [10, 62, 6, 4.2, WHITE], [9.8, 74, 6, 4.2, ROSE], [10, 86, 6, 4.4, WHITE], [10, 99, 6, 4.4, ROSE]]) {
         b.row(-P - d + 5); bigTree(b, k * x, -P - d, h, r, C, { bits: d < 60 ? 6 : 0, n: d < 60 ? 5 : 3, shadow: d > 45 });
       }
@@ -644,7 +691,10 @@
         if (!row) return;
         winner = row;
         const show = img => { face = img || null; paintWords(); words.needsUpdate = true; };
-        if (row.face) SH.stage3d.image(row.face).then(show, () => show()); else show();
+        // The sculpted portrait, as the results have it; the drawn badge only when there is none
+        const S = SH.stage3d, drawn = () => (row.face ? S.image(row.face).then(show, () => show()) : show());
+        const key = row.avatar || (SH.avatarKeys || []).find(k => SH.avatarDataUrl && SH.avatarDataUrl(k) === row.face), meta = key && SH.avatarMeta ? SH.avatarMeta(key) : null;
+        if (meta && meta.disc) S.image(`/characters/portraits/${meta.id}.webp`).then(img => { if (img) { behind = meta.disc; show(img); } else drawn(); }, drawn); else drawn();
       },
     };
   }

@@ -372,18 +372,15 @@
         for (const u of [-0.4, 0, 0.4]) { const f = at(u * w, -0.6, 0); s.beam([f[0], y, f[2]], f, 0.34, '#77709e'); }
         for (const u of [-0.4, 0]) { const f = at(u * w, -0.8, 0), g = at((u + 0.4) * w, 0, 0); s.beam([f[0], y + 0.2, f[2]], [g[0], y + legs - 0.7, g[2]], 0.16, '#77709e'); }
       },
-      /** A crescent moon standing on its edge. */
-      crescent(x, y, z, r, color, glow = 1) {
-        // Two circles, as in the logo: the second one is taken out of the first
-        const N = 14, R2 = r * 0.84, dx = r * 0.47, dy = r * 0.4, D = Math.hypot(dx, dy), dir = Math.atan2(dy, dx);
-        const A = Math.acos((D * D + r * r - R2 * R2) / (2 * D * r)), B = Math.acos((D * D + R2 * R2 - r * r) / (2 * D * R2));
-        const o = i => { const a = dir + A + i / N * (Math.PI * 2 - 2 * A); return [x + Math.cos(a) * r, y + Math.sin(a) * r]; };
-        const inn = i => { const a = dir + Math.PI - B + i / N * 2 * B; return [x + dx + Math.cos(a) * R2, y + dy + Math.sin(a) * R2]; };
-        for (let i = 0; i < N; i++) {
-          const a = o(i), b = o(i + 1), c = inn(i), d = inn(i + 1), f = [...a, z + 0.3], g = [...b, z + 0.3], h = [...c, z + 0.3], j = [...d, z + 0.3];
-          const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-          if (area > 0) s.face(f, g, h, j, color, { glow }); else s.face(g, f, j, h, color, { glow });
-        }
+      /** The logo's fan of four cards as a neon sign: every card in a white frame, held from below like a hand of cards. */
+      cards(x, y, z, k) {
+        [SKY, VIOLET, ROSE, YELLOW].forEach((c, i) => {
+          const a = (1.5 - i) * 0.36, cs = Math.cos(a), sn = Math.sin(a), X = x + (i - 1.5) * 0.9 * k;
+          const flat = (w, lo, hi, dz, col, glow) => { const q = (u, v) => [X + (u * cs - v * sn) * k, y + (u * sn + v * cs) * k, z + (i * 0.3 + dz) * k]; s.face(q(-w, lo), q(w, lo), q(-w, hi), q(w, hi), col, { glow }); };
+          flat(1.95, 0.4, 7.0, 0, '#ffffff', 0.95); flat(1.62, 0.73, 6.67, 0.1, c, 0.95);
+          const p = (u, v) => [X + (u * cs - v * sn) * k, y + (u * sn + v * cs) * k, z + (i * 0.3 + 0.2) * k];     // a white pip
+          s.face(p(0, 2.6), p(0.75, 3.7), p(-0.75, 3.7), p(0, 4.8), '#ffffff', { glow: 1 });
+        });
       },
     };
     return p;
@@ -680,10 +677,10 @@
         s.tube(x, h, z, r + 0.8, 1, '#f6e6ff', { sides: 12 }); s.tube(x, h + 1, z, r * 0.8, 1.6, '#ffd98a', { sides: 12, glow: 0.9 }); s.tube(x, h + 2.6, z, r * 0.86, 2.6, '#9a86dc', { sides: 12, to: 0.7, up: '#cbb8ff' }); s.tube(x, h + 5.2, z, r * 0.6, 2, '#cbb8ff', { sides: 12, to: 0.1, up: '#f4eaff' });
         s.tube(x, h + 7.2, z, 0.3, 4, '#f4eaff', { sides: 5, to: 0.1 });
       },
-      moon(x, z, h, wall) {                             // our own: a crescent on a glowing lantern
+      fan(x, z, h, wall) {                              // our own: the four cards of the logo on a glowing lantern
         const y = tiers(x, z, 16, 15, [[h * 0.45, 1], [h * 0.8, 0.8], [h, 0.6]], wall, 0, { cut: 1.6, piers: true });
         s.box(x, y + 0.3, z, 7.4, 1.1, 7.4, '#ffe08a', { glow: 0.95, cut: 1.6 }); s.box(x, y + 1.4, z, 8.4, 0.7, 8.4, '#efe4ff', { cut: 1.8 });
-        p.crescent(x, y + 6.4, z, 4.3, '#ffe27a'); l.halo(x, y + 6, z - 0.5, 8.5, 8.5, '#5c4418', { sides: 10 });
+        p.cards(x, y + 2.2, z, 1); l.halo(x, y + 6, z - 0.5, 8.5, 8, '#3c2a5c', { sides: 10 });
       },
       clock(x, z, h, wall) {
         const k = Math.sign(x), y = tiers(x, z, 14, 14, [[h * 0.4, 1], [h, 0.7]], wall, 0, { trim: '#ffe6c4' });
@@ -699,8 +696,8 @@
         t.box(x, h * 0.44, z, 7, 3, 5, '#ffffff', { uv: uvOf(ART.glass), cap: false }); s.box(x, h * 0.44 + 3, z, 7, 0.6, 5.8, '#efe4ff'); s.box(x, h * 0.44 - 0.6, z, 7, 0.6, 5.8, '#efe4ff');
       },
     };
-    const FAR_R = [['moon', 27], ['glass', 38], ['deco', 26], ['round', 20], ['clock', 17], ['twins', 34], ['deco', 34], ['glass', 24]];
-    const FAR_L = [['round', 26], ['deco', 32], ['clock', 20], ['glass', 32], ['twins', 28], ['moon', 24], ['glass', 40], ['round', 17]];
+    const FAR_R = [['fan', 27], ['glass', 38], ['deco', 26], ['round', 20], ['clock', 17], ['twins', 34], ['deco', 34], ['glass', 24]];
+    const FAR_L = [['round', 26], ['deco', 32], ['clock', 20], ['glass', 32], ['twins', 28], ['fan', 24], ['glass', 40], ['round', 17]];
     for (let i = 0; i < 8; i++) for (const k of [1, -1]) {
       const zf = -(i + 1) * 33; s.row(zf); t.row(zf); l.row(zf);
       const [kind, h] = (k > 0 ? FAR_R : FAR_L)[i], x = k * (64 + (i % 3) * 7 + (k < 0 ? 5 : 0));
@@ -793,9 +790,28 @@
         for (let i = 0; i < 8; i++) wall.face([a[i][0], DOWN, 0.1], [a[i + 1][0], DOWN, 0.1], [a[i][0], a[i][1], 0.1], [a[i + 1][0], a[i + 1][1], 0.1], '#5a4a86');
       }
     }
-    // The railway goes into the hill
-    wall.box(RAIL_X, RAIL_Y - 2, 0.5, 6.4, 5.7, 1, '#cdbce0', { side: 1, lid: '#f0e2f4' }); wall.face([RAIL_X - 2.4, RAIL_Y - 1, 1.1], [RAIL_X + 2.4, RAIL_Y - 1, 1.1], [RAIL_X - 2.4, -0.7, 1.1], [RAIL_X + 2.4, -0.7, 1.1], '#2c2450', { flat: true });
-    const end = kit.thing(wall.geometry()), rim = make({ all: true, plain: true });
+    // The railway goes into the hill: a gate of stone round a tunnel, darker the deeper it is
+    {
+      const X = RAIL_X, foot = RAIL_Y - 1.9, half = 2.35, spring = -2.9, N = 10, front = 1.1;
+      const arch = (r, up, z) => { const l = [[X - r, foot, z]]; for (let i = 0; i <= N; i++) { const a = Math.PI * (1 - i / N); l.push([X + Math.cos(a) * r, spring + Math.sin(a) * up, z]); } l.push([X + r, foot, z]); return l; };
+      const hole = arch(half, 2.3, front), stone = arch(half + 0.75, 3.05, front);
+      wall.box(X, DOWN, 0.5, 7.4, foot - DOWN, 1.2, '#a08fc0', { side: 1, lid: '#cdbce0' });
+      const L = X - 3.7, R = X + 3.7, T = 1.0;
+      for (let i = 0; i < hole.length - 1; i++) {
+        const a = hole[i], b = hole[i + 1], c = stone[i], d = stone[i + 1], edge = p => [p[0] < X - 0.01 ? L : p[0] > X + 0.01 ? R : X, Math.min(T, p[1]), front], round = i > 0 && i < hole.length - 2;
+        wall.face(a, b, c, d, i % 2 ? '#f0e2f4' : '#dccbe8', { flat: true });
+        if (round) wall.face(c, d, [c[0], T, front], [d[0], T, front], '#b8a6d4', { flat: true, top: '#cdbce0' }); else wall.face(i ? c : [L, foot, front], i ? [R, foot, front] : d, i ? d : [L, spring, front], [i ? R : c[0], spring, front], '#b8a6d4', { flat: true });
+        // Three rings go in, each smaller and darker: the depth is drawn, because behind it the park's lawn begins
+        const inw = (p, k) => [X + (p[0] - X) * k, foot + 0.9 + (p[1] - foot - 0.9) * k, front - 0.02];
+        const tone = ['#7c5f86', '#4c3c72', '#2c2658', '#1c1a44'], ks = [1, 0.8, 0.62, 0.46];
+        for (let j = 0; j < 3; j++) wall.face(inw(a, ks[j + 1]), inw(b, ks[j + 1]), inw(a, ks[j]), inw(b, ks[j]), tone[j + 1], { flat: true, top: tone[j] });
+        wall.face([X, foot + 0.9, front - 0.02], [X, foot + 0.9, front - 0.02], inw(a, 0.46), inw(b, 0.46), '#120f30', { flat: true });
+      }
+      for (const e of [-1, 1]) wall.ball(X + e * half * 0.84, spring + 0.5, front, 0.2, '#ffd27a', { glow: 1 });
+      wall.box(X, T, 0.5, 8, 0.45, 1.5, '#cdbce0', { side: 1, lid: '#f0e2f4' });
+      for (const e of [-1, 1]) { wall.box(X + e * 3.7, foot, 0.6, 1.1, T - foot + 1, 1.4, '#cdbce0', { side: 1, lid: '#f0e2f4' }); wall.ball(X + e * 3.7, T + 1.5, 0.6, 0.5, '#fff0c4', { glow: 1, detail: 1 }); }
+    }
+    const end = kit.thing(wall.geometry(), { order: 2.3 }), rim = make({ all: true, plain: true });
     rim.face([-230, -90, 0], [230, -90, 0], [-230, -6, 0], [230, -6, 0], '#8878b0', { flat: true });
     const edge = kit.thing(rim.geometry(), { material: end.material, order: 2.5 });
     edge.position.z = -149;

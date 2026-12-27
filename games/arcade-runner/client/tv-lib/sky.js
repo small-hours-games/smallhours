@@ -22,12 +22,14 @@
   //   far, near: the skyline's back and front rows    edge: light on roofs and ridges
   //   dark, under, rim: a cloud's body, its underside lit from the horizon, its edge towards the moon or the sun
   //   glow: the colour round the place where the sun comes up; sun: how strong that is
+  //   band: how strong the first warm light over the roofs is, all along the horizon. It makes blue houses stand out before dawn
   const LOOK = [
-    { t: 0.00, far: '#2f2a7c', near: '#15164a', edge: '#6d7ce4', dark: '#24286c', under: '#4d3f9e', rim: '#a9b8ff', glow: '#5a4ab8', sun: 0 },
-    { t: 0.30, far: '#1f3d82', near: '#0d1d50', edge: '#5b98e6', dark: '#1b3070', under: '#2e5fa8', rim: '#a4d0ff', glow: '#3d78c8', sun: 0 },
-    { t: 0.58, far: '#553690', near: '#1f1252', edge: '#b480ec', dark: '#3b2b80', under: '#9452b4', rim: '#cdb0ff', glow: '#c25a9c', sun: 0.35 },
-    { t: 0.80, far: '#a5568e', near: '#54306f', edge: '#ffab8c', dark: '#75489c', under: '#ff8a80', rim: '#ffc0b4', glow: '#ffa262', sun: 0.85 },
-    { t: 1.00, far: '#dc8a82', near: '#955a84', edge: '#ffe39c', dark: '#b983ba', under: '#ffc583', rim: '#fff2d2', glow: '#ffc766', sun: 1 },
+    { t: 0.00, far: '#2f2a7c', near: '#15164a', edge: '#6d7ce4', dark: '#24286c', under: '#4d3f9e', rim: '#a9b8ff', glow: '#5a4ab8', sun: 0, band: 0 },
+    { t: 0.30, far: '#1f3d82', near: '#0d1d50', edge: '#5b98e6', dark: '#1b3070', under: '#2e5fa8', rim: '#a4d0ff', glow: '#3d78c8', sun: 0, band: 0 },
+    { t: 0.58, far: '#33408f', near: '#121a4c', edge: '#a99cf0', dark: '#28307c', under: '#9a62a8', rim: '#c0c0ff', glow: '#d0709a', sun: 0.35, band: 0.5 },
+    { t: 0.74, far: '#5a5aa6', near: '#262a66', edge: '#ffb49a', dark: '#4a4590', under: '#f08a86', rim: '#ffd0c0', glow: '#ff9a70', sun: 0.7, band: 0.85 },
+    { t: 0.80, far: '#a5568e', near: '#54306f', edge: '#ffab8c', dark: '#75489c', under: '#ff8a80', rim: '#ffc0b4', glow: '#ffa262', sun: 0.85, band: 0.3 },
+    { t: 1.00, far: '#dc8a82', near: '#955a84', edge: '#ffe39c', dark: '#b983ba', under: '#ffc583', rim: '#fff2d2', glow: '#ffc766', sun: 1, band: 0 },
   ];
   const COLORS = ['far', 'near', 'edge', 'dark', 'under', 'rim', 'glow'];
 
@@ -37,18 +39,19 @@
       uFar: { value: new V3() }, uNear: { value: new V3() }, uEdge: { value: new V3() }, uDark: { value: new V3() }, uUnder: { value: new V3() }, uRim: { value: new V3() }, uGlow: { value: new V3() },
       uSun: { value: new V4(0, -0.2, 0, 0) },                // where it is (az, h), how strong its glow, how strong its rays
       uMoon: { value: new V4(0.2, 0.2, 1, 1) },              // where it is, how strong, size
-      uStars: { value: 1 }, uShoot: { value: new V4(0, 0, 0, 0) }, uShootT: { value: -1 },
+      uBand: { value: 0 }, uStars: { value: 1 }, uShoot: { value: new V4(0, 0, 0, 0) }, uShootT: { value: -1 },
       uPart: { value: new V4(1, 0, 0, 0) },                  // how much of each district's skyline is there
       uGone: { value: new V4(0, 0, 0, 0) },                  // how far we are through each: it comes nearer and slides apart
     };
-    const looks = LOOK.map(l => { const o = { t: l.t, sun: l.sun }; for (const c of COLORS) o[c] = kit.srgb(l[c]); return o; });
+    const looks = LOOK.map(l => { const o = { t: l.t, sun: l.sun, band: l.band }; for (const c of COLORS) o[c] = kit.srgb(l[c]); return o; });
     const into = COLORS.map(c => own['u' + c[0].toUpperCase() + c.slice(1)].value);
 
     const SKY = `
-      uniform vec3 uHigh, uMid, uGlow; uniform vec4 uSun; uniform float uStars; varying mediump vec3 vC;
+      uniform vec3 uHigh, uMid, uGlow; uniform vec4 uSun; uniform float uStars, uBand; varying mediump vec3 vC;
       vec2 roadEnd(){ return vec2(${(END * END).toFixed(1)} * uBend.x - cameraPosition.x, -cameraPosition.y - ${(END * END).toFixed(1)} * uBend.y) / (${END.toFixed(1)} + cameraPosition.z); }
       vec3 skyAt(vec2 p){
         vec3 c = mix(uFog, uMid, smoothstep(0.012, 0.23, p.y)); c = mix(c, uHigh, smoothstep(0.15, 0.6, p.y));
+        float low = (p.y - 0.10) * 13.0; c = mix(c, vec3(1.0, 0.60, 0.46), uBand * exp(-low * low) * smoothstep(0.0, 0.07, p.y));
         float way = p.y - 0.34 + 0.42 * p.x; c += vec3(0.15, 0.13, 0.27) * uStars * exp(-way * way * 70.0) * smoothstep(0.12, 0.4, p.y) * (0.75 + 0.25 * sin(p.x * 13.0 + p.y * 9.0));   // the Milky Way
         vec2 q = p - uSun.xy; q.x *= 0.72; float d = dot(q, q);
         float g = 0.62 * exp(-d * 26.0) + 0.38 * exp(-d * 5.0);
@@ -395,6 +398,7 @@
       // The moon starts low beside the end of the street and goes up to the right, round the score board.
       const m = Math.min(1, h / 0.72);
       own.uMoon.value.set((10.5 + 21 * ease(0.08, 0.5, m) + 3 * m) * D, (10.5 + 9 * m) * D, 1 - ease(0.66, 0.79, h), 1);
+      own.uBand.value = a.band + (b.band - a.band) * k;
       own.uStars.value = 1 - ease(0.52, 0.78, h);
       let from = -1, to = 0;
       for (let p = 0; p < parts.length; p++) {

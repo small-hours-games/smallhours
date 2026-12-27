@@ -1,18 +1,23 @@
 // Midnight Runner: the Night Market, the first district. An old-town shopping street at midnight: two unbroken rows
 // of narrow houses with real shops in them, stalls, lanterns, people who cheer, cats.
 //
-// Four draw calls: `walls` (houses, no picture), `pics` (everything that comes out of the one atlas: shop windows,
-// signs, windows, paving), `props` (small things; some of them move, by the shader) and `glows` (halos and steam).
+// Five draw calls: `walls` (houses, no picture), `pics` (everything that comes out of the one atlas: shop windows,
+// signs, windows, paving), `props` (small things; some of them move, by the shader), `glows` (halos and steam) and `ride` (the merry-go-round).
 // All warm light on walls and paving is worked out once, per corner, in bake(): it costs the TV nothing.
+//
+// So that it is never the same street twice: 312 m of it with fifteen kinds of shops, and four places there is only one of
+// (a cinema, a square with a church and a fountain, a merry-go-round, a town gate over the road). On every second lap
+// the shops have other names, the awnings other colours and the walls another tint; the shader does that.
 //
 // A place on a house is written as (a, y, o): a = metres along the front from its near end, y = up,
 // o = metres out from the front towards the road. side() turns that into x, y, z for the left or the right row.
 (function () {
   'use strict';
 
-  const LONG = 156, BACK = 18;            // the street repeats after this; it wraps this far behind the runners
+  const LONG = 312, BACK = 18;            // the street repeats after this; it wraps this far behind the runners
   const LAMP_EVERY = 19.5;
-  const AW = 2048, AH = 1024;             // the atlas
+  const AW = 2048, AH = 1856;             // the atlas
+  const OTHER = 192;                      // so many pixels below a shop's name is the name it has on every second lap
   const FONT = 'Fredoka, "Baloo 2", system-ui, sans-serif';
 
   // ---- The atlas -------------------------------------------------------------------------------------------------
@@ -28,20 +33,28 @@
     { id: 'robots', name: 'Fix-a-Bot', board: '#b0602a', ink: '#fff0d0', awning: ['#f0923c', '#fff0d6'], light: [0.9, 1.15, 1.05] },
     { id: 'hats', name: 'Mad for Hats', board: '#5d2a55', ink: '#ffd7f2', awning: ['#c05a9e', '#fff0f8'], light: [1.5, 0.85, 0.75] },
     { id: 'sweets', name: 'Sugar Rush', board: '#a83a66', ink: '#fff4d9', awning: ['#f07fa6', '#fff6ee'], light: [1.6, 0.8, 0.8] },
+    { id: 'toys', name: 'Tin & Tumble', board: '#2456a0', ink: '#ffe27a', awning: ['#f0b429', '#fff3d8'], light: [1.5, 1.05, 0.6] },
+    { id: 'clocks', name: 'Tick & Tock', board: '#4a3524', ink: '#ffe0a0', awning: ['#3d7a5a', '#f2ead0'], light: [1.5, 0.95, 0.45] },
+    { id: 'fish', name: 'The Salty Cod', board: '#17607a', ink: '#d8f6ff', awning: ['#3a8fd0', '#f2fbff'], light: [0.9, 1.15, 1.2] },
+    { id: 'guitars', name: 'Loud & Clear', board: '#33264a', ink: '#ffb070', awning: ['#d0473f', '#3a2a50'], light: [1.5, 0.75, 0.5] },
+    { id: 'cheese', name: 'Say Cheese', board: '#a3661a', ink: '#fff2c0', awning: ['#f4c542', '#fffbe6'], light: [1.6, 1.1, 0.45] },
   ];
+  const ALSO = ['Crumbs at Three', 'Needle & Groove', 'Slurp Street', 'Petal Pushers', 'One More Game', 'Page Turner', 'The Late Leaf', 'Nuts & Bolts', 'Brim & Proper', 'Lolly Lane', 'Wind-Up World', 'Half Past', 'Catch of the Night', 'Six Strings', 'The Big Wheel'];
   const at = (x, y, w, h, pad = 2) => { const r = [(x + pad) / AW, 1 - (y + h - pad) / AH, (x + w - pad) / AW, 1 - (y + pad) / AH]; r.px = [x, y, w, h]; return r; };
   const R = {
-    shop: SHOPS.map((_, i) => at((i % 5) * 408, Math.floor(i / 5) * 200, 408, 200)),
-    board: SHOPS.map((_, i) => at((i % 5) * 408, 400 + Math.floor(i / 5) * 64, 408, 64)),
+    shop: SHOPS.map((_, i) => at((i % 5) * 408, i < 10 ? Math.floor(i / 5) * 200 : 1024, 408, 200)),
+    board: SHOPS.map((_, i) => at((i % 5) * 408, 1224 + Math.floor(i / 5) * 64, 408, 64)),
     paving: at(0, 528, 256, 256, 0),
     window: [...Array(12)].map((_, i) => at(256 + i * 112, 528, 112, 160)),
     goods: [...Array(6)].map((_, i) => at(256 + i * 200, 688, 200, 96)),
     arch: at(1600, 528, 224, 256),
     door: at(1824, 528, 128, 256),
-    sign: SHOPS.map((_, i) => at(i * 160, 784, 160, 160)),
+    sign: SHOPS.map((_, i) => (i < 10 ? at(i * 160, 784, 160, 160) : at((i - 10) * 160, 1608, 160, 160))),
     tall: [...Array(5)].map((_, i) => at(1600 + i * 88, 784, 88, 240)),
     poster: [...Array(8)].map((_, i) => at(i * 64, 944, 64, 80)),
     mural: at(512, 944, 320, 80),
+    marquee: at(0, 400, 640, 128), film: [...Array(4)].map((_, i) => at(640 + i * 96, 400, 96, 128)), rose: at(1024, 400, 128, 128), glass: [0, 1].map(i => at(1152 + i * 64, 400, 64, 128)),
+    cinema: at(800, 1608, 88, 240), foyer: at(888, 1608, 480, 240), portal: at(1368, 1608, 200, 240),
   };
 
   const rr = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
@@ -109,6 +122,41 @@
       for (const y of [64, 108]) for (let x = 20; x < 290; x += 36) { const k = col[Math.floor(r() * 6)]; box(c, '#fff3f6', x, y - 32, 28, 30, 6); box(c, k, x + 2, y - 24, 24, 21, 5); for (let i = 0; i < 5; i++) dot(c, '#fff8ee', x + 6 + r() * 16, y - 20 + r() * 14, 2.4); box(c, '#a83a66', x + 3, y - 37, 22, 6, 2); }
       for (let i = 0; i < 6; i++) { const x = 36 + i * 48; line(c, '#fff8ee', 4, x, 198, x, 158); dot(c, col[i % 5], x, 150, 19); c.strokeStyle = '#fff8ee'; c.lineWidth = 3.5; c.beginPath(); for (let a = 0; a < 11; a += 0.4) c.lineTo(x + Math.cos(a) * a * 1.45, 150 + Math.sin(a) * a * 1.45); c.stroke(); }
     },
+    toys(c, r) {
+      const col = ['#e8505a', '#3aa0e0', '#ffd34d', '#5cb86a', '#a07be0'];
+      for (const y of [62, 100]) for (let x = 20, i = 0; x < 286; x += 44, i++) {
+        const k = col[Math.floor(r() * 5)], q = (i + (y > 70 ? 1 : 0)) % 3;
+        if (q === 0) { dot(c, '#a8683a', x + 14, y - 9, 11, 10); dot(c, '#a8683a', x + 14, y - 24, 9); dot(c, '#a8683a', x + 6, y - 32, 4); dot(c, '#a8683a', x + 22, y - 32, 4); dot(c, '#f0d0a0', x + 14, y - 21, 4); }
+        else if (q === 1) { for (let j = 0; j < 3; j++) box(c, col[(i + j) % 5], x + (j === 2 ? 8 : j * 16), y - (j === 2 ? 31 : 16), 15, 15, 2); } else { dot(c, k, x + 14, y - 14, 14); box(c, '#fff6e6', x, y - 17, 28, 5); }
+      }
+      box(c, '#6b4326', 8, 176, 294, 24); for (let i = 0; i < 4; i++) { const x = 24 + i * 64; box(c, col[i], x, 140, 50, 26, 5); if (!i) { box(c, col[2], x + 6, 120, 20, 22, 3); box(c, '#2a2a4a', x + 36, 122, 8, 20, 2); } else for (let j = 0; j < 3; j++) dot(c, col[(i + j + 1) % 5], x + 11 + j * 14, 136, 8); dot(c, '#2a2a4a', x + 12, 168, 8); dot(c, '#2a2a4a', x + 38, 168, 8); }
+    },
+    clocks(c, r) {
+      const clock = (x, y, s, k) => { dot(c, k, x, y, s); dot(c, '#fff6dc', x, y, s * 0.78); const a = r() * 6, b = r() * 6; line(c, '#3a2430', 2.5, x, y, x + Math.cos(a) * s * 0.42, y + Math.sin(a) * s * 0.42); line(c, '#3a2430', 2, x, y, x + Math.cos(b) * s * 0.62, y + Math.sin(b) * s * 0.62); };
+      const col = ['#8a4a28', '#c89a3a', '#5a3a6a', '#2f6f78', '#b0473f'];
+      for (let i = 0; i < 6; i++) clock(36 + i * 48, 44 + (i % 2) * 8, 17 + (i % 3) * 2, col[i % 5]);
+      for (let i = 0; i < 5; i++) { const x = 40 + i * 56; box(c, col[(i + 2) % 5], x - 17, 78 + (i % 2) * 6, 34, 42, 4); clock(x, 96 + (i % 2) * 6, 13, col[(i + 1) % 5]); }
+      for (let i = 0; i < 3; i++) { const x = 54 + i * 96; box(c, '#6b3a20', x - 20, 122, 40, 78, 5); clock(x, 144, 16, '#c89a3a'); box(c, '#3a1d14', x - 9, 164, 18, 34, 2); line(c, '#ffd36a', 3, x, 166, x + (i - 1) * 4, 184); dot(c, '#ffd36a', x + (i - 1) * 4, 187, 6); }
+    },
+    fish(c, r) {
+      const col = ['#8fc4e0', '#f09a7a', '#b8d0dc', '#7fa8d8'];
+      const one = (x, y, s, k) => { dot(c, k, x, y, 19 * s, 8 * s); c.fillStyle = k; c.beginPath(); c.moveTo(x + 15 * s, y); c.lineTo(x + 28 * s, y - 9 * s); c.lineTo(x + 28 * s, y + 9 * s); c.fill(); dot(c, '#ffffff', x - 11 * s, y - 2 * s, 3 * s); dot(c, '#1a2040', x - 11 * s, y - 2 * s, 1.6 * s); };
+      for (let i = 0; i < 5; i++) { line(c, '#5a6a80', 2, 40 + i * 56, 24, 40 + i * 56, 44); one(36 + i * 56, 52, 1, col[i % 4]); }
+      box(c, '#e6f6ff', 8, 84, 294, 100); for (let i = 0; i < 60; i++) dot(c, i % 2 ? '#ffffff' : '#c4e4f4', 14 + r() * 282, 90 + r() * 88, 7);
+      for (let q = 0; q < 3; q++) for (let i = 0; i < 5; i++) one(36 + i * 56, 102 + q * 30, 1.15, col[(q * 2 + (i > 2 ? 1 : 0)) % 4]);
+      box(c, '#17607a', 8, 182, 294, 18); for (let i = 0; i < 4; i++) dot(c, '#ffe27a', 60 + i * 62, 186, 9, 6);
+    },
+    guitars(c) {
+      const col = ['#e8505a', '#f0a03c', '#3aa0e0', '#fff0dc', '#7a4ac0', '#46b48a'];
+      for (let i = 0; i < 6; i++) { const x = 34 + i * 48, k = col[i]; line(c, '#f0d0a0', 7, x, 34, x, 104); box(c, '#fff0dc', x - 6, 22, 12, 16, 2); dot(c, k, x, 110, 14, 13); dot(c, k, x, 132, 19, 17); dot(c, '#2a1a24', x, 118, 6); box(c, '#2a1a24', x - 7, 134, 14, 4); }
+      box(c, '#241a34', 8, 160, 294, 40); for (let i = 0; i < 4; i++) { box(c, '#3a2c50', 16 + i * 72, 156, 62, 44, 4); dot(c, '#17101f', 47 + i * 72, 180, 15); box(c, '#ffb070', 22 + i * 72, 160, 50, 4); }
+    },
+    cheese(c, r) {
+      for (const y of [62, 100]) for (let x = 18, i = 0; x < 280; x += 52, i++) { if ((i + (y > 70 ? 1 : 0)) % 2) { dot(c, ['#e0982c', '#c8473c', '#f0c050'][i % 3], x + 20, y - 15, 21, 15); dot(c, '#fff0b0', x + 20, y - 18, 14, 8); } else { c.fillStyle = '#ffd45a'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 40, y); c.lineTo(x + 40, y - 27); c.closePath(); c.fill(); for (let j = 0; j < 3; j++) dot(c, '#dc9a28', x + 20 + j * 8, y - 6 - (j % 2) * 8, 3.5); } }
+      box(c, '#7a4a20', 8, 150, 294, 50); box(c, '#f8f0dc', 4, 142, 302, 10, 3);
+      for (let i = 0; i < 4; i++) { const x = 46 + i * 70; box(c, ['#f0b83c', '#fff0c0', '#c8473c', '#f4c95a'][i], x - 27, 116, 54, 26, 9); dot(c, '#fff4cc', x, 118, 25, 7); }
+      person(c, '#4a2a14', 200, 176, 1.05);
+    },
   };
 
   function paintShop(c, shop, i, rand) {
@@ -135,7 +183,7 @@
 
   /** The picture on a shop's sign that sticks out: simple, seen from far, in neon on a dark plate. */
   function paintSign(c, shop, i, art) {
-    const [x, y] = R.sign[i].px, ink = ['#ffd86b', '#ff8fb0', '#ffb04d', '#ff9ec4', '#6fd8ff', '#ffe2a0', '#c8f07a', '#7ff0e4', '#ffa8e6', '#ff9fb8'][i];
+    const [x, y] = R.sign[i].px, ink = ['#ffd86b', '#ff8fb0', '#ffb04d', '#ff9ec4', '#6fd8ff', '#ffe2a0', '#c8f07a', '#7ff0e4', '#ffa8e6', '#ff9fb8', '#ffe27a', '#ffd08a', '#8fe4ff', '#ffa06a', '#ffe06a'][i];
     c.save(); c.translate(x, y);
     box(c, '#141a3a', 0, 0, 160, 160); box(c, shop.board, 5, 5, 150, 150, 26); c.strokeStyle = ink; c.lineWidth = 6; rr(c, 13, 13, 134, 134, 20); c.stroke();
     const w = 8, L = (...p) => line(c, ink, w, ...p), O = (cx, cy, r, ry) => { c.strokeStyle = ink; c.lineWidth = w; c.beginPath(); c.ellipse(cx, cy, r, ry || r, 0, 0, 7); c.stroke(); };
@@ -149,6 +197,11 @@
       case 'tea': L(44, 64, 108, 64, 100, 108, 52, 108, 44, 64); O(116, 80, 13); L(36, 124, 116, 124); L(66, 50, 72, 36); L(86, 50, 92, 36); break;
       case 'robots': c.strokeStyle = ink; c.lineWidth = w; rr(c, 40, 56, 80, 62, 14); c.stroke(); dot(c, '#fff0b8', 64, 84, 9); dot(c, '#fff0b8', 96, 84, 9); L(80, 54, 80, 38); dot(c, '#ff8f7a', 80, 36, 8); L(66, 104, 94, 104); break;
       case 'hats': L(30, 108, 130, 108); L(54, 106, 58, 46, 102, 46, 106, 106); line(c, '#ffe08a', w, 58, 88, 102, 88); break;
+      case 'toys': dot(c, ink, 48, 50, 16); dot(c, ink, 112, 50, 16); dot(c, ink, 80, 84, 42); dot(c, shop.board, 64, 76, 6); dot(c, shop.board, 96, 76, 6); dot(c, '#fff6dc', 80, 100, 17, 13); dot(c, shop.board, 80, 95, 7, 5); break;
+      case 'clocks': O(80, 80, 46); L(80, 80, 80, 48); L(80, 80, 104, 92); dot(c, '#fff0b8', 80, 80, 7); break;
+      case 'fish': dot(c, ink, 72, 80, 42, 25); c.fillStyle = ink; c.beginPath(); c.moveTo(104, 80); c.lineTo(138, 54); c.lineTo(138, 106); c.fill(); dot(c, shop.board, 52, 74, 6); line(c, shop.board, 5, 72, 66, 78, 80, 72, 94); break;
+      case 'guitars': line(c, ink, 10, 116, 40, 78, 86); dot(c, ink, 62, 104, 30, 28); dot(c, ink, 80, 84, 20); dot(c, shop.board, 68, 98, 9); line(c, '#fff0c8', 9, 108, 34, 126, 50); break;
+      case 'cheese': c.fillStyle = ink; c.beginPath(); c.moveTo(30, 108); c.lineTo(130, 108); c.lineTo(130, 52); c.closePath(); c.fill(); for (const [a, b, q] of [[104, 88, 10], [78, 98, 6], [118, 70, 5]]) dot(c, shop.board, a, b, q); break;
       default: O(80, 80, 25); c.fillStyle = ink; for (const k of [-1, 1]) { c.beginPath(); c.moveTo(80 + k * 24, 80); c.lineTo(80 + k * 54, 58); c.lineTo(80 + k * 54, 102); c.fill(); } dot(c, '#fff0c8', 80, 80, 12);
     }
     c.restore();
@@ -156,16 +209,43 @@
 
   const TALL = [['NOODLES', '#ffb04d', '#7a1f2c'], ['ARCADE', '#7fe0ff', '#141c46'], ['HOTEL', '#ffd86b', '#1f3a5e'], ['VINYL', '#ff9ec0', '#35205e'], ['TEA', '#c8f07a', '#24462f']];
 
+  /** What there is only one of: the cinema's boards and doors, the church's glass. */
+  function paintPlaces(c) {
+    const F = ['#38bdf8', '#a78bfa', '#fb7185', '#facc15'];
+    { const [x, y, w, h] = R.marquee.px; box(c, '#fff2cc', x, y, w, h); box(c, '#d8344f', x, y, w, 9); box(c, '#d8344f', x, y + h - 9, w, 9); words(c, 'TONIGHT', x + w / 2, y + 32, 27, 500, '#d8344f'); words(c, 'THE CAT WHO STAYED UP', x + w / 2, y + 76, 52, 600, '#2a1a4a'); }
+    R.film.forEach((r, i) => {
+      const [x, y, w, h] = r.px; box(c, '#ffe08a', x, y, w, h); box(c, ['#1c2a6a', '#a02c5c', '#12606a', '#5a2f9a'][i], x + 5, y + 5, w - 10, h - 10); c.save(); c.beginPath(); c.rect(x + 5, y + 5, w - 10, h - 10); c.clip();
+      if (i === 0) { dot(c, '#ffe9a6', x + 48, y + 52, 32); person(c, '#101638', x + 48, y + 112, 0.8); } else if (i === 1) { dot(c, '#ff8fb0', x + 34, y + 54, 15); dot(c, '#ff8fb0', x + 60, y + 54, 15); c.fillStyle = '#ff8fb0'; c.beginPath(); c.moveTo(x + 20, y + 60); c.lineTo(x + 74, y + 60); c.lineTo(x + 47, y + 92); c.fill(); } else if (i === 2) { box(c, '#e8f0ff', x + 28, y + 34, 40, 34, 8); dot(c, '#12304a', x + 40, y + 50, 5); dot(c, '#12304a', x + 56, y + 50, 5); box(c, '#e8f0ff', x + 34, y + 72, 28, 26, 5); } else { for (let k = 0; k < 4; k++) box(c, F[k], x + 16 + k * 15, y + 36 + k * 7, 26, 38, 4); }
+      box(c, '#fff4d8', x + 16, y + 102, 64, 6); box(c, '#fff4d8', x + 26, y + 111, 44, 4); c.restore();
+    });
+    { const [x, y] = R.rose.px; box(c, '#8d86a8', x, y, 128, 128); dot(c, '#5a5078', x + 64, y + 64, 62); for (let k = 0; k < 12; k++) { const a = k * 0.5236; dot(c, F[k % 4], x + 64 + Math.cos(a) * 42, y + 64 + Math.sin(a) * 42, 12); } for (let k = 0; k < 6; k++) dot(c, F[(k + 2) % 4], x + 64 + Math.cos(k * 1.047) * 20, y + 64 + Math.sin(k * 1.047) * 20, 9); dot(c, '#fff2c0', x + 64, y + 64, 9); }
+    R.glass.forEach((r, i) => { const [x, y] = r.px; box(c, '#8d86a8', x, y, 64, 128); box(c, '#5a5078', x + 7, y + 6, 50, 122, 25); for (let q = 0; q < 6; q++) for (let k = 0; k < 2; k++) box(c, F[(q * 3 + k + i) % 4], x + 13 + k * 20, y + 20 + q * 17, 18, 15, q ? 2 : 8); });
+    { const [x, y, w, h] = R.cinema.px; box(c, '#141a3a', x, y, w, h); box(c, '#a3203c', x + 4, y + 4, w - 8, h - 8, 14); c.strokeStyle = '#ffd86b'; c.lineWidth = 5; rr(c, x + 10, y + 10, w - 20, h - 20, 10); c.stroke(); [...'CINEMA'].forEach((t, i) => words(c, t, x + w / 2, y + 32 + i * 35, 38, 60, '#ffe9b0')); }
+    { // The foyer: warm light, a red carpet, golden doors, a counter with popcorn
+      const [x, y, w, h] = R.foyer.px, g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#fff0b4'); g.addColorStop(0.6, '#f2a850'); g.addColorStop(1, '#b0503a'); c.fillStyle = g; c.fillRect(x, y, w, h);
+      for (let i = 0; i < 9; i++) dot(c, '#fff8d8', x + 28 + i * 53, y + 16, 9);
+      box(c, '#c8263c', x + 150, y + 176, 180, 64); box(c, '#8a1f34', x + 20, y + 130, 96, 86, 5); box(c, '#fff4dc', x + 28, y + 88, 80, 44, 4); for (let i = 0; i < 26; i++) dot(c, i % 2 ? '#ffe27a' : '#fff6d0', x + 34 + (i * 29) % 68, y + 94 + (i * 7) % 22, 6);
+      person(c, '#5a2430', x + 210, y + 196, 1.4); person(c, '#4a2040', x + 258, y + 198, 1.3); person(c, '#5a2430', x + 400, y + 194, 1.35);
+      for (let i = 0; i <= 6; i++) box(c, '#e8b048', x + i * 78.4 - (i ? 5 : 0), y, 9, h); box(c, '#e8b048', x, y + 38, w, 7); for (let i = 0; i < 6; i++) box(c, '#c88a30', x + 64 + i * 78.4 - (i % 2 ? 50 : 0), y + 126, 6, 40, 3);
+    }
+    { // The church door
+      const [x, y, w, h] = R.portal.px; box(c, '#a79fc0', x, y, w, h); for (const [k, col] of [[0, '#8d84aa'], [14, '#c4bcd8'], [28, '#6f6690']]) { dot(c, col, x + 100, y + 100, 94 - k, 94 - k); box(c, col, x + 6 + k, y + 100, 188 - k * 2, 140); }
+      dot(c, '#ffd98a', x + 100, y + 100, 56, 56); box(c, '#7a4428', x + 44, y + 104, 112, 136); for (let i = 0; i < 5; i++) box(c, '#5f3220', x + 46 + i * 28, y + 104, 3, 136); box(c, '#3a2030', x + 98, y + 104, 4, 136); for (const q of [128, 196]) for (const k of [48, 106]) box(c, '#3a3050', x + k, y + q, 46, 6, 2); for (const a of [-0.8, 0, 0.8]) line(c, '#6f6690', 4, x + 100, y + 104, x + 100 + Math.sin(a) * 54, y + 104 - Math.cos(a) * 54);
+    }
+  }
+
   function paintAtlas(c, art, rand) {
     box(c, '#30365c', 0, 0, AW, AH);
     SHOPS.forEach((shop, i) => {
       paintShop(c, shop, i, rand);
       const [x, y] = R.board[i].px;
-      box(c, shop.board, x, y, 408, 64); c.strokeStyle = shop.ink; c.globalAlpha = 0.5; c.lineWidth = 3; c.strokeRect(x + 7, y + 7, 394, 50); c.globalAlpha = 1;
-      words(c, shop.name, x + 204, y + 34, 44, 360, shop.ink);
-      dot(c, shop.ink, x + 26, y + 32, 5); dot(c, shop.ink, x + 382, y + 32, 5);
+      [shop.name, ALSO[i]].forEach((name, j) => {
+        const yy = y + j * OTHER; box(c, shop.board, x, yy, 408, 64); c.strokeStyle = shop.ink; c.globalAlpha = 0.5; c.lineWidth = 3; c.strokeRect(x + 7, yy + 7, 394, 50); c.globalAlpha = 1;
+        words(c, name, x + 204, yy + 34, 44, 330, shop.ink); dot(c, shop.ink, x + 22, yy + 32, 5); dot(c, shop.ink, x + 386, yy + 32, 5);
+      });
       paintSign(c, shop, i, art);
     });
+    paintPlaces(c);
     // Paving, 6 x 6 m: a granite kerb on the left, then slabs in a running bond, a gutter of cobbles by the houses
     {
       const [px, py] = R.paving.px;
@@ -254,14 +334,7 @@
       s.add(g, m4, color, { uv: STILL, ...o });
     };
     /** Several flat four-corner faces as one body, so that its foot is dark and its head light. */
-    const UV4 = [0, 0, 1, 0, 0, 1, 1, 1];
-    const faces = (s, list, color, o) => {
-      const P = new Float32Array(list.length * 12), U = new Float32Array(list.length * 8), I = [];
-      list.forEach((f, i) => { for (let k = 0; k < 4; k++) { P.set(f[k], i * 12 + k * 3); U[i * 8 + k * 2] = UV4[k * 2]; U[i * 8 + k * 2 + 1] = UV4[k * 2 + 1]; } const b = i * 4; I.push(b, b + 1, b + 2, b + 2, b + 1, b + 3); });
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
-      s.add(g, null, color, { uv: STILL, ...o });
-    };
+    const faces = (s, list, color, o) => s.quads(list, color, { uv: STILL, ...o });
     const light = (x, y, z, r, color, power = 1) => lights.push({ x, y, z, r, c: color.map(v => v * power) });
     /** A halo that always looks at the camera's end of the street. */
     const halo = (x, y, z, w, h, color) => faces(glows, [[[x - w, y - h, z], [x + w, y - h, z], [x - w, y + h, z], [x + w, y + h, z]]], color, { flat: true, uv: [0, 0, 0.5, 1] });
@@ -366,11 +439,11 @@
     function awning(T, a0, a1, y, out, colors) {
       const n = Math.round((a1 - a0) / 0.62), w = (a1 - a0) / n, drop = 0.42;
       for (let i = 0; i < n; i++) {
-        const c = colors[i % 2], b0 = a0 + i * w, b1 = b0 + w;
-        T.slope(walls, b0, b1, y - drop, out, y, 0.16, c, { shade: 0.12 });
-        T.slope(walls, b0 + 0.03, b1 - 0.03, y - drop - 0.2, out, y - drop, out, c, { shade: 0.3 });
+        const c = colors[i % 2], b0 = a0 + i * w, b1 = b0 + w, uv = [2, 2, 2, 2];       // 2: red and blue change places on every second lap
+        T.slope(walls, b0, b1, y - drop, out, y, 0.16, c, { shade: 0.12, uv });
+        T.slope(walls, b0 + 0.03, b1 - 0.03, y - drop - 0.2, out, y - drop, out, c, { shade: 0.3, uv });
       }
-      T.tri(walls, [a0, y - drop, 0.16], [a0, y - drop, out], [a0, y, 0.16], colors[0], { shade: 0.2 });
+      T.tri(walls, [a0, y - drop, 0.16], [a0, y - drop, out], [a0, y, 0.16], colors[0], { shade: 0.2, uv: [2, 2, 2, 2] });
     }
 
     /** The sign that sticks out: a plate on an iron arm, looking at whoever comes down the street. */
@@ -384,7 +457,8 @@
       return [x, yy, z];
     }
 
-    const NEON = [['#4a3210', [1.4, 0.95, 0.4]], ['#4a1a30', [1.4, 0.5, 0.9]], ['#4a2a10', [1.5, 0.75, 0.3]], ['#451c34', [1.3, 0.6, 0.9]], ['#103a54', [0.4, 0.9, 1.5]], ['#44351a', [1.3, 1, 0.5]], ['#2c4012', [0.9, 1.3, 0.5]], ['#10423e', [0.5, 1.3, 1.2]], ['#451a40', [1.3, 0.6, 1.2]], ['#481c2c', [1.4, 0.6, 0.8]]];
+    const NAMED = 0.57;                               // pictures that shine this much are names: the shader swaps them on every second lap
+    const NEON = [['#4a3210', [1.4, 0.95, 0.4]], ['#4a1a30', [1.4, 0.5, 0.9]], ['#4a2a10', [1.5, 0.75, 0.3]], ['#451c34', [1.3, 0.6, 0.9]], ['#103a54', [0.4, 0.9, 1.5]], ['#44351a', [1.3, 1, 0.5]], ['#2c4012', [0.9, 1.3, 0.5]], ['#10423e', [0.5, 1.3, 1.2]], ['#451a40', [1.3, 0.6, 1.2]], ['#481c2c', [1.4, 0.6, 0.8]], ['#44380f', [1.3, 1, 0.45]], ['#44300f', [1.4, 0.9, 0.45]], ['#0f3c4c', [0.5, 1.1, 1.4]], ['#4a240f', [1.5, 0.7, 0.4]], ['#443a0c', [1.4, 1.05, 0.35]]];
 
     function shopfront(T, w, shop, i) {
       const s = SHOPS[i], h = 2.86;
@@ -393,7 +467,7 @@
       for (const a of [0.02, w - 0.4]) { T.bx(walls, a, a + 0.38, 0, 3.72, 0, 0.26, s.board, { noTop: true }); T.bx(walls, a - 0.03, a + 0.41, 0, 0.42, 0, 0.32, s.board, { shade: 0.5 }); }
       T.bx(walls, 0, w, h, 3.72, 0, 0.18, s.board, { noTop: true, shade: 0 });
       const nameW = Math.min(w - 0.9, 5.4);
-      T.pic((w - nameW) / 2, (w + nameW) / 2, h + 0.1, h + 0.1 + nameW / 408 * 64 * 0.9, 0.2, R.board[i], { glow: 0.55 });
+      T.pic((w - nameW) / 2, (w + nameW) / 2, h + 0.1, h + 0.1 + nameW / 408 * 64 * 0.9, 0.2, R.board[i], { glow: NAMED });
       T.bx(walls, 0, w, 3.72, 3.9, 0, 0.42, '#cdbfae');                                       // the lip over it
       // Door steps: the door is at the picture's right end
       const right = T.k < 0 ? w - 0.42 - (w - 0.84) * 0.235 : 0.42;
@@ -408,29 +482,159 @@
         { w: 8, n: 2, roof: 'pitch', shop: 0, extra: 'bay' }, { w: 6.4, n: 2, roof: 'step', shop: 1 }, { w: 9, n: 1, roof: 'pitch', shop: 3, extra: 'balcony' }, { w: 7, n: 3, roof: 'flat', shop: 4, extra: 'tall1' },
         { w: 6, n: 1, roof: 'gable', arch: true }, { w: 8.4, n: 2, roof: 'mansard', shop: 5, extra: 'balcony' }, { w: 7, n: 2, roof: 'step', shop: 2, extra: 'tall0' }, { w: 9.2, n: 1, roof: 'pitch', shop: 9, extra: 'timber' },
         { w: 6.6, n: 2, roof: 'gable', shop: 8 }, { w: 8, n: 3, roof: 'flat', shop: 6, extra: 'balcony' }, { w: 7.4, n: 1, roof: 'pitch', shop: 7, extra: 'bay' }, { w: 6, n: 2, roof: 'step', door: true },
-        { w: 8.6, n: 2, roof: 'pitch', shop: 1, extra: 'tall3' }, { w: 7, n: 1, roof: 'gable', shop: 0, extra: 'timber' }, { w: 8.4, n: 2, roof: 'mansard', shop: 3, extra: 'balcony' }, { w: 6.4, n: 2, roof: 'step', shop: 2, extra: 'bay' },
-        { w: 9, n: 1, roof: 'pitch', shop: 5 }, { w: 7, n: 2, roof: 'gable', shop: 9, extra: 'tall2' }, { w: 8, n: 2, roof: 'pitch', shop: 4, extra: 'balcony' }, { w: 6, n: 3, roof: 'flat', shop: 6 },
+        { w: 8.6, n: 2, roof: 'pitch', shop: 11, extra: 'tall3' }, { w: 7, n: 1, roof: 'gable', shop: 10, extra: 'timber' }, { w: 8.4, n: 2, roof: 'mansard', shop: 13, extra: 'balcony' }, { w: 6.4, n: 2, roof: 'step', shop: 2, extra: 'bay' },
+        { w: 9, n: 1, roof: 'pitch', shop: 14 }, { w: 7, n: 2, roof: 'gable', shop: 12, extra: 'tall2' }, { w: 8, n: 2, roof: 'pitch', shop: 4, extra: 'balcony' }, { w: 6, n: 3, roof: 'flat', shop: 6 },
         { w: 6, n: 1, roof: 'gable', shop: 8, extra: 'timber' },
       ],
       1: [
         { w: 7, n: 2, roof: 'step', shop: 2, extra: 'tall0' }, { w: 8.4, n: 1, roof: 'pitch', shop: 5, extra: 'timber' }, { w: 6.4, n: 3, roof: 'flat', shop: 8, extra: 'balcony' }, { w: 8, n: 2, roof: 'mansard', shop: 9, extra: 'bay' },
         { w: 6, n: 2, roof: 'gable', door: true }, { w: 9, n: 1, roof: 'pitch', shop: 7 }, { w: 7, n: 2, roof: 'step', shop: 0, extra: 'balcony' }, { w: 8, n: 2, roof: 'pitch', shop: 4, extra: 'tall1' },
-        { w: 6, n: 1, roof: 'gable', arch: true }, { w: 7.4, n: 3, roof: 'flat', shop: 1, extra: 'balcony' }, { w: 8.6, n: 1, roof: 'pitch', shop: 3, extra: 'bay' }, { w: 6.4, n: 2, roof: 'step', shop: 6, extra: 'tall4' },
-        { w: 8, n: 2, roof: 'mansard', shop: 2, extra: 'balcony' }, { w: 9, n: 1, roof: 'pitch', shop: 8, extra: 'timber' }, { w: 7, n: 2, roof: 'gable', shop: 7, extra: 'bay' }, { w: 6.6, n: 2, roof: 'step', shop: 5 },
-        { w: 8.2, n: 1, roof: 'pitch', shop: 9, extra: 'balcony' }, { w: 7, n: 3, roof: 'flat', shop: 0, extra: 'tall2' }, { w: 8.4, n: 2, roof: 'pitch', shop: 3 }, { w: 6, n: 1, roof: 'gable', shop: 1, extra: 'timber' },
+        { w: 6, n: 1, roof: 'gable', arch: true }, { w: 7.4, n: 3, roof: 'flat', shop: 11, extra: 'balcony' }, { w: 8.6, n: 1, roof: 'pitch', shop: 3, extra: 'bay' }, { w: 6.4, n: 2, roof: 'step', shop: 14, extra: 'tall4' },
+        { w: 8, n: 2, roof: 'mansard', shop: 10, extra: 'balcony' }, { w: 9, n: 1, roof: 'pitch', shop: 8, extra: 'timber' }, { w: 7, n: 2, roof: 'gable', shop: 13, extra: 'bay' }, { w: 6.6, n: 2, roof: 'step', shop: 5 },
+        { w: 8.2, n: 1, roof: 'pitch', shop: 9, extra: 'balcony' }, { w: 7, n: 3, roof: 'flat', shop: 12, extra: 'tall2' }, { w: 8.4, n: 2, roof: 'pitch', shop: 3 }, { w: 6, n: 1, roof: 'gable', shop: 1, extra: 'timber' },
         { w: 7.6, n: 2, roof: 'mansard', shop: 4, extra: 'bay' },
       ],
     };
 
+    // The second half of the street: the houses of the other side in another order and with other shops, so nobody has to
+    // draw forty more. And the four places there is only one of, each at its metre.
+    const PLACES = { '-1': [[56, { land: 'cinema', w: 15 }], [196, { land: 'fair', w: 18 }]], 1: [[122, { land: 'church', w: 25 }]] };
+    const streetOf = k => {
+      const other = PLAN[-k], out = [], places = PLACES[k].slice(), room = LONG - places.reduce((a, p) => a + p[1].w, 0);
+      let sum = 0, at = 0;
+      for (let i = 0; sum < room - 3; i++) {
+        const first = i < PLAN[k].length, h = { ...(first ? PLAN[k][i] : other[(i * 8 + 5) % other.length]) };
+        if (h.shop !== undefined) { if (!first) h.shop = (h.shop * 4 + 6) % 15; while (out.slice(-3).some(o => o.shop === h.shop)) h.shop = (h.shop + 1) % 15; }
+        if (places.length && at >= places[0][0]) { out.push(places[0][1]); at += places.shift()[1].w; }
+        out.push(h); sum += h.w; at += h.w;
+      }
+      return out;
+    };
+    const GATE = -268, zones = [], later = [];         // zones: [side, near, far]: where a place needs the pavement for itself
+    const free = (k, z, len = 1) => Math.abs(z - GATE) > 4.5 + len && !zones.some(o => o[0] === k && z < o[1] + 1 && z - len > o[2] - 1);
+
+    /** A plain house front at the back of a square. */
+    function behind(T, a0, a1, o, H, wall, roof) {
+      T.bx(walls, a0, a1, 0, H, o - 2, o, wall, { noTop: true, shade: 0.2 }); T.bx(walls, a0, a1, 3.5, 3.7, o, o + 0.15, TRIM);
+      tiles(T, a0 - 0.1, a1 + 0.1, H - 0.1, o + 0.4, H + 2.3, o - 2.6, roof, 4); T.bx(walls, a0 - 0.1, a1 + 0.1, H - 0.2, H, o, o + 0.42, TRIM);
+      const n = Math.max(1, Math.floor((a1 - a0) / 2.1));
+      for (let y = 0.9; y < H - 1.8; y += 2.85) for (let i = 0; i < n; i++) windowAt(T, a0 + (i + 0.5) * (a1 - a0) / n, y, o, 1.05, 1.6, TRIM, { lintel: true, plants: y > 2 });
+    }
+    /** The paving goes on to the back of a square, and the far neighbour gets a wall to it. */
+    function square(T, w, deep) {
+      const [a, b, c, d] = R.paving, U0 = a + (c - a) * 0.09, U1 = a + (c - a) * 0.82;
+      for (let q = 0; q < w - 0.1; q += 3) for (let i = 0; i < 2; i++) {
+        const e = Math.min(w, q + 3), o0 = 0.2 - i * deep / 2, o1 = o0 - deep / 2, V = b + (d - b) * (q / 3 % 2) / 2;
+        pics.row(T.z0 - q);
+        faces(pics, [T.k < 0 ? [T.P(q, 0.2, o1), T.P(q, 0.2, o0), T.P(e, 0.2, o1), T.P(e, 0.2, o0)] : [T.P(q, 0.2, o0), T.P(q, 0.2, o1), T.P(e, 0.2, o0), T.P(e, 0.2, o1)]], '#c4c6de', { flat: true, uv: [U0, V + 0.001, U1, V + (d - b) * (e - q) / 6 - 0.001] });
+      }
+      rowsAt(T, w - 0.4); T.bx(walls, w - 0.3, w, 0, 9, -deep - 1, -5.5, '#8b7f9a', { noTop: true });
+    }
+    const rowsAt = (T, a) => { const z = T.z0 - a; walls.row(z); pics.row(z); props.row(z); glows.row(z); };
+    let ride = null;
+    const LAND = {
+      /** The cinema: a red front in steps, lamps round the board over the doors, tonight's film. */
+      cinema(T, w) {
+        const red = '#c23a55', navy = '#3a3f86', gold = '#f0c060', m = w / 2, H = 10.6;
+        T.bx(walls, 0, w, 0, H, -6, 0, red, { noTop: true, shade: 0.15 });
+        for (const [i, a] of [0.5, 1.3, 2.1].entries()) for (const e of [a, w - a - 0.45]) T.bx(walls, e, e + 0.45, 4.2, H + 0.6 + i * 1.3, 0, 0.35, i % 2 ? gold : navy, { noTop: true, shade: 0.1 });
+        T.bx(walls, 2.6, w - 2.6, H, H + 1.9, -3, 0.2, red, { shade: 0 }); T.bx(walls, 4.2, w - 4.2, H + 1.9, H + 3.6, -3, 0.2, navy, { shade: 0 });
+        for (const [y, a] of [[H + 1.9, 2.5], [H + 3.6, 4.1], [H, 0]]) T.bx(walls, a, w - a, y - 0.1, y + 0.16, -3, 0.45, gold);
+        T.pic(m - 1.4, m + 1.4, H + 0.35, H + 3.15, 0.24, R.sign[4], { glow: 0.9 });
+        T.pic(2.9, w - 2.9, 0.22, 3.7, 0.08, R.foyer, { glow: 0.9 });
+        T.bx(walls, 0, 2.6, 0, 3.9, 0, 0.2, navy, { noTop: true }); T.bx(walls, w - 2.6, w, 0, 3.9, 0, 0.2, navy, { noTop: true });
+        for (const [a, i] of [[0.5, 0], [w - 2.1, 1]]) { T.pic(a, a + 1.6, 0.9, 3.05, 0.26, R.film[i], { glow: 0.8 }); T.bx(walls, a - 0.12, a + 1.72, 0.74, 0.9, 0.2, 0.36, gold); T.bx(walls, a - 0.12, a + 1.72, 3.05, 3.2, 0.2, 0.36, gold); }
+        for (let i = 0; i < 4; i++) { const a = m - 3.4 + i * 1.75; T.pic(a, a + 1.55, 6.6, 9.1, 0.06, R.film[(i + 2) % 4], { glow: 0.75 }); }
+        // The canopy: tonight's film to the road and to us, lamps along its edges
+        const o1 = 2.7, a0 = 2.2, a1 = w - 2.2, y0 = 3.95, y1 = 5.95;
+        T.bx(walls, a0, a1, y0, y1, 0, o1, '#a3203c', { shade: 0 }); T.pic(a0 + 0.2, a1 - 0.2, y0 + 0.12, y1 - 0.12, o1 + 0.04, R.marquee, { glow: 0.95 }); T.toUs(a0 - 0.04, 0.35, o1 - 0.1, y0 + 0.12, y1 - 0.12, R.film[3], { glow: 0.9 });
+        for (let i = 0; i <= 14; i++) for (const y of [y0, y1]) { const p = T.P(a0 + (a1 - a0) * i / 14, y, o1 + 0.05); bulb(...p, 0.12, '#ffd36a', '#fff6d0'); }
+        for (let i = 0; i < 4; i++) for (const y of [y0, y1]) bulb(...T.P(a0 - 0.05, y, 0.3 + i * 0.72), 0.12, '#ffd36a', '#fff6d0');
+        const s = sign(T, 0.2, 6.3, 5.4, true, R.cinema, '#4a1420'); light(s[0], s[1], s[2] + 0.8, 7, [1.6, 0.6, 0.5], 1);
+        for (const a of [3, m, w - 3]) { const p = T.P(a, 2.6, 2.4); light(p[0], 2.6, p[2], 7, [1.6, 1.05, 0.5], 1.15); }
+        for (const [c, e, y] of [['#e0b050', 0, 0.225], ['#c8263c', 0.14, 0.235]]) faces(walls, [T.k < 0 ? [T.P(m - 1.3 + e, y, 0.1), T.P(m - 1.3 + e, y, 4.6 - e), T.P(m + 1.3 - e, y, 0.1), T.P(m + 1.3 - e, y, 4.6 - e)] : [T.P(m - 1.3 + e, y, 4.6 - e), T.P(m - 1.3 + e, y, 0.1), T.P(m + 1.3 - e, y, 4.6 - e), T.P(m + 1.3 - e, y, 0.1)]], c, { flat: true }); halo(...T.P(m, 4.6, 3.2), 2.6, 2, '#3c2410');
+      },
+      /** A square with the old church and a fountain. */
+      church(T, w) {
+        const deep = 9, o = -deep, stone = '#dcb89a', light1 = '#f6e2cc', slate = '#5b6aa0';
+        square(T, w, deep);
+        rowsAt(T, 0.5); behind(T, 0, 7, o, 8.6, '#e8b070', ROOF[0]);
+        // The tower, with a clock and a green spire
+        rowsAt(T, 7);
+        T.bx(walls, 7, 11.6, 0, 17, o - 3, o + 1.4, stone, { noTop: true, shade: 0.25 });
+        for (const y of [5.4, 11.2, 16.8]) T.bx(walls, 6.85, 11.75, y, y + 0.35, o - 3, o + 1.6, light1);
+        for (const a of [7, 11.1]) T.bx(walls, a - 0.12, a + 0.62, 0, 16.8, o + 1.3, o + 1.7, light1, { noTop: true, shade: 0.3 });
+        T.pic(8.4, 10.2, 6.6, 10.2, o + 1.46, R.glass[0], { glow: 0.85 }); T.toUs(6.95, o - 1.4, o + 0.4, 6.6, 10.2, R.glass[1], { glow: 0.85 });
+        { const c = T.P(9.3, 14.1, o + 1.5), n = T.P(6.9, 14.1, o - 0.7), t = -T.k * Math.PI / 2; for (const [p, turn, out] of [[c, t, [-T.k, 0]], [n, 0, [0, 1]]]) { const q = d => [p[0] + out[0] * d, p[1], p[2] + out[1] * d]; put(walls, DISC(18), ...q(0.04), 1.65, 1.65, 1, '#54487c', { flat: true, turn }); put(walls, DISC(18), ...q(0.08), 1.4, 1.4, 1, '#ffe7a8', { glow: 0.9, turn }); for (const [r, l, wd] of [[0, 1.15, 0.13], [-1.9, 0.8, 0.17]]) put(walls, CYL(4), ...q(0.14), wd, l, 0.03, '#3a2a50', { flat: true, turn, roll: r }); } }
+        { const p = T.P(9.3, 17.1, o - 0.8); put(walls, CYL(4, 0.5), ...p, 3.3, 2.2, 3.3, '#4f9a8c', { turn: Math.PI / 4, top: '#8fd0b8' }); put(walls, CYL(4, 0.02), p[0], p[1] + 2.2, p[2], 1.65, 6.4, 1.65, '#4f9a8c', { turn: Math.PI / 4, top: '#a8e4cc' }); put(props, OCT(), p[0], p[1] + 9, p[2], 0.35, 0.5, 0.35, '#ffe27a', { glow: 1 }); }
+        // The nave: a high gable with the round window over the door
+        rowsAt(T, 12);
+        const a0 = 11.6, a1 = 21.6, m = (a0 + a1) / 2, H = 8.8, top = 14.4;
+        T.bx(walls, a0, a1, 0, H, o - 2, o, stone, { noTop: true, shade: 0.25 }); T.tri(walls, [a0, H, o], [a1, H, o], [m, top, o], stone, { shade: 0 });
+        for (const e of [0, 1]) { const a = e ? a1 : a0, q = (a - m) * 0.09; faces(walls, [[T.P(a + q, H - 0.4, o + 0.5), T.P(m, top - 0.1, o + 0.5), T.P(a + q, H + 0.25, o + 0.5), T.P(m, top + 0.6, o + 0.5)]], light1, { shade: 0, both: true }); if (!e) faces(walls, [T.k < 0 ? [T.P(a + q, H - 0.2, o - 6), T.P(a + q, H - 0.2, o + 0.5), T.P(m, top + 0.5, o - 6), T.P(m, top + 0.5, o + 0.5)] : [T.P(a + q, H - 0.2, o + 0.5), T.P(a + q, H - 0.2, o - 6), T.P(m, top + 0.5, o + 0.5), T.P(m, top + 0.5, o - 6)]], slate, { shade: 0.1 }); }
+        for (const a of [a0 + 0.1, a0 + 2.7, a1 - 3.3, a1 - 0.7]) { T.bx(walls, a, a + 0.6, 0, H - 1.4, o, o + 0.7, light1, { noTop: true, shade: 0.35 }); T.slope(walls, a, a + 0.6, H - 1.4, o + 0.7, H - 0.5, o, slate); }
+        T.pic(m - 1.75, m + 1.75, 0.3, 4.5, o + 0.08, R.portal, { glow: 0.75 }); T.pic(m - 1.7, m + 1.7, 6.2, 9.6, o + 0.08, R.rose, { glow: 0.9 });
+        for (const a of [a0 + 1.65, a1 - 1.65]) T.pic(a - 0.7, a + 0.7, 2.2, 5.6, o + 0.08, R.glass[a < m ? 0 : 1], { glow: 0.85 });
+        for (let i = 0; i < 3; i++) T.bx(walls, m - 2.6 + i * 0.25, m + 2.6 - i * 0.25, i * 0.17 + 0.1, i * 0.17 + 0.3, o, o + 1.7 - i * 0.45, '#a79fc0');
+        { const p = T.P(m, 2.4, o + 1.6), q = T.P(m, 8, o + 2); light(p[0], p[1], p[2], 6.5, [1.5, 0.95, 0.45], 1.1); light(q[0], q[1], q[2], 7, [1.2, 0.8, 1.2], 0.7); }
+        rowsAt(T, 21.6); behind(T, 21.6, w, o, 7.6, '#7f9ac8', ROOF[4]);
+        // The fountain
+        rowsAt(T, 8.5);
+        const f = T.P(11.5, 0.2, -2.4), water = '#7fe0f4', drop = (dx, y, dz, r, ph) => put(props, OCT(), f[0] + dx, y, f[2] + dz, r, r * 1.6, r, '#d8fbff', { glow: 0.9, uv: [ph, 0, ph, 0] });
+        shadow(f[0], f[2], 3.6, 3.6);
+        for (const [r, y, h] of [[2.9, 0.2, 0.62], [1.35, 1.5, 0.4], [0.7, 2.6, 0.3]]) { put(props, CYL(12, 1.06), f[0], y, f[2], r, h, r, '#d8cfe4', { shade: 0.4 }); put(props, DISC(12), f[0], y + h - 0.06, f[2], r * 1.02, r * 1.02, 1, water, { glow: 0.62, tilt: -Math.PI / 2 }); put(props, RING(12), f[0], y + h, f[2], r * 1.1, r * 1.1, 1, '#fff4ea', { flat: true, tilt: -Math.PI / 2 }); }
+        put(props, CYL(8, 0.7), f[0], 0.6, f[2], 0.42, 2.2, 0.42, '#c4bcd8'); put(props, CYL(6, 0.3), f[0], 2.8, f[2], 0.16, 1, 0.16, '#e8fbff', { glow: 0.8 });
+        for (let i = 0; i < 16; i++) { const a = i * 0.785 + (i > 7 ? 0.4 : 0), r = i > 7 ? 1.75 : 0.95; drop(Math.cos(a) * r, i > 7 ? 1.25 : 2.35, Math.sin(a) * r, 0.1, 0.1 + (i * 0.31) % 0.85); }
+        for (const [a, oo] of [[4, -2], [12, -5.5], [18.5, -2.5], [9, 1]]) { const p = T.P(a, 0, oo); light(p[0], 2.8, p[2], 9, [1.5, 0.95, 0.45], 1); }      // the lamps of the square
+        light(f[0], 1.2, f[2] + 1, 6, [0.6, 1.2, 1.5], 0.9); halo(f[0], 2, f[2] + 1.4, 2.6, 2.1, '#12323e');
+        for (const [a, oo] of [[3.5, -5.6], [20.5, -4.6]]) { const p = T.P(a, 0, oo); shadow(p[0], p[2], 0.9, 0.9); rowsAt(T, a); tree(p[0], p[2]); }
+        for (const [i, a, oo] of [[31, 6.6, -1.6], [33, 7.4, -2.6], [36, 15.9, -1.2], [38, 17, -3]]) { const p = T.P(a, 0, oo); rowsAt(T, a); shadow(p[0], p[2], 0.5, 0.42); person(p[0], p[2], -T.k * 0.75, i, i % 2 === 0); }
+      },
+      /** A merry-go-round. What turns is a mesh of its own. */
+      fair(T, w) {
+        const deep = 9;
+        square(T, w, deep);
+        rowsAt(T, 0.5); behind(T, 0, 6.2, -deep, 9.2, '#6fb0a8', ROOF[1]); rowsAt(T, 6.2); behind(T, 6.2, 12, -deep, 7.4, '#f0a46a', ROOF[2]); rowsAt(T, 12); behind(T, 12, w, -deep, 10, '#c88ab8', ROOF[3]);
+        rowsAt(T, 8.6);
+        const c = T.P(8.6, 0.2, -3.4), z = c[2], N = 16, R1 = 4.1, F = kit.FAN, cream = '#fff4e2', gold = '#ffd36a';
+        shadow(c[0], z, 4.9, 4.9);
+        put(props, CYL(N), c[0], 0.2, z, 4.3, 0.4, 4.3, '#d8475f', { shade: 0.3 }); put(props, DISC(N), c[0], 0.61, z, 4.3, 4.3, 1, '#f0cfa0', { flat: true, tilt: -Math.PI / 2 });
+        const r = kit.shape(), on = (a, q, y) => [c[0] + Math.sin(a) * q, y, z + Math.cos(a) * q];
+        r.row(z);
+        for (let i = 0; i < N; i++) {
+          const a = i / N * 6.2832, b = (i + 1) / N * 6.2832, col = i % 2 ? cream : F[(i / 2) % 4];
+          faces(r, [[on(a, R1 + 0.5, 4.3), on(b, R1 + 0.5, 4.3), on(a, 0.4, 6.4), on(b, 0.4, 6.4)]], col, { shade: 0.25 });
+          faces(r, [[on(a, R1 + 0.5, 3.65), on(b, R1 + 0.5, 3.65), on(a, R1 + 0.55, 4.3), on(b, R1 + 0.55, 4.3)]], i % 2 ? F[(i >> 1) % 4] : cream, { shade: 0.1 });
+          faces(r, [[on(b, R1 + 0.4, 3.8), on(a, R1 + 0.4, 3.8), on(b, 1, 4), on(a, 1, 4)]], '#ffc878', { glow: 0.55 });
+          faces(r, [[on(a, 1.15, 0.6), on(b, 1.15, 0.6), on(a, 1.15, 4), on(b, 1.15, 4)]], i % 2 ? '#ffe6a8' : '#ffb86a', { glow: 0.75 });
+          put(r, OCT(), ...on(a, R1 + 0.6, 3.65), 0.13, 0.16, 0.13, gold, { glow: 1, top: '#fff6d0' });
+        }
+        put(r, OCT(), c[0], 6.75, z, 0.4, 0.6, 0.4, gold, { glow: 1 });
+        for (let i = 0; i < 8; i++) {                 // the horses, nose first
+          const a = i / 8 * 6.2832, q = i % 2 ? 3.3 : 2.5, p = on(a, q, 1.55 + (i % 3) * 0.28), col = ['#ffffff', '#ffb0c4', '#a8dcff', '#ffe08a'][i % 4], cs = Math.cos(a), sn = Math.sin(a);
+          const b = (g, along, y, side, sx, sy, sz, k, o = {}) => put(r, g, p[0] + cs * along + sn * side, p[1] + y, p[2] - sn * along + cs * side, sx, sy, sz, k, { turn: a, ...o });
+          put(r, CYL(5), p[0], 0.6, p[2], 0.05, 3.3, 0.05, gold);
+          b(SPH(7, 5), 0, 0, 0, 0.62, 0.3, 0.26, col); b(CYL(5, 0.7), 0.42, 0.1, 0, 0.17, 0.62, 0.14, col, { roll: -0.45 }); b(SPH(6, 4), 0.82, 0.68, 0, 0.29, 0.15, 0.13, col, { roll: -0.4 }); b(SPH(6, 4), 0.52, 0.52, 0, 0.11, 0.36, 0.08, F[(i + 1) % 4], { roll: -0.45 });
+          b(SPH(6, 4), 0, 0.24, 0, 0.24, 0.12, 0.28, F[(i + 2) % 4]); b(CYL(4, 0.3), -0.6, -0.35, 0, 0.09, 0.5, 0.09, F[(i + 1) % 4], { roll: -0.5 });
+          for (const [e, t] of [[0.42, -0.6], [0.3, 0.3], [-0.36, 0.5], [-0.46, -0.3]]) b(CYL(4, 1.5), e + t * 0.5, -0.62, 0, 0.06, 0.55, 0.06, col, { roll: t });
+        }
+        for (const a of [2.5, 15]) { const p = T.P(a, 0, -4.5); light(p[0], 2.8, p[2], 8, [1.5, 0.95, 0.5], 1); }
+        ride = { shape: r, x: c[0], z };
+        light(c[0], 2.6, z + 2, 9, [1.6, 1.0, 0.55], 1.2); light(c[0] + 4, 2, z, 6, [1.6, 1.0, 0.55], 0.9); halo(c[0], 3.6, z + 5, 3.4, 2.4, '#33200e');
+        for (const [i, a, oo] of [[41, 2.6, -0.6], [43, 3.6, -1.5], [44, 13.6, -0.7], [46, 14.5, -1.6]]) { const p = T.P(a, 0, oo); rowsAt(T, a); shadow(p[0], p[2], 0.5, 0.42); person(p[0], p[2], -T.k * 0.75, i, true); }
+      },
+    };
+
     const G = 3.9, FLOOR = 2.75, tops = { '-1': [], 1: [] };
     for (const k of [-1, 1]) {
-      const plan = PLAN[k], sum = plan.reduce((a, h) => a + h.w, 0), fit = LONG / sum;
-      let z = 0, before = 0, last = -1;
+      const plan = streetOf(k), sum = plan.reduce((a, h) => a + h.w, 0), fit = LONG / sum;
+      let z = 0, before = 9, last = -1;
       plan.forEach((h, no) => {
         const w = h.w * fit, X = X0 + [0, 0.35, 0.12, 0.5, 0.2][no % 5], T = side(k, z, X), H = G + h.n * FLOOR;
         let c; do c = Math.floor(rand() * WALL.length); while (c === last); last = c;
         const wall = WALL[c], roof = ROOF[(no * 5 + (k > 0 ? 2 : 0)) % ROOF.length], jetty = h.extra === 'timber' ? 0.34 : 0;
         walls.row(z); pics.row(z); props.row(z); glows.row(z);
+        if (h.land) { const T0 = side(k, z, X0); later.push(() => { rowsAt(T0, 0); LAND[h.land](T0, w); }); zones.push([k, z, z - w]); tops[k].push({ z, w, H: 0, top: 0, X: X0, land: h.land }); before = 0; z -= w; return; }
         const lap = { uv: [1, 1, 1, 1] };           // these walls change their colour a little every time the street repeats
         T.bx(walls, 0, w, 0, G, -6, 0, '#8b7f9a', { noTop: true, ...lap });
         for (let f = 0; f < h.n; f++) T.bx(walls, 0, w, G + f * FLOOR, G + (f + 1) * FLOOR, -6, jetty, wall, { noTop: true, shade: 0.16, ...lap });
@@ -512,6 +716,7 @@
           for (let i = 0; i < 4; i++) { const [x, , zz] = T.P(0.8 + i * (w - 1.6) / 3, 0, -0.9); put(props, ICO(), x, top + 0.25, zz, 0.62, 0.6 + rand() * 0.4, 0.62, pick(LEAF), { top: '#8fd07a', turn: i }); }
           const [x, , zz] = T.P(w * 0.5, 0, -3); put(walls, CYL(9), x, top, zz, 1, 1.5, 1, '#8a5a44'); put(walls, CYL(9, 0.02), x, top + 1.5, zz, 1.15, 0.7, 1.15, '#5b5f92');
         }
+        if (!before && no) { T.toUs(-0.05, -5.7, -0.5, 4.3, 5.6, R.mural, { glow: 0.6 }); T.toUs(-0.05, -2.2, -0.8, 1, 2.75, R.film[no % 4], { glow: 0.7 }); }
         if (H - before > 2.2 && no) {
           const y = Math.max(before + 0.3, H - 2.2), i = litWindow();
           T.toUs(-0.04, -2.6, -1.5, y, y + 1.5, R.window[i], winLight(i)); if (before < H - 2.6) T.toUs(-0.04, -4.6, -3.5, y, y + 1.5, R.window[(i + 5) % 12], winLight((i + 5) % 12));
@@ -564,11 +769,11 @@
       light(x + k * 0.5, 4.2, z, 7.4, [1.5, 0.95, 0.42], 1.05); light(x + k * 1.2, 1.2, z, 4.6, [1.5, 0.95, 0.42], 0.55);
       const zz = z - LAMP_EVERY;                    // along the pavement, and from every lamp over to the houses
       string([x, 5.35, z], [x, 5.35, zz], 0.85, 11, (a, b, c, j) => bulb(a, b - 0.1, c, 0.08, ['#ffcf6a', '#ffcf6a', '#ff9a5a'][j % 3], '#fff4cc'), 6);
-      string([x, 5.35, z], [k * (X0 - 0.1), 6.3, z - 6], 0.35, 4, (a, b, c, j) => lantern(a, b, c, 0.27, PAPER[(i + j) % 3], i + j), 4);
+      if (!zones.some(o => o[0] === k && z - 6 < o[1] && z - 6 > o[2])) string([x, 5.35, z], [k * (X0 - 0.1), 6.3, z - 6], 0.35, 4, (a, b, c, j) => lantern(a, b, c, 0.27, PAPER[(i + j) % 3], i + j), 4);
       for (const b of [-4.9, -9.8, -14.7]) { props.row(z + b); put(props, CYL(6, 0.85), k * (EDGE + 0.55), 0.2, z + b, 0.12, 0.72, 0.12, '#47527e'); put(props, CYL(7, 0.3), k * (EDGE + 0.55), 0.92, z + b, 0.15, 0.1, 0.15, '#a3abd0'); }
     }
     // Lanterns from roof to roof, all of them more than 9.5 m over the road
-    [-14, -53, -92, -131].forEach((z, i) => string([-X0, 12.6, z], [X0, 12.6, z - 2], 1.5, 9, (a, b, c, j) => lantern(a, b, c, 0.44, PAPER[(i + j) % 5], i * 3 + j), 8));
+    for (let i = 0, z = -14; i < 8; i++, z = -14 - i * 39) string([-X0, 12.6, z], [X0, 12.6, z - 2], 1.5, 9, (a, b, c, j) => lantern(a, b, c, 0.44, i % 2 ? PAPER[(i + j) % 5] : PAPER[(i + (j >> 1)) % 5], i * 3 + j), 8);
 
     // ---- Stalls
     const CLOTH = [['#e8604c', '#fff1dc'], ['#3f9fb0', '#f4f7ea'], ['#f0a83c', '#fff3d8'], ['#8f6fd0', '#f1eaff'], ['#4fa870', '#f6ffe8'], ['#d85a86', '#fff0f4']];
@@ -643,18 +848,22 @@
     /** A plain dark patch on the paving, so that nothing floats. */
     const shadow = (x, z, w, d) => put(props, DISC(9), x, 0.225, z, w, d, 1, '#4b4d70', { flat: true, tilt: -Math.PI / 2 });
     const SPOT = X0 - 2.6;
-    [[-1, -9, 0], [-1, -36, 2], [-1, -62, 1], [-1, -95, 5], [-1, -127, 3], [1, -21, 5], [1, -49, 0], [1, -78, 4], [1, -108, 2], [1, -141, 1]].forEach(([k, z, kind], i) => { props.row(z); shadow(k * (X0 - 2.75), z - 1.7, 1.35, 2.2); stall(k, z, i, kind); });
-    [[-1, -17], [-1, -19], [-1, -47], [-1, -48.6], [-1, -73], [-1, -106], [-1, -107.7], [-1, -139], [-1, -150], [1, -4], [1, -5.8], [1, -31], [1, -32.5], [1, -60], [1, -61.8], [1, -90], [1, -120], [1, -121.7], [1, -133]].forEach(([k, z], i) => { props.row(z); shadow(k * (EDGE + 2.0 + (i % 3) * 0.45), z, 0.5, 0.42); person(k * (EDGE + 2.0 + (i % 3) * 0.45), z, -k * 0.75, i, true); });
-    [[-1, -26, '#e8604c'], [-1, -84, '#4a9fd0'], [1, -41, '#f0b83c'], [1, -99, '#58b088'], [1, -128, '#d85a86']].forEach(([k, z, c]) => { props.row(z); shadow(k * (EDGE + 2.6), z, 0.35, 1); bike(k * (EDGE + 2.6), z, k, c); });
-    [[-1, -29], [-1, -56], [-1, -116], [1, -14], [1, -71], [1, -114]].forEach(([k, z], i) => { props.row(z); shadow(k * (SPOT + 0.4), z - 0.4, 0.75, 1.1); crates(k * (SPOT + 0.4), z, i); });
-    [[-1, -52], [-1, -79], [-1, -121], [-1, -145], [1, -10], [1, -37], [1, -66], [1, -86], [1, -137]].forEach(([k, z]) => { props.row(z); shadow(k * (EDGE + 2.9), z, 0.75, 0.75); tree(k * (EDGE + 2.9), z); });
-    [[-1, -29.4, 1.24, '#f2e8dc'], [1, -71.4, 1.24, '#e89a4a'], [-1, -88, 0.2, '#3a3450'], [1, -26, 0.2, '#8f94b0']].forEach(([k, z, y, c]) => { props.row(z); if (y < 1) shadow(k * (SPOT + 0.4), z, 0.32, 0.3); cat(k * (SPOT + 0.4), y, z, -k * 0.6, c); });
+    for (const f of later) f();
+    /** The same things again on the other side of the second half, a little further on; none in front of the one-off places. */
+    const both = (list, len) => list.concat(list.map(([k, z, ...o]) => [-k, z - LONG / 2 - 4, ...o])).filter(([k, z]) => z > -LONG + 2 && free(k, z, len));
+    both([[-1, -9, 0], [-1, -36, 2], [-1, -62, 1], [-1, -95, 5], [-1, -127, 3], [1, -21, 5], [1, -49, 0], [1, -78, 4], [1, -108, 2], [1, -141, 1]], 4.5).forEach(([k, z, kind], i) => { props.row(z); shadow(k * (X0 - 2.75), z - 1.7, 1.35, 2.2); stall(k, z, i, kind); });
+    both([[-1, -17], [-1, -19], [-1, -47], [-1, -48.6], [-1, -73], [-1, -106], [-1, -107.7], [-1, -139], [-1, -150], [1, -4], [1, -5.8], [1, -31], [1, -32.5], [1, -60], [1, -61.8], [1, -90], [1, -120], [1, -121.7], [1, -133]], 1).forEach(([k, z], i) => { props.row(z); shadow(k * (EDGE + 2.0 + (i % 3) * 0.45), z, 0.5, 0.42); person(k * (EDGE + 2.0 + (i % 3) * 0.45), z, -k * 0.75, i, true); });
+    both([[-1, -26, '#e8604c'], [-1, -84, '#4a9fd0'], [1, -41, '#f0b83c'], [1, -99, '#58b088'], [1, -128, '#d85a86']], 1.5).forEach(([k, z, c]) => { props.row(z); shadow(k * (EDGE + 2.6), z, 0.35, 1); bike(k * (EDGE + 2.6), z, k, c); });
+    both([[-1, -29], [-1, -56], [-1, -116], [1, -14], [1, -71], [1, -114]], 2).forEach(([k, z], i) => { props.row(z); shadow(k * (SPOT + 0.4), z - 0.4, 0.75, 1.1); crates(k * (SPOT + 0.4), z, i); });
+    both([[-1, -52], [-1, -79], [-1, -121], [-1, -145], [1, -10], [1, -37], [1, -66], [1, -86], [1, -137]], 1).forEach(([k, z]) => { props.row(z); shadow(k * (EDGE + 2.9), z, 0.75, 0.75); tree(k * (EDGE + 2.9), z); });
+    both([[-1, -29.4, 1.24, '#f2e8dc'], [1, -71.4, 1.24, '#e89a4a'], [-1, -88, 0.2, '#3a3450'], [1, -26, 0.2, '#8f94b0']], 1).forEach(([k, z, y, c]) => { props.row(z); if (y < 1) shadow(k * (SPOT + 0.4), z, 0.32, 0.3); cat(k * (SPOT + 0.4), y, z, -k * 0.6, c); });
     // Two more sit on the roofs against the sky
-    for (const [k, i] of [[-1, 2], [1, 5], [-1, 10]]) { const h = tops[k][i]; props.row(h.z); cat(k * (h.X + 3), h.top + 0.02, h.z - h.w * 0.35, 0.3, '#4a4468'); }
+    const houses = { '-1': tops[-1].filter(h => !h.land), 1: tops[1].filter(h => !h.land) };
+    for (const [k, i] of [[-1, 2], [1, 5], [-1, 10], [1, 26], [-1, 29]]) { const h = houses[k][i]; props.row(h.z); cat(k * (h.X + 3), h.top + 0.02, h.z - h.w * 0.35, 0.3, '#4a4468'); }
 
     // Laundry between the houses' upper windows
-    for (const [k, i] of [[-1, 4], [1, 1], [1, 13], [-1, 13]]) {
-      const h = tops[k][i], x = k * (h.X - 0.9), y = 6.55;
+    for (const [k, i] of [[-1, 4], [1, 1], [1, 13], [-1, 13], [1, 24], [-1, 32]]) {
+      const h = houses[k][i], x = k * (h.X - 0.9), y = 6.55;
       string([x, y, h.z - 0.4], [x, y, h.z - h.w + 0.4], 0.12, 5, (a, b, c, j) => {
         const l = [1.0, 0.7, 1.15, 0.8, 0.95][j], d = 0.46, col = ['#fff4e4', '#ff9f8a', '#8fd0e8', '#ffd98a', '#d0b8ff'][(j + i) % 5];
         faces(props, [k < 0 ? [[a, b - l, c + d], [a, b - l, c - d], [a, b, c + d], [a, b, c - d]] : [[a, b - l, c - d], [a, b - l, c + d], [a, b, c - d], [a, b, c + d]]], col, { both: true, shade: 0.1, uv: [-1 - j * 0.2, 2, -1 - j * 0.2, 0] });
@@ -662,7 +871,7 @@
     }
 
     // Behind the rows: a clock tower and a few high gables, so the town goes on
-    for (const [k, z, w, h, c, r] of [[-1, -44, 6, 17, '#7f74a8', '#5b5f92'], [1, -88, 7, 15.5, '#a87a8c', '#8f3f4a'], [-1, -112, 8, 14.5, '#8a86b8', '#6b4a7c'], [1, -30, 7, 14.5, '#7a8ab8', '#45678a'], [1, -146, 6, 18, '#9a7fa8', '#45678a']]) {
+    for (const [k, z, w, h, c, r] of [[-1, -44, 6, 17, '#7f74a8', '#5b5f92'], [1, -88, 7, 15.5, '#a87a8c', '#8f3f4a'], [-1, -112, 8, 14.5, '#8a86b8', '#6b4a7c'], [1, -30, 7, 14.5, '#7a8ab8', '#45678a'], [1, -158, 6, 18, '#9a7fa8', '#45678a'], [-1, -182, 7, 15, '#7a8ab8', '#8f3f4a'], [1, -196, 7, 14.8, '#8a86b8', '#5b5f92'], [1, -238, 6, 17.5, '#a87a8c', '#6b4a7c'], [-1, -236, 7, 15, '#7f74a8', '#45678a'], [-1, -290, 6, 17, '#9a7fa8', '#8f3f4a'], [1, -298, 7, 14.5, '#7a8ab8', '#5b5f92']]) {
       const T = side(k, z, X0 + 8.5); walls.row(z); pics.row(z);
       T.bx(walls, 0, w, 4, h, -w, 0, c, { noTop: true, shade: 0.2 });
       T.bx(walls, -0.2, w + 0.2, h, h + 0.4, -w, 0.3, TRIM);
@@ -670,6 +879,29 @@
       if (h > 16) { const f = T.P(0, h - 2.4, -w / 2); put(walls, DISC(20), f[0], f[1], f[2] + 0.06, 1.55, 1.55, 1, '#ffe7a8', { glow: 0.85 }); put(walls, DISC(20), f[0], f[1], f[2] + 0.04, 1.85, 1.85, 1, '#54487c', { flat: true });
         faces(walls, [[[f[0] - 0.09, f[1], f[2] + 0.1], [f[0] + 0.09, f[1], f[2] + 0.1], [f[0] - 0.06, f[1] + 1.3, f[2] + 0.1], [f[0] + 0.06, f[1] + 1.3, f[2] + 0.1]], [[f[0] - 0.12, f[1], f[2] + 0.11], [f[0] + 0.12, f[1], f[2] + 0.11], [f[0] - 0.03, f[1] + 0.95, f[2] + 0.11], [f[0] + 0.12, f[1] + 0.92, f[2] + 0.11]]], '#3a2a50', { flat: true });
       } else for (const o of [-2.2, -4.4]) T.toUs(-0.05, o - 0.6, o + 0.6, h - 2.6, h - 0.9, R.window[(o < -3 ? 1 : 5)], winLight(1));
+    }
+
+    // The old town gate: two round towers in the rows, and a room with lit windows over the road. Its lowest edge is 9.7 m up.
+    {
+      const z = GATE, stone = '#a89cc4', pale = '#dccfe4', D2 = 1.5, foot = x => 9.7 - 2.2 * Math.max(0, (Math.abs(x) - 6) / (X0 - 6)) ** 2, top = 13.4, N = 12;
+      walls.row(z - 2); pics.row(z - 2); props.row(z - 2); glows.row(z - 2);
+      for (const k of [-1, 1]) {
+        const x = k * (X0 + 0.9);
+        put(walls, CYL(12, 0.94), x, 0, z, 2.3, 14.6, 2.3, stone, { shade: 0.25 }); for (const y of [3.7, 9, 14.4]) put(walls, CYL(12), x, y, z, 2.42, 0.4, 2.42, pale, { shade: 0 });
+        put(walls, CYL(12, 0.03), x, 14.8, z, 2.9, 5.2, 2.9, '#8f3f4a', { top: '#d8705c', shade: 0.2 }); put(props, OCT(), x, 20.2, z, 0.28, 0.45, 0.28, '#ffe27a', { glow: 1 });
+        for (const y of [5.2, 10.8]) faces(pics, [[[x - 0.55, y, z + 2.4], [x + 0.55, y, z + 2.4], [x - 0.55, y + 1.7, z + 2.4], [x + 0.55, y + 1.7, z + 2.4]]], '#ffffff', { flat: true, uv: R.window[y > 9 ? 6 : 1], glow: 0.8 });
+        const lx = k * (X0 - 1.7); lantern(lx, 7.2, z + 2.2, 0.42, PAPER[1], k + 2); light(lx, 5.5, z + 2.6, 7, [1.6, 1, 0.5], 1); halo(lx, 6.8, z + 2.8, 1.8, 1.7, '#5a3a14');
+      }
+      const w = X0 - 0.6, at = i => (i / N * 2 - 1) * w;
+      for (let i = 0; i < N; i++) {
+        const a = at(i), b = at(i + 1);
+        faces(walls, [[[a, foot(a), z + D2], [b, foot(b), z + D2], [a, top, z + D2], [b, top, z + D2]]], i % 2 ? '#b8a0c8' : '#b09ac2', { shade: 0.1 });
+        faces(walls, [[[a, foot(a) - 0.02, z + D2 + 0.14], [b, foot(b) - 0.02, z + D2 + 0.14], [a, foot(a) + 0.42, z + D2 + 0.14], [b, foot(b) + 0.42, z + D2 + 0.14]]], pale, { shade: 0 });
+        faces(walls, [[[a, foot(a), z - D2], [b, foot(b), z - D2], [a, foot(a), z + D2], [b, foot(b), z + D2]]], '#6a5c8c', { flat: true });
+        for (let q = 0; q < 2; q++) faces(walls, [[[a, top + q * 0.8 - 0.1, z + D2 + 0.4 - q * 0.95], [b, top + q * 0.8 - 0.1, z + D2 + 0.4 - q * 0.95], [a, top + 0.7 + q * 0.8, z + D2 - 0.55 - q * 0.95], [b, top + 0.7 + q * 0.8, z + D2 - 0.55 - q * 0.95]]], (i + q) % 2 ? '#a24a4c' : '#8f3f4a', { shade: 0.1 });
+      }
+      faces(walls, [[[-w, top - 0.3, z + D2 + 0.3], [w, top - 0.3, z + D2 + 0.3], [-w, top - 0.08, z + D2 + 0.3], [w, top - 0.08, z + D2 + 0.3]]], pale, { shade: 0 });
+      for (let i = 0; i < 6; i++) { const x = (i - 2.5) * 3.1; faces(pics, [[[x - 0.62, 11, z + D2 + 0.05], [x + 0.62, 11, z + D2 + 0.05], [x - 0.62, 12.8, z + D2 + 0.05], [x + 0.62, 12.8, z + D2 + 0.05]]], '#ffffff', { flat: true, uv: R.window[[0, 4, 6, 2, 1, 3][i]], glow: 0.8 }); }
     }
 
     /** Leaves out every triangle that shows its back wherever the street has moved it to: nearly half of all round bodies. */
@@ -688,8 +920,8 @@
     }
 
     // ---- Light. Once, for every corner that is not a lamp itself: what the shops, lamps, stalls and signs throw on it.
-    function bake(g, strength) {
-      unseen(g);
+    function bake(g, strength, turns) {
+      if (!turns) unseen(g);
       g.computeVertexNormals();
       const P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.tint.array, L = g.attributes.glow.array, cell = 6, n = Math.ceil(LONG / cell) + 3, grid = [...Array(n)].map(() => []);
       for (const l of lights) for (const shift of [-LONG, 0, LONG]) {     // the street joins up with itself
@@ -728,8 +960,9 @@
 
     // uv on the walls is not a picture: 1 means "painted wall", which is a little redder, bluer or paler on each lap.
     change(kit.scenery(bake(walls.geometry(), 1), strip), [['paint(z);', `paint(z); float lap = mod(floor((${BACK}.0 - row - uAt) / ${LONG}.0), 3.0);
-      vC *= mix(vec3(1.0), lap < 0.5 ? vec3(1.0) : lap < 1.5 ? vec3(1.12, 0.9, 0.84) : vec3(0.84, 1.0, 1.1), uv.x);`]]);
-    kit.scenery(bake(pics.geometry(), 1), { ...strip, map: atlas });
+      if (uv.x > 1.5) { if (mod(floor((${BACK}.0 - row - uAt) / ${LONG}.0), 2.0) > 0.5) vC = vC.bgr; } else vC *= mix(vec3(1.0), lap < 0.5 ? vec3(1.0) : lap < 1.5 ? vec3(1.12, 0.9, 0.84) : vec3(0.84, 1.0, 1.1), uv.x);`]]);
+    // Drawn before the plain walls: shop windows and signs stand in front of them, and what is covered is not painted.
+    change(kit.scenery(bake(pics.geometry(), 1), { ...strip, map: atlas, order: 1.9 }), [['vUv = uv;', `vUv = uv; if (abs(glow - ${NAMED}) < 0.004 && mod(floor((${BACK}.0 - row - uAt) / ${LONG}.0), 2.0) > 0.5) vUv.y -= ${(OTHER / AH).toFixed(6)};`]]);
     // uv on the small things says how they move. x > 0: hops, x its rhythm; x < 0: hangs and swings. y: how much this corner swings.
     change(kit.scenery(bake(props.geometry(), 0.85), strip), [[at0, 'bend(vec3(position.xy + sway(), z))'], ['void main(){', `vec2 sway(){ if (uv.x == 0.0) return vec2(0.0);
       if (uv.x < 0.0) return vec2(sin(uTime * 1.5 + uv.x * 9.0) * 0.07 * uv.y, 0.0);
@@ -737,6 +970,10 @@
       void main(){`]]);
     // glow on the halos is the phase of a puff of steam: it rises, grows thin and starts again.
     change(kit.glows(glows.geometry(), { ...strip, map: soft }), [[at0, 'bend(vec3(position.x + puff * 0.25, position.y + puff * 1.9, z))'], ['void main(){', 'void main(){ float puff = glow > 0.0 ? fract(uTime * 0.45 + glow) : 0.0;'], ['vC = tint * uLamp * (1.0 - haze(z));', 'vC = tint * uLamp * (1.0 - haze(z)) * (glow > 0.0 ? 4.0 * puff * (1.0 - puff) * (1.0 - puff) * 1.4 : 1.0);']]);
+    // The merry-go-round turns round its own middle
+    change(kit.scenery(bake(ride.shape.geometry(), 0.7, true), strip), [['void main(){', 'void main(){ float turn = uTime * 0.5, cs = cos(turn), sn = sin(turn);'],
+      ['z += position.z - row;', `vec2 d = position.xz - vec2(${ride.x.toFixed(3)}, ${ride.z.toFixed(3)}); d = vec2(d.x * cs - d.y * sn, d.x * sn + d.y * cs); z += d.y;`],
+      ['vec3(position.xy, z)', `vec3(d.x + ${ride.x.toFixed(3)}, position.y, z)`]]);
     for (const key in cache) cache[key].dispose();
     if (window.SH_RUNNER_MARKET_INFO) window.SH_RUNNER_MARKET_INFO(tally);     // triangles: halos, walls, pictures, props
     return {};

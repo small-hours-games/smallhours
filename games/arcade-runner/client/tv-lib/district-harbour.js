@@ -585,7 +585,7 @@
       ctx.globalCompositeOperation = 'lighter';                    // red: broad swells, green: thin crests
       for (let i = 0; i < 46; i++) wave(r() * 256, r() * 256, 26 + r() * 40, 6 + r() * 9, 'rgb(90,0,0)');
       for (let i = 0; i < 60; i++) wave(r() * 256, r() * 256, 8 + r() * 20, 2 + r() * 3, 'rgb(0,200,0)');
-    });
+    }, true);
     ripples.wrapS = ripples.wrapT = THREE.RepeatWrapping;
     const xs = [4, 11, 18, 28, 44, 70, 110, 190], W = [], WR = [], WI = [], LOOP = 192;
     for (let r = 0; r < LOOP; r += 12) for (const k of [-1, 1]) for (let i = 0; i < 7; i++) {
