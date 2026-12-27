@@ -152,7 +152,7 @@ function live() {
   });
   SH.game('runner').render({ type: 'GAME_STATE', game: 'runner', phase: 'playing', players, scores: {}, lengthM: n('length', 1500), ...(q.get('from') && { progress: { distance: n('from'), seq: 1 } }) });
   const race = window.SH_RUNNER_RACE;
-  let last = 0, built = 0;
+  let last = 0, built = 0; const stops = [];   // the longest stops while it loads
   const step = now => {
     requestAnimationFrame(step);
     const s = window.__runner && window.__runner.sim;
@@ -166,6 +166,7 @@ function live() {
       }
       if (last) notes.push(now - last, r0.phase === 'run' ? r0.distance : r0.phase === 'finale' || r0.phase === 'over' ? 1e6 : -1);
     }
+    if (!s && last && now - last > 100) stops.push(Math.round(now - last));
     last = now;
   };
   requestAnimationFrame(step);
@@ -177,6 +178,6 @@ function live() {
       p.n += 1; p.ms += notes[i]; p.worst = Math.max(p.worst, notes[i]);
       if (notes[i] > 21) p.late += 1;
     }
-    return { size: c.width + 'x' + c.height, builtMs: Math.round(built), took, phase: window.__runner.sim.race.phase, podium: window.__runner.sim.podium, parts: [...parts].map(([k, p]) => `${k}: ${(1000 * p.n / p.ms).toFixed(1)} fps, late ${p.late}/${p.n}, worst ${Math.round(p.worst)} ms`) };
+    return { size: c.width + 'x' + c.height, builtMs: Math.round(built), stops: stops.join(' '), took, phase: window.__runner.sim.race.phase, podium: window.__runner.sim.podium, parts: [...parts].map(([k, p]) => `${k}: ${(1000 * p.n / p.ms).toFixed(1)} fps, late ${p.late}/${p.n}, worst ${Math.round(p.worst)} ms`) };
   };
 }
