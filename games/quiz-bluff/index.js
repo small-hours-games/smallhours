@@ -17,6 +17,7 @@ export default function defineGame() {
     blurb: '2–12 players • Make up a lie, then spot the truth!',
     tagline: 'fool your friends with a lie',
     about: 'Invent a false answer to an odd fact, then find the true one among everyone’s lies.',
+    aboutSv: 'Hitta på ett falskt svar om ett udda faktum och hitta sedan det sanna bland allas lögner.',
     music: true,
     roundCountdown: false,
   };

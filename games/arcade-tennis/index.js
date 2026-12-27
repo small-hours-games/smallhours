@@ -15,6 +15,7 @@ export default function defineGame() {
     blurb: '1v1 • Your phone is the racket. Split screen: rally, lob and smash!',
     tagline: 'your phone is the racket',
     about: 'Swing your phone to serve, lob and smash, against a friend or the computer.',
+    aboutSv: 'Svinga mobilen för att serva, lobba och smasha, mot en vän eller datorn.',
     soloBlurb: 'Solo vs AI • Your phone is the racket!',
     music: true,
     roundCountdown: false,

@@ -24,6 +24,9 @@
   <script src="/js/games.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
   <link rel="stylesheet" href="/css/light-lobby.css">
+  <link rel="alternate" hreflang="en" href="https://smallhours.se/">
+  <link rel="alternate" hreflang="sv" href="https://smallhours.se/sv">
+  <!-- home-texts -->
   <style>
     /* Late-night landing: navy ground, one colour per game, yellow room-code accent. */
     .night {
@@ -70,6 +73,8 @@
       .create-cta { background: transparent; border: 1.5px solid var(--line-strong); color: #fff; }
       .create-cta:hover { background: var(--panel); }
     }
+    /* No room for it beside the language link; the footer shows the version too. */
+    @media (max-width: 639px) { #headerVersion { display: none; } }
     .scan-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(5,11,28,.96); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
     .scan-overlay.open { display: flex; }
     .scan-box { position: relative; width: min(84vw, 380px); aspect-ratio: 1; border-radius: 24px; overflow: hidden; background: #000; border: 3px solid var(--sun); }
@@ -95,7 +100,7 @@
             <span class="font-display font-bold text-2xl">Small<span style="color:#facc15">hours</span></span>
             <span id="headerVersion" class="hidden text-[10px] font-semibold tracking-wide text-[#a9b6d3] bg-white/10 border border-white/15 rounded-full px-2 py-0.5 whitespace-nowrap"></span>
           </span>
-          <span class="text-[11px] font-semibold text-[#a9b6d3] mt-0.5">Good games. Better together.</span>
+          <span class="text-[11px] font-semibold text-[#a9b6d3] mt-0.5 whitespace-nowrap">Good games. Better together.</span>
         </span>
       </a>
       <nav class="hidden md:flex gap-7 text-sm font-semibold" aria-label="Main">
@@ -104,9 +109,12 @@
         <a href="#features" class="text-[#dce3f2] hover:text-white">What’s new</a>
         <a href="#gatherings" class="text-[#dce3f2] hover:text-white">For your group</a>
       </nav>
+      <div class="flex items-center gap-2">
+      <a href="/sv" hreflang="sv" lang="sv" aria-label="På svenska" class="text-sm font-bold text-[#dce3f2] hover:text-white min-w-[44px] min-h-[44px] inline-flex items-center justify-center"><span data-language>SV</span></a>
       <a href="/tv" id="tvBtn" class="btn-ghost flex text-xs sm:text-sm font-semibold px-3 sm:px-4 min-h-[44px] rounded-full transition items-center gap-2">
         <i class="fa-solid fa-tv"></i> <span class="hidden sm:inline">TV screen</span><span class="sm:hidden">TV</span>
       </a>
+      </div>
     </div>
   </header>
 
@@ -142,7 +150,7 @@
                 </label>
                 <div class="flex gap-2.5">
                   <input id="room-code-input" type="text" placeholder="Room code" autocomplete="off" spellcheck="false" autocapitalize="characters" enterkeyhint="go" class="night-input w-full min-w-0 uppercase font-display text-xl tracking-[0.25em] text-center px-4 min-h-[50px] rounded-xl font-semibold" />
-                  <button type="submit" class="btn-sky px-6 min-h-[50px] font-bold rounded-xl active:scale-95 transition">
+                  <button type="submit" class="btn-sky px-5 shrink-0 whitespace-nowrap min-h-[50px] font-bold rounded-xl active:scale-95 transition">
                     Join
                   </button>
                 </div>
@@ -471,6 +479,12 @@
   <script>
     let joinCode = null;
 
+    // What this script says, in the page's language: /sv brings its own texts (src/home/swedish.js).
+    function t(text, values = {}) {
+      const texts = window.SH_HOME_TEXTS || {};
+      return (Object.hasOwn(texts, text) ? texts[text] : text).replace(/\{(\w+)\}/g, (_, key) => values[key]);
+    }
+
     function showScreen(id) {
       document.querySelectorAll('.screen-view').forEach(s => s.classList.toggle('active', s.id === id));
       const input = document.querySelector('#' + id + ' .nickname-input');
@@ -504,8 +518,8 @@
 
     function validName(inputId, errorId) {
       const name = document.getElementById(inputId).value.trim();
-      if (!name) { showError(errorId, 'Enter a nickname'); return null; }
-      if (name.length > 20) { showError(errorId, 'Nickname can be at most 20 characters'); return null; }
+      if (!name) { showError(errorId, t('Enter a nickname')); return null; }
+      if (name.length > 20) { showError(errorId, t('Nickname can be at most 20 characters')); return null; }
       showError(errorId, '');
       return name;
     }
@@ -520,10 +534,11 @@
       const pct = [50, 30, 15].map(p => Math.round(p / 95 * winners * 10) / 10);
       const kr = p => Math.floor(pot * p / 100);
       document.getElementById('potTerms').innerHTML =
-        'With 6 players at ' + stake + ' kr the pot is <b class="text-white">' + pot + ' kr</b>: ' +
-        '1st gets <b class="text-[#facc15]">' + kr(pct[0]) + ' kr</b>, 2nd ' + kr(pct[1]) + ' kr, 3rd ' + kr(pct[2]) + ' kr' +
-        (potTerms.bankPct > 0 ? ', and Smallhours gets ' + potTerms.bankPct + ' % (' + Math.ceil(pot * potTerms.bankPct / 100) + ' kr), which you pay after the game.' : '.') +
-        ' At least ' + potTerms.minPlayers + ' players must pay in.';
+        t('With 6 players at {stake} kr the pot is {pot}: 1st gets {first}, 2nd {second} kr, 3rd {third} kr', {
+          stake, pot: '<b class="text-white">' + pot + ' kr</b>', first: '<b class="text-[#facc15]">' + kr(pct[0]) + ' kr</b>', second: kr(pct[1]), third: kr(pct[2]),
+        }) +
+        (potTerms.bankPct > 0 ? t(', and Smallhours gets {pct} % ({share} kr), which you pay after the game.', { pct: potTerms.bankPct, share: Math.ceil(pot * potTerms.bankPct / 100) }) : '.') +
+        t(' At least {players} players must pay in.', { players: potTerms.minPlayers });
     }
     function openPotCreate() {
       showScreen('screen-pot-create');
@@ -539,7 +554,7 @@
       const btn = document.getElementById('potCreateBtn');
       showError('potCreateError', '');
       btn.disabled = true;
-      btn.textContent = 'Creating…';
+      btn.textContent = t('Creating…');
       try {
         const payee = document.getElementById('pot-payee').value.trim();
         const res = await fetch('/api/pots', {
@@ -548,7 +563,7 @@
           body: JSON.stringify({ gameType: document.getElementById('pot-game').value, stake: document.getElementById('pot-stake').value, payee }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || 'Could not create the pot room');
+        if (!res.ok) throw new Error(t(data.error || 'Could not create the pot room'));
         try {
           localStorage.setItem('sh_pot_payee', payee);
           localStorage.setItem('sh_pot_host_' + data.code, data.hostKey);
@@ -558,7 +573,7 @@
         document.getElementById('potReadyTv').href = data.hostUrl;
         document.getElementById('potReadyManage').href = manageUrl;
         document.getElementById('potReadyCopy').onclick = () => {
-          navigator.clipboard?.writeText(manageUrl).then(() => { document.getElementById('potReadyCopy').textContent = 'Copied ✓'; });
+          navigator.clipboard?.writeText(manageUrl).then(() => { document.getElementById('potReadyCopy').textContent = t('Copied ✓'); });
         };
         const qr = document.getElementById('potReadyQr');
         qr.innerHTML = '';
@@ -569,7 +584,7 @@
         showError('potCreateError', err.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Create pot room';
+        btn.textContent = t('Create pot room');
       }
     });
 
@@ -599,7 +614,7 @@
       e.preventDefault();
       const code = parseRoomCode(codeInput.value);
       if (!code) {
-        showError('codeError', 'Enter a valid 4-character room code');
+        showError('codeError', t('Enter a valid 4-character room code'));
         return;
       }
       goToJoin(code);
@@ -625,7 +640,7 @@
         const el = document.createElement('script');
         el.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
         el.onload = resolve;
-        el.onerror = () => reject(new Error('Could not load the scanner'));
+        el.onerror = () => reject(new Error(t('Could not load the scanner')));
         document.head.appendChild(el);
       });
     }
@@ -668,7 +683,7 @@
         if (text) {
           const code = parseRoomCode(text);
           if (code) { stopScan(); goToJoin(code); return; }
-          scanStatus.textContent = 'That QR code isn’t a Smallhours room. Try the one on the TV.';
+          scanStatus.textContent = t('That QR code isn’t a Smallhours room. Try the one on the TV.');
         }
       } catch { /* keep trying */ }
       scan.timer = setTimeout(scanLoop, 200);
@@ -676,12 +691,12 @@
 
     async function startScan() {
       showError('codeError', '');
-      const noCamera = 'Couldn’t open the camera. Use your phone’s camera app on the QR code, or type the code shown on the TV.';
+      const noCamera = t('Couldn’t open the camera. Use your phone’s camera app on the QR code, or type the code shown on the TV.');
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         showError('codeError', noCamera);
         return;
       }
-      scanStatus.textContent = 'Starting the camera…';
+      scanStatus.textContent = t('Starting the camera…');
       scanOverlay.classList.add('open');
       try {
         scan.detector = null;
@@ -701,7 +716,7 @@
         scanZoom.use(stream.getVideoTracks()[0]);
         await scanVideo.play();
         await setZoom(3);
-        scanStatus.textContent = 'Hold the code inside the yellow frame.';
+        scanStatus.textContent = t('Hold the code inside the yellow frame.');
         scanLoop();
       } catch {
         stopScan();
@@ -737,13 +752,13 @@
       const chip = text => el('span', 'text-xs font-bold rounded-full px-3 py-1.5 bg-[#0b1530] text-[#dce3f2]', text);
       const playable = games.filter(g => g.hasUi);
       if (!playable.length) return;
-      document.getElementById('gameCount').textContent = playable.length === 1 ? '1 game' : playable.length + ' games';
+      document.getElementById('gameCount').textContent = playable.length === 1 ? t('1 game') : t('{n} games', { n: playable.length });
       document.getElementById('gameList').replaceChildren(...shSections(playable).map(section => {
         const block = el('section', 'flex flex-col gap-5');
         const head = el('div', 'flex flex-wrap items-baseline gap-x-4 gap-y-1');
-        const title = el('h3', 'font-display font-bold text-2xl sm:text-3xl', section.title);
+        const title = el('h3', 'font-display font-bold text-2xl sm:text-3xl', t(section.title));
         title.style.color = section.color;
-        head.append(title, el('p', 'text-[#a9b6d3] font-medium', section.hint));
+        head.append(title, el('p', 'text-[#a9b6d3] font-medium', t(section.hint)));
         // Four in a row where three would leave one game alone on the last line.
         const grid = el('div', 'grid sm:grid-cols-2 gap-3 sm:gap-5 ' + (section.games.length % 3 === 1 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'));
         grid.append(...section.games.map(g => {
@@ -759,9 +774,9 @@
           }
           const body = el('div', 'p-4 sm:p-6 flex flex-col gap-1.5 sm:gap-2.5 flex-1 min-w-0');
           const chips = el('div', 'mt-auto pt-1.5 sm:pt-2 flex flex-wrap gap-2');
-          chips.append(chip((g.min === g.max ? g.min : g.min + '–' + g.max) + (g.max === 1 ? ' player' : ' players')));
-          if (g.aiMax) chips.append(chip('Solo against robots'));
-          body.append(el('h4', 'font-display font-bold text-xl sm:text-2xl', g.label), el('p', 'text-sm sm:text-base leading-normal sm:leading-relaxed text-[#c3cde3]', g.about || g.tagline || g.blurb), chips);
+          chips.append(chip(t(g.max === 1 ? '{n} player' : '{n} players', { n: g.min === g.max ? g.min : g.min + '–' + g.max })));
+          if (g.aiMax) chips.append(chip(t('Solo against robots')));
+          body.append(el('h4', 'font-display font-bold text-xl sm:text-2xl', g.label), el('p', 'text-sm sm:text-base leading-normal sm:leading-relaxed text-[#c3cde3]', (document.documentElement.lang === 'sv' && g.aboutSv) || g.about || g.tagline || g.blurb), chips);
           card.append(art, body);
           return card;
         }));
@@ -792,7 +807,7 @@
         el.append(' · ', link);
       }
       if (info.builtAt) {
-        el.append(' · built ' + shBuildTime(info));
+        el.append(' · ' + t('built') + ' ' + shBuildTime(info));
         el.title = 'Built ' + new Date(info.builtAt).toISOString();
       }
     }
@@ -802,7 +817,7 @@
     try {
       const reason = sessionStorage.getItem('sh_left_reason');
       sessionStorage.removeItem('sh_left_reason');
-      if (reason) showError('codeError', reason + '.');
+      if (reason) showError('codeError', t(reason) + '.');
     } catch { /* storage unavailable */ }
 
     // Deep link: /?code=XXXX jumps straight to the nickname step

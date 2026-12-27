@@ -12,6 +12,7 @@ import { gameStories, getGame, publicGames } from '../games/registry.js';
 import { clientDirForGame, renderGamePage } from '../games/client.js';
 import { API_CARD_CLIENT_DIR } from '../games/paths.js';
 import { BUILD_INFO } from '../version.js';
+import { swedishHome } from '../home/swedish.js';
 import { setupAdminRoutes } from './admin-routes.js';
 import { setupApiV1Routes } from './api-v1.js';
 import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
@@ -49,6 +50,16 @@ async function servePage(res, file) {
     const html = await fs.promises.readFile(path.join(PUBLIC_DIR, file), 'utf8');
     res.setHeader('Cache-Control', 'no-cache');
     res.type('html').send(renderGamePage(html, file === 'host.html' ? 'tv' : 'phone'));
+  } catch {
+    res.status(404).json({ error: 'Not found' });
+  }
+}
+
+async function serveSwedishHome(res) {
+  try {
+    const html = await fs.promises.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('html').send(swedishHome(html));
   } catch {
     res.status(404).json({ error: 'Not found' });
   }
@@ -222,6 +233,9 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
 
   // Static files from public/
   app.use(express.static(PUBLIC_DIR, staticAssetHeaders));
+
+  // The front page in Swedish
+  app.get('/sv', (_req, res) => serveSwedishHome(res));
 
   // Route /host/:code to host.html, /player/:code to player.html
   app.use((req, res) => {

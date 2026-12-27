@@ -19,6 +19,7 @@ export default function defineGame() {
     blurb: '1–8 players • Draw the word before the AI runs out of patience',
     tagline: 'draw it so the AI gets it',
     about: 'Draw the word on your phone in 20 seconds. The sooner the AI gets it, the more you score.',
+    aboutSv: 'Rita ordet på mobilen på 20 sekunder. Ju snabbare AI:n förstår, desto mer poäng får du.',
     music: true,
     roundCountdown: false,
   };

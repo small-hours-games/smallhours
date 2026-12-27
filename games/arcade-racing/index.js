@@ -15,6 +15,7 @@ export default function defineGame() {
     blurb: '1–4 players • Your phone is the steering wheel. Drift, boost and race on a split screen!',
     tagline: 'your phone is the wheel',
     about: 'Hold your phone like a steering wheel, drift through corners and race up to three friends.',
+    aboutSv: 'Håll mobilen som en ratt, sladda genom kurvorna och kör ikapp med upp till tre vänner.',
     music: false, // the engines are the music for now
     roundCountdown: false,
   };

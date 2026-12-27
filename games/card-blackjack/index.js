@@ -16,6 +16,7 @@ export default function defineGame(sdk) {
     blurb: '1–8 players • Beat the dealer to 21 without busting!',
     tagline: 'beat the dealer',
     about: 'Bet chips and get closer to 21 than the dealer. Split pairs or double down.',
+    aboutSv: 'Satsa marker och kom närmare 21 än dealern. Dela par eller dubbla insatsen.',
     soloBlurb: 'Solo vs Dealer • Bet chips, hit, stand or double down!',
     music: true,
     roundCountdown: false,

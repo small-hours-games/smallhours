@@ -15,6 +15,7 @@ export default function defineGame() {
     blurb: '1v1 • Your phone is the racket. Split screen, first to 11!',
     tagline: 'your phone is the racket',
     about: 'Your phone is the racket. Swing it to play a friend or the computer, first to 11.',
+    aboutSv: 'Mobilen är racketen. Svinga den mot en vän eller datorn, först till 11.',
     soloBlurb: 'Solo vs AI • Your phone is the racket!',
     music: true,
     roundCountdown: false,

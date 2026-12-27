@@ -22,6 +22,7 @@ export default function defineGame(sdk) {
     blurb: '4 players, 2 teams • Dodge the hearts and the queen of spades!',
     tagline: 'two teams, dodge the hearts',
     about: 'Four players in two teams. Avoid the hearts and the queen of spades.',
+    aboutSv: 'Fyra spelare i två lag. Undvik hjärter och spader dam.',
     soloBlurb: 'Solo with AI • A robot partner against two robots',
     music: true,
     ai: { default: 3, max: 3, cardsPerSeat: 13, choose: chooseHeartsAction, delay: showTime },

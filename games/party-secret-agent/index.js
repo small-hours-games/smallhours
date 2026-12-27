@@ -17,6 +17,7 @@ export default function defineGame() {
     blurb: '3–12 players • Everyone knows the word, except one. Find the agent!',
     tagline: 'find the one who is bluffing',
     about: 'Everyone gets the secret word except one. Give clues, then vote for who is bluffing.',
+    aboutSv: 'Alla utom en får det hemliga ordet. Ge ledtrådar och rösta sedan på den som bluffar.',
     music: true,
     roundCountdown: false,
   };
