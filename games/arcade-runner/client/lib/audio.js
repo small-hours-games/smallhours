@@ -5,9 +5,14 @@
 // music. The file reads nothing but `window`; it is loaded on the phone page too, so it
 // makes no AudioContext until a sound is asked for. No method throws, whatever it is given.
 //
-// A sound takes an optional `o`: { bot, pan (-1..1), combo (0..20), high, index (0..4) }.
-// An AI runner's small sounds (steps, jumps, gems) are not played at all; its big ones play
-// at 35 %.
+// A sound takes an optional `o`: { bot, pan (-1..1), combo (0..20), high, index (0..4),
+// what ('shield' | 'jet' | 'magnet', for power) }. An AI runner's small sounds (jumps, gems)
+// are not played at all; its big ones play at 35 %. Two sounds go on until they are told to
+// stop, and take a level 0..1 again and again: wind(speed) and jet(1 while anybody flies).
+//
+// How it stays warm with at most two or three sources a sound: the oscillators play made-up
+// instruments (WAVES) instead of bare waves, everything with a tune is in C, and the bright
+// ones ring on in one shared echo.
 (function () {
   'use strict';
   const root = typeof window !== 'undefined' ? window : globalThis;
@@ -19,16 +24,27 @@
   const HARD_VOICES = 22;     // the same for sounds that must be heard (countdown, hit, finish …)
   const LANE_GAP = 0.08;      // seconds between two lane ticks
   const GEM_GAP = 0.045;      // seconds between two gem pings
-  const WIND_PEAK = 0.03;     // the wind at full speed
-  const WIND_GLIDE = 0.1;     // time constant: about 0.3 s to arrive
+  const LOOP_GLIDE = 0.1;     // time constant of wind and jet: about 0.3 s to arrive
+  const ECHO_S = 0.17;        // the echo of the bright sounds: one clear answer, then almost nothing
+  const ECHO_WET = 0.26;
   const PENTATONIC = [0, 2, 4, 7, 9];
-  const GEM_BASE = 880;       // A5; the combo walks up a pentatonic scale from here
-  const LETTER_BASE = 587.33; // D5
+  const GEM_BASE = 523.25;    // C5; the combo walks up a pentatonic scale from here
+  const GEM_TOP = [24, 21, 19, 21]; // and dances at the top of it, so a long run never turns into one note
+  const LETTER_BASE = 523.25;
   const COUNT_HZ = { 3: 440, 2: 494, 1: 554 };
 
   const MUST = 1;             // counts against HARD_VOICES instead of MAX_VOICES
   const BOT_SILENT = 2;       // not played for an AI runner
   const BOT_QUIET = 4;        // played at BOT_LEVEL for an AI runner
+  const ECHO = 8;             // rings on in the shared echo
+
+  // The instruments: how strong each overtone is, from the ground note up.
+  const WAVES = {
+    bell: [1, 0.12, 0.04, 0.34, 0, 0, 0.05],         // a marimba: soft, with a wooden knock
+    glass: [1, 0.05, 0.3, 0, 0.2, 0, 0, 0.12],
+    warm: [1, 0.5, 0.24, 0.1, 0.05],
+    brass: [1, 0.8, 0.62, 0.42, 0.28, 0.17, 0.1, 0.05],
+  };
 
   let ctx = null;
   let master = null;
@@ -36,13 +52,16 @@
   let muted = false;
   let voices = [];            // end time of every source that may still be sounding
   let live = [];              // sounds whose sources have not all ended
-  let wind = null;            // { src, filter, gain }
+  let waves = {};             // the instruments made for this context
+  let echo = null;            // { in, wet }, or null without a DelayNode
+  let gemRun = 0;             // gems in a row at the top of the scale
   let lastLane = -1;
   let lastGem = -1;
 
   function drop() {
-    ctx = null; master = null; noiseBuf = null; wind = null;
-    voices = []; live = []; lastLane = -1; lastGem = -1;
+    ctx = null; master = null; noiseBuf = null; echo = null; waves = {};
+    wind.now = null; jet.now = null;
+    voices = []; live = []; lastLane = -1; lastGem = -1; gemRun = 0;
   }
 
   function setParam(p, v) { if (p) p.value = v; }
@@ -77,6 +96,7 @@
           m.connect(c.destination);
         }
         ctx = c; master = m;
+        makeEcho(c, m);
       }
       if (ctx.state && ctx.state !== 'running') {
         if (typeof ctx.resume === 'function') quiet(ctx.resume());
@@ -86,6 +106,33 @@
     } catch {
       return null;
     }
+  }
+
+  // One delay for all bright sounds. It ends in the master, so mute and the limiter hold it too.
+  function makeEcho(c, m) {
+    if (typeof c.createDelay !== 'function') return;
+    const delay = c.createDelay(0.5), soft = c.createBiquadFilter(), wet = c.createGain();
+    setParam(delay.delayTime, ECHO_S);
+    soft.type = 'lowpass';
+    setParam(soft.frequency, 2600);
+    wet.gain.value = ECHO_WET;
+    delay.connect(soft);
+    soft.connect(wet);
+    wet.connect(m);
+    wet.connect(delay);
+    echo = { in: delay, wet, off: false };
+  }
+
+  function voice(c, osc, name) {
+    const over = WAVES[name];
+    if (!over) { osc.type = name; return; }
+    if (typeof c.createPeriodicWave !== 'function') { osc.type = 'triangle'; return; }
+    if (!waves[name]) {
+      const im = new Float32Array(over.length + 1);
+      for (let i = 0; i < over.length; i++) im[i + 1] = over[i];
+      waves[name] = c.createPeriodicWave(new Float32Array(im.length), im);
+    }
+    osc.setPeriodicWave(waves[name]);
   }
 
   function noiseBuffer(c) {
@@ -131,6 +178,10 @@
     } else {
       bus.connect(master);
     }
+    if ((flags & ECHO) && echo) {
+      if (echo.off) { echo.off = false; echo.wet.gain.setTargetAtTime(ECHO_WET, now, 0.008); }
+      bus.connect(echo.in);
+    }
     live.push(s);
     return s;
   }
@@ -164,12 +215,17 @@
 
   // A tone gliding from f1 to f2.
   function tone(s, type, f1, f2, at, dur, peak, attack) {
+    bend(s, type, f2 && f2 !== f1 ? [[f1, 0], [f2, dur]] : [[f1, 0]], at, dur, peak, attack);
+  }
+
+  // A tone that glides through the pitches [frequency, seconds from its start].
+  function bend(s, type, points, at, dur, peak, attack) {
     const t0 = s.t + at;
     const osc = s.c.createOscillator();
     const g = s.c.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(f1, t0);
-    if (f2 && f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + dur);
+    voice(s.c, osc, type);
+    osc.frequency.setValueAtTime(points[0][0], t0);
+    for (let i = 1; i < points.length; i++) osc.frequency.exponentialRampToValueAtTime(Math.max(20, points[i][0]), t0 + points[i][1]);
     envelope(g, t0, dur, peak * s.lvl, attack);
     osc.connect(g);
     g.connect(s.out);
@@ -181,7 +237,7 @@
   function melody(s, type, notes, peak) {
     const osc = s.c.createOscillator();
     const g = s.c.createGain();
-    osc.type = type;
+    voice(s.c, osc, type);
     let end = s.t;
     for (let i = 0; i < notes.length; i++) {
       const at = s.t + notes[i][1];
@@ -224,20 +280,60 @@
     return last >= 0 && c.currentTime >= last && c.currentTime - last < gap;
   }
 
-  function windOff(c) {
-    const w = wind;
-    wind = null;
-    if (!w) return;
-    try {
-      const now = c.currentTime;
-      w.gain.gain.cancelScheduledValues(now);
-      w.gain.gain.setTargetAtTime(0, now, 0.008);
-      w.src.onended = () => {
-        try { w.src.disconnect(); w.filter.disconnect(); w.gain.disconnect(); } catch { /* already gone */ }
-      };
-      w.src.stop(now + 0.05);
-    } catch { /* nothing to silence */ }
+  // A sound that goes on: one looping noise voice, made the first time it is asked to sound. It is not
+  // one of the capped voices. Once it exists its level follows every call, also while muted (the master
+  // keeps it silent), so level 0 always takes.
+  function loop(kind, q, peak, low, high) {
+    const self = {
+      now: null,                // { src, filter, gain }
+      set(level) {
+        const v = Math.max(0, Math.min(1, num(level, 0)));
+        const n = self.now;
+        if (n && ctx && ctx.state !== 'closed') {
+          const t = ctx.currentTime;
+          n.gain.gain.setTargetAtTime(peak * v, t, v > 0 ? LOOP_GLIDE : 0.03);
+          n.filter.frequency.setTargetAtTime(low + (high - low) * v, t, LOOP_GLIDE);
+          return;
+        }
+        if (v <= 0) return;
+        const c = ensureCtx();
+        if (!c || !master) return;
+        const at = c.currentTime;
+        const src = c.createBufferSource();
+        const filter = c.createBiquadFilter();
+        const gain = c.createGain();
+        src.buffer = noiseBuffer(c);
+        src.loop = true;
+        filter.type = kind;
+        setParam(filter.Q, q);
+        setParam(filter.frequency, low + (high - low) * v);
+        gain.gain.value = 0;
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(master);
+        src.start(at);
+        self.now = { src, filter, gain };
+        gain.gain.setTargetAtTime(peak * v, at, LOOP_GLIDE);
+      },
+      off(c) {
+        const n = self.now;
+        self.now = null;
+        if (!n) return;
+        try {
+          const at = c.currentTime;
+          n.gain.gain.cancelScheduledValues(at);
+          n.gain.gain.setTargetAtTime(0, at, 0.008);
+          n.src.onended = () => {
+            try { n.src.disconnect(); n.filter.disconnect(); n.gain.disconnect(); } catch { /* already gone */ }
+          };
+          n.src.stop(at + 0.05);
+        } catch { /* nothing to silence */ }
+      },
+    };
+    return self;
   }
+  const wind = loop('bandpass', 0.6, 0.03, 450, 1350);     // the rush of air, with the speed
+  const jet = loop('lowpass', 1.1, 0.1, 260, 760);         // the roar while a runner flies
 
   // Wraps a method so that it can never throw into the game loop.
   function safe(fn) {
@@ -260,7 +356,7 @@
     // Call from a tap or a key: makes the context and asks it to run.
     unlock: safe(() => { ensureCtx(); }),
 
-    // Everything silent within 50 ms, wind off. The context is kept.
+    // Everything silent within 50 ms, wind, jet and echo too. The context is kept.
     stop: safe(() => {
       const c = ctx;
       if (!c || c.state === 'closed') return;
@@ -279,7 +375,14 @@
           try { s.srcs[k].stop(now + 0.05); } catch { /* already stopped */ }
         }
       }
-      windOff(c);
+      wind.off(c);
+      jet.off(c);
+      gemRun = 0;
+      if (echo) {
+        echo.off = true;
+        echo.wet.gain.cancelScheduledValues(now);
+        echo.wet.gain.setTargetAtTime(0, now, 0.008);
+      }
     }),
 
     // Stop and close the context; the next sound makes a new one.
@@ -291,31 +394,36 @@
     }),
 
     ready: safe((o) => {
-      const s = begin(o, 1, BOT_SILENT);
-      if (s) tone(s, 'triangle', 520, 780, 0, 0.16, 0.09);
+      const s = begin(o, 1, BOT_SILENT | ECHO);
+      if (s) melody(s, 'bell', [[523.25, 0, 0.08], [783.99, 0.08, 0.22]], 0.1);
     }),
 
     // 3, 2, 1 step upwards; go() tops them.
     count: safe((n) => {
-      const s = begin(null, 2, MUST);
+      const s = begin(null, 2, MUST | ECHO);
       if (!s) return;
       const f = (typeof n === 'number' && COUNT_HZ[n]) || 440;
-      tone(s, 'triangle', f, f, 0, 0.14, 0.13);
-      tone(s, 'sine', f * 2, f * 2, 0, 0.1, 0.035);
+      tone(s, 'bell', f, f, 0, 0.26, 0.15);
+      tone(s, 'warm', f / 2, f / 2, 0, 0.16, 0.06);
     }),
 
     go: safe(() => {
-      const s = begin(null, 2, MUST);
+      const s = begin(null, 3, MUST | ECHO);
       if (!s) return;
-      tone(s, 'triangle', 880, 880, 0, 0.42, 0.15);
-      tone(s, 'sine', 1320, 1320, 0, 0.42, 0.05);
+      tone(s, 'brass', 880, 880, 0, 0.46, 0.12);
+      tone(s, 'brass', 1108.73, 1108.73, 0, 0.46, 0.06);
+      tone(s, 'warm', 220, 440, 0, 0.4, 0.09);
     }),
 
+    // A springy "hup" with air in it.
     jump: safe((o) => {
-      const s = begin(o, 1, BOT_SILENT);
-      if (s) tone(s, 'sine', 260, 620, 0, 0.16, 0.1);
+      const s = begin(o, 2, BOT_SILENT);
+      if (!s) return;
+      bend(s, 'warm', [[230, 0], [480, 0.07], [620, 0.19]], 0, 0.19, 0.09);
+      noise(s, 'bandpass', 700, 2400, 0.8, 0, 0.17, 0.045, 0.03);
     }),
 
+    // Air only: it is heard hundreds of times in a race.
     lane: safe((o) => {
       if (isBot(o)) return;
       const c = ensureCtx();
@@ -323,176 +431,198 @@
       const s = begin(o, 1, BOT_SILENT);
       if (!s) return;
       lastLane = c.currentTime;
-      tone(s, 'triangle', 420, 520, 0, 0.05, 0.03);
+      noise(s, 'bandpass', 900, 2600, 0.7, 0, 0.12, 0.046, 0.03);
     }),
 
     land: safe((o) => {
       const s = begin(o, 2, BOT_SILENT);
       if (!s) return;
-      tone(s, 'sine', 130, 60, 0, 0.09, 0.09);
-      noise(s, 'lowpass', 500, 0, 0.7, 0, 0.05, 0.05);
+      tone(s, 'warm', 165, 62, 0, 0.11, 0.09);
+      noise(s, 'lowpass', 1100, 260, 0.7, 0, 0.08, 0.06);
     }),
 
+    // Cloth and shoes over the road, falling away.
+    slide: safe((o) => {
+      const s = begin(o, 2, BOT_SILENT);
+      if (!s) return;
+      noise(s, 'bandpass', 3200, 700, 0.7, 0, 0.44, 0.09, 0.02);
+      tone(s, 'warm', 330, 130, 0, 0.26, 0.045);
+    }),
+
+    // Something rushed past the ear, and that was worth a wink.
+    near: safe((o) => {
+      const s = begin(o, 2, BOT_SILENT | ECHO);
+      if (!s) return;
+      noise(s, 'bandpass', 500, 3400, 1, 0, 0.24, 0.1, 0.13);
+      melody(s, 'glass', [[1046.5, 0.1, 0.06], [1567.98, 0.17, 0.2]], 0.05);
+    }),
+
+    // Boing: up, a little back, and up again.
     bounce: safe((o) => {
       const s = begin(o, 2, BOT_SILENT);
       if (!s) return;
-      tone(s, 'sine', 180, 900, 0, 0.3, 0.12);
-      tone(s, 'triangle', 360, 1800, 0, 0.22, 0.03);
+      bend(s, 'warm', [[150, 0], [520, 0.08], [390, 0.15], [900, 0.34]], 0, 0.36, 0.12);
+      noise(s, 'bandpass', 600, 2800, 0.8, 0.02, 0.28, 0.035, 0.08);
     }),
 
     bump: safe((o) => {
       const s = begin(o, 2, BOT_QUIET);
       if (!s) return;
-      tone(s, 'triangle', 190, 110, 0, 0.12, 0.14);
-      noise(s, 'lowpass', 700, 0, 0.7, 0, 0.07, 0.08);
+      tone(s, 'warm', 250, 92, 0, 0.15, 0.15);
+      noise(s, 'lowpass', 1300, 350, 0.7, 0, 0.08, 0.1);
     }),
 
     stumble: safe((o) => {
       const s = begin(o, 2, BOT_SILENT);
       if (!s) return;
-      tone(s, 'triangle', 240, 140, 0, 0.14, 0.11);
-      noise(s, 'bandpass', 1200, 500, 1, 0, 0.09, 0.06);
+      melody(s, 'warm', [[233, 0, 0.08], [174.6, 0.085, 0.14]], 0.12);
+      noise(s, 'bandpass', 1700, 500, 0.8, 0, 0.16, 0.08);
     }),
 
     hit: safe((o) => {
       const s = begin(o, 2, MUST | BOT_QUIET);
       if (!s) return;
-      tone(s, 'triangle', 190, 50, 0, 0.26, 0.2);
-      noise(s, 'lowpass', 900, 200, 0.7, 0, 0.14, 0.2);
+      tone(s, 'warm', 230, 46, 0, 0.32, 0.2);
+      noise(s, 'lowpass', 3000, 220, 0.7, 0, 0.22, 0.17);
     }),
 
+    // A tumble: down, up a little, down, up a little, down.
     knockdown: safe((o) => {
       const s = begin(o, 2, MUST | BOT_QUIET);
       if (!s) return;
-      tone(s, 'triangle', 330, 45, 0, 0.7, 0.2);
-      noise(s, 'lowpass', 1200, 150, 0.7, 0, 0.4, 0.15);
+      bend(s, 'warm', [[392, 0], [247, 0.13], [294, 0.2], [165, 0.35], [196, 0.42], [48, 0.7]], 0, 0.72, 0.2);
+      noise(s, 'lowpass', 2400, 150, 0.7, 0, 0.45, 0.15);
     }),
 
     respawn: safe((o) => {
-      const s = begin(o, 1, BOT_SILENT);
-      if (s) tone(s, 'sine', 330, 880, 0, 0.2, 0.1);
+      const s = begin(o, 1, BOT_SILENT | ECHO);
+      if (s) melody(s, 'bell', [[392, 0, 0.08], [523.25, 0.07, 0.08], [783.99, 0.14, 0.24]], 0.1);
     }),
 
-    // The pitch walks up a pentatonic scale with the combo: 10 pickups in a row is two
-    // octaves up, and it stays there. A high gem rings a second note a fifth above.
+    // The pitch walks up a pentatonic scale with the combo: ten pickups in a row is two octaves up,
+    // where it dances. A high gem rings a second note a fifth above.
     gem: safe((o) => {
       if (isBot(o)) return;
       const c = ensureCtx();
       if (!c || tooSoon(c, lastGem, GEM_GAP)) return;
-      const s = begin(o, 2, BOT_SILENT);
+      const s = begin(o, 2, BOT_SILENT | ECHO);
       if (!s) return;
       lastGem = c.currentTime;
       const opt = optOf(o);
       const combo = Math.max(0, Math.floor(num(opt && opt.combo, 0)));
-      const step = Math.min(24, PENTATONIC[combo % 5] + 12 * Math.floor(combo / 5));
+      const step = combo < 10 ? PENTATONIC[combo % 5] + 12 * Math.floor(combo / 5) : GEM_TOP[gemRun++ % GEM_TOP.length];
+      if (combo < 10) gemRun = 0;
       const f = semis(GEM_BASE, step);
-      const high = !!(opt && opt.high);
-      noise(s, 'highpass', high ? 8000 : 5500, 0, 0.7, 0, 0.04, 0.04);
-      if (high) melody(s, 'triangle', [[f, 0, 0.05], [f * 1.5, 0.05, 0.13]], 0.075);
-      else tone(s, 'sine', f, f, 0, 0.14, 0.07);
+      if (opt && opt.high) melody(s, 'bell', [[f, 0, 0.06], [f * 1.5, 0.055, 0.24]], 0.085);
+      else tone(s, 'bell', f, f, 0, 0.26, 0.085);
+      // The ping of the stone itself: an overtone that is not in tune, and gone at once.
+      tone(s, 'sine', f * 2.76, f * 2.76, 0, 0.06, 0.035, 0.002);
     }),
 
     letter: safe((o) => {
-      const s = begin(o, 2, MUST | BOT_QUIET);
+      const s = begin(o, 2, MUST | BOT_QUIET | ECHO);
       if (!s) return;
       const opt = optOf(o);
       const i = Math.max(0, Math.min(4, Math.floor(num(opt && opt.index, 0))));
       const f = semis(LETTER_BASE, PENTATONIC[i]);
-      melody(s, 'triangle', [[f, 0, 0.09], [f * 1.5, 0.09, 0.22]], 0.11);
-      tone(s, 'sine', f * 2, f * 2, 0.09, 0.2, 0.03);
+      melody(s, 'bell', [[f, 0, 0.1], [f * 1.5, 0.09, 0.1], [f * 2, 0.18, 0.28]], 0.13);
+      tone(s, 'warm', f / 2, f / 2, 0, 0.34, 0.06);
     }),
 
+    // HOURS is spelled and the Rush begins: up through the chord, over a wind that keeps rising.
     wordComplete: safe((o) => {
-      const s = begin(o, 2, MUST | BOT_QUIET);
+      const s = begin(o, 2, MUST | BOT_QUIET | ECHO);
       if (!s) return;
-      melody(s, 'triangle', [
-        [523.25, 0, 0.09], [659.25, 0.08, 0.09], [783.99, 0.16, 0.09], [1046.5, 0.24, 0.09], [1318.51, 0.32, 0.5],
-      ], 0.14);
-      const shimmer = [];
-      for (let i = 0; i < 12; i++) shimmer.push([i % 2 ? 3135.96 : 2093, 0.2 + i * 0.05, 0.05]);
-      melody(s, 'sine', shimmer, 0.03);
+      melody(s, 'brass', [
+        [523.25, 0, 0.09], [659.25, 0.08, 0.09], [783.99, 0.16, 0.09], [1046.5, 0.24, 0.13],
+        [783.99, 0.36, 0.09], [1046.5, 0.44, 0.52],
+      ], 0.15);
+      noise(s, 'bandpass', 260, 5200, 0.9, 0, 0.95, 0.12, 0.8);
     }),
 
     powerEnd: safe((o) => {
-      const s = begin(o, 1, BOT_QUIET);
-      if (s) melody(s, 'triangle', [[659.25, 0, 0.11], [440, 0.11, 0.2]], 0.09);
+      const s = begin(o, 1, BOT_QUIET | ECHO);
+      if (s) melody(s, 'bell', [[783.99, 0, 0.1], [659.25, 0.1, 0.1], [523.25, 0.2, 0.24]], 0.1);
+    }),
+
+    // A pickup: the same rising call for all of them, and its own colour under it when `o.what` says which.
+    power: safe((o) => {
+      const s = begin(o, 2, MUST | BOT_QUIET | ECHO);
+      if (!s) return;
+      const opt = optOf(o), what = opt && opt.what;
+      if (what === 'jet') {
+        bend(s, 'warm', [[82, 0], [110, 0.12], [392, 0.6]], 0, 0.62, 0.13, 0.05);
+        noise(s, 'lowpass', 240, 3600, 0.9, 0, 0.62, 0.15, 0.3);
+        return;
+      }
+      melody(s, 'bell', [[523.25, 0, 0.08], [783.99, 0.07, 0.08], [1046.5, 0.14, 0.08], [1567.98, 0.21, 0.36]], 0.13);
+      if (what === 'magnet') bend(s, 'warm', [[196, 0], [262, 0.09], [196, 0.18], [294, 0.27], [220, 0.36], [392, 0.5]], 0, 0.52, 0.08, 0.03);
+      else tone(s, 'warm', 130.81, 261.63, 0, 0.5, 0.09, 0.12);
+    }),
+
+    // Glass: it took the blow for you.
+    shieldBreak: safe((o) => {
+      const s = begin(o, 2, MUST | BOT_QUIET | ECHO);
+      if (!s) return;
+      melody(s, 'glass', [[2093, 0, 0.05], [1396.9, 0.045, 0.05], [1760, 0.09, 0.06], [1046.5, 0.15, 0.07], [783.99, 0.22, 0.24]], 0.13);
+      noise(s, 'highpass', 2200, 5200, 0.7, 0, 0.3, 0.13);
+    }),
+
+    jetEnd: safe((o) => {
+      const s = begin(o, 2, BOT_QUIET);
+      if (!s) return;
+      tone(s, 'warm', 392, 98, 0, 0.44, 0.09, 0.03);
+      noise(s, 'lowpass', 2600, 200, 0.8, 0, 0.4, 0.1, 0.03);
     }),
 
     // A short burst of splinters over a low thud.
     smash: safe((o) => {
       const s = begin(o, 2, BOT_SILENT);
       if (!s) return;
-      noise(s, 'bandpass', 2600, 700, 0.8, 0, 0.12, 0.12);
-      tone(s, 'sine', 110, 45, 0, 0.16, 0.14);
+      noise(s, 'bandpass', 3400, 600, 0.6, 0, 0.18, 0.15);
+      tone(s, 'warm', 170, 45, 0, 0.18, 0.15);
     }),
 
+    // A new district: a gust and two bells of the town.
     milestone: safe(() => {
-      const s = begin(null, 1, 0);
-      if (s) noise(s, 'bandpass', 400, 2400, 1.2, 0, 0.42, 0.09, 0.2);
+      const s = begin(null, 2, ECHO);
+      if (!s) return;
+      noise(s, 'bandpass', 300, 2600, 0.9, 0, 0.8, 0.09, 0.4);
+      melody(s, 'bell', [[783.99, 0.2, 0.22], [1046.5, 0.42, 0.42]], 0.1);
     }),
 
     sprint: safe(() => {
-      const s = begin(null, 2, 0);
+      const s = begin(null, 2, ECHO);
       if (!s) return;
-      tone(s, 'triangle', 330, 1320, 0, 0.5, 0.1, 0.25);
-      noise(s, 'bandpass', 500, 4000, 1, 0, 0.5, 0.07, 0.3);
+      tone(s, 'brass', 261.63, 1046.5, 0, 0.52, 0.1, 0.25);
+      noise(s, 'bandpass', 500, 4400, 0.9, 0, 0.52, 0.11, 0.35);
     }),
 
     finish: safe(() => {
-      const s = begin(null, 2, MUST);
+      const s = begin(null, 2, MUST | ECHO);
       if (!s) return;
-      melody(s, 'triangle', [[783.99, 0, 0.09], [1046.5, 0.09, 0.09], [1567.98, 0.18, 0.52]], 0.15);
-      noise(s, 'bandpass', 600, 3200, 1, 0, 0.5, 0.08, 0.15);
+      melody(s, 'brass', [[783.99, 0, 0.09], [1046.5, 0.09, 0.09], [1318.51, 0.18, 0.09], [1567.98, 0.27, 0.45]], 0.14);
+      noise(s, 'highpass', 2400, 5200, 0.5, 0, 0.6, 0.1, 0.02);
     }),
 
     fanfare: safe(() => {
-      const s = begin(null, 3, MUST);
+      const s = begin(null, 3, MUST | ECHO);
       if (!s) return;
-      melody(s, 'triangle', [
+      melody(s, 'brass', [
         [523.25, 0, 0.12], [523.25, 0.14, 0.12], [523.25, 0.28, 0.12],
         [659.25, 0.42, 0.2], [783.99, 0.62, 0.22], [1046.5, 0.84, 0.63],
-      ], 0.18);
-      melody(s, 'triangle', [[392, 0.42, 0.2], [523.25, 0.62, 0.22], [659.25, 0.84, 0.63]], 0.08);
-      melody(s, 'sine', [[130.81, 0, 0.4], [196, 0.42, 0.4], [261.63, 0.84, 0.63]], 0.1);
+      ], 0.17);
+      melody(s, 'brass', [[392, 0.42, 0.2], [523.25, 0.62, 0.22], [659.25, 0.84, 0.63]], 0.09);
+      melody(s, 'warm', [[130.81, 0, 0.4], [196, 0.42, 0.4], [261.63, 0.84, 0.63]], 0.12);
     }),
 
     tick: safe(() => {
       const s = begin(null, 1, 0);
-      if (s) tone(s, 'sine', 1200, 1200, 0, 0.03, 0.04);
+      if (s) tone(s, 'bell', 1046.5, 1046.5, 0, 0.03, 0.05, 0.002);
     }),
 
-    // The rush of air, 0..1 with the speed: one looping noise voice, made the first time
-    // it is asked to sound. It is not one of the capped voices. Once it exists its level
-    // follows every call, also while muted (the master keeps it silent), so wind(0) always
-    // takes.
-    wind: safe((level) => {
-      const v = Math.max(0, Math.min(1, num(level, 0)));
-      if (wind && ctx && ctx.state !== 'closed') {
-        const t = ctx.currentTime;
-        wind.gain.gain.setTargetAtTime(WIND_PEAK * v, t, v > 0 ? WIND_GLIDE : 0.03);
-        wind.filter.frequency.setTargetAtTime(450 + 900 * v, t, WIND_GLIDE);
-        return;
-      }
-      if (v <= 0) return;
-      const c = ensureCtx();
-      if (!c || !master) return;
-      const now = c.currentTime;
-      const src = c.createBufferSource();
-      const filter = c.createBiquadFilter();
-      const gain = c.createGain();
-      src.buffer = noiseBuffer(c);
-      src.loop = true;
-      filter.type = 'bandpass';
-      setParam(filter.Q, 0.6);
-      setParam(filter.frequency, 450 + 900 * v);
-      gain.gain.value = 0;
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(master);
-      src.start(now);
-      wind = { src, filter, gain };
-      gain.gain.setTargetAtTime(WIND_PEAK * v, now, WIND_GLIDE);
-    }),
+    wind: safe((level) => wind.set(level)),
+    jet: safe((level) => jet.set(level)),
   };
 
   root.SH_RUNNER_AUDIO = api;

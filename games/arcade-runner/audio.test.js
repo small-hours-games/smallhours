@@ -5,11 +5,11 @@ import { runInNewContext } from 'node:vm';
 const source = readFileSync(new URL('./client/lib/audio.js', import.meta.url), 'utf8');
 
 const CONTROL = ['setMuted', 'unlock', 'stop', 'dispose'];
-const BOT_SILENT = ['ready', 'jump', 'lane', 'land', 'bounce', 'stumble', 'respawn', 'gem', 'smash'];
-const BOT_QUIET = ['bump', 'hit', 'knockdown', 'letter', 'wordComplete', 'powerEnd'];
+const BOT_SILENT = ['ready', 'jump', 'lane', 'land', 'bounce', 'stumble', 'respawn', 'gem', 'smash', 'slide', 'near'];
+const BOT_QUIET = ['bump', 'hit', 'knockdown', 'letter', 'wordComplete', 'powerEnd', 'power', 'shieldBreak', 'jetEnd'];
 const PLAIN = ['count', 'go', 'milestone', 'sprint', 'finish', 'fanfare', 'tick'];
 const SOUNDS = [...BOT_SILENT, ...BOT_QUIET, ...PLAIN];
-const METHODS = [...CONTROL, ...SOUNDS, 'wind'];
+const METHODS = [...CONTROL, ...SOUNDS, 'wind', 'jet'];
 
 function load(window) {
   runInNewContext(source, { window });
@@ -54,7 +54,9 @@ function fakeAudio() {
       return n;
     }
     createGain() { return this.node('gain', { gain: param(1) }); }
-    createOscillator() { return this.node('osc', { frequency: param(440), type: 'sine' }); }
+    createOscillator() { return this.node('osc', { frequency: param(440), type: 'sine', setPeriodicWave(w) { this.wave = w; } }); }
+    createPeriodicWave(real, imag) { this.waves = (this.waves || 0) + 1; return { real, imag }; }
+    createDelay() { return this.node('delay', { delayTime: param(0) }); }
     createBufferSource() { return this.node('noise', { buffer: null, loop: false }); }
     createBiquadFilter() { return this.node('filter', { frequency: param(350), Q: param(1), type: 'lowpass' }); }
     createStereoPanner() { return this.node('panner', { pan: param(0) }); }
@@ -164,7 +166,7 @@ describe('Midnight Runner audio', () => {
     expect(contexts).toHaveLength(0);
     audio.jump();
     expect(contexts).toHaveLength(1);
-    expect(sources(contexts[0])).toHaveLength(1);
+    expect(sources(contexts[0])).toHaveLength(2);
   });
 
   it('turns the master gain down at once on mute and plays nothing new', () => {
@@ -207,6 +209,8 @@ describe('Midnight Runner audio', () => {
     expect(master.kind).toBe('gain');
     expect(master.gain.value).toBe(0.9);
     expect(c.nodes.filter((n) => n.to.includes(c.destination))).toEqual([limiters[0]]);
+    expect(c.nodes.filter((n) => n.kind === 'delay')).toHaveLength(1);   // one echo for all of them
+    expect(c.waves).toBe(4);                                            // each instrument is made once
     expect(sources(c).length).toBeGreaterThanOrEqual(SOUNDS.length + 1);
     for (const src of sources(c)) {
       const p = path(src);
@@ -226,11 +230,12 @@ describe('Midnight Runner audio', () => {
     expect(c.resumed).toBe(1);
     for (const m of SOUNDS) audio[m]();
     audio.wind(1);
+    audio.jet(1);
     expect(c.nodes.length).toBe(before);
     expect(c.resumed).toBeGreaterThan(1);
     c.state = 'running';
     audio.jump();
-    expect(sources(c)).toHaveLength(1);
+    expect(sources(c)).toHaveLength(2);
   });
 
   it('is silent for an AI runner\'s small sounds and plays its big ones at 35 %', () => {
@@ -275,7 +280,7 @@ describe('Midnight Runner audio', () => {
     c.currentTime += 5; // they have all rung out
     const before = sources(c).length;
     audio.jump();
-    expect(sources(c)).toHaveLength(before + 1);
+    expect(sources(c)).toHaveLength(before + 2);
   });
 
   it('rate-limits lane and gem', () => {
@@ -333,7 +338,11 @@ describe('Midnight Runner audio', () => {
     expect(pitch(1) / base).toBeCloseTo(2 ** (2 / 12), 5);
     expect(pitch(4) / base).toBeCloseTo(2 ** (9 / 12), 5);
     expect(pitch(5) / base).toBeCloseTo(2, 5);
-    expect(pitch(20) / base).toBeCloseTo(4, 5); // capped two octaves up
+    // Two octaves up it stays, and dances there: a long run is not one note over and over.
+    const top = [1, 2, 3, 4, 5, 6].map(() => pitch(20) / base);
+    expect(Math.max(...top)).toBeCloseTo(4, 5);
+    expect(Math.min(...top)).toBeGreaterThan(2);
+    expect(new Set(top.map((x) => x.toFixed(3))).size).toBe(3);
     expect(pitch(Number.NaN)).toBe(base);
     expect(pitch('7')).toBe(base);
 
@@ -366,10 +375,13 @@ describe('Midnight Runner audio', () => {
     const plain = fakeAudio();
     delete plain.AudioContext.prototype.createStereoPanner;
     delete plain.AudioContext.prototype.createDynamicsCompressor;
+    delete plain.AudioContext.prototype.createDelay;
+    delete plain.AudioContext.prototype.createPeriodicWave;
     const bare = load({ webkitAudioContext: plain.AudioContext });
     bare.jump({ pan: 1 });
     const pc = plain.contexts[0];
-    expect(sources(pc)).toHaveLength(1);
+    expect(sources(pc)).toHaveLength(2);
+    expect(oscillators(pc.nodes)[0].type).toBe('triangle');
     expect(path(sources(pc)[0])).toContain(pc.destination);
   });
 
@@ -400,8 +412,10 @@ describe('Midnight Runner audio', () => {
     expect(lengthOf('sprint')).toBeLessThan(0.6);
     expect(lengthOf('tick')).toBeLessThan(0.07);
     expect(lengthOf('wordComplete')).toBeLessThan(1);
-    const long = ['fanfare', 'finish', 'knockdown', 'sprint', 'wordComplete'];
-    for (const m of SOUNDS) if (!long.includes(m)) expect(lengthOf(m), m).toBeLessThan(0.5);
+    expect(lengthOf('milestone')).toBeLessThan(0.9);
+    expect(lengthOf('power')).toBeLessThan(0.7);
+    const long = ['fanfare', 'finish', 'knockdown', 'sprint', 'wordComplete', 'milestone', 'power'];
+    for (const m of SOUNDS) if (!long.includes(m)) expect(lengthOf(m), m).toBeLessThan(0.55);
 
     // knockdown falls, respawn and sprint rise
     const glide = (m) => {
@@ -436,7 +450,7 @@ describe('Midnight Runner audio', () => {
     expect(gain.gain.calls.at(-1).slice(0, 2)).toEqual(['target', 0.03]);
 
     // The wind is not one of the capped voices.
-    for (let i = 0; i < 30; i++) audio.jump();
+    for (let i = 0; i < 30; i++) audio.respawn();
     expect(oscillators(c.nodes)).toHaveLength(14);
 
     // wind(0) takes even while muted, so it cannot come back with the sound.
@@ -446,6 +460,47 @@ describe('Midnight Runner audio', () => {
     audio.wind('fast');
     expect(gain.gain.calls.at(-1).slice(0, 2)).toEqual(['target', 0]);
     expect(c.nodes.filter((n) => n.kind === 'noise')).toHaveLength(1);
+  });
+
+  it('has a roar for the jet of its own, beside the wind', () => {
+    const { audio, c } = started();
+    audio.jet(0);
+    expect(sources(c)).toHaveLength(0);
+    audio.wind(1);
+    audio.jet(1);
+    const [air, roar] = sources(c);
+    expect(sources(c)).toHaveLength(2);
+    const level = (src) => src.to[0].to[0].gain.calls.at(-1)[1];
+    expect(level(roar)).toBeGreaterThan(level(air));
+    audio.jet(0);
+    expect(level(roar)).toBe(0);
+    expect(level(air)).toBeGreaterThan(0);
+    audio.jet(1);
+    expect(sources(c)).toHaveLength(2);
+    audio.stop();
+    expect(roar.stopped).toBeLessThanOrEqual(c.currentTime + 0.05 + 1e-9);
+  });
+
+  it('gives each pickup its own colour', () => {
+    const { audio, c } = started();
+    const shape = (what) => JSON.stringify(sources({ nodes: play(audio, c, 'power', { what }) }).map((n) => [n.kind, (n.frequency || { calls: [] }).calls.map((x) => x[1])]));
+    const all = ['shield', 'jet', 'magnet'].map(shape);
+    expect(new Set(all).size).toBe(3);
+    expect(shape('something else')).toBe(shape(undefined));
+  });
+
+  it('lets the echo ring after a bright sound and takes it away on stop()', () => {
+    const { audio, c } = started();
+    const delay = c.nodes.find((n) => n.kind === 'delay');
+    const wet = delay.to[0].to[0];
+    expect(wet.to).toContain(delay);
+    expect(wet.gain.value).toBeLessThan(0.5);             // each round is much weaker: it cannot build up
+    expect(path(sources({ nodes: play(audio, c, 'gem') })[0])).toContain(delay);
+    expect(path(sources({ nodes: play(audio, c, 'hit') })[0])).not.toContain(delay);
+    audio.stop();
+    expect(wet.gain.calls.at(-1).slice(0, 2)).toEqual(['target', 0]);
+    play(audio, c, 'gem');
+    expect(wet.gain.calls.at(-1).slice(0, 2)).toEqual(['target', wet.gain.value]);
   });
 
   it('stop() silences everything within 50 ms, turns the wind off and keeps the context', () => {
@@ -469,7 +524,7 @@ describe('Midnight Runner audio', () => {
     // the cap is free again and the wind can be made anew
     for (const src of before) if (src.onended) src.onended();
     const from = c.nodes.length;
-    for (let i = 0; i < 30; i++) audio.jump();
+    for (let i = 0; i < 30; i++) audio.respawn();
     expect(oscillators(c.nodes.slice(from))).toHaveLength(14);
     audio.wind(0.5);
     expect(c.nodes.slice(from).filter((n) => n.kind === 'noise')).toHaveLength(1);
@@ -492,9 +547,9 @@ describe('Midnight Runner audio', () => {
     expect(contexts).toHaveLength(1);
     audio.jump();
     expect(contexts).toHaveLength(2);
-    expect(sources(contexts[1])).toHaveLength(1);
+    expect(sources(contexts[1])).toHaveLength(2);
     audio.gem(); // the rate limit did not carry over from the old context's clock
-    expect(sources(contexts[1])).toHaveLength(3);
+    expect(sources(contexts[1])).toHaveLength(4);
     audio.wind(1);
     expect(contexts[1].buffers).toBe(1);
   });

@@ -1,11 +1,51 @@
 <div class="section" id="runnerSection">
   <div id="rnWrap" class="rn-phone-wrap" data-state="wait">
+    <!-- The same sky as on the TV: night, first light, sunrise. phone.js only sets the hour (--rn-h). -->
+    <div id="rnSky" class="rn-sky" aria-hidden="true">
+      <i class="rn-sky-first"></i>
+      <i class="rn-sky-dawn"></i>
+      <i class="rn-stars"></i>
+      <svg class="rn-moon" viewBox="0 0 40 40"><path d="M26 4a16.5 16.5 0 1 0 10 25A14 14 0 0 1 26 4Z" fill="#fef3c7"/></svg>
+      <div class="rn-ground">
+        <i class="rn-sun"></i>
+        <!-- Old town, water tower, crane, lighthouse and trees: the four districts in one line of roofs, as often as it fits. -->
+        <svg class="rn-skyline" width="100%" height="84"><defs><pattern id="rnTown" width="390" height="84" patternUnits="userSpaceOnUse">
+          <path class="rn-far" d="M0 84V66h390v18ZM0 84V50h14V36l8-10 8 10v10h12V30h20v12h8V24h5v-8h4v8h11v22h16V38l9-9 9 9v10h18V26h7v-7h3v7h12v20h14V32h20v14h12V22l9-9 9 9v26h16V38h22v10h12V28h18v14h12V34l8-8 8 8v14h13V40h18v44Z"/>
+          <g class="rn-near">
+            <path d="M0 84V58l11-12 11 12v-4h5V40h5v10l10-10 14 14v30ZM56 84V54h7l4-8h22l4 8h5v30ZM150 84V60h22V50h26v14h16v20ZM346 84V62h12V52l14-11 14 11v32Z"/>
+            <path d="M104 84V44h-4V32h-2l11-13 11 13h-2v12h-4v40ZM99 32h20v14H99Z"/>
+            <path d="M126 84l2-26h-4V42l11-8 11 8v16h-4l2 26h-4l-1-10h-8l-1 10ZM217 84V32l-26 9v-4l26-10V17h6v9l46 1v4l-46 2v51ZM258 30v20h-2V30ZM251 50h12v9h-12Z"/>
+            <path d="M292 84l4-42h-3v-4h3v-9l7-6 7 6v9h3v4h-3l4 42ZM318 84V72a10 10 0 0 1-4-18 11 11 0 0 1 21-2 10 10 0 0 1 2 19h-14v13Z"/>
+          </g>
+          <g class="rn-windows">
+            <path d="M8 60h6v8H8zM36 58h5v7h-5zM46 58h5v7h-5zM64 60h6v7h-6zM75 60h6v7h-6zM86 60h6v7h-6zM156 66h5v6h-5zM177 56h5v7h-5zM187 56h5v7h-5zM187 68h5v7h-5zM205 70h5v6h-5zM362 60h6v8h-6zM374 60h6v8h-6zM299 31h8v5h-8z"/>
+            <path d="M18 40h3v5h-3zM48 36h3v4h-3zM54 36h3v4h-3zM76 30h3v4h-3zM166 32h3v4h-3zM234 38h3v4h-3zM243 26h3v5h-3zM277 44h3v4h-3zM322 34h3v4h-3z" opacity=".65"/>
+            <circle cx="109" cy="38" r="5"/><path d="M109 35v3l2 1.5" stroke="#151a4a" stroke-width="1.3" fill="none"/>
+          </g>
+          <!-- The string lights of the night market. -->
+          <g class="rn-bulbs"><path d="M-10 66Q40 84 100 66T200 68T300 68T390 66" fill="none" stroke="#4b4fa8" stroke-width="1"/>
+            <circle cx="18" cy="74" r="3" fill="#fde047"/><circle cx="42" cy="77" r="3" fill="#fb7185"/><circle cx="68" cy="75" r="3" fill="#7dd3fc"/><circle cx="128" cy="62" r="3" fill="#fdba74"/><circle cx="152" cy="59" r="3" fill="#fde047"/><circle cx="178" cy="62" r="3" fill="#c4b5fd"/><circle cx="222" cy="75" r="3" fill="#fb7185"/><circle cx="248" cy="77" r="3" fill="#fde047"/><circle cx="276" cy="75" r="3" fill="#7dd3fc"/><circle cx="326" cy="62" r="3" fill="#fde047"/><circle cx="350" cy="61" r="3" fill="#fb7185"/><circle cx="372" cy="63" r="3" fill="#fdba74"/></g>
+        </pattern></defs><rect y="1" width="100%" height="83" fill="url(#rnTown)"/></svg>
+        <div class="rn-road"><i class="rn-lanes"></i></div>
+      </div>
+    </div>
+
     <div class="rn-phone-header">
       <div class="rn-phone-me">
         <span id="rnMyAvatar" class="rn-avatar"></span>
         <div class="rn-phone-me-text">
           <div id="rnMyName" class="rn-phone-name">Runner</div>
+          <!-- The hearts and gems as words for screen readers; people see the drawn ones. -->
           <div id="rnMyLives" class="rn-phone-lives">❤️❤️❤️ • 💎 0</div>
+          <div class="rn-phone-stock" aria-hidden="true">
+            <svg class="rn-hearts" viewBox="0 0 62 18">
+              <path d="M9 16C3 11.5 1 9 1 5.8A4.3 4.3 0 0 1 9 3.6a4.3 4.3 0 0 1 8 2.2C17 9 15 11.5 9 16Z"/>
+              <path d="M31 16c-6-4.5-8-7-8-10.2a4.3 4.3 0 0 1 8-2.2 4.3 4.3 0 0 1 8 2.2C39 9 37 11.5 31 16Z"/>
+              <path d="M53 16c-6-4.5-8-7-8-10.2a4.3 4.3 0 0 1 8-2.2 4.3 4.3 0 0 1 8 2.2C61 9 59 11.5 53 16Z"/>
+            </svg>
+            <svg class="rn-gem" viewBox="0 0 18 18"><path d="M9 1 17 8 9 17 1 8Z" fill="#38bdf8"/><path d="M9 1 13 8 9 17 5 8Z" fill="#7dd3fc"/><path d="M9 1 13 8H5Z" fill="#e0f2fe"/></svg>
+            <span id="rnGems" class="rn-gems">0</span>
+          </div>
         </div>
       </div>
       <div class="rn-phone-numbers">
@@ -15,9 +55,11 @@
         </div>
         <div class="rn-phone-place-row">
           <span id="rnPlace" class="rn-place" aria-label="Place"></span>
+          <span id="rnClock" class="rn-clock" aria-hidden="true">00:00</span>
           <span id="rnLinkPill" class="rn-link-dot" aria-hidden="true"></span>
         </div>
       </div>
+      <div class="rn-way" aria-hidden="true"><i id="rnWay"></i></div>
     </div>
 
     <div id="rnLettersBar" class="rn-letters-bar" aria-label="Letters of HOURS">
@@ -29,31 +71,46 @@
     </div>
 
     <div id="rnSwipePad" class="rn-swipe-pad">
-      <div class="rn-phone-track-bg" aria-hidden="true"></div>
-      <div id="rnCount" class="rn-count" aria-live="assertive"></div>
       <div class="rn-pad-copy">
-        <div class="rn-phone-orb-stage" aria-hidden="true">
-          <div id="rnCssOrbShadow" class="rn-css-orb-shadow"></div>
-          <div id="rnCssOrb" class="rn-css-orb"></div>
-        </div>
         <div id="rnPadTitle" class="rn-pad-title">Get ready…</div>
         <div id="rnPadHint" class="rn-pad-hint">Waiting for the TV</div>
+        <!-- What is active right now; it stands where the hint stood. -->
+        <div class="rn-powers">
+          <span class="rn-power is-shield"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5 17.5 4v6c0 4.5-3 7.3-7.5 8.7C5.5 17.3 2.5 14.5 2.5 10V4Z"/></svg><b id="rnShield"></b></span>
+          <span class="rn-power is-jet"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1c3 2 4 5 4 8v3H6V9c0-3 1-6 4-8ZM5 9v5l-3 1c0-3 1-5 3-6Zm10 0v5l3 1c0-3-1-5-3-6ZM7.5 13.5h5L10 19.5Z"/></svg><b id="rnJet"></b></span>
+          <span class="rn-power is-pull"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 2.5h5v7a2.5 2.5 0 0 0 5 0v-7h5v7a7.5 7.5 0 0 1-15 0Z"/><path d="M2.5 2.5h5V6h-5zM12.5 2.5h5V6h-5z" fill="#0b1530"/></svg><b id="rnPull"></b></span>
+        </div>
       </div>
+      <!-- How it is played, before the race only. -->
+      <div class="rn-legend" aria-hidden="true">
+        <span><svg viewBox="0 0 24 24"><path d="M8 5 2 12l6 7v-4.5h8V19l6-7-6-7v4.5H8Z"/></svg>Swipe</span>
+        <span><svg viewBox="0 0 24 24"><path d="m12 3 8 9h-4.8v8H8.8v-8H4Z"/></svg>Jump</span>
+        <span><svg viewBox="0 0 24 24"><path d="m12 21-8-9h4.8V4h6.4v8H20Z"/></svg>Slide</span>
+      </div>
+      <div class="rn-phone-orb-stage" aria-hidden="true">
+        <div id="rnCssOrbShadow" class="rn-css-orb-shadow"></div>
+        <div id="rnCssOrb" class="rn-css-orb"><svg class="rn-flame" viewBox="0 0 44 40"><path d="M2 0h16q3 16-8 38Q-1 16 2 0ZM26 0h16q3 16-8 38-11-22-8-38Z" fill="#fb923c"/><path d="M6 0h8q1 12-4 24Q5 12 6 0ZM30 0h8q1 12-4 24-5-12-4-24Z" fill="#fef08a"/></svg><i class="rn-pull"></i><span id="rnOrbFace" class="rn-orb-face"></span><i class="rn-bubble"></i></div>
+      </div>
+      <div id="rnCount" class="rn-count" aria-live="assertive"></div>
       <div id="rnResult" class="rn-result" aria-live="polite"></div>
     </div>
 
     <div id="rnArrowDeck" class="rn-dpad-row" role="group" aria-label="Runner controls">
       <button id="rnLeftBtn" type="button" class="rn-ctrl-btn rn-arrow-btn rn-btn-left" aria-label="Move left">
-        <span class="rn-arrow-glyph" aria-hidden="true">◀</span>
+        <svg class="rn-arrow-glyph" viewBox="0 0 48 48" aria-hidden="true"><path d="M30.5 6.5a4 4 0 0 1 6.5 3v29a4 4 0 0 1-6.5 3l-18-14.5a4 4 0 0 1 0-6Z"/></svg>
         <span class="rn-arrow-label">LEFT</span>
       </button>
       <button id="rnRightBtn" type="button" class="rn-ctrl-btn rn-arrow-btn rn-btn-right" aria-label="Move right">
-        <span class="rn-arrow-glyph" aria-hidden="true">▶</span>
+        <svg class="rn-arrow-glyph" viewBox="0 0 48 48" aria-hidden="true"><path d="M17.5 6.5a4 4 0 0 0-6.5 3v29a4 4 0 0 0 6.5 3l18-14.5a4 4 0 0 0 0-6Z"/></svg>
         <span class="rn-arrow-label">RIGHT</span>
       </button>
-      <button id="rnJumpBtn" type="button" class="rn-ctrl-btn rn-arrow-btn jump" aria-label="Jump">
-        <span class="rn-arrow-glyph" aria-hidden="true">▲</span>
+      <button id="rnJumpBtn" type="button" class="rn-ctrl-btn jump" aria-label="Jump">
+        <svg class="rn-arrow-glyph" viewBox="0 0 48 48" aria-hidden="true"><path d="M41.5 30.5a4 4 0 0 1-3 6.5h-29a4 4 0 0 1-3-6.5l14.5-18a4 4 0 0 1 6 0Z"/></svg>
         <span id="rnJumpLabel" class="rn-arrow-label">JUMP</span>
+      </button>
+      <button id="rnSlideBtn" type="button" class="rn-ctrl-btn slide" aria-label="Slide">
+        <svg class="rn-arrow-glyph" viewBox="0 0 48 48" aria-hidden="true"><path d="M41.5 17.5a4 4 0 0 0-3-6.5h-29a4 4 0 0 0-3 6.5l14.5 18a4 4 0 0 0 6 0Z"/></svg>
+        <span class="rn-arrow-label">SLIDE</span>
       </button>
     </div>
 
