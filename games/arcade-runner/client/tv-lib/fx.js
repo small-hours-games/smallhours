@@ -13,6 +13,10 @@
 // WHERE THINGS GO. The camera looks down from behind, so the picture ABOVE a runner is the road that comes: there an effect is
 // small or gone in 0.2 s. Below the runner (z > 0) is road that nobody needs any more: there the trails and the dust may play.
 // Pieces are stored where they are seen (the runners stand at z 0); ROAD says how much of the road's speed takes them along.
+//
+// THE FIGURE COMES FIRST. Everybody must see who they are and what they do, also when four stand in one lane and gems come in lines.
+// Light is added to the picture, so four small lights are one white blob: whatever shines stands BEHIND the whole group (`flare`,
+// `behind`), only one big flash is allowed at a time, and what several in a group have (Rush, magnet) is shared out (`gather`).
 (function () {
   'use strict';
 
@@ -63,8 +67,8 @@
     // Little clouds as in a cartoon: round lobes, light on top, cool underneath, a firm edge
     const lobes = [[[0, 6, 34], [-25, 10, 25], [25, 12, 24], [-12, -16, 27], [15, -14, 25]], [[0, 0, 37], [-27, -4, 21], [23, -14, 23], [20, 19, 22], [-16, 22, 23]]];
     lobes.forEach((list, i) => at(PUFF + i, () => {
-      ctx.fillStyle = '#b7aed6'; for (const [x, y, r] of list) disc(x, y + 3, r);
-      ctx.fillStyle = '#e6e0f2'; for (const [x, y, r] of list) disc(x - 2, y - 2, r - 3);
+      ctx.fillStyle = '#d3cbe6'; for (const [x, y, r] of list) disc(x, y + 3, r);
+      ctx.fillStyle = '#ece7f5'; for (const [x, y, r] of list) disc(x - 2, y - 2, r - 3);
       ctx.fillStyle = '#ffffff'; for (const [x, y, r] of list) disc(x - 4, y - 7, r - 9);
     }));
     at(GLOW, () => { ctx.fillStyle = radial(60, [[0, 'rgba(255,255,255,1)'], [0.25, 'rgba(255,255,255,.55)'], [0.6, 'rgba(255,255,255,.14)'], [1, 'rgba(255,255,255,0)']]); disc(0, 0, 60); });
@@ -141,7 +145,10 @@
     const rnd = Math.random, span = (a, b) => a + (b - a) * rnd(), either = () => (rnd() < 0.5 ? -1 : 1);
     const rgb = hex => { const c = kit.srgb(hex); return [c.r, c.g, c.b]; };
     const FAN = S.FAN.map(rgb), WHITE = [1, 1, 1], GOLD = rgb('#ffd23c'), AMBER = rgb('#ffa63c'), SKY = rgb('#6fdcff'), VIOLET = rgb('#b79dff'), ROSE = rgb('#ff8fa3'),
-      GREEN = rgb('#5ff09a'), DUST = rgb('#f3e4cf'), SMOKE = rgb('#e6e0f6'), SPRAY = rgb('#bfe6ff'), PINK = rgb('#ffb7cf');
+      GREEN = rgb('#5ff09a'), SMOKE = rgb('#efe9fb'), SPRAY = rgb('#bfe6ff'), PINK = rgb('#ffb7cf');
+    // Dust has the colour of the ground it comes from: street, quay, skyway, park (see `place`); its shine lets the hour do the rest
+    const DUSTS = ['#c9b3c4', '#a4cdec', '#b5a4dc', '#f2d2ae'].map(rgb), SOFT = 0.46, DIM = -0.2;
+    let DUST = DUSTS[0];
     const BREAK = {};
     for (const k in BREAKS) BREAK[k] = BREAKS[k].map(([n, x, y, z, hex]) => ({ n, x, y, z, c: rgb(hex) }));
 
@@ -244,7 +251,7 @@
           const r = list[home - 1];
           if (r) {
             const pull = Math.min(1, dt * 26 * (k - 0.3) / 0.7 + dt * 3);
-            P[i + X] += (r.x + r.sideX - P[i + X]) * pull; P[i + Y] += (r.y + 1.3 - P[i + Y]) * pull; P[i + Z] += (r.backZ - 0.1 - P[i + Z]) * pull;
+            P[i + X] += (r.x + r.sideX - P[i + X]) * pull; P[i + Y] += (r.y + 2.7 - P[i + Y]) * pull; P[i + Z] += (r.backZ - 0.6 - P[i + Z]) * pull;   // to its name, not over its body
           }
         }
         const x = P[i + X], y = P[i + Y], z = P[i + Z];
@@ -252,26 +259,29 @@
         // Big at once, then slower: that is what makes a puff look like a push of air
         const grow = 1 - (1 - k) * (1 - k), size = P[i + SIZE] + (P[i + SIZE2] - P[i + SIZE]) * grow;
         const a = P[i + A] * (k < 0.55 ? 1 : (1 - k) / 0.45), rot = P[i + ROT], c = Math.cos(rot), s = Math.sin(rot), cell = P[i + CELL], shine = P[i + ADD];
-        const r = P[i + R], g = P[i + G], b = P[i + B];
+        // Written straight into the array: handing sixteen numbers to write() made 8 KB of garbage a frame
+        const o = used++ * 16;
+        F[o] = x; F[o + 1] = y; F[o + 2] = z; F[o + 7] = cell; F[o + 11] = shine;
+        F[o + 12] = P[i + R]; F[o + 13] = P[i + G]; F[o + 14] = P[i + B]; F[o + 15] = a;
         if (mode === FACING) {
           const ks = c * size, ss = s * size;
-          write(x, y, z, size * 0.7 + P[i + NEAR], cam.rx * ks + cam.ux * ss, cam.ry * ks + cam.uy * ss, cam.rz * ks + cam.uz * ss, cell,
-            cam.ux * ks - cam.rx * ss, cam.uy * ks - cam.ry * ss, cam.uz * ks - cam.rz * ss, shine, r, g, b, a);
-        } else if (mode === FLAT) write(x, y, z, 0.1, c * size, 0, -s * size, cell, -s * size, 0, -c * size, shine, r, g, b, a);
-        else if (mode === STREAK) {
+          F[o + 3] = size * 0.7 + P[i + NEAR];
+          F[o + 4] = cam.rx * ks + cam.ux * ss; F[o + 5] = cam.ry * ks + cam.uy * ss; F[o + 6] = cam.rz * ks + cam.uz * ss;
+          F[o + 8] = cam.ux * ks - cam.rx * ss; F[o + 9] = cam.uy * ks - cam.ry * ss; F[o + 10] = cam.uz * ks - cam.rz * ss;
+        } else if (mode === FLAT || mode === LAID) {
+          const l = mode === LAID ? P[i + LEN] : size;
+          F[o + 3] = 0.1; F[o + 4] = c * size; F[o + 5] = 0; F[o + 6] = -s * size; F[o + 8] = -s * l; F[o + 9] = 0; F[o + 10] = -c * l;
+        } else if (mode === STREAK) {
           const vx = P[i + VX], vy = P[i + VY], vz = P[i + VZ] + speed * P[i + ROAD], v = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
-          const dx = vx / v, dy = vy / v, d3 = vz / v;
-          let wx = dy * nz - d3 * ny, wy = d3 * nx - dx * nz, wz = dx * ny - dy * nx;
+          const dx = vx / v, dy = vy / v, d3 = vz / v, wx = dy * nz - d3 * ny, wy = d3 * nx - dx * nz, wz = dx * ny - dy * nx;
           const w = size / (Math.sqrt(wx * wx + wy * wy + wz * wz) || 1), l = P[i + LEN] * Math.min(1, v / 6);
-          wx *= w; wy *= w; wz *= w;
-          write(x - dx * l, y - dy * l, z - d3 * l, 0.3 + P[i + NEAR], wx, wy, wz, cell, dx * l, dy * l, d3 * l, shine, r, g, b, a);
-        } else if (mode === LAID) {
-          const l = P[i + LEN];
-          write(x, y, z, 0.1, c * size, 0, -s * size, cell, -s * l, 0, -c * l, shine, r, g, b, a);
-        } else if (mode === UPRIGHT) write(x, y, z, 0.2, size, 0, 0, cell, 0, P[i + LEN], 0, shine, r, g, b, a);
-        else {
+          F[o] = x - dx * l; F[o + 1] = y - dy * l; F[o + 2] = z - d3 * l; F[o + 3] = 0.3 + P[i + NEAR];
+          F[o + 4] = wx * w; F[o + 5] = wy * w; F[o + 6] = wz * w; F[o + 8] = dx * l; F[o + 9] = dy * l; F[o + 10] = d3 * l;
+        } else if (mode === UPRIGHT) {
+          F[o + 3] = 0.2; F[o + 4] = size; F[o + 5] = F[o + 6] = F[o + 8] = F[o + 10] = 0; F[o + 9] = P[i + LEN];
+        } else {
           const q = rot * 1.7 + n, up = Math.cos(q) * size, lean = Math.sin(q) * size;
-          write(x, y, z, 0.4, c * size, 0, -s * size, cell, s * lean, up, c * lean, shine, r, g, b, a);
+          F[o + 3] = 0.4; F[o + 4] = c * size; F[o + 5] = 0; F[o + 6] = -s * size; F[o + 8] = s * lean; F[o + 9] = up; F[o + 10] = c * lean;
         }
       }
     }
@@ -320,16 +330,25 @@
       bits.show(bitMesh, liveBits);
     }
 
-    // ---- Shields: a soap bubble, bright only where it turns away from the eye
-    const shield = copies(new THREE.IcosahedronGeometry(1, 5), SEATS, ['a', 'b']);
+    // ---- Shields: the outline of a bubble, turned to the camera. The middle is not drawn at all, so the runner stays clear and it
+    // costs next to nothing. When it is new it fills with light from the edge inwards for a moment (b.z). b: half width, half height, fill, strength
+    const AROUND = 56, hoopAt = [], hoopIdx = [];
+    for (let i = 0; i <= AROUND; i++) for (let k = 0; k < 4; k++) hoopAt.push(i / AROUND * TAU, k, 0);
+    for (let i = 0; i < AROUND * 4; i++) if (i % 4 < 3) hoopIdx.push(i, i + 1, i + 4, i + 4, i + 1, i + 5);
+    const hoop = new THREE.BufferGeometry();
+    hoop.setAttribute('position', new THREE.Float32BufferAttribute(hoopAt, 3));
+    hoop.setIndex(hoopIdx);
+    const shield = copies(hoop, SEATS, ['a', 'b']);
     const shieldMesh = add(shield.g, kit.mat(`attribute vec4 a, b; varying mediump vec4 vC;
-      void main(){ vec3 p = position; float w = 1.0 + 0.025 * sin(uTime * 7.0 + p.y * 5.0 + a.w * 9.0); vec3 at = bend(a.xyz + p * vec3(b.x, b.y, b.x) * w), e = normalize(cameraPosition - at);
-      float f = 1.0 - max(0.0, dot(normalize(p), e)), rim = f * f * f, up = 0.5 + 0.5 * p.y;
-      float band = smoothstep(0.13, 0.0, abs(fract(uTime * 0.45 + a.w) * 3.4 - 1.7 - p.y - p.x * 0.35));
-      float shine = smoothstep(0.93, 0.99, dot(normalize(p), normalize(e + vec3(-0.95, 0.85, 0.0))));
-      vec3 c = mix(vec3(0.52, 0.42, 1.0), vec3(0.45, 0.92, 1.0), up) * (0.1 + rim * 1.05 + band * 0.3) + shine * 0.45 + b.z;
-      vC = vec4(c, rim * 0.35) * b.w; gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }`,
-    'varying mediump vec4 vC; void main(){ gl_FragColor = vC; }', { opts: { ...BLEND, side: THREE.FrontSide } }), 6.1);
+      void main(){ float t = position.x, k = position.y, r = k < 0.5 ? 1.0 : k < 1.5 ? 0.955 : k < 2.5 ? 0.89 : 0.89 - 0.6 * b.z;
+      r *= 1.0 + 0.012 * sin(uTime * 6.0 + t * 3.0 + a.w * 9.0);
+      vec2 q = vec2(cos(t) * b.x, sin(t) * b.y) * r;
+      vec3 at = bend(a.xyz) + vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * q.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * q.y;
+      float glint = pow(max(0.0, cos(t - 2.3)), 10.0) * 0.7 + pow(max(0.0, cos(t + uTime * 2.4 + a.w * 20.0)), 14.0) * 0.6;
+      float on = k < 0.5 ? 0.0 : k < 1.5 ? 1.0 : k < 2.5 ? 0.07 + 0.38 * b.z : 0.0;
+      vec3 c = mix(vec3(0.62, 0.5, 1.0), vec3(0.42, 0.9, 1.0), 0.5 + 0.5 * sin(t)) + glint * 0.6;
+      vC = vec4(c, 0.6) * on * b.w; vec4 v = viewMatrix * vec4(at, 1.0); gl_Position = projectionMatrix * v; }`,
+    'varying mediump vec4 vC; void main(){ gl_FragColor = vC; }', { opts: BLEND }), 6.1);
 
     // ---- Trails: two bands per runner, through the places where it was a moment ago
     const RV = SEATS * 2 * NODES * 2, tPos = new Float32Array(RV * 3), tCol = new Float32Array(RV * 4), tIdx = [];
@@ -364,23 +383,27 @@
     // ---- What is remembered about each runner
     const seats = Array.from({ length: SEATS }, (_, i) => ({
       i, c: null, step: 0, foot: 1, top: 0, skid: 0, slideAt: 0, sparkAt: 0, smokeAt: 0, pullAt: 0, trailAt: 0, head: 0, trail: 0, tr: 1, tg: 1, tb: 1,
-      dizzy: 0, bubble: 0, pop: 0, jet: 0, hx: new Float32Array(NODES), hy: new Float32Array(NODES), was: false,
+      dizzy: 0, bubble: 0, fresh: 0, low: 0, jet: 0, gemAt: -9, group: 1, front: 0, rushers: 1, pullers: 1, jets: 1, firstRush: true, firstPull: true, hx: new Float32Array(NODES), hy: new Float32Array(NODES), was: false,
     }));
     const colorOf = r => { const s = seats[r.seat % SEATS]; if (!s.c) s.c = rgb(r.rig ? r.rig.color : '#ffffff'); return s.c; };
-    let place = 0;                                   // 0 street, 1 beside the water, 2 blossom: what the feet throw up
-    let lastSim = null;
+    let place = 0;                                   // 0 street, 1 beside the water, 2 skyway, 3 blossom: what the feet throw up
+    let lastSim = null, lastGem = null, lastGemAt = -9;
 
     // ---- Small things that are used again and again
     function puffs(n, x, y, z, out, up, size, c, a, road) {
       const turn = rnd() * TAU;
       for (let k = 0; k < n; k++) {
         const w = turn + k * TAU / n, v = out * span(0.7, 1.15);
-        const i = emit(k & 1 ? PUFF : PUFF2, FACING, x + Math.cos(w) * 0.2, y, z + Math.sin(w) * 0.2, Math.cos(w) * v, up * span(0.5, 1.2), Math.sin(w) * v * 0.7, span(0.32, 0.5), size * 0.5, size * span(0.9, 1.3), c, a, -0.6);
+        const i = emit(k & 1 ? PUFF : PUFF2, FACING, x + Math.cos(w) * 0.2, y, z + Math.sin(w) * 0.2, Math.cos(w) * v, up * span(0.5, 1.2), Math.sin(w) * v * 0.7, span(0.22, 0.36), size * 0.42, size * span(0.8, 1.1), c, a, DIM);
         P[i + DRAG] = 4.5; P[i + ROAD] = road; P[i + ROT] = rnd() * TAU; P[i + SPIN] = span(-2, 2);
       }
     }
-    function ring(x, y, z, from, to, life, c, a, road) { const i = emit(RING, FLAT, x, y, z, 0, 0, 0, life, from, to, c, a, 0.7); P[i + ROAD] = road || 0; return i; }
+    function ring(x, y, z, from, to, life, c, a, road) { const i = emit(THIN, FLAT, x, y, z, 0, 0, 0, life, from, to, c, a, 0.7); P[i + ROAD] = road || 0; return i; }
     function flash(x, y, z, size, life, c, a) { return emit(GLOW, FACING, x, y, z, 0, 0, 0, life, size, size * 0.6, c, a, 1); }
+    /** A piece is moved behind the runner and everybody who stands with it: the figures cover it, only its edge is seen. */
+    function behind(i, s) { P[i + Z] = Math.min(P[i + Z], s.front) - 1; P[i + NEAR] = -0.7 * Math.max(P[i + SIZE], P[i + SIZE2]); return i; }
+    let glare = 0;                                   // 1 just after a big flash, 0 after 0.3 s: the next one is dimmer until then
+    function flare(s, x, y, size, life, c, a) { behind(flash(x, y, s.front, size, life, c, a * (1 - 0.8 * glare)), s); glare = 1; }
     /** Streaks that fly off to all sides and fall. */
     function sparks(n, x, y, z, v, up, c, c2, size, life) {
       for (let k = 0; k < n; k++) {
@@ -391,7 +414,7 @@
     /** Sparkles that burst out and then fly to the runner who earned them. */
     function reward(n, x, y, z, r, c, c2, size) {
       for (let k = 0; k < n; k++) {
-        const w = k * TAU / n + rnd() * 0.6, v = span(4, 7), i = emit(SPARKLE, FACING, x + Math.cos(w) * 0.5, y + Math.sin(w) * 0.5, z, Math.cos(w) * v, Math.sin(w) * v * 0.8 + 2, span(-1, 2), span(0.4, 0.62), size, size * 0.55, k & 1 ? c : c2, 1, 0.8);
+        const w = k * TAU / n + rnd() * 0.6, v = span(4, 7), i = emit(SPARKLE, FACING, x + Math.cos(w) * 0.5, y + Math.sin(w) * 0.5, z - 0.5, Math.cos(w) * v, Math.sin(w) * v * 0.8 + 3, 0, span(0.34, 0.54), size, size * 0.55, k & 1 ? c : c2, 1, 0.8);
         P[i + DRAG] = 5; P[i + HOME] = r.seat % SEATS + 1; P[i + ROT] = rnd(); P[i + SPIN] = span(-5, 5);
       }
     }
@@ -471,97 +494,10 @@
       }
     }
 
-    // ---- What a runner does all the time
-    function follow(r, dt, dz, sim) {
-      const s = seats[r.seat % SEATS], c = colorOf(r), x = r.x + r.sideX, y = r.y, z = r.backZ, phase = sim.race.phase, moving = phase === 'run' || phase === 'finale';
-      const here = r.alive && r.down <= 0 && !sim.podium, rush = here && r.power > 0, jet = here && r.jet > 0, slide = here && r.slide > 0, t = sim.clock;
-      const onFeet = here && !r.jumping && !jet;
-      if (here) s.top = r.jumping ? Math.max(s.top, y - r.floor) : s.top;
-
-      // Every step throws up a little of what lies there
-      if (onFeet && moving && !slide && (s.step -= dt) <= 0) {
-        s.step = (r.isBot ? 0.16 : 0.115); s.foot = -s.foot;
-        const wet = place === 1, dust = place === 1 ? SPRAY : DUST;
-        const i = emit(s.foot > 0 ? PUFF : PUFF2, FACING, x + s.foot * 0.24, y + 0.14, z + 0.35, s.foot * span(0.4, 1.1), span(0.8, 1.6), 1, span(0.28, 0.4), 0.13, span(0.34, 0.46), dust, wet ? 0.5 : 0.62, -0.6);
-        P[i + ROAD] = 0.24; P[i + ROT] = rnd() * TAU; P[i + DRAG] = 2;
-        if (place === 2 && rnd() < 0.8) { const j = emit(PETAL, TUMBLE, x + span(-0.5, 0.5), y + 0.2, z + 0.4, span(-2.4, 2.4), span(2, 4.4), 1, span(0.5, 0.8), 0.15, 0.15, PINK, 1, -0.3); P[j + GRAV] = 6; P[j + DRAG] = 2; P[j + ROAD] = 0.15; P[j + SPIN] = span(5, 10); }
-        if (wet && !r.isBot) sparks(2, x + s.foot * 0.24, y + 0.1, z + 0.2, 2.2, 3.4, SPRAY, WHITE, 0.05, 0.35);
-        if (r.combo >= 10 && !rush) { const j = emit(SPARKLE, FACING, x + span(-0.6, 0.6), y + span(0.2, 1.6), z + 0.5, 0, 1.5, 0, 0.45, 0.24, 0.06, GOLD, 0.95, 0.9); P[j + ROAD] = 0.12; P[j + SPIN] = 5; }
-      }
-
-      // Feet that skid into the next lane
-      if (s.skid > 0) {
-        s.skid -= dt;
-        if (onFeet && (s.sparkAt -= dt) <= 0) {
-          s.sparkAt = 0.022;
-          const i = emit(PUFF, FACING, x, y + 0.12, z + 0.25, -r.vx * 2, span(0.6, 1.4), 0.5, 0.3, 0.14, 0.36, DUST, 0.6, -0.6);
-          P[i + ROAD] = 0.2; P[i + DRAG] = 3; P[i + ROT] = rnd() * TAU;
-        }
-      }
-
-      // Sliding: sparks fly from under it, dust stands behind it
-      if (slide && y - r.floor < 0.3) {
-        if ((s.slideAt -= dt) <= 0) {
-          s.slideAt = 0.026;
-          for (let k = -1; k <= 1; k += 2) {
-            const i = emit(TAIL, STREAK, x + k * 0.42, y + 0.1, z - 0.2, k * span(1.4, 4.6), span(1.4, 4.6), span(3, 7), span(0.22, 0.38), 0.07, 0.03, rnd() < 0.5 ? GOLD : AMBER, 1, 0.95);
-            P[i + LEN] = 0.42; P[i + GRAV] = 15; P[i + ROAD] = 0.08;
-          }
-          const j = emit(rnd() < 0.5 ? PUFF : PUFF2, FACING, x + span(-0.45, 0.45), y + 0.16, z + 0.6, span(-1.4, 1.4), span(0.7, 1.6), 1, 0.36, 0.2, 0.55, DUST, 0.6, -0.6);
-          P[j + ROAD] = 0.2; P[j + ROT] = rnd() * TAU;
-        }
-        stamp(GLOW, x, y + 0.15, z - 0.3, 1.0 + 0.15 * Math.sin(t * 50), 0.45, 0, AMBER, 0.75, 1, 0.5);
-      }
-
-      // The jet pack: two flames that flicker, light behind them, and smoke that stays behind
-      s.jet += ((jet ? 1 : 0) - s.jet) * Math.min(1, dt * 12);
-      if (jet || s.jet > 0.05) {
-        const low = r.jet < 1 && jet ? 0.7 + 0.3 * Math.sin(t * 34) : 1;     // it coughs before it stops
-        for (let k = -1; k <= 1; k += 2) {
-          const f = s.jet * low * (1 + 0.16 * Math.sin(t * 57 + k * 2) + 0.1 * Math.sin(t * 83));
-          stamp(GLOW, x + k * 0.27, y + 0.55, z + 0.62, 0.75 * f, 0.95 * f, 0, AMBER, 0.75, 1, 0.3);
-          stamp(FLAME, x + k * 0.27, y + 0.62 - 0.5 * f, z + 0.62, 0.3 * s.jet, 0.78 * f, k * 0.05, WHITE, 1, 0.55, 0.35);
-        }
-        if (jet && (s.smokeAt -= dt) <= 0) {
-          s.smokeAt = 0.045; s.foot = -s.foot;
-          const i = emit(s.foot > 0 ? PUFF : PUFF2, FACING, x + s.foot * 0.27, y - 0.55, z + 0.7, span(-0.7, 0.7), span(-5.5, -3.5), 1.5, span(0.36, 0.5), 0.18, 0.55, SMOKE, 0.62, -0.6);
-          P[i + ROAD] = 0.1; P[i + ROT] = rnd() * TAU; P[i + SPIN] = span(-3, 3);
-          sparks(1, x + s.foot * 0.27, y - 0.4, z + 0.6, 1.4, -4, AMBER, GOLD, 0.055, 0.45);
-        }
-        stampFlat(GLOW, x, r.floor + 0.07, z, 1.5, 0, AMBER, 0.32 * s.jet, 1);         // its light on the road far below
-      }
-
-      // The magnet: rings that close in on the road, and bright lines that are drawn to it
-      if (here && r.pull > 0) {
-        const a = Math.min(1, r.pull * 2);
-        for (let k = 0; k < 2; k++) { const q = (t * 1.25 + k / 2) % 1; stampFlat(WAVE, x, r.floor + 0.08, z, 3.3 - 2.4 * q, t * 1.6 + k, k ? SKY : VIOLET, a * Math.sin(q * Math.PI) * 0.9, 0.8); }
-        if ((s.pullAt -= dt) <= 0) {
-          s.pullAt = 0.05;
-          const w = span(-0.35, Math.PI + 0.35), d = span(2.6, 3.4), px = Math.cos(w) * d, pz = -Math.sin(w) * d * 0.75, py = span(0.3, 2.4), life = 0.32;
-          const i = emit(TAIL, STREAK, x + px, y + py, z + pz, -px / life * 0.85, (1.2 - py) / life * 0.85, -pz / life * 0.85, life, 0.075, 0.11, rnd() < 0.5 ? SKY : VIOLET, 0.95, 0.9);
-          P[i + LEN] = 0.55;
-        }
-      }
-
-      // HOURS Rush: gold behind it, sparkles and the logo's cards
-      if (rush && moving && (s.sparkAt -= dt) <= 0) {
-        s.sparkAt = 0.04;
-        const i = emit(SPARKLE, FACING, x + span(-0.8, 0.8), y + span(0.1, 2.1), z + span(0.3, 0.8), span(-1, 1), span(0, 2), 2, span(0.35, 0.6), span(0.16, 0.34), 0.05, rnd() < 0.7 ? GOLD : WHITE, 1, 0.9);
-        P[i + ROAD] = 0.14; P[i + SPIN] = span(-7, 7);
-        if (rnd() < 0.4) { const j = emit(CARD + ((rnd() * 4) | 0), TUMBLE, x + span(-0.5, 0.5), y + span(0.6, 1.8), z + 0.6, span(-2.6, 2.6), span(1.5, 4), 2, span(0.5, 0.8), 0.26, 0.2, WHITE, 1, -0.6); P[j + GRAV] = 7; P[j + ROAD] = 0.13; P[j + ROT] = rnd() * TAU; P[j + SPIN] = span(5, 11) * either(); }
-        if (rnd() < 0.5) { const side = either(), j = emit(TAIL, STREAK, x + side * span(0.9, 1.4), y + span(0.2, 2), z - 1.2, 0, 0, 10, 0.3, 0.06, 0.03, GOLD, 0.9, 0.95); P[j + LEN] = 1.1; P[j + ROAD] = 0.2; }
-      }
-      if (rush) stamp(GLOW, x, y + 1.35, z - 0.9, 2.5, 2.9, 0, AMBER, (0.9 + 0.1 * Math.sin(t * 11)) * Math.min(1, r.power * 2), 1, 0);
-      if (rush) stampFlat(GLOW, x, r.floor + 0.07, z + 0.3, 2.1 + 0.2 * Math.sin(t * 14), 0, AMBER, 0.55 * Math.min(1, r.power * 2), 1);
-
-      // Stars go round the head of whoever has just been hit
-      if (s.dizzy > 0 && here) {
-        s.dizzy -= dt;
-        const a = Math.min(1, s.dizzy * 4);
-        for (let k = 0; k < 4; k++) { const w = t * 7 + k * TAU / 4; stamp(STAR, x + Math.cos(w) * 0.85, y + 2.35 + Math.sin(w * 2) * 0.06, z + Math.sin(w) * 0.55, 0.21, 0.21, Math.sin(w) * 0.4, GOLD, a, -0.7, 0); }
-      }
-
-      // Trails: gold in a Rush, its own colour in the air on a jet pack and for a moment at every change of lane
+    /** Trails: gold in a Rush, its own colour in the air on a jet pack and for a moment at every change of lane. A function of its
+     *  own, because it runs through many numbers and so becomes fast code (without garbage) sooner. */
+    function drawTrail(r, s, dt, t, here, moving, rush, jet) {
+      const x = r.x + r.sideX, y = r.y, z = r.backZ, c = colorOf(r);
       const want = rush ? 1 : jet ? 0.7 : here && moving ? Math.min(0.6, Math.abs(r.vx) * 0.9) : 0, tc = rush ? GOLD : c;
       s.trail += (want - s.trail) * Math.min(1, dt * (want > s.trail ? 22 : 6));
       const mix = Math.min(1, dt * 12);
@@ -576,7 +512,7 @@
           const side = b ? 1 : -1;
           for (let n = 0; n < NODES; n++) {
             const v = ((s.i * 2 + b) * NODES + n) * 2, at = (s.head + n) % NODES, k = n / (NODES - 1), wide = on ? (rush ? 0.46 : 0.18) * (1 - k * 0.6) : 0;
-            const wave = rush ? Math.sin(t * 15 - n * 0.65 + b * 1.6) * 0.16 * k : 0, px = s.hx[at] + side * (rush ? 0.42 : 0.34) * (1 + k * 0.3), py = s.hy[at] + (rush ? 1.05 : jet ? 1.2 : 0.55) + wave, pz = z + 0.35 + n * reach, a = s.trail * (1 - k) * Math.min(1, n * 0.45) * (rush ? 1.1 : 0.8);
+            const wave = rush ? Math.sin(t * 15 - n * 0.65 + b * 1.6) * 0.16 * k : 0, px = s.hx[at] + side * (rush ? 0.42 : 0.34) * (1 + k * 0.3), py = s.hy[at] + (rush ? 1.05 : jet ? 1.2 : 0.55) + wave, pz = z + 0.35 + n * reach, a = s.trail * (1 - k) * Math.min(1, n * 0.45) * (rush ? 1.1 / s.rushers : 0.8);
             for (let e = 0; e < 2; e++) {
               const p = (v + e) * 3, q = (v + e) * 4;
               tPos[p] = px + (e ? wide : -wide); tPos[p + 1] = py + (e ? side : -side) * wide * 0.35; tPos[p + 2] = pz;
@@ -586,11 +522,109 @@
         }
       }
       s.was = on;
+      return on;
+    }
+
+    // ---- What a runner does all the time
+    function follow(r, dt, dz, sim) {
+      const s = seats[r.seat % SEATS], c = colorOf(r), x = r.x + r.sideX, y = r.y, z = r.backZ, phase = sim.race.phase, moving = phase === 'run' || phase === 'finale';
+      const here = r.alive && r.down <= 0 && !sim.podium, rush = here && r.power > 0, jet = here && r.jet > 0, slide = here && r.slide > 0, t = sim.clock;
+      const onFeet = here && !r.jumping && !jet;
+      if (here) s.top = r.jumping ? Math.max(s.top, y - r.floor) : s.top;
+
+      // Every step throws up a little of what lies there
+      if (onFeet && moving && !slide && (s.step -= dt) <= 0) {
+        s.step = (r.isBot ? 0.16 : 0.115); s.foot = -s.foot;
+        const wet = place === 1;
+        const i = emit(s.foot > 0 ? PUFF : PUFF2, FACING, x + s.foot * 0.24, y + 0.14, z + 0.35, s.foot * span(0.4, 1.1), span(0.8, 1.6), 1, span(0.2, 0.3), 0.1, span(0.2, 0.29), DUST, SOFT, DIM);
+        P[i + ROAD] = 0.24; P[i + ROT] = rnd() * TAU; P[i + DRAG] = 2;
+        if (place === 3 && rnd() < 0.8) { const j = emit(PETAL, TUMBLE, x + span(-0.5, 0.5), y + 0.2, z + 0.4, span(-2.4, 2.4), span(2, 4.4), 1, span(0.5, 0.8), 0.15, 0.15, PINK, 1, -0.3); P[j + GRAV] = 6; P[j + DRAG] = 2; P[j + ROAD] = 0.15; P[j + SPIN] = span(5, 10); }
+        if (wet && !r.isBot) sparks(2, x + s.foot * 0.24, y + 0.1, z + 0.2, 2.2, 3.4, SPRAY, WHITE, 0.05, 0.35);
+        if (r.combo >= 10 && !rush) { const j = emit(SPARKLE, FACING, x + span(-0.6, 0.6), y + span(0.2, 1.6), z + 0.5, 0, 1.5, 0, 0.45, 0.24, 0.06, GOLD, 0.95, 0.9); P[j + ROAD] = 0.12; P[j + SPIN] = 5; }
+      }
+
+      // Feet that skid into the next lane
+      if (s.skid > 0) {
+        s.skid -= dt;
+        if (onFeet && (s.sparkAt -= dt) <= 0) {
+          s.sparkAt = 0.022;
+          const i = emit(PUFF, FACING, x, y + 0.12, z + 0.25, -r.vx * 2, span(0.6, 1.4), 0.5, 0.24, 0.1, 0.25, DUST, SOFT, DIM);
+          P[i + ROAD] = 0.2; P[i + DRAG] = 3; P[i + ROT] = rnd() * TAU;
+        }
+      }
+
+      // Sliding: sparks fly from under it, dust stands behind it
+      if (slide && y - r.floor < 0.3) {
+        if ((s.slideAt -= dt) <= 0) {
+          s.slideAt = 0.026;
+          for (let k = -1; k <= 1; k += 2) {
+            const i = emit(TAIL, STREAK, x + k * 0.42, y + 0.1, z - 0.2, k * span(1.4, 4.6), span(1.4, 4.6), span(3, 7), span(0.22, 0.38), 0.07, 0.03, rnd() < 0.5 ? GOLD : AMBER, 1, 0.95);
+            P[i + LEN] = 0.42; P[i + GRAV] = 15; P[i + ROAD] = 0.08;
+          }
+          const j = emit(rnd() < 0.5 ? PUFF : PUFF2, FACING, x + span(-0.45, 0.45), y + 0.16, z + 0.6, span(-1.4, 1.4), span(0.7, 1.6), 1, 0.28, 0.13, 0.36, DUST, SOFT, DIM);
+          P[j + ROAD] = 0.2; P[j + ROT] = rnd() * TAU;
+        }
+        stamp(GLOW, x, y + 0.15, z - 0.3, 0.8 + 0.12 * Math.sin(t * 50), 0.36, 0, AMBER, 0.6 / s.group, 1, 0.3);
+      }
+
+      // The jet pack: two flames that flicker, light behind them, and smoke that stays behind
+      s.jet += ((jet ? 1 : 0) - s.jet) * Math.min(1, dt * 12);
+      if (jet || s.jet > 0.05) {
+        const low = r.jet < 1 && jet ? 0.7 + 0.3 * Math.sin(t * 34) : 1;     // it coughs before it stops
+        for (let k = -1; k <= 1; k += 2) {
+          const f = s.jet * low * (1 + 0.16 * Math.sin(t * 57 + k * 2) + 0.1 * Math.sin(t * 83));
+          stamp(GLOW, x + k * 0.27, y + 0.55, z + 0.62, 0.5 * f, 0.7 * f, 0, AMBER, 0.5 / s.jets, 1, 0.3);
+          stamp(FLAME, x + k * 0.27, y + 0.62 - 0.5 * f, z + 0.62, 0.3 * s.jet, 0.78 * f, k * 0.05, WHITE, 1, 0.55, 0.35);
+        }
+        if (jet && (s.smokeAt -= dt) <= 0) {
+          s.smokeAt = 0.045; s.foot = -s.foot;
+          const i = emit(s.foot > 0 ? PUFF : PUFF2, FACING, x + s.foot * 0.27, y - 0.55, z + 0.7, span(-0.7, 0.7), span(-5.5, -3.5), 1.5, span(0.28, 0.4), 0.15, 0.4, SMOKE, 0.4, -0.6);
+          P[i + ROAD] = 0.1; P[i + ROT] = rnd() * TAU; P[i + SPIN] = span(-3, 3);
+          sparks(1, x + s.foot * 0.27, y - 0.4, z + 0.6, 1.4, -4, AMBER, GOLD, 0.055, 0.45);
+        }
+        stampFlat(GLOW, x, r.floor + 0.07, z, 1.3, 0, AMBER, 0.3 * s.jet / s.jets, 1);         // its light on the road far below
+      }
+
+      // The magnet: a ring that closes in on the road (one for a whole group), and bright lines that are drawn to it
+      if (here && r.pull > 0) {
+        const a = Math.min(1, r.pull * 2);
+        if (s.firstPull) { const q = (t * 1.5) % 1; stampFlat(WAVE, x, r.floor + 0.08, z, 1.3 - 0.6 * q, t * 1.6, VIOLET, a * Math.sin(q * Math.PI) * 0.75, 0.6); }
+        if ((s.pullAt -= dt) <= 0) {
+          s.pullAt = 0.05 * s.pullers;
+          const w = span(-0.35, Math.PI + 0.35), d = span(2.6, 3.4), px = Math.cos(w) * d, pz = -Math.sin(w) * d * 0.75, py = span(0.3, 2.4), life = 0.32;
+          const i = emit(TAIL, STREAK, x + px, y + py, z + pz, -px / life * 0.85, (1.2 - py) / life * 0.85, -pz / life * 0.85, life, 0.075, 0.11, rnd() < 0.5 ? SKY : VIOLET, 0.95, 0.9);
+          P[i + LEN] = 0.55;
+        }
+      }
+
+      // HOURS Rush: gold behind it, sparkles and the logo's cards
+      if (rush && moving && (s.sparkAt -= dt) <= 0) {
+        s.sparkAt = 0.04 * s.rushers;
+        const i = emit(SPARKLE, FACING, x + span(-0.8, 0.8), y + span(0.1, 2.1), z + span(0.3, 0.8), span(-1, 1), span(0, 2), 2, span(0.35, 0.6), span(0.16, 0.34), 0.05, rnd() < 0.7 ? GOLD : WHITE, 1, 0.9);
+        P[i + ROAD] = 0.14; P[i + SPIN] = span(-7, 7);
+        if (rnd() < 0.4) { const j = emit(CARD + ((rnd() * 4) | 0), TUMBLE, x + span(-0.5, 0.5), y + span(0.6, 1.8), z + 0.6, span(-2.6, 2.6), span(1.5, 4), 2, span(0.5, 0.8), 0.26, 0.2, WHITE, 1, -0.6); P[j + GRAV] = 7; P[j + ROAD] = 0.13; P[j + ROT] = rnd() * TAU; P[j + SPIN] = span(5, 11) * either(); }
+        if (rnd() < 0.5) { const side = either(), j = emit(TAIL, STREAK, x + side * span(0.9, 1.4), y + span(0.2, 2), z - 1.2, 0, 0, 10, 0.3, 0.06, 0.03, GOLD, 0.9, 0.95); P[j + LEN] = 1.1; P[j + ROAD] = 0.2; }
+      }
+      if (rush) {
+        const a = Math.min(1, r.power * 2) / s.rushers;
+        stamp(GLOW, x, y + 1.35, s.front - 1, 1.6, 1.9, 0, AMBER, (0.85 + 0.1 * Math.sin(t * 11)) * a, 1, 0);
+        if (s.firstRush) stampFlat(GLOW, x, r.floor + 0.07, z + 0.3, 1.4 + 0.12 * Math.sin(t * 14), 0, AMBER, 0.5 * Math.min(1, r.power * 2), 1);
+      }
+
+      // Stars go round the head of whoever has just been hit
+      if (s.dizzy > 0 && here) {
+        s.dizzy -= dt;
+        const a = Math.min(1, s.dizzy * 4);
+        for (let k = 0; k < 4; k++) { const w = t * 7 + k * TAU / 4; stamp(STAR, x + Math.cos(w) * 0.85, y + 2.35 + Math.sin(w * 2) * 0.06, z + Math.sin(w) * 0.55, 0.21, 0.21, Math.sin(w) * 0.4, GOLD, a, -0.7, 0); }
+      }
+
+      const on = drawTrail(r, s, dt, t, here, moving, rush, jet);
 
       // The shield grows with a wobble, and goes on for a moment after it broke
       const hold = here && r.shield ? 1 : 0;
-      if (hold) s.bubble = Math.min(1, s.bubble + dt * 2.6); else s.bubble = 0;
-      s.pop = Math.max(0, s.pop - dt * 5);
+      if (hold) { if (!s.bubble) s.fresh = 1; s.bubble = Math.min(1, s.bubble + dt * 2.6); } else s.bubble = 0;
+      s.fresh = Math.max(0, s.fresh - dt * 1.1);
+      s.low += ((slide ? 1 : 0) - s.low) * Math.min(1, dt * 14);
       return on;
     }
 
@@ -598,34 +632,52 @@
     function drawShield(r) {
       const s = seats[r.seat % SEATS];
       if (!s.bubble) return;
-      const k = s.bubble, size = 1 + Math.pow(2, -9 * k) * Math.sin(k * 14 - 1.57) * 1.0, o = bubbles++ * 8, d = shield.data;
-      d[o] = r.x + r.sideX; d[o + 1] = r.y + 1.3; d[o + 2] = r.backZ; d[o + 3] = s.i * 0.27;
-      d[o + 4] = 1.28 * size; d[o + 5] = 1.52 * size; d[o + 6] = (1 - Math.min(1, k * 2)) * 0.5; d[o + 7] = 1;
+      const k = s.bubble, wide = 1 + Math.pow(2, -9 * k) * Math.sin(k * 14 - 1.57) + s.fresh * 0.18, o = bubbles++ * 8, d = shield.data;
+      d[o] = r.x + r.sideX; d[o + 1] = r.y + 1.2 - 0.5 * s.low; d[o + 2] = r.backZ + 0.1; d[o + 3] = s.i * 0.27;
+      d[o + 4] = (0.84 + 0.12 * s.low) * wide; d[o + 5] = (1.24 - 0.5 * s.low) * wide;
+      d[o + 6] = s.fresh * (s.group > 1 ? 0.5 : 1); d[o + 7] = (s.group > 1 ? 0.36 : 0.85) + s.fresh * 0.3;
+    }
+
+    /** Who stands together: how many, how far in front the first one is, and how many of them glow for the same reason. */
+    function gather(list) {
+      for (let a = 0; a < list.length; a++) {
+        const r = list[a], s = seats[r.seat % SEATS], x = r.x + r.sideX;
+        s.group = 1; s.front = r.backZ; s.rushers = s.pullers = s.jets = 1; s.firstRush = s.firstPull = true;
+        for (let b = 0; b < list.length; b++) {
+          const o = list[b];
+          if (b === a || !o.alive || o.down > 0 || Math.abs(o.x + o.sideX - x) > 1.5) continue;
+          s.front = Math.min(s.front, o.backZ);        // also one who is in the air: the light must not cover it either
+          if (Math.abs(o.y - r.y) < 2) s.group += 1;
+          if (o.power > 0) { s.rushers += 1; if (b < a) s.firstRush = false; }
+          if (o.pull > 0) { s.pullers += 1; if (b < a) s.firstPull = false; }
+          if (o.jet > 0) s.jets += 1;
+        }
+      }
     }
 
     return {
       /** What happens in the race: names and arguments as race.js reports them. r.x + r.sideX, r.y, r.backZ: where it is seen. */
       on(what, r, it) {
-        if (what === 'go') { if (lastSim) for (const q of lastSim.list) if (q.alive) puffs(7, q.x + q.sideX, 0.2, 0.5, 4, 1.6, 0.75, DUST, 0.75, 0.12); return; }
+        if (what === 'go') { if (lastSim) for (const q of lastSim.list) if (q.alive) puffs(7, q.x + q.sideX, 0.2, 0.5, 4, 1.6, 0.75, DUST, SOFT, 0.12); return; }
         if (what === 'milestone') { for (const s of [-1, 1]) for (let k = 0; k < 16; k++) confetti(s * (kit.HALF + 0.6), 0.6, -14, -s * span(-1, 5), span(8, 14), span(-3, 3), span(1.4, 2.2), 1.4); return; }
         if (!r) return;
         const x = r.x + r.sideX, y = r.y, z = r.backZ, s = seats[r.seat % SEATS], c = colorOf(r), much = r.isBot ? 0.6 : 1;
         switch (what) {
           case 'ready':
-            flash(x, y + 1.2, z, 2.6, 0.3, c, 0.8);
+            flare(s, x, y + 1.2, 1.9, 0.3, c, 0.7);
             ring(x, 0.08, z, 0.4, 2.1, 0.45, c, 1);
             for (let k = 0; k < 9; k++) { const w = k * TAU / 9, i = emit(SPARKLE, FACING, x + Math.cos(w) * 0.8, 0.3, z + Math.sin(w) * 0.8, Math.cos(w) * 1.5, span(4, 8), 0, span(0.5, 0.85), 0.34, 0.08, k & 1 ? c : WHITE, 1, 0.8); P[i + GRAV] = 5; P[i + SPIN] = span(-5, 5); }
             break;
           case 'jump':
             s.top = 0;
-            puffs(r.isBot ? 5 : 7, x, r.floor + 0.18, z, 3.4, 1.1, 0.46, DUST, 0.75, 0.14);
+            puffs(r.isBot ? 4 : 5, x, r.floor + 0.14, z + 0.2, 3.2, 0.9, 0.32, DUST, SOFT, 0.14);
             for (let k = -1; k <= 1; k++) { const i = emit(TAIL, STREAK, x + k * 0.5, y + 0.4, z + 0.3, 0, 9, 0, 0.26, 0.055, 0.02, c, 0.9, 0.8); P[i + LEN] = 0.75; P[i + DRAG] = 3; }
             break;
           case 'land': {
             const hard = Math.min(1.5, 0.55 + s.top * 0.25);
             s.top = 0;
-            ring(x, r.floor + 0.08, z, 0.4, 1.35 * hard, 0.3, WHITE, 0.75, 0.12);
-            puffs(r.isBot ? 5 : 8, x, r.floor + 0.16, z, 4.2 * hard, 0.9, 0.5 * hard, DUST, 0.78, 0.13);
+            ring(x, r.floor + 0.08, z, 0.5, 1.15 * hard, 0.24, DUST, 0.5, 0.12);
+            puffs(r.isBot ? 4 : 6, x, r.floor + 0.12, z + 0.2, 4.2 * hard, 0.7, 0.33 * hard, DUST, SOFT, 0.13);
             break;
           }
           case 'lane': {
@@ -636,22 +688,22 @@
                 const i = emit(TAIL, LAID, x + dir * 0.75, r.floor + 0.07, z + 0.05 + k * 0.42, 0, 0, 0, 0.36, 0.1, 0.07, c, 0.95, 0.55);
                 P[i + LEN] = 1.05; P[i + ROT] = -dir * Math.PI / 2; P[i + ROAD] = 0.16;
               }
-              for (let k = 0; k < 4; k++) { const i = emit(PUFF, FACING, x - dir * 0.2, r.floor + 0.15, z + 0.2, -dir * span(1.5, 4), span(0.5, 1.8), span(0, 1), 0.36, 0.18, span(0.36, 0.55), DUST, 0.68, -0.6); P[i + ROAD] = 0.16; P[i + DRAG] = 4; P[i + ROT] = rnd() * TAU; }
+              for (let k = 0; k < 4; k++) { const i = emit(PUFF, FACING, x - dir * 0.2, r.floor + 0.15, z + 0.2, -dir * span(1.5, 4), span(0.5, 1.8), span(0, 1), 0.28, 0.12, span(0.24, 0.36), DUST, SOFT, DIM); P[i + ROAD] = 0.16; P[i + DRAG] = 4; P[i + ROT] = rnd() * TAU; }
             }
             break;
           }
           case 'slide':
-            puffs(6, x, r.floor + 0.18, z, 3, 1, 0.5, DUST, 0.72, 0.14);
+            puffs(5, x, r.floor + 0.14, z + 0.2, 3, 0.8, 0.34, DUST, SOFT, 0.14);
             sparks(8 * much, x, r.floor + 0.1, z - 0.4, 5, 5, GOLD, AMBER, 0.075, 0.4);
             break;
           case 'blocked': { const d = Math.sign(r.lane * kit.laneW - r.x) || 1; sparks(8 * much, x + d * -0.6, y + 1, z, 4, 4, GOLD, WHITE, 0.07, 0.35); break; }
           case 'bump': {
             const from = it.x + it.sideX, dir = Math.sign(x - from) || 1, mx = (x + from) / 2, my = y + 1.3;
             const i = emit(POW, FACING, mx, my, z + 0.3, 0, 0, 0, 0.2, 0.55, 1.0, WHITE, 1, -1); P[i + ROT] = rnd();
-            emit(RING, FACING, mx, my, z + 0.2, 0, 0, 0, 0.26, 0.3, 1.5, WHITE, 0.9, 0.8);
+            emit(RING, FACING, mx, my, z + 0.2, 0, 0, 0, 0.22, 0.3, 1.1, WHITE, 0.7, 0.8);
             for (let k = 0; k < 3; k++) { const j = emit(SWOOSH, FACING, x + dir * (0.7 + k * 0.32), my - 0.1, z + 0.2, dir * 5, 0, 0, 0.26, 0.75 - k * 0.12, 0.85 - k * 0.12, colorOf(it), 0.9, 0.6); P[j + ROT] = dir > 0 ? 0 : Math.PI; P[j + WAIT] = k * 0.035; }
             stars(3, mx, my, z, 4, 0.26);
-            puffs(5, x, r.floor + 0.15, z, 3, 1, 0.45, DUST, 0.7, 0.14);
+            puffs(4, x, r.floor + 0.12, z, 3, 0.8, 0.32, DUST, SOFT, 0.14);
             break;
           }
           case 'bounce':
@@ -659,21 +711,20 @@
             for (let k = 0; k < 9; k++) { const w = k * TAU / 9, i = emit(TAIL, STREAK, x + Math.cos(w) * 0.75, 0.4, z + Math.sin(w) * 0.5, Math.cos(w), span(9, 15), 0, span(0.3, 0.5), 0.075, 0.03, k & 1 ? GREEN : WHITE, 1, 0.9); P[i + LEN] = 0.75; P[i + DRAG] = 2.5; }
             break;
           case 'stumble':
-            stars(3, x, y + 1.4, z, 4, 0.26); wreck(it ? it.type : 'barrier', x, y + 0.6, z - 0.5, 0.5); puffs(5, x, r.floor + 0.2, z, 3.4, 1, 0.5, DUST, 0.75, 0.14);
+            stars(3, x, y + 1.4, z, 4, 0.26); wreck(it ? it.type : 'barrier', x, y + 0.6, z - 0.5, 0.5); puffs(4, x, r.floor + 0.14, z, 3.4, 0.9, 0.36, DUST, SOFT, 0.14);
             break;
           case 'hit': {
             const type = it ? it.type : 'barrier', hy = y + 1.15;
-            const i = emit(POW, FACING, x, hy, z - 0.3, 0, 0, 0, 0.2, 0.8, 1.5, WHITE, 1, -1); P[i + ROT] = rnd();
-            flash(x, hy, z, 3.4, 0.2, AMBER, 0.8);
-            emit(THIN, FACING, x, hy, z, 0, 0, 0, 0.26, 0.6, 2.3, WHITE, 0.9, 0.7);
+            const i = behind(emit(POW, FACING, x, hy, z, 0, 0, 0, 0.22, 1.0, 1.75, WHITE, 1, -1), s); P[i + ROT] = rnd();
+            behind(emit(THIN, FACING, x, hy, z, 0, 0, 0, 0.26, 0.8, 2.2, WHITE, 0.8, 0.7), s);
             wreck(type, x, y + 0.7, z - 0.7, r.isBot ? 0.8 : 1.15);
             stars(r.isBot ? 4 : 7, x, hy + 0.4, z, 6, 0.32);
-            puffs(6, x, r.floor + 0.3, z - 0.2, 4.4, 1.4, 0.7, DUST, 0.8, 0.12);
+            puffs(5, x, r.floor + 0.2, z, 4.4, 1.2, 0.5, DUST, SOFT, 0.12);
             s.dizzy = 1.15;
             break;
           }
           case 'down': case 'retire':
-            puffs(10, x, y + 0.6, z, 4.6, 2.4, 0.95, SMOKE, 0.85, 0.08); stars(5, x, y + 1.6, z, 5, 0.32);
+            puffs(8, x, y + 0.5, z, 4.6, 2.2, 0.75, SMOKE, 0.7, 0.08); stars(5, x, y + 1.6, z, 5, 0.32);
             s.dizzy = 0;
             break;
           case 'up': {                                 // it comes running from behind into this light
@@ -682,40 +733,45 @@
             for (let k = 0; k < 14; k++) { const w = rnd() * TAU, j = emit(SPARKLE, FACING, x + Math.cos(w) * 0.9, span(0.1, 1), Math.sin(w) * 0.8, 0, span(3, 8), 0, span(0.5, 0.95), 0.3, 0.06, k & 1 ? c : WHITE, 1, 0.9); P[j + SPIN] = span(-5, 5); P[j + WAIT] = rnd() * 0.3; }
             break;
           }
-          case 'gem': {
-            const gx = it.x ?? it.lane * kit.laneW, gy = it.type === 'letter' ? it.y + 0.4 : it.y, rich = it.high || it.type === 'letter', n = (r.isBot ? 4 : 7) + (rich ? 3 : 0), c1 = rich ? GOLD : SKY;
-            flash(gx, gy, 0, rich ? 1.9 : 1.5, 0.2, c1, 0.95);
-            emit(RING, FACING, gx, gy, 0, 0, 0, 0, 0.24, 0.3, rich ? 1.35 : 1.05, c1, 0.95, 0.8);
-            reward(n, gx, gy, 0, r, c1, WHITE, 0.3 + Math.min(r.combo, 20) * 0.006);
+          case 'gem': {                                // they come in lines, two or three a second: a wink at its place, no more
+            const gx = it.x ?? it.lane * kit.laneW, again = it.type === 'letter', gy = again ? it.y + 0.4 : it.y, rich = it.high || again, c1 = rich ? GOLD : SKY, t = lastSim ? lastSim.clock : 0, calm = r.slide > 0 || t - s.gemAt < 0.5 || s.group > 1;
+            s.gemAt = t;
+            if (it !== lastGem || t !== lastGemAt) {   // a whole group takes one gem: one light for it
+              lastGem = it; lastGemAt = t;
+              behind(flash(gx, gy, z, rich ? 0.95 : 0.7, 0.16, c1, calm ? 0.25 : 0.45), s);
+              behind(emit(THIN, FACING, gx, gy, z, 0, 0, 0, 0.2, 0.3, rich ? 1.1 : 0.85, c1, calm ? 0.4 : 0.8, 0.8), s);
+            }
+            reward((calm ? 2 : 4) + (rich ? 2 : 0), gx, gy, z, r, c1, WHITE, 0.2 + Math.min(r.combo, 20) * 0.004);
             break;
           }
           case 'letter': case 'word': {
             const word = what === 'word', gx = it.x ?? it.lane * kit.laneW, gy = it.y + 0.4;
-            flash(gx, gy, 0, word ? 3.6 : 2.4, 0.2, AMBER, 0.8);
-            emit(THIN, FACING, gx, gy, 0, 0, 0, 0, 0.3, 0.4, word ? 2.7 : 1.9, GOLD, 1, 0.8);
-            cards(word ? 20 : 8, gx, gy, 0, word ? 7.5 : 5, word ? 0.42 : 0.36);
-            reward(word ? 14 : 8, gx, gy, 0, r, GOLD, WHITE, 0.4);
-            if (!word) { const i = emit(LETTER + it.idx % 5, FACING, gx, gy + 0.3, 0.6, 0, 3.2, 0, 0.6, 0.45, 0.8, WHITE, 1, -0.6); P[i + DRAG] = 3.5; P[i + ROT] = -0.12; P[i + SPIN] = 0.3; P[i + HOME] = 0; break; }
-            for (let k = 0; k < 5; k++) {              // the whole word stands up in a fan over the runner
-              const w = (k - 2) * 0.3, i = emit(LETTER + k, FACING, x + Math.sin(w) * 1.2, y + 1.6 + Math.cos(w) * 0.8, z + 0.6, Math.sin(w) * 8.5, 4.6 * Math.cos(w * 1.5), 0, 0.8, 0.3, 0.56, WHITE, 1, -0.6);
+            flare(s, gx, gy, word ? 2.2 : 1.6, 0.22, AMBER, 0.7);
+            behind(emit(THIN, FACING, gx, gy, z, 0, 0, 0, 0.28, 0.5, word ? 2.3 : 1.6, GOLD, 0.9, 0.8), s);
+            cards(word ? 20 : 8, gx, gy + 0.3, s.front - 0.8, word ? 7.5 : 5, word ? 0.42 : 0.36);
+            reward(word ? 12 : 5, gx, gy, z, r, GOLD, WHITE, 0.28);
+            if (!word) { const i = emit(LETTER + it.idx % 5, FACING, gx, gy + 1.1, z - 0.5, 0, 5.5, 0, 0.6, 0.4, 0.62, WHITE, 1, -0.6); P[i + DRAG] = 3.5; P[i + ROT] = -0.12; P[i + SPIN] = 0.3; P[i + HOME] = 0; break; }
+            for (let k = 0; k < 5; k++) {              // the whole word stands up in a fan over the runner and its name
+              const w = (k - 2) * 0.3, i = emit(LETTER + k, FACING, x + Math.sin(w) * 1.2, y + 2.9 + Math.cos(w) * 0.8, z - 0.5, Math.sin(w) * 8.5, 4.6 * Math.cos(w * 1.5), 0, 0.8, 0.3, 0.56, WHITE, 1, -0.6);
               P[i + DRAG] = 4; P[i + ROT] = -w * 0.8; P[i + WAIT] = k * 0.035;
             }
-            for (let k = 0; k < 3; k++) { const i = ring(x, 0.09, z, 0.5, 4.2 - k, 0.5, k === 1 ? WHITE : GOLD, 1); P[i + WAIT] = k * 0.09; }
+            for (let k = 0; k < 3; k++) { const i = ring(x, 0.09, z, 0.5, 2.6 - k * 0.5, 0.45, k === 1 ? WHITE : GOLD, 0.8); P[i + WAIT] = k * 0.09; }
             break;
           }
           case 'power': {
             const c1 = it.power === 'jet' ? AMBER : it.power === 'magnet' ? SKY : VIOLET;
-            flash(x, y + 1.2, z, 3, 0.3, c1, 0.95);
-            for (let k = 0; k < 2; k++) { const i = ring(x, r.floor + 0.09 + k * 0.9, z, 0.4, 2.2, 0.42, k ? WHITE : c1, 1); P[i + WAIT] = k * 0.07; }
-            reward(11, x, y + 1.2, z, r, c1, WHITE, 0.4);
-            if (it.power === 'jet') puffs(9, x, r.floor + 0.25, z, 5.5, 1, 0.85, SMOKE, 0.85, 0.1);
+            if (r.shield && it.power === 'shield') s.fresh = 1;
+            flare(s, x, y + 1.2, 1.8, 0.28, c1, 0.75);
+            ring(x, r.floor + 0.09, z, 0.4, s.group > 1 ? 1.3 : 1.9, 0.38, c1, s.group > 1 ? 0.5 : 0.9);
+            reward(s.group > 1 ? 5 : 9, x, y + 1.2, z, r, c1, WHITE, 0.28);
+            if (it.power === 'jet') puffs(8, x, r.floor + 0.2, z, 5.5, 0.9, 0.6, SMOKE, 0.6, 0.1);
             break;
           }
           case 'shieldBreak': {
             const sy = y + 1.3;
             s.bubble = 0;
-            flash(x, sy, z, 3.2, 0.24, SKY, 0.9);
-            emit(THIN, FACING, x, sy, z, 0, 0, 0, 0.26, 1.2, 2.4, WHITE, 1, 0.8);
+            flare(s, x, sy, 1.9, 0.22, SKY, 0.7);
+            emit(THIN, FACING, x, sy, z, 0, 0, 0, 0.24, 1.1, 2.0, SKY, 0.9, 0.7);
             for (let k = 0; k < 18; k++) {
               const w = k * TAU / 18, h = span(-0.8, 1), v = span(3.5, 7), i = emit(SHARD, FACING, x + Math.cos(w) * 1.2, sy + h, z + Math.sin(w) * 0.8, Math.cos(w) * v, h * 4 + 2.5, Math.sin(w) * v * 0.6, span(0.5, 0.85), span(0.2, 0.42), 0.12, k % 3 ? (k & 1 ? SKY : VIOLET) : WHITE, 0.95, 0.65);
               P[i + GRAV] = 14; P[i + ROT] = rnd() * TAU; P[i + SPIN] = span(-11, 11); P[i + ROAD] = 0.08;
@@ -723,13 +779,13 @@
             if (it && it.type) wreck(it.type, x, y + 0.7, z - 0.8, 0.8);
             break;
           }
-          case 'jetEnd': puffs(8, x, y + 0.4, z + 0.6, 2.6, 0.4, 0.75, SMOKE, 0.85, 0.08); break;
+          case 'jetEnd': puffs(6, x, y + 0.4, z + 0.6, 2.6, 0.4, 0.5, SMOKE, 0.6, 0.08); break;
           case 'powerEnd': puffs(5, x, y + 1, z + 0.3, 2.4, 1.6, 0.5, GOLD, 0.6, 0.08); break;
           case 'smash': {
-            const i = emit(POW, FACING, x, y + 1, z - 0.4, 0, 0, 0, 0.17, 0.7, 1.45, WHITE, 1, -1); P[i + ROT] = rnd();
+            const i = behind(emit(POW, FACING, x, y + 1, z, 0, 0, 0, 0.18, 0.9, 1.6, WHITE, 1, -1), s); P[i + ROT] = rnd();
             wreck(it ? it.type : 'barrier', x, y + 0.8, z - 0.8, r.isBot ? 1 : 1.6);
             sparks(10, x, y + 0.9, z - 0.3, 8, 7, GOLD, WHITE, 0.09, 0.5);
-            ring(x, 0.09, z, 0.5, 2.4, 0.3, GOLD, 0.95);
+            ring(x, 0.09, z, 0.5, 1.8, 0.26, GOLD, 0.8);
             break;
           }
           case 'near': {                               // the air that rushes past on the side where it was close
@@ -751,7 +807,10 @@
         lastSim = sim;
         look();
         const dz = sim.dz || 0, list = sim.list, share = sim.race.distance / sim.race.length;
-        place = share >= 0.8 ? 2 : share >= 0.27 && share < 0.54 ? 1 : 0;
+        place = share >= 0.8 ? 3 : share >= 0.54 ? 2 : share >= 0.27 ? 1 : 0;
+        DUST = DUSTS[place];
+        glare = Math.max(0, glare - dt / 0.3);
+        gather(list);
         moveFlat(dt, dz, list);
         bubbles = 0;
         let trails = false, rush = 0;
