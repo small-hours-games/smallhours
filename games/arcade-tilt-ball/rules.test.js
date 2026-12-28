@@ -16,7 +16,7 @@ describe('tilt-ball', () => {
     let s = rules.setup({ players: ['p1', 'p2'], config: { maxRounds: 2 } });
     s = rules.actions.finishRound(s, { round: 1, winnerId: 'p1', elimOrder: ['p2'] }).state;
     expect(s.phase).toBe('round_over');
-    expect(s.scores.p1).toBe(3);
+    expect(s.scores.p1).toBe(4);
 
     s = rules.actions.nextRound(s).state;
     expect(s.phase).toBe('playing');
@@ -24,7 +24,19 @@ describe('tilt-ball', () => {
 
     s = rules.actions.finishRound(s, { round: 2, winnerId: 'p1', elimOrder: ['p2'] }).state;
     expect(s.phase).toBe('finished');
-    expect(rules.endIf(s)).toEqual({ winner: 'p1', scores: { p1: 6, p2: 0 } });
+    expect(rules.endIf(s)).toEqual({ winner: 'p1', scores: { p1: 8, p2: 0 } });
+  });
+
+  it('scores the round winner above the runner-up with 8 players', () => {
+    const players = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+    const rivals = players.slice(1);
+    // The second order is a last-moment tie: the TV lists the winner last in elimOrder.
+    for (const elimOrder of [rivals, [...rivals, 'p1']]) {
+      const s0 = rules.setup({ players, config: { maxRounds: 1 } });
+      const { state: s } = rules.actions.finishRound(s0, { round: 1, winnerId: 'p1', elimOrder });
+      expect(s.scores).toEqual({ p1: 10, p2: 0, p3: 1, p4: 2, p5: 3, p6: 4, p7: 5, p8: 6 });
+      expect(rules.endIf(s).winner).toBe('p1');
+    }
   });
 
   it('supports solo vs AI in manifest', () => {
