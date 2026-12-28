@@ -53,15 +53,17 @@ export default {
 
       const nextScores = { ...state.scores };
       const validWinner = state.players.includes(winnerId) ? winnerId : null;
-      if (validWinner) nextScores[validWinner] = (nextScores[validWinner] || 0) + 3;
 
       // Award 1 point per rival outlasted based on elimination order.
       const cleanElim = Array.isArray(elimOrder)
         ? elimOrder.filter((id, i, arr) => state.players.includes(id) && arr.indexOf(id) === i)
         : [];
-      cleanElim.forEach((id, idx) => {
+      // The winner outlasted them all and gets 3 extra; in a last-moment tie the TV lists the winner in elimOrder too.
+      const rivals = cleanElim.filter(id => id !== validWinner);
+      rivals.forEach((id, idx) => {
         nextScores[id] = (nextScores[id] || 0) + idx;
       });
+      if (validWinner) nextScores[validWinner] = (nextScores[validWinner] || 0) + 3 + rivals.length;
 
       const isFinal = state.round >= state.maxRounds;
       return {
