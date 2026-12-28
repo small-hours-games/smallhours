@@ -427,6 +427,30 @@ describe('applyLayoffs', () => {
     expect(result.remainingDeadwood).toHaveLength(0);
     expect(result.updatedMelds[0].cards).toHaveLength(5);
   });
+
+  describe('a card that fits both a set and a run', () => {
+    const card = (rank, suit) => ({ id: `${rank}${suit}_0`, rank, suit });
+    const set = { type: 'set', cards: [card(5, 's'), card(5, 'd'), card(5, 'c')] };
+
+    it('goes on the run, so the next card can follow', () => {
+      const run = { type: 'run', cards: [card(2, 'h'), card(3, 'h'), card(4, 'h')] };
+      const result = applyLayoffs([card(5, 'h'), card(6, 'h')], [set, run]);
+      expect(result.remainingDeadwood).toEqual([]);
+    });
+
+    it('waits for the run to reach it', () => {
+      const run = { type: 'run', cards: [card(1, 'h'), card(2, 'h'), card(3, 'h')] };
+      const result = applyLayoffs([card(4, 'h'), card(5, 'h'), card(6, 'h')], [set, run]);
+      expect(result.remainingDeadwood).toEqual([]);
+    });
+
+    it('still goes on the set when no run takes it', () => {
+      const run = { type: 'run', cards: [card(8, 'h'), card(9, 'h'), card(10, 'h')] };
+      const result = applyLayoffs([card(5, 'h'), card(7, 'h')], [set, run]);
+      expect(result.remainingDeadwood).toEqual([]);
+      expect(result.updatedMelds[0].cards).toHaveLength(4);
+    });
+  });
 });
 
 // --- scoreHand ---

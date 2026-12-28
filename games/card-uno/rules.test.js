@@ -249,6 +249,27 @@ describe('Uno - draw action', () => {
     expect(deck).toEqual([last]);
   });
 
+  it('rejects playing a matching card until the +2 is drawn', () => {
+    const game = createTestGame(uno, ['p1', 'p2']);
+    const g = {
+      ...game, state: {
+        ...game.state,
+        currentColor: 'r',
+        pendingDraw: 2,
+        turn: 'p2',
+        hands: { ...game.state.hands, p2: [{ id: '3ar', color: 'r', kind: 'number', value: 3 }, { id: 'extra', color: 'g', kind: 'number', value: 1 }] },
+      },
+    };
+    const { events } = act(g, 'playCard', 'p2', { cardId: '3ar' });
+    expect(events[0].type).toBe('error');
+    expect(events[0].message).toBe('Must draw first');
+
+    const { game: g2 } = act(g, 'draw', 'p2', {});
+    expect(g2.state.hands.p2).toHaveLength(4);
+    expect(g2.state.pendingDraw).toBe(0);
+    expect(g2.state.turn).toBe('p1');
+  });
+
   it('rejects draw when not your turn', () => {
     const game = createTestGame(uno, ['p1', 'p2']);
     const { events } = act(game, 'draw', 'p2', {});

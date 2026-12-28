@@ -108,7 +108,7 @@ describe('Admin lobby music routes & live host WS sync', () => {
       const waiters = [];
       ws.on('message', raw => {
         const msg = JSON.parse(raw.toString());
-        const idx = waiters.findIndex(w => !w.type || w.type === msg.type);
+        const idx = waiters.findIndex(w => w.type === msg.type);
         if (idx !== -1) {
           const [w] = waiters.splice(idx, 1);
           w.resolve(msg);

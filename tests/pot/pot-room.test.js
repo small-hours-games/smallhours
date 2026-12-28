@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Room } from '../../src/session/room.js';
 import { PotStore, setPotStore } from '../../src/pot/store.js';
 import {
@@ -8,6 +8,8 @@ import {
 
 const KEY = n => `phone-key-${n}-0123456789abcdef`;
 const NUMBERS = ['070-111 11 11', '070-222 22 22', '070-333 33 33', '070-444 44 44', '070-555 55 55'];
+
+const env = { ...process.env };
 
 let store;
 let room;
@@ -23,11 +25,14 @@ function joinAll(count = 4) {
 }
 
 beforeEach(() => {
+  // parsePotConfig reads these; a machine with a real Swish setup must not change the answers.
+  for (const name of ['SWISH_CERT_PATH', 'SWISH_PAYEE', 'POT_SWISH_NUMBER']) delete process.env[name];
   store = PotStore.open({ file: ':memory:' });
   setPotStore(store);
   room = new Room('POTS');
   makePotRoom(room, { stake: 20, bankPct: 5, gameType: 'quiz', payee: '1231181189' }, { createdBy: 'admin@test' });
 });
+afterEach(() => { process.env = { ...env }; });
 
 describe('parsePotConfig', () => {
   it('accepts a stake, bank share, game and payee', () => {

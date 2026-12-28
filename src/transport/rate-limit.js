@@ -7,6 +7,30 @@ export function clientIp(req) {
 }
 
 /**
+ * A pause between two actions from one address. `waiting(ip)` tells whether the address must
+ * still wait, `start(ip)` begins its pause. When the list is full, pauses that are over go
+ * first and then the oldest ones, so many new addresses never lift the pause for everyone.
+ */
+export function cooldown({ intervalMs, maxEntries = 1000, now = Date.now }) {
+  const startedAt = new Map(); // ip -> time, oldest first
+  const over = (at, t) => t - at >= intervalMs;
+  return {
+    waiting(ip) {
+      return startedAt.has(ip) && !over(startedAt.get(ip), now());
+    },
+    start(ip) {
+      const t = now();
+      startedAt.delete(ip);   // so it goes to the end of the list
+      for (const [key, at] of startedAt) {
+        if (startedAt.size < maxEntries && !over(at, t)) break;
+        startedAt.delete(key);
+      }
+      startedAt.set(ip, t);
+    },
+  };
+}
+
+/**
  * Express middleware: at most `max` requests per `windowMs` from one address.
  * Answers 429 with Retry-After once the window is full.
  */

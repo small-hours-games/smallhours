@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rateLimit } from '../../src/transport/rate-limit.js';
+import { rateLimit, cooldown } from '../../src/transport/rate-limit.js';
 
 function call(limiter, ip) {
   const res = {
@@ -41,5 +41,25 @@ describe('rateLimit', () => {
     expect(call(limiter, '1.1.1.1').passed).toBe(false);
     t = 1000;
     expect(call(limiter, '1.1.1.1').passed).toBe(true);
+  });
+});
+
+describe('cooldown', () => {
+  it('makes one address wait, and only that one', () => {
+    let t = 0;
+    const pause = cooldown({ intervalMs: 1000, now: () => t });
+    expect(pause.waiting('1.1.1.1')).toBe(false);
+    pause.start('1.1.1.1');
+    expect(pause.waiting('1.1.1.1')).toBe(true);
+    expect(pause.waiting('2.2.2.2')).toBe(false);
+    t = 1000;
+    expect(pause.waiting('1.1.1.1')).toBe(false);
+  });
+
+  it('keeps the running pauses when the list is full, and lets the oldest go', () => {
+    let t = 0;
+    const pause = cooldown({ intervalMs: 1000, maxEntries: 3, now: () => t });
+    for (const ip of ['a', 'b', 'c', 'd']) { pause.start(ip); t += 1; }
+    expect(['a', 'b', 'c', 'd'].map(ip => pause.waiting(ip))).toEqual([false, true, true, true]);
   });
 });

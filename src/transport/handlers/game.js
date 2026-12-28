@@ -170,9 +170,17 @@ export function handleGameAction(ws, meta, room, msg, ctx) {
     ctx.sendToPlayer(meta.playerId, { type: 'GAME_STATE', ...view, ...clock, playerNames: ctx.getPlayerNames(room), ack: String(moveId) });
     return;
   }
+  const previousMoveId = player?.lastMoveId;
+  const gameBefore = room.game;
   if (moveId && player) player.lastMoveId = String(moveId).slice(0, 40);
 
-  applyGameAction(room, { ...action, playerId: meta.playerId, ...(moveId ? { moveId: String(moveId).slice(0, 40) } : {}) }, ctx);
+  try {
+    applyGameAction(room, { ...action, playerId: meta.playerId, ...(moveId ? { moveId: String(moveId).slice(0, 40) } : {}) }, ctx);
+  } catch (err) {
+    // The rules broke before the move was played: forget its id, so a resend is not acknowledged as done.
+    if (moveId && player && room.game === gameBefore) player.lastMoveId = previousMoveId;
+    throw err;
+  }
 }
 
 /**
