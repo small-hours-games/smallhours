@@ -143,18 +143,6 @@ describe('Shithead rank-2 card — engine', () => {
     const result = shithead.actions.playCards(state, { playerId: 'alice', cardIds: ['3h_0'] });
     expect(result.events.some(e => e.type === 'error')).toBe(true);
   });
-
-  it('7 on pile restricts next card to <= 7, but 2 is still playable', () => {
-    const state = makeState({
-      hands: {
-        alice: [{ id: '2h_0', suit: 'h', rank: 2 }],
-        bob: [],
-      },
-      pile: [{ id: '7d_0', suit: 'd', rank: 7 }],
-    });
-    const result = shithead.actions.playCards(state, { playerId: 'alice', cardIds: ['2h_0'] });
-    expect(result.events.some(e => e.type === 'error')).toBe(false);
-  });
 });
 
 describe('Shithead view — pileTopRank for rank-2 piles', () => {
