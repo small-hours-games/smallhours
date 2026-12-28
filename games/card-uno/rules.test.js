@@ -217,6 +217,21 @@ describe('Uno - view', () => {
     expect(view.handCounts).toEqual({ p1: 7, p2: 7 });
   });
 
+  it('keeps value 0 for 0 cards and gives null for cards without a value', () => {
+    const game = createTestGame(uno, ['p1', 'p2']);
+    const zero = { id: '0r', color: 'r', kind: 'number', value: 0 };
+    const g = {
+      ...game, state: {
+        ...game.state,
+        discard: [zero],
+        hands: { ...game.state.hands, p1: [zero, { id: 'skip1r', color: 'r', kind: 'skip' }, { id: 'wild1', color: null, kind: 'wild' }] },
+      },
+    };
+    const view = viewFor(g, 'p1');
+    expect(view.topCard.value).toBe(0);
+    expect(view.myHand.map(c => c.value)).toEqual([0, null, null]);
+  });
+
   it('isMyTurn is false for non-active player', () => {
     const game = createTestGame(uno, ['p1', 'p2']);
     expect(viewFor(game, 'p2').isMyTurn).toBe(false);
