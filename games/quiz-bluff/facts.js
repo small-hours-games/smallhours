@@ -18,7 +18,7 @@ export const FACTS = [
   f('In 1974, the first thing ever sold by scanning its barcode was a pack of ____.', 'chewing gum', ['batteries', 'sausages', 'toilet paper'], ['gum']),
   f('In 1783, a hot-air balloon carried a duck, a rooster and a ____.', 'sheep', ['pig', 'nobleman', 'cat'], ['lamb']),
   f('In 1932, the Australian army lost a "war" against ____.', 'emus', ['rabbits', 'surfers', 'kangaroos']),
-  f('On Venus, a day is longer than a ____.', 'year', ['month on Mars', 'human life', 'football season']),
+  f('On Venus, a day is longer than a ____.', 'year', ['half-year on Mars', 'human life', 'decade']),
   f('To a botanist, bananas are berries, but ____ are not.', 'strawberries', ['grapes', 'tomatoes', 'blueberries']),
   f('In hot summers, the Eiffel Tower gets a little ____.', 'taller', ['greener', 'louder', 'heavier'], ['higher', 'longer', 'bigger']),
   f('Sea otters sometimes hold ____ while they sleep, so they do not drift apart.', 'hands', ['their breath', 'a fish', 'a rock'], ['paws', 'each other']),
