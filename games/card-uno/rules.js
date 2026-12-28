@@ -125,16 +125,22 @@ const uno = {
     draw(state, { playerId }) {
       if (state.phase !== 'play') return { state };
       if (playerId !== state.turn) return { state, events: [{ type: 'error', playerId, message: 'Not your turn' }] };
-      let { deck, hands, pendingDraw, turn, direction, round } = state;
+      let { hands, discard, pendingDraw, turn, direction, round } = state;
+      let deck = [...state.deck];
       const drawCount = pendingDraw > 0 ? pendingDraw : 1;
       const drawn = [];
+      // Too few cards left: shuffle the discard pile (except its top card) in under the deck.
+      if (deck.length < drawCount && discard.length > 1) {
+        deck = [...shuffle(discard.slice(0, -1)), ...deck];
+        discard = discard.slice(-1);
+      }
       for (let i = 0; i < drawCount && deck.length > 0; i++) drawn.push(deck.pop());
       hands = { ...hands, [playerId]: [...hands[playerId], ...drawn] };
       pendingDraw = 0;
       // Pass turn.
       const nextIdx = (state.order.length + state.order.indexOf(turn) + direction) % state.order.length;
       const nextTurn = state.order[nextIdx];
-      return { state: { ...state, deck, hands, pendingDraw, turn: nextTurn, round: round + 1, lastResult: { playerId, drew: drawn.length } }, events: [{ type: 'drew', playerId, count: drawn.length }] };
+      return { state: { ...state, deck, hands, discard, pendingDraw, turn: nextTurn, round: round + 1, lastResult: { playerId, drew: drawn.length } }, events: [{ type: 'drew', playerId, count: drawn.length }] };
     },
   },
 
