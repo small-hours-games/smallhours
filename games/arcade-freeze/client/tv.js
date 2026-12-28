@@ -29,7 +29,7 @@
     const avatar = av && SH.avatarSvg ? SH.avatarSvg(av) : escapeHtml(av || '🙂');
     const caught = !!msg.caught?.[id];
     const e = msg.hype?.[id] || 0;
-    const status = msg.phase === 'freeze' ? (caught ? '💥 ' + tr('Moved!') : '🧊 ' + tr('Frozen')) : msg.phase === 'dance' ? '' : '';
+    const status = msg.phase === 'freeze' ? (caught ? '💥 ' + tr('Moved!') : '🧊 ' + tr('Frozen')) : '';
     return `<div class="fz-tile${caught ? ' fz-caught' : ''}" data-id="${escapeHtml(id)}">
       <div class="fz-tile-av">${avatar}</div>
       <div class="fz-tile-name">${escapeHtml(names[id] || id)}</div>
