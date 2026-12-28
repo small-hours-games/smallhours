@@ -71,4 +71,9 @@ describe('unified cross-game session scoring', () => {
     });
     expect(surrPts).toEqual({ p1: 0, p2: 100 });
   });
+
+  it('ranks the winner first when the best score belongs to somebody who left', () => {
+    const room = makeRoom(['a', 'b', 'c']);
+    expect(computeSessionPoints(room, { winner: 'b', scores: { a: 2000, b: 1000, c: 0 }, out: ['a'] })).toEqual({ a: 0, b: 100, c: 60 });
+  });
 });

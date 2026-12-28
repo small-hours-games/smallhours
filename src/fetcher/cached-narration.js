@@ -24,15 +24,36 @@ export const introText = (kind, language) => linesFor(language)[kind === 'music'
 export const formatRevealText = (answer, language) => linesFor(language).reveal(answer);
 const INTROS = new Set(Object.values(LINES).flatMap(l => [l.quiz, l.music]));
 
+// What the host says now and then between the questions. Fixed texts without names, so each is
+// paid for once per language and then comes from disk for ever. In step with QUIZ_COMMENTS in
+// games/quiz-trivia/client/lib/quiz-narrator.js.
+const COMMENTS = {
+  en: {
+    streak: 'Three in a row.', everyone: 'Everyone got that one.', nobody: 'Nobody got that one.',
+    alone: 'Only one of you knew that.', fast: 'That was fast.', leader: 'New leader.',
+    close: 'Close at the top.', halfway: 'Halfway there.', last: 'Last question.',
+    lastDouble: 'Last question. It counts double.', winner: 'And the winner is...',
+  },
+  sv: {
+    streak: 'Tre rätt i rad.', everyone: 'Alla hade rätt.', nobody: 'Ingen hade rätt.',
+    alone: 'Bara en av er kunde det.', fast: 'Det gick fort.', leader: 'Ny ledare.',
+    close: 'Jämnt i toppen.', halfway: 'Halvvägs.', last: 'Sista frågan.',
+    lastDouble: 'Sista frågan. Den räknas dubbelt.', winner: 'Och vinnaren är...',
+  },
+};
+export const hostComments = language => COMMENTS[language] || COMMENTS.en;
+const COMMENT_TEXTS = new Set(Object.values(COMMENTS).flatMap(Object.values));
+
 // ElevenLabs costs credits per character and /api/tts is open to anyone, so it only speaks lines
 // that a game on this server prepared. Any other text gets Google's voice.
 const PREPARED_MAX = 5000;
-const prepared = new Set(INTROS);
+const FIXED = new Set([...INTROS, ...COMMENT_TEXTS]);
+const prepared = new Set(FIXED);
 function notePrepared(text) {
   prepared.add(text);
   if (prepared.size > PREPARED_MAX) {
     for (const old of prepared) {
-      if (INTROS.has(old)) continue;
+      if (FIXED.has(old)) continue;
       prepared.delete(old);
       break;
     }
@@ -169,10 +190,13 @@ export async function synthesizeFallbackSpeech(text, language) {
   }
 }
 
+const clipId = parts => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+const googleClipId = (text, { voice, style }) => clipId(['narration-v4', voice || '', style || '', text]);
+
 /** A clip from ElevenLabs, or null when Google should speak instead. */
 async function getElevenLabsNarration(text, options) {
   if (!hasElevenLabs() || !options.style) return null;
-  const id = createHash('sha256').update(JSON.stringify([...elevenLabsProfile(options.style), text])).digest('hex');
+  const id = clipId([...elevenLabsProfile(options.style), text]);
   const file = `${AUDIO_DIR}tts_${id}.mp3`;
   try { await access(file); return { ok: true, id, cached: true }; } catch { /* generate it */ }
   if (pending.has(id)) return pending.get(id);
@@ -189,13 +213,27 @@ async function getElevenLabsNarration(text, options) {
   try { return await generation; } finally { pending.delete(id); }
 }
 
+/** A saved clip of a host comment, or NOT_READY: the TV never makes one, only prepareComments does. */
+async function getSavedComment(text, options) {
+  if (options.style) {
+    const id = clipId([...elevenLabsProfile(options.style), text]);
+    try { if (hasElevenLabs()) { await access(`${AUDIO_DIR}tts_${id}.mp3`); return { ok: true, id, cached: true }; } } catch { /* Google's? */ }
+  }
+  const id = googleClipId(text, options);
+  try { await access(`${AUDIO_DIR}tts_${id}.wav`); return { ok: true, id, cached: true }; } catch { /* not made yet */ }
+  return { ok: false, error: { code: 'NOT_READY', message: 'This line is not prepared yet' } };
+}
+
+/**
+ * options.prepareComment: make a missing host comment. Without it a comment only comes from disk,
+ * so the open /api/tts costs nothing for these lines, and with it never in the basic voice.
+ */
 export async function getNarration(text, options = {}) {
+  if (COMMENT_TEXTS.has(text) && !options.prepareComment) return getSavedComment(text, options);
   const eleven = await getElevenLabsNarration(text, options);
   if (eleven) return eleven;
 
-  const id = createHash('sha256')
-    .update(JSON.stringify(['narration-v4', options.voice || '', options.style || '', text]))
-    .digest('hex');
+  const id = googleClipId(text, options);
   const wavPath = `${AUDIO_DIR}tts_${id}.wav`;
   const mp3Path = `${AUDIO_DIR}tts_${id}.mp3`;
 
@@ -210,6 +248,8 @@ export async function getNarration(text, options = {}) {
       noteVoice('google');
       return { ok: true, id, cached: false };
     }
+
+    if (options.prepareComment) return result;   // another game tries again; no robot, and no news for /admin
 
     // Out of Gemini quota or credit: use the robotic fallback for now. It is only used after Gemini
     // has said no, so the real voice takes over as soon as the quota is back.
@@ -291,4 +331,18 @@ export async function warmQuizNarration(questions, options = {}) {
 
   const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, () => worker());
   await Promise.all(workers);
+  // Last, so they never take the quota from a question. The call that a start waits for has one question.
+  if (!stopped && questions.length >= COMMENTS_FROM) await prepareComments(options.language);
+}
+
+const COMMENTS_FROM = 3;   // questions; a shorter game has nothing to comment on
+
+/** The missing host comments of one language, one at a time. The first refusal ends it until the next game. */
+async function prepareComments(language) {
+  try {
+    for (const text of Object.values(hostComments(language))) {
+      const result = await getNarration(text, { style: 'game-show', language, prepareComment: true });
+      if (!result.ok && result.error?.code !== 'NO_AUDIO') return;
+    }
+  } catch { /* the show goes on without them */ }
 }

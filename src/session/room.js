@@ -498,7 +498,8 @@ export class Room {
     playerIds.push(...bots.map(b => b.playerId));
 
     // The language is the room's, never a phone's: options from a phone can't set it.
-    let gameConfig = { ...config, language: this.language };
+    // A pot is played for money, so its quiz keeps the plain rules (see classic in quiz-engine.js).
+    let gameConfig = { ...config, language: this.language, classic: Boolean(this.pot) };
 
     // Let the game definition prepare its own config (fetch questions, load files, etc.)
     if (entry.prepare) {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import defineGame from './index.js';
-import { MAX_LIE, MIN_OPTIONS, plain, isTruth } from './rules.js';
+import { MAX_LIE, MIN_OPTIONS, showPlan, plain, isTruth } from './rules.js';
 import { FACTS } from './facts.js';
 import { FACTS_SV } from './facts-sv.js';
 import { defaultSdk, createTestGame, act, viewFor, isOver, manifestProblem } from '../_sdk/index.js';
@@ -99,6 +99,112 @@ describe('bluff quiz', () => {
     for (let i = 0; i < 3; i++) g = tick(g);
     expect(g.state).toMatchObject({ round: 2, phase: 'write', lies: {} });
     for (let i = 0; i < 3; i++) g = tick(g);
-    expect(isOver(g)).toEqual({ winner: null, scores: { a: 0, b: 0, c: 0 } });
+    expect(isOver(g)).toEqual({ winner: null, scores: { a: 0, b: 0, c: 0 }, awards: [], totalRounds: 2 });
+  });
+
+  /** A round where a and b fall for c's lie and c finds the truth. */
+  const played = g => {
+    g = lies(g, { a: 'lie one', b: 'lie two', c: 'lie three' });
+    const cs = at(g, o => o.authors.includes('c'));
+    for (const id of ['a', 'b']) g = act(g, 'pick', id, { option: cs }).game;
+    return act(g, 'pick', 'c', { option: at(g, o => o.truth) }).game;
+  };
+
+  it('lets everybody vote for the funniest lie of another player, during the reveal only', () => {
+    let g = lies(start(), { a: 'lie one', b: 'lie two', c: 'lie three' });
+    const of = id => at(g, o => o.authors.includes(id));
+    expect(act(g, 'laugh', 'a', { option: of('b') }).game.state.laughs).toEqual({});
+    g = tick(g);
+    for (const option of [of('a'), at(g, o => o.truth), -1, 99, '1', null, 0.5]) {
+      expect(act(g, 'laugh', 'a', { option }).game.state.laughs).toEqual({});
+    }
+    expect(act(g, 'laugh', 'zed', { option: of('b') }).game.state.laughs).toEqual({});
+    const scores = g.state.scores;
+    g = act(g, 'laugh', 'a', { option: of('b') }).game;
+    g = act(g, 'laugh', 'a', { option: of('c') }).game;
+    g = act(g, 'laugh', 'b', { option: of('c') }).game;
+    expect(manifest.hostView(g.state).options.map(o => o.laughs ?? null)).toEqual(
+      g.state.options.map(o => (o.truth ? null : o.authors.includes('c') ? 2 : 0)));
+    expect(viewFor(g, 'a').myLaugh).toBe(of('c'));
+    expect(JSON.stringify(manifest.hostView(g.state))).not.toContain('myLaugh');
+    expect(g.state.scores).toEqual(scores);
+  });
+
+  it('takes no vote for our own lies', () => {
+    const g = tick(lies(start(), { a: 'lie one' }));
+    const revealed = tick(g);
+    const house = at(revealed, o => !o.truth && !o.authors.length);
+    expect(act(revealed, 'laugh', 'b', { option: house }).game.state.laughs).toEqual({});
+  });
+
+  it('ends with the best liar, the best nose and the funniest, one player each', () => {
+    let g = played(start());
+    g = act(g, 'laugh', 'a', { option: at(g, o => o.authors.includes('b')) }).game;
+    g = tick(tick(tick(tick(g))));
+    expect(isOver(g)).toEqual({
+      winner: 'c', scores: { a: 0, b: 0, c: 4 }, totalRounds: 2,
+      awards: [{ id: 'liar', playerId: 'c', value: 2 }, { id: 'nose', playerId: 'c', value: 1 }, { id: 'funny', playerId: 'b', value: 1 }],
+    });
+    // Everybody the same: nobody stands out.
+    let even = start(['a', 'b'], { rounds: 1 });
+    even = lies(even, { a: 'lie one', b: 'lie two' });
+    for (const id of ['a', 'b']) even = act(even, 'pick', id, { option: at(even, o => o.truth) }).game;
+    expect(isOver(tick(even))).toMatchObject({ winner: null, awards: [] });
+  });
+
+  it('keeps the places before and after a round', () => {
+    const g = played(start());
+    expect(manifest.hostView(g.state)).toMatchObject({ places: { a: 2, b: 2, c: 1 }, previousPlaces: { a: 1, b: 1, c: 1 } });
+  });
+
+  it('waits for nobody who gave up, and they cannot win', () => {
+    let g = lies(start(), { a: 'lie one', b: 'lie two' });
+    g = act(g, 'forfeit', 'c').game;
+    expect(g.state.phase).toBe('pick');
+    expect(manifest.hostView(g.state).out).toEqual(['c']);
+    expect(act(g, 'pick', 'c', { option: at(g, o => o.truth) }).game.state.picks).toEqual({});
+    for (const id of ['a', 'b']) g = act(g, 'pick', id, { option: at(g, o => o.truth) }).game;
+    expect(g.state.phase).toBe('reveal');
+    // While the others already picked, giving up ends the wait too.
+    let h = lies(start(), { a: 'lie one', b: 'lie two', c: 'lie three' });
+    for (const id of ['a', 'b']) h = act(h, 'pick', id, { option: at(h, o => o.truth) }).game;
+    expect(act(h, 'forfeit', 'c').game.state.phase).toBe('reveal');
+    let lead = played(start(undefined, { rounds: 1 }));
+    lead = tick(act(lead, 'forfeit', 'c').game);
+    expect(isOver(lead)).toMatchObject({ winner: null, awards: [] });
+    expect(act(lead, 'forfeit', 'zed').game.state.out).toEqual({ c: true });
+  });
+
+  it('gives the reveal the time its show needs', () => {
+    const plan = (count, picks, round = 1) => showPlan({
+      round, rounds: 2, picks,
+      options: Array.from({ length: count }, (_, i) => ({ truth: i === 1, authors: i > 1 ? ['p' + i] : [] })),
+    });
+    const small = plan(4, { a: 1, b: 2, c: 2, d: 3 });
+    expect(small.order).toEqual([0, 3, 2]);   // the least picked first, never the truth
+    expect(small.total).toBeLessThanOrEqual(24000);
+    const big = plan(13, Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['p' + i, i === 1 ? 0 : i])));
+    expect(big.order).toHaveLength(12);
+    expect(big.total).toBeLessThanOrEqual(40000);
+    for (const p of [small, big]) {
+      p.at.slice(1).forEach((t, i) => expect(t - p.at[i]).toBeGreaterThanOrEqual(800));
+      expect(p.truthAt).toBeGreaterThan(p.at.at(-1));
+      expect(p.boardAt - p.truthAt).toBeGreaterThanOrEqual(5000);
+    }
+    expect(plan(4, {}, 2).boardAt).toBeNull();
+    const g = played(start());
+    expect(g.state.phaseDurations.reveal).toBe(g.state.show.total);
+    expect(manifest.hostView(g.state).show).toEqual(g.state.show);
+  });
+
+  it('says nothing about picks, truth or authors to anybody while people pick', () => {
+    let g = lies(start(), { a: 'lie one', b: 'lie two', c: 'lie three' });
+    g = act(g, 'pick', 'a', { option: at(g, o => o.truth) }).game;
+    for (const seen of [manifest.hostView(g.state), viewFor(g, 'b'), viewFor(g, 'zed')]) {
+      expect(JSON.stringify(seen)).not.toMatch(/truth|authors|pickedBy|laughs|show|gained|stats|picks/);
+      expect(seen.done).toEqual(['a']);
+      expect(seen.myPick ?? null).toBeNull();
+    }
+    expect(viewFor(g, 'zed')).toMatchObject({ myOption: null, myLie: null, myPart: 'watcher' });
   });
 });

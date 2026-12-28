@@ -214,3 +214,14 @@ describe('checkEnd', () => {
     expect(JSON.stringify(game.state)).toBe(stateBefore);
   });
 });
+
+describe('odd action types', () => {
+  it('knows only the actions of the game itself, so a phone cannot wipe the state', () => {
+    const game = createGame(stubGame, { players: ['p1'], config: {} });
+    for (const type of ['constructor', 'toString', '__proto__', 'hasOwnProperty', undefined, null, 7, ['increment'], { toString: null, valueOf: null }]) {
+      const result = processAction(game, { type, playerId: 'p1' });
+      expect(result.game).toBe(game);
+      expect(result.events[0].type).toBe('error');
+    }
+  });
+});

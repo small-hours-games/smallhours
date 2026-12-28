@@ -1,16 +1,27 @@
     <div class="section tc-screen bq-phone" id="bluffQuizSection">
-      <div class="tc-topbar">
-        <div class="tc-status"><span class="tc-dot tc-dot-live"></span><span id="bqRound">Bluff Quiz</span></div>
-        <div class="bq-pills">
-          <span class="tc-pill tc-mono" id="bqTime">—</span>
-          <span class="tc-pill tc-mono" id="bqScore">0 pts</span>
-        </div>
+      <div class="bq-top">
+        <span class="bq-round" id="bqRound">Bluff Quiz</span>
+        <span class="bq-place" id="bqPlace"></span>
+        <span class="bq-score" id="bqScore">0 pts</span>
       </div>
-      <p class="bq-fact" id="bqFact"></p>
-      <p class="bq-sub" id="bqSub"></p>
-      <form class="bq-form" id="bqForm" autocomplete="off">
-        <input class="bq-input" id="bqInput" type="text" maxlength="40" enterkeyhint="send" autocapitalize="off" autocomplete="off" placeholder="Your lie" aria-label="Your lie">
-        <button type="submit" class="tc-btn tc-btn-lg bq-main" id="bqSend">Send my lie</button>
+      <div class="bq-clock" id="bqClock" hidden><div class="bq-clock-bar"><i id="bqBar"></i></div><b id="bqTime"></b></div>
+      <p class="bq-fact" id="bqFact"><span id="bqBefore"></span><b class="bq-gap" id="bqGap"></b><span id="bqAfter"></span></p>
+      <p class="bq-sub" id="bqSub" aria-live="polite"></p>
+      <form class="bq-form" id="bqForm" autocomplete="off" hidden>
+        <input class="bq-input" id="bqInput" type="text" maxlength="40" enterkeyhint="send" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Your lie" aria-label="Your lie" aria-describedby="bqLeft">
+        <p class="bq-left" id="bqLeft"></p>
+        <button type="submit" class="bq-main" id="bqSend">Send my lie</button>
       </form>
-      <div class="bq-body" id="bqBody"></div>
+      <button type="button" class="bq-second" id="bqChange" hidden>Change my lie</button>
+      <div class="bq-options" id="bqOptions" role="group" hidden></div>
+      <div class="bq-result" id="bqResult" hidden>
+        <p class="bq-gain" id="bqGain"></p>
+        <ul class="bq-lines" id="bqLines"></ul>
+      </div>
+      <div class="bq-vote" id="bqVote" hidden>
+        <h3 id="bqVoteTitle">Funniest lie</h3>
+        <p id="bqVoteText">Tap the one you like best. It gives no points.</p>
+        <div class="bq-options" id="bqVotes" role="group"></div>
+      </div>
+      <div class="bq-people" id="bqPeople" hidden></div>
     </div>

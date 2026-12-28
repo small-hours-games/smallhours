@@ -98,10 +98,10 @@ export function buildCustomQuizDefinition(spec) {
       const selected = pool.slice(0, Math.min(spec.questionCount, pool.length));
       if (spec.tts && selected.length > 0 && (process.env.ELEVENLABS_API_KEY || process.env.GEMINI_API_KEY)) {
         await Promise.race([
-          warmQuizNarration(selected.slice(0, 1), { maxRetries: 0 }),
+          warmQuizNarration(selected.slice(0, 1), { maxRetries: 0, language: config.language }),
           new Promise(resolve => setTimeout(resolve, 3500)),
         ]).catch(() => {});
-        warmQuizNarration(selected).catch(() => {});
+        warmQuizNarration(selected, { language: config.language }).catch(() => {});
       }
       return {
         config: { ...config, questions: selected, questionDuration: spec.phases.question },

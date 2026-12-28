@@ -41,6 +41,19 @@ describe('Music question fades', () => {
     expect(audio.volume).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
   });
+  it('fades out in the last second when everyone has answered early', () => {
+    const { audio, listeners, fade } = setup();
+    fade.start(20);
+    listeners.playing();
+    vi.advanceTimersByTime(5000);
+    fade.sync({ phase: 'locked', timeLeft: 1 });
+    expect(audio.volume).toBe(1);
+    vi.advanceTimersByTime(500);
+    expect(audio.volume).toBeCloseTo(0.5);
+    vi.advanceTimersByTime(500);
+    expect(audio.volume).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
   it('starts the fade when blocked playback is eventually unlocked', () => {
     const { audio, listeners, fade } = setup();
     fade.start(20);

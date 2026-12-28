@@ -35,11 +35,12 @@ export function processAction(game, action) {
   const { definition, state } = game;
   const { type, ...payload } = action;
 
-  const handler = definition.actions[type];
+  // Only the game's own actions: `constructor` and the like exist on every object, and break the state.
+  const handler = typeof type === 'string' && Object.hasOwn(definition.actions, type) ? definition.actions[type] : null;
   if (!handler) {
     return {
       game,
-      events: [{ type: 'error', message: `Unknown action: ${type}` }],
+      events: [{ type: 'error', message: `Unknown action: ${typeof type === 'string' ? type : typeof type}` }],
     };
   }
 

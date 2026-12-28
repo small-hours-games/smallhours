@@ -410,4 +410,32 @@ SH.addTexts('sv', {
   'Deck': 'Kortlek',
   'Your chips': 'Dina marker',
   '0 pts': '0 p',
+
+  // The ending of the quiz games on the TV (quiz-ending.js)
+  'Final result': 'Slutresultat',
+  'Your result': 'Ditt resultat',
+  '{name} wins': '{name} vinner',
+  '{a} and {b} share first place': '{a} och {b} delar förstaplatsen',
+  '{n} players share first place': '{n} spelare delar förstaplatsen',
+  'Nobody scored this time': 'Ingen fick poäng den här gången',
+  'Everyone starts level in the next game': 'Alla börjar från noll i nästa spel',
+  '1 point each': '1 poäng var',
+  '{n} points each': '{n} poäng var',
+  'points##total': 'poäng',
+  '{n} of {total} right': '{n} av {total} rätt',
+  'Best streak: {n} in a row': 'Bästa sviten: {n} i rad',
+  'Quickest right answer': 'Snabbaste rätta svaret',
+  '{name} needed {n} seconds': '{name} behövde {n} sekunder',
+  'Longest streak': 'Längsta sviten',
+  '{name} had {n} right in a row': '{name} hade {n} rätt i rad',
+  'Best comeback': 'Bästa upphämtningen',
+  '{name} climbed one place': '{name} klättrade en placering',
+  '{name} climbed {n} places': '{name} klättrade {n} placeringar',
+  'The only one who knew': 'Ensam om att veta',
+  '{name} was alone with the right answer once': '{name} var ensam om rätt svar en gång',
+  '{name} was alone with the right answer {n} times': '{name} var ensam om rätt svar {n} gånger',
+
+  // The studio of the quiz games on the TV (quiz-stage.js)
+  'In the lead': 'I ledningen',
+  'Go': 'Kör',
 });

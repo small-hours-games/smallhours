@@ -49,7 +49,7 @@ function calledTexts(js) {
 }
 
 // Names, codes and marks that are the same in Swedish.
-const SAME = new Set(['Smallhours', 'Small', 'hours', '----', 'connected', 'disconnected', 'reconnecting', 'e', 'Quiz', '50/50', 'Swish', '#38bdf8', ' {n}',
+const SAME = new Set(['Smallhours', 'Small', 'hours', '----', 'connected', 'disconnected', 'reconnecting', 'e', 'Quiz', 'A', 'B', 'C', 'D', '50/50', 'Swish', '#38bdf8', ' {n}',
   // names of games, and the two short pills of Tilt-Ball
   'Palace', 'Gin Rummy', 'Sjuan', 'Hearts', 'Freeze!', 'Tilt-Ball Arena', 'R1/3', 'WS']);
 
@@ -88,7 +88,8 @@ describe('Swedish on the TV and the phones', () => {
     expect(early).toEqual([]);
   });
 
-  it.each(['card-table', 'card-table-end', 'table-cards', 'table-cards-phone', 'table-cards-tv', 'get-ready'])('has every text of %s.js', name => {
+  it.each(['card-table', 'card-table-end', 'table-cards', 'table-cards-phone', 'table-cards-tv', 'get-ready',
+    'quiz-stage', 'quiz-ending'])('has every text of %s.js', name => {
     expect(missing(calledTexts(read(`public/js/${name}.js`)), load(['public/js/lang-sv.js']).SH.texts('sv'))).toEqual([]);
   });
 
