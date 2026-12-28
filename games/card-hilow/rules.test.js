@@ -67,6 +67,46 @@ describe('hilow (Högt/Lågt) engine', () => {
     expect(g.state.phase).toBe('finished');
   });
 
+  describe('ties with three players', () => {
+    const card = rank => ({ id: `${rank}h`, suit: 'h', rank });
+    const gameWith = (target, state) => {
+      const g = createGame(hilow, { players: ['alice', 'bob', 'carol'], config: { target } });
+      return { ...g, state: { ...g.state, current: card(5), ...state } };
+    };
+    const guess = (g, playerId, direction) => processAction(g, { type: 'guess', playerId, direction }).game;
+
+    it('plays on when two reach the target together, until one leads alone', () => {
+      let g = gameWith(1, { deck: [card(12), card(9)] }); // 9 is drawn first
+      g = guess(g, 'bob', 'higher');
+      g = guess(g, 'carol', 'higher');
+      expect(g.state.scores).toEqual({ alice: 0, bob: 1, carol: 1 });
+      expect(g.state.phase).toBe('guessing');
+      expect(g.state.winner).toBeNull();
+
+      g = guess(g, 'alice', 'lower');
+      g = guess(g, 'carol', 'higher');
+      expect(g.state.phase).toBe('finished');
+      expect(checkEnd(g).winner).toBe('carol');
+    });
+
+    it('deals a fresh deck when the cards run out on a tie', () => {
+      let g = gameWith(5, { deck: [], scores: { alice: 2, bob: 2, carol: 1 } });
+      g = guess(g, 'bob', 'higher');
+      g = guess(g, 'carol', 'higher');
+      expect(g.state.phase).toBe('guessing');
+      expect(g.state.winner).toBeNull();
+      expect(g.state.deck).toHaveLength(50); // 52 minus the visible card and the drawn one
+    });
+
+    it('ends with the sole leader when the cards run out', () => {
+      let g = gameWith(5, { deck: [], scores: { alice: 1, bob: 1, carol: 3 } });
+      g = guess(g, 'bob', 'higher');
+      g = guess(g, 'carol', 'higher');
+      expect(g.state.phase).toBe('finished');
+      expect(checkEnd(g).winner).toBe('carol');
+    });
+  });
+
   it('view hides nothing sensitive and exposes lastResult card views', () => {
     const g = createGame(hilow, { players: ['alice', 'bob'], config: { target: 5 } });
     const v = getView(g, 'bob');
