@@ -86,10 +86,8 @@ const uno = {
         card.kind === 'wild';
       if (!matches) return { state, events: [{ type: 'error', playerId, message: 'Card does not match' }] };
 
-      // Apply pending draw from a previous +2.
-      if (state.pendingDraw > 0) {
-        // (handled when turn begins via draw action; here just clear)
-      }
+      // A pending +2 must be taken with the draw action first.
+      if (state.pendingDraw > 0) return { state, events: [{ type: 'error', playerId, message: 'Must draw first' }] };
 
       const hands = { ...state.hands, [playerId]: hand.filter(c => c.id !== cardId) };
       const discard = [...state.discard, card];
