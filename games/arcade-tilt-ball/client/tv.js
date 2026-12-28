@@ -59,6 +59,13 @@
     }
   }
 
+  /** Any phone may be asleep, so all of them get the signal; the rules ignore repeats. */
+  function sendToHumans(signal) {
+    for (const id of lastMsg?.players || []) {
+      if (!id.startsWith('bot_')) send({ type: 'RTC_SIGNAL', toPlayerId: id, signal });
+    }
+  }
+
   function steerBot(m) {
     const dxCenter = CX - m.x;
     const dyCenter = CY - m.y;
@@ -168,10 +175,7 @@
       sim.banner = winnerId ? '🏆 ' + tr('{name} wins Round {n}!', { name: names[winnerId] || winnerId, n: sim.round }) : tr('Draw!##tie');
       audio.play('win');
 
-      const humanId = (lastMsg.players || []).find(id => !id.startsWith('bot_'));
-      if (humanId) {
-        send({ type: 'RTC_SIGNAL', toPlayerId: humanId, signal: { tbRoundEnd: { round: sim.round, winnerId, elimOrder: sim.elimOrder } } });
-      }
+      sendToHumans({ tbRoundEnd: { round: sim.round, winnerId, elimOrder: sim.elimOrder } });
     }
   }
 
@@ -370,8 +374,7 @@
     if (msg.phase === 'round_over' && prevPhase !== 'round_over') {
       clearTimeout(nextRoundTimer);
       nextRoundTimer = setTimeout(() => {
-        const humanId = (lastMsg?.players || []).find(id => !id.startsWith('bot_'));
-        if (humanId) send({ type: 'RTC_SIGNAL', toPlayerId: humanId, signal: { tbNextRound: true } });
+        sendToHumans({ tbNextRound: true });
       }, 3200);
     }
 

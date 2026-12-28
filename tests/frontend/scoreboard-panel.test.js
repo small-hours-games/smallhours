@@ -1,10 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 
-// DOM-like escapeHtml (matches host.html implementation) - polyfill for Node
-function escapeHtml(text) {
-  const map = { '&': '&', '<': '<', '>': '>', '"': '"', "'": '&#039;' };
-  return text.replace(/[&<>"']/g, m => map[m]);
-}
+// The real escapeHtml from host.html
+const hostHtml = readFileSync(new URL('../../public/host.html', import.meta.url), 'utf8');
+const escapeHtml = new Function(`return ${hostHtml.match(/function escapeHtml\(text\) \{[\s\S]*?\n    \}/)[0]}`)();
 
 // NEW implementation (from host.html)
 function newRenderScoreboard(scores, playerNames) {
@@ -71,8 +70,9 @@ describe('Host Scoreboard Panel - Visual & Accessibility Contract', () => {
   it('player names are escaped and displayed correctly', () => {
     const html = newRenderScoreboard({ alice: 100 }, { alice: 'Alice <script>' });
     
-    // Name should be HTML-escaped (the DOM escapeHtml converts < to <)
-    expect(html).toContain('Alice <script>');
+    // Name should be HTML-escaped (escapeHtml writes numeric entities)
+    expect(html).toContain('Alice &#60;script&#62;');
+    expect(html).not.toContain('<script>');
   });
 
   it('data-player-id attribute is present for potential animations', () => {

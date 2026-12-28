@@ -166,7 +166,7 @@ function buildTablesSnapshot(manager) {
   };
 }
 
-export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager, lobbyIdleStore = defaultLobbyIdleStore, serverUpdater = getServerUpdater() } = {}) {
+export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager, lobbyIdleStore = defaultLobbyIdleStore, serverUpdater = getServerUpdater(), visibilityFile } = {}) {
   const pageLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
 
   app.get('/admin', pageLimiter, async (req, res) => {
@@ -321,7 +321,7 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
     const game = getGame(req.params.id);
     if (!game) return res.status(404).json({ error: 'Game not found' });
     const visible = req.body?.visible === null ? null : Boolean(req.body?.visible);
-    await setGameLobbyVisibility(game.id, visible, undefined, { aliases: game.aliases || [] });
+    await setGameLobbyVisibility(game.id, visible, visibilityFile, { aliases: game.aliases || [] });
     bumpCatalogVersion();
     res.json({ id: game.id, visibleInLobby: isGameVisibleInLobby(game) });
   });

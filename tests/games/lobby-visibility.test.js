@@ -80,7 +80,7 @@ describe('Lobby game visibility overrides', () => {
 
   it('exposes PATCH /admin/api/lobby-visibility/:id behind admin session auth', async () => {
     const app = express();
-    setupAdminRoutes(app);
+    setupAdminRoutes(app, undefined, { visibilityFile: visFile });
     let server;
     const baseUrl = await new Promise(resolve => {
       server = app.listen(0, () => resolve(`http://127.0.0.1:${server.address().port}`));
@@ -109,7 +109,7 @@ describe('Lobby game visibility overrides', () => {
       const tpl = '<!-- GAME_CATALOG --><!-- GAME_STYLES --><!-- GAME_SECTIONS --><!-- GAME_SCRIPTS -->';
       expect(renderGamePage(tpl, 'phone')).not.toContain('"type":"quiz"');
     } finally {
-      await setGameLobbyVisibility('quiz', null);
+      await setGameLobbyVisibility('quiz', null, visFile);
       await new Promise(resolve => server.close(resolve));
     }
   });
