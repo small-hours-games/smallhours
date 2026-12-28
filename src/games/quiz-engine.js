@@ -45,17 +45,60 @@ export function dealAnswerOrders(questions, random = Math.random) {
 const CORRECT_POINTS = 500;
 const MAX_SPEED_POINTS = 500;
 
-/** What a right answer given after `elapsedMs` is worth, split so the screens can explain it. */
-export function answerPoints(elapsedMs, durationMs, double = false) {
+const STREAK_BONUS = [100, 200, 300];   // the third, the fourth, and every later right answer in a row
+const MAX_REACTIONS = 3;                // per player and question
+export const REACTIONS = 6;             // how many different ones the screens draw
+
+/** Extra points for the `streak`th right answer in a row. */
+export function streakBonus(streak) {
+  return streak < 3 ? 0 : STREAK_BONUS[Math.min(streak, 5) - 3];
+}
+
+/**
+ * What a right answer given after `elapsedMs` is worth, split so the screens can explain it.
+ * `final` is the last question, which counts double; the streak bonus is never doubled.
+ */
+export function answerPoints(elapsedMs, durationMs, double = false, { final = false, streak = 0 } = {}) {
   const left = Math.min(1, Math.max(0, 1 - elapsedMs / durationMs));
   const total = Math.round(CORRECT_POINTS + MAX_SPEED_POINTS * left);
+  const bonus = streakBonus(streak);
   return {
-    points: total * (double ? 2 : 1),
+    points: total * (double ? 2 : 1) * (final ? 2 : 1) + bonus,
     base: CORRECT_POINTS,
     speed: total - CORRECT_POINTS,
     double,
+    ...(final ? { final } : {}),
+    ...(bonus ? { bonus, streak } : {}),
     seconds: Math.round(Math.max(0, elapsedMs) / 100) / 10,
   };
+}
+
+/** Everyone's place, best first. The same score is the same place. */
+export function placesOf(scores) {
+  const all = Object.values(scores);
+  return Object.fromEntries(Object.entries(scores).map(([id, score]) => [id, 1 + all.filter(s => s > score).length]));
+}
+
+const freshStats = () => ({ right: 0, bestStreak: 0, fastest: null, alone: 0, worstPlace: 1 });
+
+/** The awards of the ending: at most one player each, and none when nobody stands out. */
+export function awardsOf(state) {
+  const ids = Object.keys(state.stats || {}).filter(id => !state.out?.[id]);
+  if (ids.length < 2) return [];
+  const places = placesOf(state.scores);
+  const best = (id, value) => {
+    const top = Math.max(...ids.map(pid => value(state.stats[pid], pid)));
+    const who = ids.filter(pid => value(state.stats[pid], pid) === top);
+    return top > 0 && who.length === 1 ? [{ id, playerId: who[0], value: top }] : [];
+  };
+  const quickest = ids.filter(pid => state.stats[pid].fastest != null)
+    .sort((a, b) => state.stats[a].fastest - state.stats[b].fastest)[0];
+  return [
+    ...(quickest ? [{ id: 'fastest', playerId: quickest, value: Math.round(state.stats[quickest].fastest / 100) / 10 }] : []),
+    ...best('streak', s => (s.bestStreak >= 3 ? s.bestStreak : 0)),
+    ...best('comeback', (s, pid) => (s.worstPlace - places[pid] >= 2 ? s.worstPlace - places[pid] : 0)),
+    ...best('alone', s => s.alone),
+  ];
 }
 
 /** Easy before medium; stable, so the shuffled order holds within each difficulty. */
@@ -66,11 +109,34 @@ export function easierFirst(questions) {
 export const PHASE_DURATIONS = {
   countdown: 5000,
   question: 15000,
-  reveal: 6000,
+  locked: 1000,     // everyone has answered: a short breath before the reveal
+  reveal: 7000,
   between: 5000,
 };
 
 export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.question } = {}) {
+  const refuse = (state, playerId, message) => ({ state, events: [{ type: 'error', playerId, message }] });
+  const durationOf = state => state.questionDuration || defaultQuestionDuration;
+  // The last question counts double, but not in a very short quiz, and never in a classic (pot) game.
+  const isFinal = state => !state.classic && state.questions.length >= 3 && state.currentQuestion === state.questions.length - 1;
+  /** Milliseconds that count: Freeze stops the player's own clock. */
+  const elapsedOf = (state, pid, at) => {
+    const frozen = state.frozen?.[pid];
+    return Math.min(at, frozen?.question === state.currentQuestion ? frozen.at : Infinity) - state.questionStartTime;
+  };
+  const worthOf = (state, pid, answer) => answerPoints(
+    elapsedOf(state, pid, answer.timestamp), durationOf(state), answer.powerupType === 'double',
+    { final: isFinal(state), streak: state.classic ? 0 : (state.streaks[pid] || 0) + 1 },
+  );
+  const usable = (state, playerId, type) => {
+    if (state.phase !== 'question' && state.phase !== 'locked') return 'Not in question phase';
+    if (state.answers[playerId]) return 'Already answered';
+    return state.powerups[playerId]?.[type] ? null : `Powerup ${type} not available`;
+  };
+  const spend = (state, playerId, type) => ({
+    ...state.powerups, [playerId]: { ...state.powerups[playerId], [type]: false },
+  });
+
   return {
     setup({ players, config }) {
       const questions = config.questions || [];
@@ -83,7 +149,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
       for (const id of players) {
         scores[id] = 0;
         streaks[id] = 0;
-        powerups[id] = { double: true, fifty: true, freeze: true };
+        powerups[id] = { double: true, fifty: true, freeze: !config.classic };
       }
 
       return {
@@ -96,6 +162,13 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
         streaks,
         powerups,
         fiftyActivatedOn: {},
+        frozen: {},        // playerId -> { question, at }
+        reactions: [],     // { n, playerId, e }, this question's
+        reactionCount: 0,
+        places: placesOf(scores),
+        stats: Object.fromEntries(players.map(id => [id, freshStats()])),
+        // Pot rooms, played for money: no streaks, no double finale, no Freeze, the full clock.
+        ...(config.classic ? { classic: true } : {}),
         questionStartTime: null,
         questionDuration: config.questionDuration || defaultQuestionDuration,
         round: 0,
@@ -105,20 +178,11 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
 
     actions: {
       answer(state, { playerId, answerId, powerupType }) {
-        if (state.phase !== 'question') {
-          return {
-            state,
-            events: [{ type: 'error', playerId, message: 'Not in question phase' }],
-          };
-        }
+        if (state.phase !== 'question' && state.phase !== 'locked') return refuse(state, playerId, 'Not in question phase');
+        if (state.answers[playerId]) return refuse(state, playerId, 'Already answered');
 
-        if (state.answers[playerId]) {
-          return {
-            state,
-            events: [{ type: 'error', playerId, message: 'Already answered' }],
-          };
-        }
-
+        // Freeze is its own action (useFreeze). A page from before that sent it along here.
+        if (powerupType === 'freeze') powerupType = null;
         let newPowerups = state.powerups;
         let newFiftyActivatedOn = state.fiftyActivatedOn || {};
         if (powerupType) {
@@ -153,6 +217,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
         return {
           state: {
             ...state,
+            phase: !state.classic && Object.keys(state.scores).every(id => newAnswers[id] || state.out?.[id]) ? 'locked' : state.phase,
             answers: newAnswers,
             powerups: newPowerups,
             fiftyActivatedOn: newFiftyActivatedOn,
@@ -168,47 +233,60 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
       },
 
       useFifty(state, { playerId }) {
-        if (state.phase !== 'question') {
-          return {
-            state,
-            events: [{ type: 'error', playerId, message: 'Not in question phase' }],
-          };
-        }
-        if (state.answers[playerId]) {
-          return {
-            state,
-            events: [{ type: 'error', playerId, message: 'Already answered' }],
-          };
-        }
-        const playerPowerups = state.powerups[playerId];
-        if (!playerPowerups || !playerPowerups.fifty) {
-          return {
-            state,
-            events: [{ type: 'error', playerId, message: 'Powerup fifty not available' }],
-          };
-        }
+        const problem = usable(state, playerId, 'fifty');
+        if (problem) return refuse(state, playerId, problem);
         return {
           state: {
             ...state,
-            powerups: {
-              ...state.powerups,
-              [playerId]: { ...playerPowerups, fifty: false },
-            },
-            fiftyActivatedOn: {
-              ...(state.fiftyActivatedOn || {}),
-              [playerId]: state.currentQuestion,
-            },
+            powerups: spend(state, playerId, 'fifty'),
+            fiftyActivatedOn: { ...(state.fiftyActivatedOn || {}), [playerId]: state.currentQuestion },
           },
           events: [{ type: 'powerup_activated', playerId, powerupType: 'fifty' }],
         };
       },
 
+      /** From now on this player's points stop falling, until the question is over. */
+      useFreeze(state, { playerId }) {
+        const problem = usable(state, playerId, 'freeze');
+        if (problem) return refuse(state, playerId, problem);
+        return {
+          state: {
+            ...state,
+            powerups: spend(state, playerId, 'freeze'),
+            frozen: { ...(state.frozen || {}), [playerId]: { question: state.currentQuestion, at: Date.now() } },
+          },
+          events: [{ type: 'powerup_activated', playerId, powerupType: 'freeze' }],
+        };
+      },
+
+      /** Somebody gave up: nobody waits for their answer, and they cannot win. */
+      forfeit(state, { playerId }) {
+        if (state.classic || !(playerId in state.scores)) return { state, events: [] };
+        const out = { ...(state.out || {}), [playerId]: true };
+        const waiting = Object.keys(state.scores).some(id => !out[id] && !state.answers[id]);
+        return { state: { ...state, out, phase: state.phase === 'question' && !waiting ? 'locked' : state.phase }, events: [] };
+      },
+
+      /** A quick reaction that pops up on the TV while the answer is shown. */
+      react(state, { playerId, reaction }) {
+        const mine = (state.reactions || []).filter(r => r.playerId === playerId).length;
+        if (state.phase !== 'reveal' || !(playerId in state.scores) || mine >= MAX_REACTIONS ||
+            !Number.isInteger(reaction) || reaction < 0 || reaction >= REACTIONS) return { state, events: [] };
+        const n = (state.reactionCount || 0) + 1;
+        return {
+          state: { ...state, reactionCount: n, reactions: [...(state.reactions || []), { n, playerId, e: reaction }] },
+          events: [],
+        };
+      },
+
       timerExpired(state, { phase }) {
-        if (state.phase !== phase) {
+        // Everyone answered: "locked" stands in for the rest of the question.
+        const ended = phase === 'locked' ? 'question' : phase;
+        if (state.phase !== phase && !(phase === 'question' && state.phase === 'locked')) {
           return { state, events: [] };
         }
 
-        switch (phase) {
+        switch (ended) {
           case 'countdown': {
             return {
               state: {
@@ -216,6 +294,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
                 phase: 'question',
                 questionStartTime: Date.now(),
                 answers: {},
+                reactions: [],
               },
               events: [{ type: 'phase_change', phase: 'question', questionIndex: state.currentQuestion }],
             };
@@ -223,6 +302,9 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
 
           case 'question': {
             const question = state.questions[state.currentQuestion];
+            if (!question) {
+              return { state: { ...state, phase: 'finished' }, events: [{ type: 'phase_change', phase: 'finished' }] };
+            }
             const correctAnswer = question.correct_answer;
             const newScores = { ...state.scores };
             const newStreaks = { ...state.streaks };
@@ -232,11 +314,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
             for (const [pid, answer] of Object.entries(state.answers)) {
               const isCorrect = answer.answerId === correctAnswer;
               if (isCorrect) {
-                const result = answerPoints(
-                  answer.timestamp - state.questionStartTime,
-                  state.questionDuration || defaultQuestionDuration,
-                  answer.powerupType === 'double',
-                );
+                const result = worthOf(state, pid, answer);
                 roundResults[pid] = result;
 
                 newStreaks[pid] = (newStreaks[pid] || 0) + 1;
@@ -253,11 +331,27 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
               }
             }
 
+            const places = placesOf(newScores);
+            const stats = { ...(state.stats || {}) };
+            for (const pid of Object.keys(newScores)) {
+              const old = stats[pid] || freshStats();
+              const right = pid in roundResults;
+              const took = right ? Math.max(0, state.answers[pid].timestamp - state.questionStartTime) : null;
+              stats[pid] = {
+                right: old.right + (right ? 1 : 0),
+                bestStreak: Math.max(old.bestStreak, newStreaks[pid] || 0),
+                fastest: right && (old.fastest == null || took < old.fastest) ? took : old.fastest,
+                alone: old.alone + (right && correctPlayers.length === 1 ? 1 : 0),
+                worstPlace: Math.max(old.worstPlace, places[pid]),
+              };
+            }
+
             return {
               state: {
                 ...state,
                 phase: 'reveal',
-                scores: newScores, roundResults,
+                scores: newScores, roundResults, stats, places,
+                previousPlaces: state.places || places,
                 streaks: newStreaks,
               },
               events: [
@@ -299,6 +393,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
                 phase: 'question',
                 questionStartTime: Date.now(),
                 answers: {},
+                reactions: [],
                 round: state.round + 1,
               },
               events: [{ type: 'phase_change', phase: 'question', questionIndex: state.currentQuestion }],
@@ -321,10 +416,17 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
         myPowerups: state.powerups[playerId] ? { ...state.powerups[playerId] } : {},
         myStreak: state.streaks[playerId] || 0,
         round: state.round,
+        // Shared with the TV: who runs hot, who has answered (never what), and everyone's place.
+        streaks: { ...state.streaks },
+        places: { ...(state.places || {}) },
+        myPlace: state.places?.[playerId] ?? null,
+        ...(state.out ? { out: Object.keys(state.out) } : {}),
+        ...(state.classic ? { classic: true } : {}),
+        ...(isFinal(state) ? { finalQuestion: true } : {}),
         ...(state.language ? { language: state.language } : {}),
       };
 
-      if (state.phase === 'question' || state.phase === 'reveal') {
+      if (state.phase === 'question' || state.phase === 'locked' || state.phase === 'reveal') {
         const question = state.questions[state.currentQuestion];
         if (question) {
           const allAnswers = [question.correct_answer, ...question.incorrect_answers];
@@ -366,21 +468,33 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
             base.eliminatedAnswers = [];
           }
 
+          base.answered = Object.keys(state.answers);
+          base.powerupsUsed = Object.fromEntries(Object.keys(state.scores).map(pid => [pid, [
+            ...(state.answers[pid]?.powerupType === 'double' ? ['double'] : []),
+            ...(state.fiftyActivatedOn?.[pid] === state.currentQuestion ? ['fifty'] : []),
+            ...(state.frozen?.[pid]?.question === state.currentQuestion ? ['freeze'] : []),
+          ]]).filter(([, used]) => used.length));
+
           base.hasAnswered = !!state.answers[playerId];
           base.selectedAnswer = state.answers[playerId]?.answerId ?? null;
           // For the phone that answered: what its answer is worth if it is right (says nothing about whether it is).
           const mine = state.answers[playerId];
-          if (mine && state.phase === 'question') {
-            base.myPossiblePoints = answerPoints(
-              mine.timestamp - state.questionStartTime,
-              state.questionDuration || defaultQuestionDuration,
-              mine.powerupType === 'double',
-            );
+          if (mine && state.phase !== 'reveal') base.myPossiblePoints = worthOf(state, playerId, mine);
+          const frozen = state.frozen?.[playerId];
+          if (frozen?.question === state.currentQuestion) {
+            base.myFrozenAt = Math.max(0, frozen.at - state.questionStartTime) / 1000;   // seconds into the question
           }
         }
       }
 
+      // The places before this question, so the standings can climb from old to new.
+      if (state.phase === 'reveal' || state.phase === 'between') {
+        base.previousPlaces = { ...(state.previousPlaces || state.places || {}) };
+        base.lastPoints = Object.fromEntries(Object.entries(state.roundResults || {}).map(([pid, r]) => [pid, r.points]));
+      }
+
       if (state.phase === 'reveal') {
+        base.reactions = [...(state.reactions || [])];
         const question = state.questions[state.currentQuestion];
         base.correctAnswer = question.correct_answer;
         base.correctIndex = base.question ? base.question.answers.indexOf(question.correct_answer) : -1;
@@ -413,7 +527,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
       let winner = null;
       let highScore = -1;
       for (const [pid, score] of Object.entries(state.scores)) {
-        if (score > highScore) {
+        if (score > highScore && !state.out?.[pid]) {
           highScore = score;
           winner = pid;
         }
@@ -422,6 +536,10 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
       return {
         winner,
         scores: { ...state.scores },
+        awards: awardsOf(state),
+        // For the ending: how many each player got right, of how many.
+        results: Object.fromEntries(Object.entries(state.stats || {}).map(([pid, s]) => [pid, { right: s.right, bestStreak: s.bestStreak }])),
+        totalQuestions: state.questions.length,
       };
     },
   };

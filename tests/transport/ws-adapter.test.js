@@ -649,19 +649,20 @@ describe('ws-adapter - quiz phase timers', () => {
     expect(phaseOf(ws)).toBe('question');
     ws.emit('message', JSON.stringify({ type: 'GAME_ACTION', action: { type: 'answer', answerId: 'A' } }));
 
-    // Answering must not cut the question short; the next phases follow on timers
-    await vi.advanceTimersByTimeAsync(14000);
-    expect(phaseOf(ws)).toBe('question');
-    await vi.advanceTimersByTimeAsync(1000);
+    // Everyone (Alice) has answered: a second later comes the reveal, not after the full 15 s
+    expect(phaseOf(ws)).toBe('locked');
+    await vi.advanceTimersByTimeAsync(999);
+    expect(phaseOf(ws)).toBe('locked');
+    await vi.advanceTimersByTimeAsync(1);
     expect(phaseOf(ws)).toBe('reveal');
-    await vi.advanceTimersByTimeAsync(6000);
+    await vi.advanceTimersByTimeAsync(7000);
     expect(phaseOf(ws)).toBe('between');
     await vi.advanceTimersByTimeAsync(5000);
     expect(phaseOf(ws)).toBe('question');
     expect(ws._sent.filter(m => m.type === 'GAME_STATE').at(-1).currentQuestion).toBe(1);
 
     // Last reveal ends the game and returns the room to the lobby
-    await vi.advanceTimersByTimeAsync(15000 + 6000);
+    await vi.advanceTimersByTimeAsync(15000 + 7000);
     expect(phaseOf(ws)).toBe('finished');
     expect(env.room.game).toBeNull();
     const lobby = ws._sent.filter(m => m.type === 'LOBBY_UPDATE').at(-1);
@@ -710,7 +711,8 @@ describe('ws-adapter - countdown timing', () => {
   it('Music Quiz questions last 20 s and every state carries the time left', async () => {
     env = makeEnv();
     const ws = connectPlayer(env, 'Alice');
-    await startByVote(env, [ws], 'music-quiz', { questionCount: 2 });
+    const slow = connectPlayer(env, 'Bob');   // never answers, so the full clock runs
+    await startByVote(env, [ws, slow], 'music-quiz', { questionCount: 2 });
     await vi.advanceTimersByTimeAsync(0);
     expect(lastState(ws)).toMatchObject({ phase: 'countdown', timeLeft: 5, timeTotal: 5 });
 
@@ -726,7 +728,7 @@ describe('ws-adapter - countdown timing', () => {
     await vi.advanceTimersByTimeAsync(9900);
     expect(lastState(ws).phase).toBe('question');
     await vi.advanceTimersByTimeAsync(100);
-    expect(lastState(ws)).toMatchObject({ phase: 'reveal', timeLeft: 6, timeTotal: 6 });
+    expect(lastState(ws)).toMatchObject({ phase: 'reveal', timeLeft: 7, timeTotal: 7 });
   });
 
   it('trivia questions keep 15 s', async () => {

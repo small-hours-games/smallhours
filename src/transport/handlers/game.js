@@ -379,7 +379,7 @@ export function handleSurrender(ws, meta, room, _msg, ctx) {
     username: player.username,
   });
 
-  const activeInEngine = (room.game?.state?.players || []).filter(id => id !== meta.playerId && !room.surrendered.has(id)).length;
+  const activeInEngine = (room.game?.state?.players || Object.keys(room.game?.state?.scores || {})).filter(id => id !== meta.playerId && !room.surrendered.has(id)).length;
   if (activeInEngine >= 2 && room.game?.definition?.actions?.forfeit) {
     applyGameAction(room, { type: 'forfeit', playerId: meta.playerId }, ctx);
   }
