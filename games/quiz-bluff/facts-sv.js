@@ -35,7 +35,7 @@ export const FACTS_SV = [
   f('I Marocko kan man få se getter som står i ____.', 'träd', ['busskön', 'båtar', 'fontäner'], ['träden']),
   f('Vissa pingvinhanar försöker vinna en partner genom att ge henne en ____.', 'sten', ['fiskskalle', 'fjäderhatt', 'snöboll'], ['kiselsten', 'småsten']),
   f('En vanlig snigel har tusentals ____.', 'tänder', ['tår', 'ögon', 'ögonfransar']),
-  f('En blåvals tunga kan väga lika mycket som en ____.', 'elefant', ['flygbuss', 'glassbil', 'späckhuggare']),
+  f('En blåvals tunga kan väga lika mycket som en ____.', 'elefant', ['flygbuss', 'tvättmaskin', 'golden retriever']),
   f('En giraff har lika många ____ som en människa.', 'halskotor', ['tår', 'fräknar', 'revben i halsen'], ['nackkotor', 'ben i halsen', 'kotor i halsen', 'kotor']),
   f('Kängurur har mycket svårt att gå ____.', 'baklänges', ['i uppförsbacke', 'i regn', 'före lunch'], ['bakåt']),
   f('Isglassen kom till när en elvaåring glömde sin ____ ute en kall natt.', 'läsk', ['tandborste', 'soppa', 'badbalja'], ['dricka', 'dryck', 'saft', 'lemonad', 'juice']),
