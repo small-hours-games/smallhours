@@ -15,6 +15,7 @@ export const PAGE = {
   'What’s new': 'Nyheter',
   'For your group': 'För ditt gäng',
   'TV screen': 'TV-skärm',
+  'Follow on Facebook': 'Följ på Facebook',
   'Party online': 'Festen är igång',
   'TV app: testers wanted': 'TV-appen: testare sökes',
   'Turn any get-together into a': 'Gör vilken träff som helst till en',
