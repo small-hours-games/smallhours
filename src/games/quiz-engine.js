@@ -183,7 +183,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
         if (state.answers[playerId]) return refuse(state, playerId, 'Already answered');
 
         const asked = state.questions[state.currentQuestion];
-        if (answerId !== asked.correct_answer && !asked.incorrect_answers.includes(answerId)) return refuse(state, playerId, 'Not an answer to this question');
+        if (answerId !== asked?.correct_answer && !asked?.incorrect_answers.includes(answerId)) return refuse(state, playerId, 'Not an answer to this question');
 
         // Freeze is its own action (useFreeze). A page from before that sent it along here.
         if (powerupType !== 'double' && powerupType !== 'fifty') powerupType = null;
@@ -310,9 +310,6 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
 
           case 'question': {
             const question = state.questions[state.currentQuestion];
-            if (!question) {
-              return { state: { ...state, phase: 'finished' }, events: [{ type: 'phase_change', phase: 'finished' }] };
-            }
             const correctAnswer = question.correct_answer;
             const newScores = { ...state.scores };
             const newStreaks = { ...state.streaks };
