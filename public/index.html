@@ -11,8 +11,21 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Smallhours">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <title>Smallhours - Social Party Game Platform</title>
+  <title>Smallhours – Party games on your TV, phones as controllers</title>
   <meta name="description" content="Party games on your TV with your phones as controllers: quizzes, action games and card games. No account and nothing to install on your phone.">
+  <link rel="canonical" href="https://smallhours.se/">
+  <!-- What Facebook, Messenger and others show for a shared link. src/home/swedish.js swaps the addresses for /sv; the pictures come from scripts/share-image.mjs. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Smallhours">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://smallhours.se/">
+  <meta property="og:title" content="Smallhours – Party games on your TV, phones as controllers">
+  <meta property="og:description" content="Party games on your TV with your phones as controllers: quizzes, action games and card games. No account and nothing to install on your phone.">
+  <meta property="og:image" content="https://smallhours.se/images/share-en.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Smallhours: a TV with party games, and the characters people play as">
+  <meta name="twitter:card" content="summary_large_image">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -117,6 +130,29 @@
       </div>
     </div>
   </header>
+
+  <!-- For a Swedish browser on the English page. Decided here, before the page is painted, so nothing jumps. -->
+  <div id="svHint" lang="sv" hidden class="bg-[#13234a] border-b border-[#22335f]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between sm:justify-center gap-2 sm:gap-4 text-sm font-semibold text-[#dce3f2]">
+      <span>Sidan finns på svenska.</span>
+      <span class="flex items-center gap-1">
+        <a href="/sv" hreflang="sv" class="inline-flex items-center min-h-[44px] px-3 font-bold text-[#facc15] hover:text-[#fde047] underline underline-offset-4">Visa på svenska</a>
+        <button id="svHintClose" type="button" aria-label="Stäng" class="min-w-[44px] min-h-[44px] text-[#a9b6d3] hover:text-white"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </span>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var hint = document.getElementById('svHint'), closed = false;
+      try { closed = localStorage.getItem('sh_sv_hint') === 'closed'; } catch (e) { /* storage blocked: it shows again next time */ }
+      var swedish = (navigator.languages || [navigator.language]).some(function (l) { return /^sv\b/i.test(l || ''); });
+      hint.hidden = closed || !swedish || document.documentElement.lang === 'sv';
+      document.getElementById('svHintClose').addEventListener('click', function () {
+        hint.hidden = true;
+        try { localStorage.setItem('sh_sv_hint', 'closed'); } catch (e) { /* storage blocked */ }
+      });
+    })();
+  </script>
 
   <main class="flex-1 w-full">
 
@@ -783,7 +819,7 @@
           const body = el('div', 'p-4 sm:p-6 flex flex-col gap-1.5 sm:gap-2.5 flex-1 min-w-0');
           const chips = el('div', 'mt-auto pt-1.5 sm:pt-2 flex flex-wrap gap-2');
           chips.append(chip(t(g.max === 1 ? '{n} player' : '{n} players', { n: g.min === g.max ? g.min : g.min + '–' + g.max })));
-          if (g.aiMax) chips.append(chip(t('Solo against robots')));
+          if (g.aiMax || g.robots) chips.append(chip(t('Solo against robots')));
           body.append(el('h4', 'font-display font-bold text-xl sm:text-2xl', g.label), el('p', 'text-sm sm:text-base leading-normal sm:leading-relaxed text-[#c3cde3]', (document.documentElement.lang === 'sv' && g.aboutSv) || g.about || g.tagline || g.blurb), chips);
           card.append(art, body);
           return card;

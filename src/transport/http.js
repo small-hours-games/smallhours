@@ -22,6 +22,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
 const MUSIC_DIR = path.resolve(__dirname, '../../music');
+const SITE = 'https://smallhours.se';
 const AUDIO_DIR = path.resolve(__dirname, '../../data/audio');
 
 // Room-flood protection
@@ -238,6 +239,22 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
   // The front page in Swedish
   app.get('/sv', (_req, res) => serveSwedishHome(res));
 
+  // For search engines. Opening /tv makes a room, so they stay out of it; dev stays out of the results altogether.
+  app.get('/robots.txt', (_req, res) => {
+    res.type('text/plain').send(process.env.BUILD_CHANNEL === 'dev'
+      ? 'User-agent: *\nDisallow: /\n'
+      : `User-agent: *\n${['/tv', '/host/', '/player/', '/pot/', '/admin', '/dashboard'].map(p => `Disallow: ${p}\n`).join('')}\nSitemap: ${SITE}/sitemap.xml\n`);
+  });
+  app.get('/sitemap.xml', (_req, res) => {
+    const languages = `<xhtml:link rel="alternate" hreflang="en" href="${SITE}/"/><xhtml:link rel="alternate" hreflang="sv" href="${SITE}/sv"/>`;
+    res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n'
+      + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+      + `<url><loc>${SITE}/</loc>${languages}</url>\n<url><loc>${SITE}/sv</loc>${languages}</url>\n<url><loc>${SITE}/privacy</loc></url>\n</urlset>\n`);
+  });
+
+  // An address without its room code: the front page has the box to type it in.
+  app.get(['/player', '/host', '/pot'], (_req, res) => res.redirect('/'));
+
   // Route /host/:code to host.html, /player/:code to player.html
   app.use((req, res) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/ws/') || req.path.startsWith('/download/') || req.path.startsWith('/music/') || req.path.startsWith('/admin/api/')) {
@@ -245,12 +262,17 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
       return;
     }
 
-    let file = 'index.html';
+    let file = null;
     if (req.path.startsWith('/host/')) file = 'host.html';
     else if (req.path.startsWith('/player/')) file = 'player.html';
     else if (req.path === '/tv' || req.path === '/tv/') file = 'tv.html'; // Android TV app entry
     else if (/^\/privacy\/?$/.test(req.path)) file = 'privacy.html'; // linked from the front page and Google Play
     else if (/^\/pot\/[A-Z0-9]{4}\/?$/i.test(req.path)) file = 'pot-host.html'; // a pot room's host controls
+
+    if (!file) {
+      res.status(404).set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC_DIR, '404.html'));
+      return;
+    }
 
     if (file === 'host.html' || file === 'player.html') {
       servePage(res, file);

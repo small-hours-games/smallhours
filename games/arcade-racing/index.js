@@ -12,6 +12,7 @@ export default function defineGame() {
     hidden: true, // until the driving has been approved on real phones and the TV
     min: 1,
     max: 4,
+    robots: true, // the TV drives the empty cars
     blurb: '1–4 players • Your phone is the steering wheel. Drift, boost and race on a split screen!',
     tagline: 'your phone is the wheel',
     taglineSv: 'mobilen är ratten',

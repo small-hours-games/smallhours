@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { PAGE, SCRIPT, swedishHome } from '../../src/home/swedish.js';
 import { listGames } from '../../src/games/registry.js';
 
@@ -7,7 +7,8 @@ const english = readFileSync('public/index.html', 'utf8');
 const swedish = swedishHome(english);
 // Names, codes and addresses that are the same in both languages.
 const SAME = new Set(['Small', 'hours', 'Smallhours', 'TV', 'SV', 'Quiz', 'Music Quiz', 'Palace', 'Texas Hold’em', 'Mormor', 'Alex', '7X95',
-  'smallhours.se/tv', 'Downloader', 'smallhours.se/download/', 'smallhours-tv.apk', '1x', '3x', 'På svenska']);
+  'smallhours.se/tv', 'Downloader', 'smallhours.se/download/', 'smallhours-tv.apk', '1x', '3x', 'På svenska',
+  'Sidan finns på svenska.', 'Visa på svenska', 'Stäng']);   // the hint for a Swedish browser on the English page
 const markup = english.replace(/<!--[\s\S]*?-->|<style\b[\s\S]*?<\/style>|<script\b[\s\S]*?<\/script>/g, '');
 const squash = s => s.replace(/\s+/g, ' ').trim();
 
@@ -39,6 +40,19 @@ describe('the front page in Swedish', () => {
     expect(swedish).toContain('<a href="/sv" class="flex');
     expect(swedish).toContain('var SH_HOME_TEXTS');
     expect(english).toContain('<a href="/sv" hreflang="sv"');
+  });
+
+  it('gives a shared link and search engines its own address, picture and language', () => {
+    for (const [page, address, picture, locale] of [[english, 'https://smallhours.se/', 'share-en.jpg', 'en_US'], [swedish, 'https://smallhours.se/sv', 'share-sv.jpg', 'sv_SE']]) {
+      expect(page).toContain(`<link rel="canonical" href="${address}">`);
+      expect(page).toContain(`<meta property="og:url" content="${address}">`);
+      expect(page).toContain(`<meta property="og:image" content="https://smallhours.se/images/${picture}">`);
+      expect(page).toContain(`<meta property="og:locale" content="${locale}">`);
+      expect(existsSync(`public/images/${picture}`)).toBe(true);
+      const title = page.match(/<title>([^<]+)</)[1];
+      expect(page).toContain(`<meta property="og:title" content="${title}">`);
+    }
+    expect(swedish).toContain('<meta property="og:title" content="Smallhours – sällskapsspel');
   });
 
   it('leaves the page itself as it was: same ids, links and script', () => {

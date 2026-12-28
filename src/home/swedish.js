@@ -4,7 +4,8 @@
 // Game names stay as they are: the TV and the phones show the same names.
 
 export const PAGE = {
-  'Smallhours - Social Party Game Platform': 'Smallhours – sällskapsspel på TV:n',
+  'Smallhours – Party games on your TV, phones as controllers': 'Smallhours – sällskapsspel på TV:n med mobilen som handkontroll',
+  'Smallhours: a TV with party games, and the characters people play as': 'Smallhours: en TV med sällskapsspel och figurerna man spelar som',
   'Party games on your TV with your phones as controllers: quizzes, action games and card games. No account and nothing to install on your phone.':
     'Sällskapsspel på TV:n med mobilerna som handkontroller: quiz, actionspel och kortspel. Inget konto och inget att installera på mobilen.',
   'Good games. Better together.': 'Bra spel. Bättre tillsammans.',
@@ -187,6 +188,10 @@ export function swedishHome(html) {
   )).join('');
   return body
     .replace('<html lang="en">', '<html lang="sv">')
+    .replace('<link rel="canonical" href="https://smallhours.se/">', '<link rel="canonical" href="https://smallhours.se/sv">')
+    .replace('property="og:url" content="https://smallhours.se/"', 'property="og:url" content="https://smallhours.se/sv"')
+    .replace('property="og:locale" content="en_US"', 'property="og:locale" content="sv_SE"')
+    .replace('/images/share-en.jpg', '/images/share-sv.jpg')
     .replace('<a href="/" class="flex', '<a href="/sv" class="flex')
     .replace('<a href="/sv" hreflang="sv" lang="sv" aria-label="På svenska"', '<a href="/" hreflang="en" lang="en" aria-label="In English"')
     .replace('<span data-language>SV</span>', '<span data-language>EN</span>')

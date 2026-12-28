@@ -249,6 +249,7 @@ export function publicGames(games = listGames()) {
     ...(g.hasLobbyTile ? { tile: `/games/${g.id}/tile.svg?v=${BUILD_INFO.version}` } : {}),
     ...(g.soloBlurb ? { soloBlurb: g.soloBlurb } : {}),
     ...(g.ai ? { aiMax: g.ai.max } : {}),
+    ...(g.robots ? { robots: true } : {}),   // the TV fills the empty places itself; nothing to choose in the lobby
   }));
 }
 

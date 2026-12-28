@@ -45,8 +45,33 @@ describe('/tv entry page', () => {
 
   it('leaves other pages alone and returns 404 for missing downloads', async () => {
     expect(await (await fetch(base + '/host/ABCD')).text()).toContain('Smallhours - TV Screen');
-    expect(await (await fetch(base + '/tvx')).text()).toContain('Smallhours - Social Party Game Platform');
     const missingApk = await fetch(base + '/download/does-not-exist.apk');
     expect(missingApk.status).toBe(404);
+  });
+
+  it('says so when there is no such page, and sends an address without a room code to the front page', async () => {
+    for (const path of ['/tvx', '/no-such-page', '/images/none.png', '/pot/toolong']) {
+      const res = await fetch(base + path);
+      expect(res.status, path).toBe(404);
+      expect(await res.text()).toContain('<title>Page not found – Smallhours</title>');
+    }
+    for (const path of ['/player', '/host', '/pot']) {
+      const res = await fetch(base + path, { redirect: 'manual' });
+      expect([res.status, res.headers.get('location')], path).toEqual([302, '/']);
+    }
+    expect((await fetch(base + '/')).status).toBe(200);
+    expect((await fetch(base + '/sv')).status).toBe(200);
+  });
+
+  it('tells search engines what to read: never /tv, which makes a room, and nothing on dev', async () => {
+    const robots = await (await fetch(base + '/robots.txt')).text();
+    expect(robots).toContain('Disallow: /tv\n');
+    expect(robots).not.toContain('Disallow: /\n');
+    expect(robots).toContain('Sitemap: https://smallhours.se/sitemap.xml');
+    const map = await fetch(base + '/sitemap.xml');
+    expect(map.headers.get('content-type')).toContain('xml');
+    expect(await map.text()).toContain('<loc>https://smallhours.se/sv</loc>');
+    process.env.BUILD_CHANNEL = 'dev';
+    try { expect(await (await fetch(base + '/robots.txt')).text()).toBe('User-agent: *\nDisallow: /\n'); } finally { delete process.env.BUILD_CHANNEL; }
   });
 });

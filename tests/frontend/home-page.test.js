@@ -21,6 +21,14 @@ describe('the front page', () => {
     expect(publicGames().find(g => g.type === 'quiz').about).toBeTruthy();
   });
 
+  it('says that one person can race the robots, without a choice of robots in the lobby', () => {
+    const racing = listGames().find(g => g.id === 'arcade-racing');
+    const [shown] = publicGames([{ ...racing, id: 'racing-shown', aliases: [], hidden: false }]);
+    expect(shown.robots).toBe(true);
+    expect(shown.aiMax).toBeUndefined();
+    expect(page).toContain('g.aiMax || g.robots');
+  });
+
   it('only shows pictures that exist', () => {
     const pictures = [...page.matchAll(/src="(\/characters\/[^"]+)"/g)].map(m => m[1]);
     expect(pictures.length).toBeGreaterThan(10);

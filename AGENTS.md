@@ -53,6 +53,8 @@ Before editing, inspect `git status` and the relevant diff. Preserve existing un
 | `src/notifications/discord.js` | Room-created webhook |
 | `src/pot/` | Pot rooms (play for money): payout math, encrypted Swish-number store (SQLite), room rules |
 | `public/index.html` | Front page: join, create a room, pot rooms, the TV app, features. Its game list is drawn from `/api/games` (what `/admin` shows in the lobby) with each manifest's `about` text and `client/tile.svg`; never list games there by hand. `/sv` is the same file in Swedish: `src/home/swedish.js` holds the texts, so a new or changed text needs its translation there |
+| `public/404.html` | Shown with status 404 for every address that is not a page. `/robots.txt` and `/sitemap.xml` are made in `src/transport/http.js`; search engines are kept out of `/tv`, because opening it makes a room |
+| `scripts/share-image.mjs` | Draws `public/images/share-en.jpg` and `share-sv.jpg`, the picture Facebook and Messenger show for a link to the front page |
 | `public/host.html` | Shared display shell: lobby, scoreboard, music, story |
 | `public/player.html` | Phone shell: joining, voting, chat, reconnect |
 | `public/tv.html` | TV room creation and recovery entry point |
