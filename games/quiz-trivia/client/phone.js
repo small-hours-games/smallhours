@@ -110,6 +110,7 @@
     const isNew = key !== quiz.key;
     // A reload lands in the middle of a phase: no buzz for something already over.
     const cameFromBefore = isNew && quiz.key !== null;
+    const wasReveal = !!quiz.key?.startsWith('reveal:');   // no standings in between: a reaction must not become an answer
     quiz.key = key;
 
     const question = q && msg.currentQuestion + ':' + q.id;
@@ -126,6 +127,7 @@
     if (msg.myFrozenAt != null) quiz.frozen = msg.myFrozenAt;
     if (msg.myPowerups?.double === false) quiz.armed = false;
     // Between two phases a finger may still be on its way to a button that is gone.
+    if (msg.phase === 'question' && wasReveal) quiz.tapsFrom = Date.now() + 400;
     if (isNew && msg.phase === 'reveal') quiz.tapsFrom = Date.now() + 500;
     if (isNew && msg.phase === 'finished') quiz.tapsFrom = Date.now() + 700;
 
@@ -533,7 +535,7 @@
 
   function answer(i) {
     const msg = quiz.msg, q = msg?.question;
-    if (msg?.phase !== 'question' || quiz.picked !== null || !q || i >= q.answers.length) return;
+    if (msg?.phase !== 'question' || tooEarly() || quiz.picked !== null || !q || i >= q.answers.length) return;
     if ((msg.eliminatedAnswers || []).includes(i) || (state.pot && !plays(msg))) return;
     buzz(35);
     quiz.picked = i;
@@ -546,7 +548,7 @@
 
   function usePower(type) {
     const msg = quiz.msg;
-    if (msg?.phase !== 'question' || quiz.picked !== null || !msg.myPowerups?.[type]) return;
+    if (msg?.phase !== 'question' || tooEarly() || quiz.picked !== null || !msg.myPowerups?.[type]) return;
     if (Date.now() - (quiz.asked[type] || 0) < 1500) return;
     buzz(15);
     if (type === 'double') quiz.armed = !quiz.armed;

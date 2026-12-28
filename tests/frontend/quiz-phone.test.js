@@ -276,6 +276,19 @@ describe('The quiz on the phone: the reveal and between', () => {
     expect(back.els.quizReactsLeft.textContent).toContain('1 left');
   });
 
+  it('does not take a reaction for an answer when the next question comes at once', () => {
+    const p = phone();
+    p.ask();
+    p.reveal();
+    p.ask({ currentQuestion: 3, question: { ...question, id: 'q2' } });
+    p.els.quizAnswer1.click();
+    p.els.quizFreeze?.click();
+    expect(p.actions()).toEqual([]);
+    vi.advanceTimersByTime(450);
+    p.els.quizAnswer1.click();
+    expect(p.actions()).toHaveLength(1);
+  });
+
   it('shows place, change, gap and streak between questions', () => {
     const p = phone();
     p.say({ phase: 'between', scores: { me: 2000, ann: 1300, bo: 1900 }, places: { me: 1 }, previousPlaces: { me: 3 }, myStreak: 3, finalQuestion: true });

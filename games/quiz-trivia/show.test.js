@@ -111,6 +111,23 @@ describe('a classic (pot) game', () => {
   });
 });
 
+describe('the full standings', () => {
+  it.each([[1, []], [2, [1]], [3, [2]], [5, [4]], [6, [3, 5]], [7, [4, 6]], [10, [5, 9]]])('%i questions: after question %j', (n, after) => {
+    let s = tick(start(['a', 'b'], n));
+    const seen = [];
+    for (let i = 1; i <= n; i++) {
+      s = tick(answer(s, 'a'));
+      const straight = !after.includes(i) && i < n;
+      expect(!!quiz.view(s, 'a').straightOn).toBe(straight);
+      s = tick(s);
+      if (s.phase === 'between') { seen.push(i); s = tick(s); }
+      if (i < n) expect(s).toMatchObject({ phase: 'question', currentQuestion: i, round: i, answers: {}, reactions: [] });
+    }
+    expect(s.phase).toBe('finished');
+    expect(seen).toEqual(after);
+  });
+});
+
 describe('reactions', () => {
   it('are allowed at the reveal only, three each, and start over with the next question', () => {
     let s = tick(start(['a', 'b']));
@@ -199,7 +216,7 @@ describe('who comes later', () => {
     let s = answer(tick(start(['a'])), 'late', 'w1');
     expect(s.scores).toEqual({ a: 0, late: 0 });
     expect(s.phase).toBe('question');
-    s = tick(tick(tick(answer(s, 'a'))));
+    s = tick(tick(answer(s, 'a')));
     expect(s.phase).toBe('question');
     expect(answer(s, 'a').phase).toBe('question');
   });

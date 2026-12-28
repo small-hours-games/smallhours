@@ -3,10 +3,12 @@
 // phase comes many times, so one-time things are tied to the phase and its question (`moment`).
 (function () {
   const REACTIONS = ['😂', '😱', '👏', '🔥', '😭', '🤯'];
-  const REVEAL_SEC = 7, BETWEEN_SEC = 5;
+  const REVEAL_SEC = 7.5, BETWEEN_SEC = 5;
   // Milliseconds into the reveal. The record of Music Quiz opens with the right answer (quiz-record.js).
   const RESULT_WAIT_MS = 1500;
   const AT = { wrong: 600, wrongGap: 250, right: 1400, land: 1900, points: 2900, picture: 3500, streak: 3800 };
+  const STRIP_MS = 2500, STRIP_OUT_MS = 250;   // the strip with the news has the end of the reveal (STRIP_SEC in quiz-narrator.js)
+  const CLOSE = 150;                           // points between the first two that are news
   const FINAL_AT = 2800;   // ms into the standings: "Last question"
 
   const narrator = createQuizNarrator(speaking => SH.duckMusic(speaking));
@@ -239,7 +241,37 @@
       s.status(tr('{name}: {n} in a row gives {p} extra', { name: shortName(msg, hot[0]), n: best.streak, p: best.bonus }));
       if (!quiet) sound('streak');
     });
+    // The strip needs the points handed out first; a custom quiz may have a reveal too short for it.
+    const total = (msg.timeTotal || REVEAL_SEC) * 1000, at = Math.max(AT.points + 600, total - STRIP_MS);
+    if (msg.straightOn && total - at >= 1400) {
+      step(at, quiet => {
+        const news = newsOf({ ...msg, ...latest(msg) });
+        if (!news) return;
+        s.strip(news, { quiet });
+        if (!quiet) sound('climb');
+      });
+      s.later(Math.max(0, total - STRIP_OUT_MS - past), () => s.strip(null));
+    }
     drawReactions(s, msg);
+  }
+
+  /** The top three and the one thing worth telling, or null while nobody has points. */
+  function newsOf(msg) {
+    const scores = msg.scores || {}, out = msg.out || [];
+    const places = placesFrom(scores, out), was = placesFrom(scoresBefore(msg), out);
+    const ids = Object.keys(scores).filter(id => !out.includes(id)).sort((a, b) => scores[b] - scores[a]);
+    if (!ids.length || !scores[ids[0]]) return null;
+    const name = id => shortName(msg, id), [a, b] = ids;
+    const climb = id => was[id] - places[id];
+    const climber = ids.reduce((best, id) => (climb(id) > climb(best) ? id : best));
+    const gap = b ? scores[a] - scores[b] : 0;
+    const news = !b ? (msg.rightSoFar ? (msg.rightSoFar[a] || 0) + '/' + (msg.currentQuestion + 1) + ' ' + tr('right so far') : '')
+      : gap && was[a] > 1 ? tr('{name} takes the lead', { name: name(a) })
+      : climb(climber) > 1 ? tr('{name} climbs {n} places', { name: name(climber), n: climb(climber) })
+      : !gap ? tr('{a} and {b} share the lead', { a: name(a), b: name(b) })
+      : gap <= CLOSE ? tr('Only {n} points between {a} and {b}', { n: gap, a: name(a), b: name(b) })
+      : tr('{name} leads by {n} points', { name: name(a), n: gap });
+    return { top: ids.filter(id => scores[id] > 0).slice(0, 3).map(id => ({ name: name(id), avatarHtml: face(id), score: scores[id], place: places[id] })), news };
   }
   /** Who has left since the reveal began, from the newest message. */
   const latest = msg => (now.last?.phase === 'reveal' && now.last.currentQuestion === msg.currentQuestion ? { out: now.last.out, scores: now.last.scores } : {});
@@ -317,7 +349,7 @@
       if (msg.phase !== 'countdown') s.head({
         left: msg.totalQuestions ? tr(msg.phase === 'between' ? 'Next: question {n} of {total}' : 'Question {n} of {total}', { n: (msg.currentQuestion || 0) + 1, total: msg.totalQuestions }) : '',
         right: msg.question?.category && !msg.question.media ? tr(msg.question.category) : '',
-        hot: msg.finalQuestion && msg.phase !== 'between' ? tr('Counts double') : '',
+        hot: msg.phase === 'between' ? (msg.currentQuestion < msg.totalQuestions - 1 ? tr('Halftime') : '') : msg.finalQuestion ? tr('Counts double') : '',
       });
     }
     if (msg.phase === 'countdown') { countdown(s, msg); }

@@ -40,6 +40,8 @@ const COMMENT_AIR_MS = 400;      // quiet left between a comment and the next ph
 // the voice gives the new leader away.
 const COMMENT_DELAY_MS = { leader: 1700, close: 1700 };
 const COMMENT_DELAY_DEFAULT_MS = 350;
+const STRIP_SEC = 2.5;           // a reveal that leads straight to a question ends with the strip of news (STRIP_MS in tv.js)
+const STRIP_COMMENT_MS = 350;    // the strip is in the picture before the voice tells
 const COMMENT_BREATH_MS = 250;   // between the answer and its comment
 const COMMENT_LATE_MS = 900;     // a clip that is not there this long after its moment is left out
 
@@ -62,13 +64,15 @@ function pickQuizComment(msg, said = {}) {
   if (isBetween && msg.finalQuestion && !msg.classic) return 'lastDouble';
   if (isBetween && msg.totalQuestions > 1 && msg.currentQuestion === msg.totalQuestions - 1) return 'last';
   if (now - Math.max(...Object.values(said), -COMMENT_REST) < COMMENT_REST) return null;
-  const fits = [];
+  const fits = [], race = [];
+  const before = msg.previousPlaces || {}, places = msg.places || {};
+  const first = players.filter(id => places[id] === 1);
+  if (many && first.length === 1 && before[first[0]] > 1) race.push('leader');
+  if (many && now >= 2 && top[1] > 0 && top[0] - top[1] <= COMMENT_CLOSE) race.push('close');
   if (isBetween) {
-    const before = msg.previousPlaces || {}, places = msg.places || {};
-    const first = players.filter(id => places[id] === 1);
-    if (many && first.length === 1 && before[first[0]] > 1) fits.push('leader');
+    fits.push(...race.filter(line => line === 'leader'));
     if (msg.totalQuestions >= 6 && msg.currentQuestion === Math.ceil(msg.totalQuestions / 2)) fits.push('halfway');
-    if (many && now >= 2 && top[1] > 0 && top[0] - top[1] <= COMMENT_CLOSE) fits.push('close');
+    fits.push(...race.filter(line => line === 'close'));
   } else if (Array.isArray(msg.correctPlayers)) {
     const right = msg.correctPlayers.filter(id => players.includes(id));
     // Freeze stops the clock that the points use, so those seconds do not tell how fast it was.
@@ -78,6 +82,7 @@ function pickQuizComment(msg, said = {}) {
     if (many && !right.length && msg.answered?.length) fits.push('nobody');
     if (right.some(isFast)) fits.push('fast');
     if (many && right.length === players.length) fits.push('everyone');
+    if (msg.straightOn) fits.push(...race);   // no standings after this one: the strip tells it
   }
   return fits.find(line => !(now - said[line] < COMMENT_AGAIN)) || null;
 }
@@ -137,7 +142,9 @@ function createQuizNarrator(onSpeaking = () => {}) {
   // The answer has been read: the comment follows it, or the voice rests.
   function afterLine() {
     if (!comment?.afterAnswer) { onSpeaking(false); return; }
-    commentTimer = setTimeout(sayComment, COMMENT_BREATH_MS);   // the music stays low over this breath
+    const wait = comment.notBefore - Date.now();
+    if (wait > 1000) onSpeaking(false);
+    commentTimer = setTimeout(sayComment, Math.max(COMMENT_BREATH_MS, wait));   // the music stays low over a short breath
   }
   function leaveOutComment() {
     comment = null;
@@ -193,10 +200,11 @@ function createQuizNarrator(onSpeaking = () => {}) {
     // A page that opens at the ending has missed the moment.
     const line = msg.phase === 'finished' && !lastPhase ? null : pickQuizComment(msg, said);
     if (line) {
-      comment = { line, language, afterAnswer: isReveal, round };
+      const withStrip = isReveal && (line === 'leader' || line === 'close');
+      comment = { line, language, afterAnswer: isReveal, round, notBefore: withStrip ? expiresAt - STRIP_SEC * 1000 + STRIP_COMMENT_MS : 0 };
       loadComment(line, language);
     }
-    if (isReveal) {   // fetch what comes after this phase too: the scores and places are known now
+    if (isReveal && !msg.straightOn) {   // fetch what comes after this phase too: the scores and places are known now
       const next = msg.currentQuestion + 1;
       const isOver = next >= msg.totalQuestions;
       loadComment(pickQuizComment(isOver ? { ...msg, phase: 'finished', winner: true } : {

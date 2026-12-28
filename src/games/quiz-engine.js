@@ -111,8 +111,8 @@ export const PHASE_DURATIONS = {
   countdown: 5000,
   question: 15000,
   locked: 1000,     // everyone has answered: a short breath before the reveal
-  reveal: 7000,
-  between: 5000,
+  reveal: 7500,     // its last 2.5 s have the strip with the news, when a question follows
+  between: 5000,    // the full standings: at halftime and before the last question
 };
 
 export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.question } = {}) {
@@ -120,6 +120,17 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
   const durationOf = state => state.questionDuration || defaultQuestionDuration;
   // The last question counts double, but not in a very short quiz, and never in a classic (pot) game.
   const isFinal = state => !state.classic && state.questions.length >= 3 && state.currentQuestion === state.questions.length - 1;
+  /** The full standings come twice a game, so they stay an event: at halftime and before the last question. */
+  const standingsBefore = (state, next) => {
+    const total = state.questions.length;
+    return next === total - 1 || (total >= 6 && next === Math.ceil(total / 2));
+  };
+  /** After the reveal comes the next question at once: the TV shows the news in a strip meanwhile. */
+  const goesStraightOn = state => state.currentQuestion + 1 < state.questions.length && !standingsBefore(state, state.currentQuestion + 1);
+  const askNext = state => ({
+    state: { ...state, phase: 'question', questionStartTime: Date.now(), answers: {}, reactions: [], round: state.round + 1 },
+    events: [{ type: 'phase_change', phase: 'question', questionIndex: state.currentQuestion }],
+  });
   /** Milliseconds that count: Freeze stops the player's own clock. */
   const elapsedOf = (state, pid, at) => {
     const frozen = state.frozen?.[pid];
@@ -381,6 +392,8 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
               };
             }
 
+            if (goesStraightOn(state)) return askNext({ ...state, currentQuestion: nextQuestion });
+
             return {
               state: {
                 ...state,
@@ -391,19 +404,8 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
             };
           }
 
-          case 'between': {
-            return {
-              state: {
-                ...state,
-                phase: 'question',
-                questionStartTime: Date.now(),
-                answers: {},
-                reactions: [],
-                round: state.round + 1,
-              },
-              events: [{ type: 'phase_change', phase: 'question', questionIndex: state.currentQuestion }],
-            };
-          }
+          case 'between':
+            return askNext(state);
 
           default:
             return { state, events: [] };
@@ -500,6 +502,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
       }
 
       if (state.phase === 'reveal') {
+        if (goesStraightOn(state)) base.straightOn = true;
         base.reactions = [...(state.reactions || [])];
         const question = state.questions[state.currentQuestion];
         base.correctAnswer = question.correct_answer;

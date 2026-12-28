@@ -309,6 +309,13 @@ describe('The host comments', () => {
     ['never double in a pot game', { currentQuestion: 9, classic: true, finalQuestion: true }, 'last'],
   ])('between: %s', (_, change, line) => expect(pick({ ...between, ...change })).toBe(line));
 
+  it('tells the race at the reveal when no standings follow, and only then', () => {
+    const leader = { ...reveal, previousPlaces: { a: 2, b: 1, c: 3 } };
+    expect(pick(leader)).toBe(null);
+    expect(pick({ ...leader, straightOn: true })).toBe('leader');
+    expect(pick({ ...reveal, straightOn: true, scores: { a: 900, b: 800, c: 0 } })).toBe('close');
+  });
+
   it('announces a winner only when there is one', () => {
     const end = { phase: 'finished', scores, winner: 'a' };
     expect(pick(end)).toBe('winner');
@@ -359,6 +366,17 @@ describe('The host comments', () => {
       expect(speaking.at(-1)).toBe(false);
       await vi.advanceTimersByTimeAsync(3000);
       expect(clips.every(c => c.play.mock.calls.length <= 1)).toBe(true);
+    });
+
+    it('waits for the strip before it names a new leader', async () => {
+      const { narrator, clips, played } = show();
+      narrator.sync({ ...reveal, timeLeft: 7.5, straightOn: true, previousPlaces: { a: 2, b: 1, c: 3 } });
+      await vi.advanceTimersByTimeAsync(2000);
+      clips.find(c => c.url === answer).onended();
+      await vi.advanceTimersByTimeAsync(3200);
+      expect(played()).toEqual([answer]);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(played()).toContain('New leader.');
     });
 
     it('is left out when it would run into the next phase', async () => {

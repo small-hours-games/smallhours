@@ -13,11 +13,12 @@
 //   s.land(key, ids, { points: { id: n }, fastest: id, note })   portraits fly from the podiums to the card
 //   s.people([{ id, name, avatarHtml, score, place, streak, out }])   podiums; a score that grew counts up
 //   s.locked(ids), s.badge(id, kind), s.gain({ id: n }), s.react(id, emoji)   on the podiums
+//   s.strip({ top: [{ name, avatarHtml, score, place }], news } | null)   the news in one line, over the top of the picture
 //   s.standings(rows | null)                rows climb from `was` to `place` after CLIMB_MS
 //   s.solo({ name, avatarHtml, score, points, facts: [{ value, label }] } | null)   the same for one player
 //   s.countdown(timeLeft, { title, lines }), s.big(text, sub), s.later(ms, fn), s.stageEl, s.destroy()
 //
-// locked, land, gain, people, standings and solo take { quiet: true } as last argument: the end state at once,
+// locked, land, gain, people, strip, standings and solo take { quiet: true } as last argument: the end state at once,
 // for a page that loads in the middle of a phase.
 // Silent, except the clock: SH.quizSound('tick') in each of its last five seconds.
 (function () {
@@ -126,6 +127,7 @@
     var top = node('qs-top', room), titleEl = node('qs-title', top), titleText = node('qs-title-text', titleEl), mediaEl = node('qs-media', top);
     mediaEl.hidden = true;
     var cardsEl = node('qs-cards', room), peopleEl = node('qs-people', room), standEl = node('qs-standings', room), soloEl = node('qs-solo', room), openEl = node('qs-open', room);
+    var stripEl = node('qs-strip', room), stripTop = node('qs-strip-top', stripEl), stripNews = node('qs-strip-news', stripEl), stripKey = '';
     var airEl = node('qs-air', room), endEl = node('qs-end', el), bigEl = node('qs-big', el), bigText = node('qs-big-text', bigEl), bigSub = node('qs-big-sub', bigEl);
     bigEl.hidden = true;
 
@@ -195,11 +197,14 @@
     function scene(name) {
       if (dead || name === sceneName) return;
       drop(timers);
+      // Straight from one question to the next: hide everything for a moment, so the new one comes in like the others.
+      var next = name === 'question' && sceneName === 'reveal';
+      if (next) { el.setAttribute('data-scene', ''); void el.offsetWidth; }
       sceneName = name;
       el.setAttribute('data-scene', name);
       if (name !== 'standings') { standings(null); solo(null); }
-      if (name !== 'reveal') { clearLanded(); gain(null); }
-      if (name !== 'reveal' && name !== 'question') { setClock(null); setStatus(''); setLocked([]); clearBadges(); }
+      if (name !== 'reveal') { clearLanded(); gain(null); strip(null); }
+      if (next || (name !== 'reveal' && name !== 'question')) { setClock(null); setStatus(''); setLocked([]); clearBadges(); }
       if (name !== 'reveal') { drop(own); airEl.textContent = ''; }
       if (name === 'end') hideBig();
       if (name !== 'countdown' && openParts) { clearInterval(openParts.timer); openParts.timer = null; }
@@ -441,6 +446,24 @@
       later(1700, function () { n.remove(); }, own);
     }
 
+    /* ---------- The strip ---------- */
+    /** Slides in from above; null slides it out. */
+    function strip(d, o) {
+      stripEl.classList.toggle('is-quiet', !!(o && o.quiet));
+      stripEl.classList.toggle('is-in', !!d);
+      if (!d) return;
+      var key = JSON.stringify(d);
+      if (key === stripKey) return;
+      stripKey = key;
+      stripTop.textContent = '';
+      d.top.forEach(function (p) {
+        var one = node('qs-strip-one' + (p.place === 1 ? ' is-first' : ''), stripTop);
+        text(node('qs-strip-place', one, 'b'), p.place || ''); node('qs-strip-face', one, 'span').innerHTML = p.avatarHtml || '';
+        text(node('qs-strip-name', one, 'span'), p.name); text(node('qs-strip-score', one, 'span'), number(p.score));
+      });
+      text(stripNews, d.news);
+    }
+
     /* ---------- Standings ---------- */
     function put(n, at) { n.style.transform = 'translate(' + u(at.x) + ',' + u(at.y) + ')'; }
     function dropRow(id) { stopCount(rows[id].value); rows[id].el.remove(); delete rows[id]; }
@@ -561,7 +584,7 @@
     var api = {
       el: el, stageEl: endEl, scene: scene, head: setHead, status: setStatus, clock: setClock, title: title, media: media,
       cards: setCards, cardState: cardState, land: land, clearLanded: clearLanded, people: people, locked: setLocked, badge: badge, gain: gain,
-      react: react, standings: standings, solo: solo, countdown: countdown, big: big, later: function (ms, fn) { return later(ms, fn); }, destroy: destroy,
+      react: react, strip: strip, standings: standings, solo: solo, countdown: countdown, big: big, later: function (ms, fn) { return later(ms, fn); }, destroy: destroy,
     };
     root._quizStage = api;
     if (typeof addEventListener === 'function') addEventListener('resize', resized);
