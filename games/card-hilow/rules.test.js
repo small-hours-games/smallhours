@@ -36,8 +36,6 @@ describe('hilow (Högt/Lågt) engine', () => {
     // Inject a known next card of rank nextRank (suit irrelevant).
     const knownNext = { id: `next${nextRank}`, suit: 'h', rank: nextRank };
     g.state.deck.push(knownNext); // it will be popped last -> becomes "next"
-    // Move it to top of deck (pop takes from end)
-    g.state.deck = [...g.state.deck.slice(0, -1), g.state.deck[g.state.deck.length - 1]];
 
     const r = processAction(g, { type: 'guess', playerId: 'bob', direction: 'higher' });
     expect(r.game.state.lastResult).not.toBeNull();
