@@ -184,7 +184,7 @@
   function sendSnapshot(force) {
     if (!sl.active || sl.test) return;
     const now = performance.now();
-    const p2p = isP2pOpen();
+    let p2p = isP2pOpen();
     if (p2p && now - sl.linkCheckAt >= 2000) {
       sl.linkCheckAt = now;
       refreshLinkQuality();
@@ -200,7 +200,10 @@
     if (p2p) {
       try {
         sl.dc.send(JSON.stringify({ ...payload, transport: 'p2p' }));
-      } catch { /* fallback to WS below */ }
+      } catch {
+        p2p = false;          // send this snapshot over WS below
+        sl.p2pIsLan = false;  // hold the WS rate until the next link check
+      }
     }
 
     if (!p2p || force || now - sl.lastWsAt >= WS_KEEPALIVE_MS) {
