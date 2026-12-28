@@ -3,6 +3,7 @@
 const MAX_ACCEL = 100;
 
 function clampNum(v, min, max, decimals = 1) {
+  if (v === null) return null; // no reading: Number(null) would be 0
   const n = Number(v);
   if (!Number.isFinite(n)) return null;
   const clamped = Math.max(min, Math.min(max, n));

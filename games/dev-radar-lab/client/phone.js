@@ -123,12 +123,22 @@
   function onVisible() { if (document.visibilityState === 'visible') keepAwake(); }
 
   // --- the radio link to the TV --------------------------------------------
+  // The link went away: a half-received CSV can never finish, so free the button
+  function abortExport() {
+    const btn = $('rlExportBtn');
+    if (btn) btn.textContent = 'Download CSV';
+    if (!rl.exportBuf) return;
+    rl.exportBuf = null;
+    showToast?.('Export interrupted: try again when the TV link is back');
+  }
+
   function stopRtc() {
     for (const ch of [rl.dc, rl.xdc]) { try { ch?.close(); } catch {} }
     try { rl.pc?.close(); } catch {}
     rl.pc = null;
     rl.dc = null;
     rl.xdc = null;
+    abortExport();
   }
 
   async function startRtc() {
@@ -153,6 +163,7 @@
       const xdc = pc.createDataChannel('export', { ordered: true });
       rl.xdc = xdc;
       xdc.onmessage = ev => onExportChunk(ev.data);
+      xdc.onclose = () => { if (rl.xdc === xdc) abortExport(); };
 
       pc.onicecandidate = e => {
         if (e.candidate) send({ type: 'RTC_SIGNAL', signal: { candidate: e.candidate } });
