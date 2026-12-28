@@ -196,6 +196,43 @@ describe('Uno - draw action', () => {
     expect(events[0].count).toBe(2);
   });
 
+  it('refills an empty deck from the discard pile and keeps the top card', () => {
+    const game = createTestGame(uno, ['p1', 'p2']);
+    const top = { id: '5ar', color: 'r', kind: 'number', value: 5 };
+    const g = {
+      ...game, state: {
+        ...game.state,
+        deck: [],
+        discard: [
+          { id: '1ar', color: 'r', kind: 'number', value: 1 },
+          { id: '2ar', color: 'r', kind: 'number', value: 2 },
+          top,
+        ],
+      },
+    };
+    const handBefore = g.state.hands.p1.length;
+    const { game: g2, events } = act(g, 'draw', 'p1', {});
+    expect(events[0].count).toBe(1);
+    expect(g2.state.hands.p1).toHaveLength(handBefore + 1);
+    expect(g2.state.deck).toHaveLength(1);
+    expect(g2.state.discard).toEqual([top]);
+  });
+
+  it('draws the full +2 when the deck runs short, without changing the old deck', () => {
+    const game = createTestGame(uno, ['p1', 'p2']);
+    const last = { id: '9ab', color: 'b', kind: 'number', value: 9 };
+    const recycled = { id: '1ar', color: 'r', kind: 'number', value: 1 };
+    const top = { id: 'draw21r', color: 'r', kind: 'draw2' };
+    const deck = [last];
+    const g = { ...game, state: { ...game.state, deck, discard: [recycled, top], pendingDraw: 2 } };
+    const { game: g2, events } = act(g, 'draw', 'p1', {});
+    expect(events[0].count).toBe(2);
+    expect(g2.state.hands.p1.slice(-2)).toEqual([last, recycled]);
+    expect(g2.state.deck).toHaveLength(0);
+    expect(g2.state.discard).toEqual([top]);
+    expect(deck).toEqual([last]);
+  });
+
   it('rejects draw when not your turn', () => {
     const game = createTestGame(uno, ['p1', 'p2']);
     const { events } = act(game, 'draw', 'p2', {});
