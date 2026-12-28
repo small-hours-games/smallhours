@@ -40,7 +40,8 @@ function chooseFollow(state, botId, legal) {
     // Cannot follow: give the other team the worst card, but spare the partner.
     const clean = legal.filter(c => !pointsOf(c));
     if (partnerWins && clean.length) return highest(clean);
-    return legal.find(isQueen) || highest(legal.some(c => c.suit === 'h') ? legal.filter(c => c.suit === 'h') : legal);
+    const hearts = legal.filter(c => c.suit === 'h');
+    return (!partnerWins && legal.find(isQueen)) || highest(hearts.length ? hearts : legal);
   }
 
   const under = legal.filter(c => c.rank < best.card.rank);

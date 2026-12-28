@@ -2,7 +2,7 @@
 // A tur-based party game: the active player draws a card (visible to all).
 // Every other player guesses whether the NEXT drawn card will be HIGHER or LOWER
 // than the current one. Correct guess -> +1 point. Active player rotates each round.
-// First to `target` points wins.
+// First to `target` points wins; if several are tied for the lead, play goes on until one leads alone.
 //
 // Follows the engine pattern: { setup, actions, view, endIf }.
 
@@ -114,12 +114,20 @@ const hilow = {
   },
 };
 
+// Internal: the player with the highest score, or null when the lead is shared.
+function soleLeader(scores) {
+  const top = Math.max(...Object.values(scores));
+  const leaders = Object.keys(scores).filter(p => scores[p] === top);
+  return leaders.length === 1 ? leaders[0] : null;
+}
+
 // Internal: reveal next card, score guesses, rotate active player, maybe finish.
 function resolveRound(state) {
   if (state.deck.length === 0) {
-    // Out of cards: end the game, winner = highest score.
-    const winner = Object.entries(state.scores).sort((a, b) => b[1] - a[1])[0][0];
-    return { ...state, phase: 'finished', winner, lastResult: state.lastResult };
+    // Out of cards: a sole leader wins. On a tie, play on with a fresh deck.
+    const winner = soleLeader(state.scores);
+    if (winner) return { ...state, phase: 'finished', winner, lastResult: state.lastResult };
+    state = { ...state, deck: createDeck({ aceHigh: true }).filter(c => c.id !== state.current.id) };
   }
 
   const next = state.deck.pop();
@@ -135,15 +143,15 @@ function resolveRound(state) {
   const scores = { ...state.scores };
   for (const w of winners) scores[w] = (scores[w] || 0) + 1;
 
-  // Did someone reach the target?
-  const reached = winners.find(w => scores[w] >= state.target);
-  if (reached) {
+  // Did someone reach the target, and lead alone?
+  const leader = soleLeader(scores);
+  if (leader && scores[leader] >= state.target) {
     return {
       ...state,
       current: next,
       scores,
       phase: 'finished',
-      winner: reached,
+      winner: leader,
       lastResult: { activePlayer: state.activePlayer, current, next, higher, winners },
     };
   }

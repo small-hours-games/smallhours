@@ -81,14 +81,13 @@ function choosePlay(state, botId, style) {
     const bySize = [...ranks].sort((a, b) => ofRank(b).length - ofRank(a).length || keepValue(a) - keepValue(b) || a - b);
     return { type: 'playCards', cardIds: ofRank(bySize[0]) };
   }
+  const ids = ofRank(cheapest);
+  // Only an unbroken run from the top of the pile counts towards a four-of-a-kind burn.
+  const onPile = state.pile.filter((c, i, a) => a.slice(i).every(x => x.rank === cheapest)).length;
   if (style === 'cautious') {
     // Prof. Byte: one card at a time keeps its hand flexible (unless dumping empties the hand or burns).
-    const ids = ofRank(cheapest);
-    const onPile = state.pile.length ? state.pile.filter((c, i, a) => i >= a.length - 3 && c.rank === cheapest).length : 0;
     return { type: 'playCards', cardIds: (ids.length === source.length || ids.length + onPile >= 4) ? ids : [ids[0]] };
   }
-  const ids = ofRank(cheapest);
-  const onPile = state.pile.length ? state.pile.filter((c, i, a) => i >= a.length - 3 && c.rank === cheapest).length : 0;
   if (cheapest >= 12 && state.pile.length > 0 && ids.length > 1 && ids.length < source.length && ids.length + onPile < 4) {
     return { type: 'playCards', cardIds: [ids[0]] };
   }

@@ -136,6 +136,21 @@ describe('Sjuan - draw action', () => {
     expect(events[0].type).toBe('passed');
   });
 
+  it('gives a stuck tie to the first seat, not the current player', () => {
+    const game = createTestGame(sjuan, ['p1', 'p2']);
+    const g = {
+      ...game, state: {
+        ...game.state,
+        turn: 'p2',
+        deck: [],
+        hands: { p1: [{ id: '3h', suit: 'h', rank: 3 }], p2: [{ id: '3d', suit: 'd', rank: 3 }] },
+      },
+    };
+    const { game: g2, events } = act(g, 'draw', 'p2', {});
+    expect(events[0].type).toBe('stuck');
+    expect(g2.state.winner).toBe('p1');
+  });
+
   it('finishes stuck when deck empty and current player cannot play', () => {
     const game = createTestGame(sjuan, ['p1', 'p2']);
     // rank 3 is not adjacent to stack top 7
@@ -152,6 +167,22 @@ describe('Sjuan - draw action', () => {
     expect(g2.state.winner).toBeTruthy();
     expect(events[0].type).toBe('stuck');
     expect(isOver(g2)).toBeTruthy();
+  });
+
+  it('gives a stuck tie to the current player, not the earliest seat', () => {
+    const game = createTestGame(sjuan, ['p1', 'p2']);
+    const g = {
+      ...game, state: {
+        ...game.state,
+        deck: [],
+        turn: 'p2',
+        hands: { p1: [{ id: '3h', suit: 'h', rank: 3 }], p2: [{ id: '3d', suit: 'd', rank: 3 }] },
+      },
+    };
+    const { game: g2 } = act(g, 'draw', 'p2', {});
+    expect(g2.state.phase).toBe('finished');
+    expect(g2.state.winner).toBe('p2');
+    expect(g2.state.lastResult).toEqual({ stuck: true, winner: 'p2' });
   });
 });
 
