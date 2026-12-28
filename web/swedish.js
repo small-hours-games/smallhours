@@ -1,6 +1,6 @@
-// Small Hours - The front page in Swedish (/sv), made from the same public/index.html as the English one.
+// Small Hours - The front page in Swedish (/sv), made from the same web/public/index.html as the English one.
 // PAGE holds the texts and attributes in the HTML, SCRIPT what the page's own script says (its `t()`).
-// A text without a translation stays English; tests/frontend/home-swedish.test.js fails when one is missing.
+// A text without a translation stays English; web/tests/swedish.test.js fails when one is missing.
 // Game names stay as they are: the TV and the phones show the same names.
 
 export const PAGE = {
@@ -141,7 +141,6 @@ export const PAGE = {
   'Join with a code': 'Gå med via kod',
   'Party games best played in the small hours ·': 'Sällskapsspel som är bäst på småtimmarna ·',
   'Privacy': 'Integritet (på engelska)',
-  'Running version': 'Version som körs',
   'Point at the QR code on the TV': 'Rikta mot QR-koden på TV:n',
   'Zoom': 'Zoom',
   'Starting the camera…': 'Startar kameran…',
@@ -185,12 +184,14 @@ export const SCRIPT = {
   'Your hand is on your phone': 'Din hand finns på mobilen',
   'More games': 'Fler spel',
   'built': 'byggd',
+  'Website': 'Webbplats',
+  'Games': 'Spel',
 };
 
 const squash = text => text.replace(/\s+/g, ' ').trim();
 const quoted = text => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
-/** public/index.html in Swedish. */
+/** web/public/index.html in Swedish. */
 export function swedishHome(html) {
   // Scripts, styles and comments go through untouched.
   const body = html.split(/(<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<!--[\s\S]*?-->)/).map((part, i) => (i % 2 ? part : part
@@ -205,7 +206,7 @@ export function swedishHome(html) {
     .replace('<link rel="canonical" href="https://smallhours.se/">', '<link rel="canonical" href="https://smallhours.se/sv">')
     .replace('property="og:url" content="https://smallhours.se/"', 'property="og:url" content="https://smallhours.se/sv"')
     .replace('property="og:locale" content="en_US"', 'property="og:locale" content="sv_SE"')
-    .replace('/images/share-en.jpg', '/images/share-sv.jpg')
+    .replace('/site/images/share-en.jpg', '/site/images/share-sv.jpg')
     .replace('<a href="/" class="flex', '<a href="/sv" class="flex')
     .replace('<a href="/sv" hreflang="sv" lang="sv" aria-label="På svenska"', '<a href="/" hreflang="en" lang="en" aria-label="In English"')
     .replace('<span data-language>SV</span>', '<span data-language>EN</span>')

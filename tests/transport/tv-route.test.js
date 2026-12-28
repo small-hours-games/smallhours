@@ -35,12 +35,9 @@ describe('/tv entry page', () => {
     }
   });
 
-  it('serves the privacy page that Google Play links to', async () => {
-    for (const path of ['/privacy', '/privacy/']) {
-      const html = await (await fetch(base + path)).text();
-      expect(html).toContain('<h1>Privacy policy</h1>');
-      expect(html).toContain('Smallhours TV app');
-    }
+  it('shows the website too when its folder is there, as with npm start', async () => {
+    for (const path of ['/', '/sv', '/privacy', '/site/js/games.js', '/robots.txt']) expect((await fetch(base + path)).status, path).toBe(200);
+    expect(await (await fetch(base + '/privacy')).text()).toContain('<h1>Privacy policy</h1>');
   });
 
   it('leaves other pages alone and returns 404 for missing downloads', async () => {
@@ -55,23 +52,11 @@ describe('/tv entry page', () => {
       expect(res.status, path).toBe(404);
       expect(await res.text()).toContain('<title>Page not found – Smallhours</title>');
     }
-    for (const path of ['/player', '/host', '/pot']) {
+    for (const path of ['/player', '/host', '/pot', '/index.html']) {
       const res = await fetch(base + path, { redirect: 'manual' });
       expect([res.status, res.headers.get('location')], path).toEqual([302, '/']);
     }
-    expect((await fetch(base + '/')).status).toBe(200);
-    expect((await fetch(base + '/sv')).status).toBe(200);
-  });
-
-  it('tells search engines what to read: never /tv, which makes a room, and nothing on dev', async () => {
-    const robots = await (await fetch(base + '/robots.txt')).text();
-    expect(robots).toContain('Disallow: /tv\n');
-    expect(robots).not.toContain('Disallow: /\n');
-    expect(robots).toContain('Sitemap: https://smallhours.se/sitemap.xml');
-    const map = await fetch(base + '/sitemap.xml');
-    expect(map.headers.get('content-type')).toContain('xml');
-    expect(await map.text()).toContain('<loc>https://smallhours.se/sv</loc>');
-    process.env.BUILD_CHANNEL = 'dev';
-    try { expect(await (await fetch(base + '/robots.txt')).text()).toBe('User-agent: *\nDisallow: /\n'); } finally { delete process.env.BUILD_CHANNEL; }
+    const picture = await fetch(base + '/images/share-sv.jpg', { redirect: 'manual' });
+    expect([picture.status, picture.headers.get('location')]).toEqual([301, '/site/images/share-sv.jpg']);
   });
 });

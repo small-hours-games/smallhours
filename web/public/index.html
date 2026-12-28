@@ -16,14 +16,14 @@
   <link rel="canonical" href="https://smallhours.se/">
   <!-- Proves to Meta (Facebook, Instagram) who owns smallhours.se. Keep it: they check it again. -->
   <meta name="facebook-domain-verification" content="bqdy4klmnlgv8gr3s7a3b4jgwsfjlt" />
-  <!-- What Facebook, Messenger and others show for a shared link. src/home/swedish.js swaps the addresses for /sv; the pictures come from scripts/share-image.mjs. -->
+  <!-- What Facebook, Messenger and others show for a shared link. web/swedish.js swaps the addresses for /sv; the pictures come from scripts/share-image.mjs. -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Smallhours">
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://smallhours.se/">
   <meta property="og:title" content="Smallhours – Party games on your TV, phones as controllers">
   <meta property="og:description" content="Party games on your TV with your phones as controllers: quizzes, action games and card games. No account and nothing to install on your phone.">
-  <meta property="og:image" content="https://smallhours.se/images/share-en.jpg">
+  <meta property="og:image" content="https://smallhours.se/site/images/share-en.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Smallhours: a TV with party games, and the characters people play as">
@@ -33,12 +33,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
-  <script src="/js/tailwind-config.js"></script>
-  <script src="/js/build-info.js"></script>
-  <script src="/js/scan-zoom.js"></script>
-  <script src="/js/games.js"></script>
+  <script src="/site/js/tailwind-config.js"></script>
+  <script src="/site/js/build-info.js"></script>
+  <script src="/site/js/scan-zoom.js"></script>
+  <script src="/site/js/games.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
-  <link rel="stylesheet" href="/css/light-lobby.css">
+  <link rel="stylesheet" href="/site/css/light-lobby.css">
   <link rel="alternate" hreflang="en" href="https://smallhours.se/">
   <link rel="alternate" hreflang="sv" href="https://smallhours.se/sv">
   <!-- home-texts -->
@@ -99,9 +99,9 @@
     .scan-zoom button[aria-pressed="true"] { background: var(--sun); color: #0b1020; }
     @media (prefers-reduced-motion: reduce) { .night * { transition: none !important; animation: none !important; } }
   </style>
-  <link rel="icon" type="image/svg+xml" href="/images/smallhours-icon.svg">
-  <link rel="icon" type="image/png" sizes="64x64" href="/images/smallhours-favicon.png">
-  <link rel="apple-touch-icon" href="/images/smallhours-icon.png">
+  <link rel="icon" type="image/svg+xml" href="/site/images/smallhours-icon.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="/site/images/smallhours-favicon.png">
+  <link rel="apple-touch-icon" href="/site/images/smallhours-icon.png">
 </head>
 <body class="night landing-screen font-sans min-h-screen flex flex-col overflow-x-hidden">
 
@@ -109,7 +109,7 @@
   <header class="sticky top-0 z-50 bg-[#0b1530]/90 backdrop-blur-md border-b border-[#1e2e58]">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
       <a href="/" class="flex items-center gap-3 text-white no-underline">
-        <img src="/images/smallhours-mark.svg" alt="" width="40" height="40" class="w-10 h-10">
+        <img src="/site/images/smallhours-mark.svg" alt="" width="40" height="40" class="w-10 h-10">
         <span class="flex flex-col leading-none">
           <span class="flex items-baseline gap-2">
             <span class="font-display font-bold text-2xl">Small<span style="color:#facc15">hours</span></span>
@@ -348,14 +348,14 @@
 
         <div class="phone-frame absolute left-0 bottom-0 w-32 rounded-[22px] p-1.5 -rotate-[8deg]">
           <div class="bg-[#fb7185] text-[#0b1530] rounded-2xl px-2.5 py-3.5 flex flex-col items-center gap-2">
-            <span class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-2xl"><img src="/characters/portraits/fox.webp" alt="" class="w-11 h-11 rounded-full object-cover"></span>
+            <span class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-2xl"><img src="/site/characters/portraits/fox.webp" alt="" class="w-11 h-11 rounded-full object-cover"></span>
             <span class="font-extrabold text-sm">Mormor</span>
             <span class="text-[11px] font-bold bg-[#0b1530] text-white rounded-full px-2.5 py-1">Voted Quiz</span>
           </div>
         </div>
         <div class="phone-frame absolute right-0 bottom-3 w-32 rounded-[22px] p-1.5 rotate-[7deg]">
           <div class="bg-[#34d399] text-[#0b1530] rounded-2xl px-2.5 py-3.5 flex flex-col items-center gap-2">
-            <span class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-2xl"><img src="/characters/portraits/lion.webp" alt="" class="w-11 h-11 rounded-full object-cover"></span>
+            <span class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-2xl"><img src="/site/characters/portraits/lion.webp" alt="" class="w-11 h-11 rounded-full object-cover"></span>
             <span class="font-extrabold text-sm">Alex</span>
             <span class="text-[11px] font-bold bg-[#0b1530] text-white rounded-full px-2.5 py-1">Voted Palace</span>
           </div>
@@ -450,12 +450,12 @@
           <article class="night-card rounded-3xl p-7 flex flex-col gap-3.5">
             <h3 class="font-display font-semibold text-2xl">20 characters to choose from</h3>
             <p class="leading-relaxed text-[#c3cde3]">Be the fox, the whale or the unicorn. Your character steps onto the court in Tennis and Ping Pong, and out on the road in Midnight Runner.</p>
-            <div class="mt-auto pt-2 flex flex-wrap gap-2" aria-hidden="true"><img src="/characters/portraits/fox.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/frog.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/unicorn.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/whale.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/tiger.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/penguin.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/octopus.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/panda.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"></div>
+            <div class="mt-auto pt-2 flex flex-wrap gap-2" aria-hidden="true"><img src="/site/characters/portraits/fox.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/frog.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/unicorn.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/whale.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/tiger.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/penguin.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/octopus.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/panda.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"></div>
           </article>
           <article class="night-card rounded-3xl p-7 flex flex-col gap-3.5">
             <h3 class="font-display font-semibold text-2xl">Nobody else around? Play the robots</h3>
             <p class="leading-relaxed text-[#c3cde3]">Start a room on your own and Nova-7, Glitch, Prof. Byte, Turbo and Echo are ready to play, in action games and card games alike.</p>
-            <div class="mt-auto pt-2 flex flex-wrap gap-2" aria-hidden="true"><img src="/characters/portraits/bot-nova.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/bot-glitch.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/bot-brain.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/bot-rocket.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/characters/portraits/bot-sat.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"></div>
+            <div class="mt-auto pt-2 flex flex-wrap gap-2" aria-hidden="true"><img src="/site/characters/portraits/bot-nova.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/bot-glitch.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/bot-brain.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/bot-rocket.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"><img src="/site/characters/portraits/bot-sat.webp" alt="" width="64" height="64" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0b1530] object-cover"></div>
           </article>
         </div>
       </div>
@@ -519,7 +519,7 @@
     <span class="font-display font-bold text-xl text-white">Smallhours</span>
     <a href="https://www.facebook.com/people/Smallhours/61598326822796/" target="_blank" rel="noopener" class="btn-ghost inline-flex items-center gap-2.5 px-4 min-h-[44px] rounded-full font-bold transition"><i class="fa-brands fa-facebook text-lg" aria-hidden="true"></i> <span>Follow on Facebook</span></a>
     <span>Party games best played in the small hours · <a href="/privacy" class="underline">Privacy</a></span>
-    <span id="buildInfo" class="w-full text-xs opacity-80" title="Running version"></span>
+    <span class="w-full text-xs opacity-80 flex flex-wrap gap-x-6 gap-y-1"><span id="siteBuild"></span><span id="gameBuild"></span></span>
   </footer>
 
   <div id="scanOverlay" class="scan-overlay" role="dialog" aria-modal="true" aria-labelledby="scanTitle">
@@ -537,7 +537,7 @@
   <script>
     let joinCode = null;
 
-    // What this script says, in the page's language: /sv brings its own texts (src/home/swedish.js).
+    // What this script says, in the page's language: /sv brings its own texts (web/swedish.js).
     function t(text, values = {}) {
       const texts = window.SH_HOME_TEXTS || {};
       return (Object.hasOwn(texts, text) ? texts[text] : text).replace(/\{(\w+)\}/g, (_, key) => values[key]);
@@ -857,15 +857,13 @@
       if (app && app.versionName) document.getElementById('tvAppVersion').textContent = ' (v' + app.versionName + ')';
     }).catch(() => {});
 
-    // Footer: which build is running, e.g. "v2.1.0 · 2dbdd0b · built 7 Nov 2026, 14:02"
-    function renderBuildInfo(info) {
-      shFillBuildBadge(document.getElementById('headerVersion'), info);
-      const el = document.getElementById('buildInfo');
-      if (!el) return;
-      el.textContent = 'v' + info.version;
+    // Footer: which builds are running. The website and the games are updated each on their own.
+    function renderBuildInfo(id, name, info) {
+      const el = document.getElementById(id);
+      el.textContent = name + ' v' + info.version;
       if (info.shortCommit) {
         const link = document.createElement('a');
-        link.href = 'https://github.com/small-hours-games/small-hours/commit/' + info.commit;
+        link.href = 'https://github.com/small-hours-games/smallhours/commit/' + info.commit;
         link.target = '_blank';
         link.rel = 'noopener';
         link.className = 'hover:text-white underline-offset-2 hover:underline';
@@ -877,7 +875,11 @@
         el.title = 'Built ' + new Date(info.builtAt).toISOString();
       }
     }
-    shLoadBuildInfo(renderBuildInfo);
+    fetch('/site/version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(info => { if (info) renderBuildInfo('siteBuild', t('Website'), info); }).catch(() => {});
+    shLoadBuildInfo(info => {
+      shFillBuildBadge(document.getElementById('headerVersion'), info);
+      renderBuildInfo('gameBuild', t('Games'), info);
+    });
 
     // Sent here because the room closed: say why, once.
     try {

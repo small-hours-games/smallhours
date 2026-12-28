@@ -1,4 +1,4 @@
-// Draws the picture Facebook, Messenger and others show for a link to smallhours.se: public/images/share-en.jpg and share-sv.jpg.
+// Draws the picture Facebook, Messenger and others show for a link to smallhours.se: web/public/site/images/share-en.jpg and share-sv.jpg.
 //   PLAYWRIGHT=/path/to/a/folder/with/playwright-core node scripts/share-image.mjs
 // Run it again when the logo, the game pictures or the texts change. 1200x630, with nothing important near the edges.
 import { createRequire } from 'node:module';
@@ -44,6 +44,6 @@ for (const [lang, texts] of Object.entries(TEXTS)) {
   const tab = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   await tab.setContent(page(texts), { waitUntil: 'networkidle' });
   await tab.evaluate(() => document.fonts.ready);
-  await tab.screenshot({ path: path.join(ROOT, `public/images/share-${lang}.jpg`), type: 'jpeg', quality: 90 });
+  await tab.screenshot({ path: path.join(ROOT, `web/public/site/images/share-${lang}.jpg`), type: 'jpeg', quality: 90 });
 }
 await browser.close();

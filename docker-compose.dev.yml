@@ -3,7 +3,7 @@ name: small-hours-dev
 services:
   game-dev:
     container_name: small-hours-dev
-    image: ghcr.io/small-hours-games/small-hours:dev
+    image: ghcr.io/small-hours-games/smallhours:dev
     pull_policy: always
     restart: unless-stopped
     ports:

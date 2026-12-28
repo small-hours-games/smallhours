@@ -3,7 +3,7 @@
 
 import { setupSwishRoutes } from './swish-routes.js';
 import { setupPotRoutes } from './pot-routes.js';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import path from 'path';
 import fs from 'fs';
 import express from 'express';
@@ -12,7 +12,6 @@ import { gameStories, getGame, publicGames } from '../games/registry.js';
 import { clientDirForGame, renderGamePage } from '../games/client.js';
 import { API_CARD_CLIENT_DIR } from '../games/paths.js';
 import { BUILD_INFO } from '../version.js';
-import { swedishHome } from '../home/swedish.js';
 import { setupAdminRoutes } from './admin-routes.js';
 import { setupApiV1Routes } from './api-v1.js';
 import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
@@ -22,7 +21,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
 const MUSIC_DIR = path.resolve(__dirname, '../../music');
-const SITE = 'https://smallhours.se';
+// The website (/, /sv, /privacy ...) is its own image, smallhours-web. With its folder here, this server shows it too.
+const WEBSITE = path.resolve(__dirname, '../../web/site.js');
+const website = fs.existsSync(WEBSITE) ? (await import(pathToFileURL(WEBSITE).href)).siteRouter() : null;
 const AUDIO_DIR = path.resolve(__dirname, '../../data/audio');
 
 // Room-flood protection
@@ -51,16 +52,6 @@ async function servePage(res, file) {
     const html = await fs.promises.readFile(path.join(PUBLIC_DIR, file), 'utf8');
     res.setHeader('Cache-Control', 'no-cache');
     res.type('html').send(renderGamePage(html, file === 'host.html' ? 'tv' : 'phone'));
-  } catch {
-    res.status(404).json({ error: 'Not found' });
-  }
-}
-
-async function serveSwedishHome(res) {
-  try {
-    const html = await fs.promises.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.type('html').send(swedishHome(html));
   } catch {
     res.status(404).json({ error: 'Not found' });
   }
@@ -236,24 +227,12 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
   // Static files from public/
   app.use(express.static(PUBLIC_DIR, staticAssetHeaders));
 
-  // The front page in Swedish
-  app.get('/sv', (_req, res) => serveSwedishHome(res));
-
-  // For search engines. Opening /tv makes a room, so they stay out of it; dev stays out of the results altogether.
-  app.get('/robots.txt', (_req, res) => {
-    res.type('text/plain').send(process.env.BUILD_CHANNEL === 'dev'
-      ? 'User-agent: *\nDisallow: /\n'
-      : `User-agent: *\n${['/tv', '/host/', '/player/', '/pot/', '/admin', '/dashboard'].map(p => `Disallow: ${p}\n`).join('')}\nSitemap: ${SITE}/sitemap.xml\n`);
-  });
-  app.get('/sitemap.xml', (_req, res) => {
-    const languages = `<xhtml:link rel="alternate" hreflang="en" href="${SITE}/"/><xhtml:link rel="alternate" hreflang="sv" href="${SITE}/sv"/>`;
-    res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n'
-      + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
-      + `<url><loc>${SITE}/</loc>${languages}</url>\n<url><loc>${SITE}/sv</loc>${languages}</url>\n<url><loc>${SITE}/privacy</loc></url>\n</urlset>\n`);
-  });
+  if (website) app.use(website);
+  // Old addresses of the pictures in shared links
+  app.get(/^\/images\/share-(en|sv)\.jpg$/, (req, res) => res.redirect(301, `/site/images/share-${req.params[0]}.jpg`));
 
   // An address without its room code: the front page has the box to type it in.
-  app.get(['/player', '/host', '/pot'], (_req, res) => res.redirect('/'));
+  app.get(['/player', '/host', '/pot', '/index.html'], (_req, res) => res.redirect('/'));
 
   // Route /host/:code to host.html, /player/:code to player.html
   app.use((req, res) => {
@@ -262,11 +241,16 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
       return;
     }
 
+    // The proxy only sends the exact addresses to the website.
+    if (/^\/(sv|privacy)(\/|\.html)$/.test(req.path)) {
+      res.redirect(req.path.replace(/(\/|\.html)$/, ''));
+      return;
+    }
+
     let file = null;
     if (req.path.startsWith('/host/')) file = 'host.html';
     else if (req.path.startsWith('/player/')) file = 'player.html';
     else if (req.path === '/tv' || req.path === '/tv/') file = 'tv.html'; // Android TV app entry
-    else if (/^\/privacy\/?$/.test(req.path)) file = 'privacy.html'; // linked from the front page and Google Play
     else if (/^\/pot\/[A-Z0-9]{4}\/?$/i.test(req.path)) file = 'pot-host.html'; // a pot room's host controls
 
     if (!file) {

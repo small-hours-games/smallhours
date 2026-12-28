@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { PAGE, SCRIPT, swedishHome } from '../../src/home/swedish.js';
-import { listGames } from '../../src/games/registry.js';
+import { PAGE, SCRIPT, swedishHome } from '../swedish.js';
 
-const english = readFileSync('public/index.html', 'utf8');
+const english = readFileSync('web/public/index.html', 'utf8');
 const swedish = swedishHome(english);
 // Names, codes and addresses that are the same in both languages.
 const SAME = new Set(['Small', 'hours', 'Smallhours', 'TV', 'SV', 'Quiz', 'Music Quiz', 'Palace', 'Texas Hold’em', 'Mormor', 'Alex', '7X95',
@@ -46,9 +45,9 @@ describe('the front page in Swedish', () => {
     for (const [page, address, picture, locale] of [[english, 'https://smallhours.se/', 'share-en.jpg', 'en_US'], [swedish, 'https://smallhours.se/sv', 'share-sv.jpg', 'sv_SE']]) {
       expect(page).toContain(`<link rel="canonical" href="${address}">`);
       expect(page).toContain(`<meta property="og:url" content="${address}">`);
-      expect(page).toContain(`<meta property="og:image" content="https://smallhours.se/images/${picture}">`);
+      expect(page).toContain(`<meta property="og:image" content="https://smallhours.se/site/images/${picture}">`);
       expect(page).toContain(`<meta property="og:locale" content="${locale}">`);
-      expect(existsSync(`public/images/${picture}`)).toBe(true);
+      expect(existsSync(`web/public/site/images/${picture}`)).toBe(true);
       const title = page.match(/<title>([^<]+)</)[1];
       expect(page).toContain(`<meta property="og:title" content="${title}">`);
     }
@@ -60,13 +59,5 @@ describe('the front page in Swedish', () => {
     expect(ids(swedish)).toEqual(ids(english));
     const script = html => html.slice(html.indexOf('let joinCode'));
     expect(script(swedish)).toBe(script(english));
-  });
-
-  it('has a short, calm Swedish text for every game with a lobby picture', () => {
-    for (const g of listGames().filter(x => x.hasLobbyTile)) {
-      expect(g.aboutSv, g.id).toBeTruthy();
-      expect(g.aboutSv.length, g.id).toBeLessThanOrEqual(100);
-      expect(g.aboutSv, g.id).not.toContain('!');
-    }
   });
 });

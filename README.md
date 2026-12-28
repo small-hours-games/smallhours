@@ -236,6 +236,7 @@ End-to-end JavaScript: **Node.js 22, Express 5, and `ws` WebSockets** on the bac
 | `src/session/` | Room lifecycle, player & bot seats, reconnect tokens, lobby voting, scoring. |
 | `src/engine/` | Deterministic game engine, shared card runtime, AI personas (`bots/`). |
 | `games/` | Self-contained game modules (`index.js`, `rules.js`, optional `bot.js`, `client/`). |
+| `web/` | The website (front page, Swedish page, privacy), its own image `smallhours-web`. |
 | `public/` | TV (`/tv`, `/host`), phone (`/player`), admin, PWA manifest, and shared assets. |
 | `src/fetcher/` | Trivia caching, Deezer playlist previews, Gemini TTS narration. |
 | `tests/` | Vitest suite (`84` files / `931` tests across engine, session, transport, and frontend). |
@@ -266,7 +267,7 @@ Typography pairs **Fredoka** (display) with **Plus Jakarta Sans** (body). Core p
 npm install
 npm run dev     # Node watch mode on file changes
 npm test        # Run full Vitest suite
-npm run lint    # Syntax check across src, games, and public/js
+npm run lint    # Syntax check across src, games, public/js and web
 ```
 
 1. Branch from `main`.

@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    # The website has its own image: web.yml
+    paths-ignore:
+      - web/**
+      - .github/workflows/web.yml
   workflow_dispatch:
 
 permissions:
@@ -11,7 +15,9 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/small-hours-games/small-hours
+  IMAGE: ghcr.io/small-hours-games/smallhours
+  # The old name, until both servers have moved to the new one
+  OLD_IMAGE: ghcr.io/small-hours-games/small-hours
 
 jobs:
   test:
@@ -91,7 +97,9 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.IMAGE }}
+          images: |
+            ${{ env.IMAGE }}
+            ${{ env.OLD_IMAGE }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}

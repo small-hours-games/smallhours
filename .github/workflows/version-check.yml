@@ -1,7 +1,7 @@
 name: Version bump
 
-# Every change to main must raise package.json "version" (shown on the TV and
-# front page), so each deploy is identifiable. See AGENTS.md > Versioning.
+# The website (web/) and the games each have their own version. A change to main must raise the
+# version of the part it changes, so each deploy is identifiable. See AGENTS.md > Versioning.
 on:
   pull_request:
     branches: [main]
@@ -16,14 +16,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: package.json version is higher than on main
+      - name: The version of each changed part is higher than on main
         run: |
-          base=$(git show "origin/${{ github.base_ref }}:package.json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
-          head=$(node -p "require('./package.json').version")
-          echo "main: $base  this PR: $head"
-          node -e '
-            const [a, b] = process.argv.slice(1).map(v => v.split(/[.-]/).slice(0, 3).map(Number));
-            for (let i = 0; i < 3; i++) { if (b[i] > a[i]) process.exit(0); if (b[i] < a[i]) break; }
-            console.error("::error::Raise the version: npm version patch --no-git-tag-version (or minor for features)");
-            process.exit(1);
-          ' "$base" "$head"
+          base="origin/${{ github.base_ref }}"
+          files=$(git diff --name-only "$base...HEAD")
+          check() { # part, its package.json
+            local old new
+            old=$(git show "$base:$2" 2>/dev/null | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" 2>/dev/null || echo 0.0.0)
+            new=$(node -p "require('./$2').version")
+            echo "$1: main $old, this PR $new"
+            node -e '
+              const [a, b] = process.argv.slice(1, 3).map(v => v.split(/[.-]/).slice(0, 3).map(Number));
+              for (let i = 0; i < 3; i++) { if (b[i] > a[i]) process.exit(0); if (b[i] < a[i]) break; }
+              console.error(`::error::Raise the version in ${process.argv[3]}: npm version patch --no-git-tag-version (or minor for features; the website: in web/)`);
+              process.exit(1);
+            ' "$old" "$new" "$2"
+          }
+          web='^(web/|\.github/workflows/web\.yml$)'
+          if echo "$files" | grep -qE "$web"; then check website web/package.json; fi
+          if echo "$files" | grep -qvE "$web"; then check games package.json; fi
