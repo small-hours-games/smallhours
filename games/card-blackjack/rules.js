@@ -89,7 +89,6 @@ function playDealerAndSettle(state, { dealerNatural = false } = {}) {
 
   if (!dealerNatural && hasLiveStoodHand) {
     while (evalHand(dealerHand).total < 17) {
-      if (shoe.length === 0) shoe = createDeck({ decks: 4, aceHigh: false });
       const drawn = drawCard(shoe);
       dealerHand.push(drawn.card);
       shoe = drawn.shoe;
