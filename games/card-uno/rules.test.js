@@ -26,6 +26,22 @@ describe('Uno - setup', () => {
   });
 });
 
+describe('Uno - view', () => {
+  it('keeps the value of zero cards and gives null for cards without a number', () => {
+    const { state } = createTestGame(uno, ['p1', 'p2']);
+    const zero = { id: '0r', color: 'r', kind: 'number', value: 0 };
+    const view = uno.view({
+      ...state,
+      discard: [zero],
+      lastPlay: { playerId: 'p2', card: zero },
+      hands: { ...state.hands, p1: [zero, { id: 'skip1r', color: 'r', kind: 'skip' }, { id: 'wild1', color: null, kind: 'wild' }] },
+    }, 'p1');
+    expect(view.myHand.map(c => c.value)).toEqual([0, null, null]);
+    expect(view.topCard.value).toBe(0);
+    expect(view.lastPlay.card.value).toBe(0);
+  });
+});
+
 describe('Uno - playCard action', () => {
   it('rejects play when not your turn', () => {
     const game = createTestGame(uno, ['p1', 'p2']);
