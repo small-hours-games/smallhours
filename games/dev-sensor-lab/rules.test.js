@@ -42,6 +42,30 @@ describe('sensor-lab', () => {
     expect(s1.sensors.p2).toBeNull();
   });
 
+  it('keeps missing readings as null, and a real zero as zero', () => {
+    const s0 = rules.setup({ players: ['p1'] });
+    const send = (payload) => rules.actions.sensorUpdate(s0, { playerId: 'p1', ...payload }).state.sensors.p1;
+
+    const missing = send({
+      orient: { alpha: null, beta: null, gamma: null },
+      accel: { x: null, y: null, z: null },
+      rotRate: { alpha: null, beta: null, gamma: null },
+      device: { batteryLevel: null, netRtt: null },
+      hz: null,
+    });
+    expect(missing.device.batteryLevel).toBeNull();
+    expect(missing.device.netRtt).toBeNull();
+    expect(missing.orient).toBeNull();
+    expect(missing.accel).toBeNull();
+    expect(missing.rotRate).toBeNull();
+    expect(missing.hz).toBe(0);
+
+    const zero = send({ accel: { x: 0, y: null, z: 0 }, device: { batteryLevel: 0, netRtt: 0 } });
+    expect(zero.device.batteryLevel).toBe(0);
+    expect(zero.device.netRtt).toBe(0);
+    expect(zero.accel).toEqual({ x: 0, y: 0, z: 0 });
+  });
+
   it('finishes cleanly on finish action', () => {
     const s0 = rules.setup({ players: ['p1'] });
     expect(rules.endIf(s0)).toBeNull();

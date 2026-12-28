@@ -17,6 +17,7 @@
     strokes: [],     // [[x, y, …], …] 0–255
     queue: [],       // batches waiting to be sent: { start, points }
     drawing: false,
+    pointerId: null, // the finger that draws the line; others are ignored
     timer: null,
     endsAt: null,
     bound: false,
@@ -47,10 +48,12 @@
   }
 
   function down(e) {
+    if (dd.drawing && e.pointerId !== dd.pointerId) return; // a second finger or a palm
     if (!canDraw() || dd.strokes.length >= MAX_STROKES || pointCount() >= MAX_POINTS) return;
     e.preventDefault();
     try { $('ddCanvas').setPointerCapture(e.pointerId); } catch { /* an old browser */ }
     dd.drawing = true;
+    dd.pointerId = e.pointerId;
     const [x, y] = at(e);
     dd.strokes.push([x, y]);
     queuePoint(x, y, true);
@@ -58,7 +61,7 @@
   }
 
   function move(e) {
-    if (!dd.drawing) return;
+    if (!dd.drawing || e.pointerId !== dd.pointerId) return;
     e.preventDefault();
     if (!canDraw() || pointCount() >= MAX_POINTS) { up(); return; }
     const stroke = dd.strokes[dd.strokes.length - 1];
@@ -74,8 +77,9 @@
     repaint();
   }
 
-  function up() {
-    if (!dd.drawing) return;
+  // Without an event it always ends the line
+  function up(e) {
+    if (!dd.drawing || (e && e.pointerId !== dd.pointerId)) return;
     dd.drawing = false;
     flush(); // the AI should see a finished line at once
   }
