@@ -16,6 +16,7 @@ export const PAGE = {
   'For your group': 'För ditt gäng',
   'TV screen': 'TV-skärm',
   'Party online': 'Festen är igång',
+  'TV app: testers wanted': 'TV-appen: testare sökes',
   'Turn any get-together into a': 'Gör vilken träff som helst till en',
   'game show.': 'gameshow.',
   'Put Smallhours on the TV, everyone scans the code with their phone, and the room votes on what to play: quizzes, music rounds, tennis with your phone as the racket, and card games.':
@@ -83,6 +84,18 @@ export const PAGE = {
   'Download the app': 'Ladda ner appen',
   'On the TV, install the': 'Installera appen',
   'app from Google Play.': 'från Google Play på TV:n.',
+  'Testers wanted': 'Testare sökes',
+  'Help the TV app onto Google Play': 'Hjälp TV-appen in på Google Play',
+  'Google asks for at least 12 testers for 14 days before the app can be released. If you have an Android TV or Google TV, you can be one of them. It is free: play when you feel like it, and stay in the test for at least 14 days.':
+    'Google kräver minst 12 testare i 14 dagar innan appen får släppas. Har du en Android TV eller Google TV kan du bli en av dem. Det är gratis: spela när du har lust och stanna kvar i testet i minst 14 dagar.',
+  'Do you already have the app from this site? Uninstall it from the TV first.':
+    'Har du redan appen härifrån? Avinstallera den från TV:n först.',
+  'Join the test group with the same Google account as on your TV.': 'Gå med i testgruppen med samma Google-konto som på TV:n.',
+  'Join the group': 'Gå med i gruppen',
+  'Open the test page and choose to become a tester.': 'Öppna testsidan och välj att bli testare.',
+  'Become a tester': 'Bli testare',
+  'Follow the link there to Google Play and choose your TV when you install. The app is sent to the TV, so there is nothing to type on it.':
+    'Följ länken där till Google Play och välj din TV när du installerar. Appen skickas till TV:n, så du behöver inte skriva något på den.',
   'In Downloader, enter': 'Skriv in adressen i Downloader:',
   'Say yes when the TV asks if Downloader may install apps, then choose Install. Smallhours TV is now among the TV’s apps.':
     'Svara ja när TV:n frågar om Downloader får installera appar och välj sedan Installera. Nu finns Smallhours TV bland TV:ns appar.',
