@@ -40,7 +40,7 @@ function canPlayAny(state, playerId) {
 }
 
 // If the deck is empty and the current player cannot play, the game is stuck:
-// finish it, winner = fewest cards (tie -> current player).
+// finish it, winner = fewest cards (tie -> first seat, as the screens say).
 function maybeFinishStuck(state) {
   if (state.deck.length > 0) return null;
   if (canPlayAny(state, state.turn)) return null;
