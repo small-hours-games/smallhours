@@ -52,13 +52,13 @@
       return list.sort((a, b) => Math.abs(b.spot - top) - Math.abs(a.spot - top));
     }
 
-    /** What happened between two views: { kind: 'play' | 'draw' | 'pass' | tr('left'), id, card }. Pure, for tests. */
+    /** What happened between two views: { kind: 'play' | 'draw' | 'pass' | 'left', id, card }. Pure, for tests. */
     function sjMove(prev, msg) {
       if (!prev) return null;
       const play = msg.lastPlay, was = prev.lastPlay;
       if (play && play.card && !(was && was.card && was.card.id === play.card.id)) return { kind: 'play', id: play.playerId, card: play.card };
       const left = Object.keys(msg.handCounts).find(id => prev.handCounts[id] > 0 && !msg.handCounts[id]);
-      if (left) return { kind: tr('left'), id: left };
+      if (left) return { kind: 'left', id: left };
       if (tcNum(msg.deckCount) < tcNum(prev.deckCount)) return { kind: 'draw', id: (msg.lastResult || {}).playerId || prev.turn };
       if (msg.phase === 'play' && msg.round > prev.round) return { kind: 'pass', id: prev.turn };
       return null;
@@ -197,7 +197,7 @@
 
       if (move) {
         if (over && msg.winner) t.robotsReact('out', msg.winner, 'sjuan');
-        else if (move.kind !== tr('left')) t.robotsReact(move.kind, move.id, 'sjuan');
+        else if (move.kind !== 'left') t.robotsReact(move.kind, move.id, 'sjuan');
       }
       if (move && move.kind === 'play' && !over && msg.handCounts[move.id] === 1) t.tell(tr('{name} has one card left!', { name: sjTvName(move.id) }));
       if (move && move.kind === 'left') t.tell(tr('{name} left the table', { name: sjTvName(move.id) }));
