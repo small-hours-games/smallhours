@@ -48,6 +48,7 @@ Before editing, inspect `git status` and the relevant diff. Preserve existing un
 | `public/js/i18n.js`, `lang-sv.js`, `settings.js` | The room's language and board style: `tr('English text {n}', { n })`, the Swedish texts, and the cogwheel dialog on the TV and the phones |
 | `src/session/room-settings.js`, `src/transport/handlers/settings.js` | What the cogwheel may set, and the `SET_ROOM_SETTINGS` message |
 | `public/js/card-loader.js` | The TV's loading screen, the four cards as a moving fan: `SH.cardLoader(box, { title, text, bar })` for a game that builds something on the TV, `SH.loadingCover` over the whole page. Styles in `public/css/card-loader.css` |
+| `public/js/phone-ruler.js` | `SH.phoneRuler`: measures a phone's motion sensors from the phone itself (readings a second, how late and weak the angle is next to the gyro, a gyro that stops at its limit). Used by the Phone Check in Sensor Lab, whose recordings `src/transport/phone-check-routes.js` saves in `data/phone-checks/` (no names); the motion games do not use it yet |
 | `public/js/get-ready.js` | The "get ready" step before motion games (Ping Pong, Tennis, Tilt-Ball): `SH.getReady` on the phone (still for a second in the reading position gives straight ahead and the normal angle; asks for the hand; ends by itself), `SH.waitForReady` on the TV (who is ready, 15 s limit). Styles in `public/css/get-ready.css` |
 | `src/fetcher/` | Trivia, disk caches, Gemini TTS narration, Deezer/music playlists |
 | `src/notifications/discord.js` | Room-created webhook |

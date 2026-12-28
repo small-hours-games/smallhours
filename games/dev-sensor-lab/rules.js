@@ -62,14 +62,14 @@ function sanitizeDevice(obj) {
   };
 }
 
-const TESTS = ['delay', 'point', 'shake', 'draw', 'mic', 'buzz'];
+const TESTS = ['phone', 'delay', 'point', 'shake', 'draw', 'mic', 'buzz'];
 const MAX_INK = 1600; // numbers in a drawing: x, y pairs, with -1, -1 between two lines
 
 /** Small flat numbers and texts only: what a test shows live, or its result. */
 function sanitizeFacts(obj) {
   const out = {};
   if (!obj || typeof obj !== 'object') return out;
-  for (const [key, v] of Object.entries(obj).slice(0, 12)) {
+  for (const [key, v] of Object.entries(obj).slice(0, 16)) {
     if (!/^[a-z]{1,16}$/i.test(key)) continue;
     if (typeof v === 'boolean') out[key] = v;
     else if (typeof v === 'string') out[key] = v.slice(0, 80);

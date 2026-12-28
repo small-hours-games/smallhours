@@ -283,11 +283,13 @@
       gamma: e.gamma ?? 0,
       absolute: !!e.absolute,
     };
+    sl.test?.onOrient?.(e);
     if (sl.test && sl.test.onAim) sl.test.onAim(sl.rawOrient);
     sendSnapshot(false);
   }
 
   function onMotion(e) {
+    sl.test?.onMotion?.(e);
     if (e.acceleration) {
       sl.accel = { x: e.acceleration.x ?? 0, y: e.acceleration.y ?? 0, z: e.acceleration.z ?? 0 };
     }
@@ -437,6 +439,55 @@
   }
 
   const RUN = {
+    /** Which motion sensors this phone really has, and how a swing looks in them. */
+    phone(test) {
+      say('This takes 40 seconds: hold still, turn slowly, swing softly, swing hard. The recording of the movements is saved, without your name.', 'Start');
+      live({ step: -1 }, true);
+      test.onGo = () => {
+        test.onGo = null;
+        const ruler = SH.phoneRuler(), rows = [], steps = [], from = performance.now();
+        const ctx = window.AudioContext || window.webkitAudioContext;
+        try { mic = { ctx: new ctx(), stream: { getTracks: () => [] } }; mic.ctx.resume(); } catch { mic = null; }
+        // The sensor's own time: a busy page hands readings over late and in bunches.
+        const at = e => (e && e.timeStamp > from && e.timeStamp <= performance.now() ? e.timeStamp : performance.now()) - from, two = v => (v == null ? null : Math.round(v * 100) / 100);
+        test.onOrient = e => { const t = at(e); ruler.orient(e, t / 1000); rows.push(['o', two(t), two(e.alpha), two(e.beta), two(e.gamma)]); };
+        test.onMotion = e => {
+          const t = at(e), a = e.acceleration || {}, g = e.accelerationIncludingGravity || {}, r = e.rotationRate || {};
+          ruler.move(e, t / 1000);
+          rows.push(['m', two(t), ...[a.x, a.y, a.z, g.x, g.y, g.z, r.alpha, r.beta, r.gamma].map(two)]);
+        };
+        // A tone and not a buzz: a buzz shakes the sensors.
+        const beep = () => {
+          if (!mic) return;
+          const o = mic.ctx.createOscillator(), v = mic.ctx.createGain(), t = mic.ctx.currentTime;
+          o.frequency.value = 880; v.gain.setValueAtTime(0.4, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+          o.connect(v).connect(mic.ctx.destination); o.start(t); o.stop(t + 0.2);
+        };
+        const next = i => {
+          const step = C.CHECK[i];
+          if (!step) { finish(); return; }
+          steps.push({ id: step.id, from: two(at()) });
+          beep();
+          say(step.title + '. ' + step.how);
+          for (let left = step.s; left > 0; left--) later(() => { big(String(left)); live({ step: i, left }, true); }, (step.s - left) * 1000);
+          later(() => next(i + 1), step.s * 1000);
+        };
+        const finish = async () => {
+          test.onOrient = test.onMotion = null;
+          beep();
+          big(null);
+          say('Saving …');
+          const result = ruler.result() || { verdict: 'none', angles: 0, motions: 0, gyro: false };
+          let saved = false;
+          if (rows.length) {
+            try { saved = (await fetch('/api/phone-check/' + encodeURIComponent(state.code || ''), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ phone: phoneName(), steps, result, rows }) })).ok; } catch { /* offline: the result still shows */ }
+          }
+          if (sl.test === test) done({ ...result, saved });
+        };
+        next(0);
+      };
+    },
+
     delay(test) {
       say('Measuring how long a move takes to the server and back. Just wait.');
       const sent = {}, times = [];
