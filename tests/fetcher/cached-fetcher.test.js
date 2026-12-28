@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // Must be hoisted before any imports that use these mocks
 vi.mock('node:fs/promises', () => ({
   readFile: vi.fn(),
+  readdir: vi.fn(),
   writeFile: vi.fn(),
   mkdir: vi.fn(),
   rm: vi.fn(),
@@ -11,10 +12,11 @@ vi.mock('node:fs/promises', () => ({
 
 vi.mock('../../src/fetcher/opentrivia.js', () => ({
   fetchQuestions: vi.fn(),
+  fetchCategories: vi.fn(),
 }));
 
 
-import { readFile, writeFile, mkdir, rm, unlink } from 'node:fs/promises';
+import { readFile, readdir, writeFile, mkdir, rm, unlink } from 'node:fs/promises';
 import { fetchQuestions as fetchFromApi } from '../../src/fetcher/opentrivia.js';
 import { fetchQuestions, clearCache, isPlayableQuestion, playableQuestions } from '../../src/fetcher/cached-fetcher.js';
 
@@ -44,6 +46,7 @@ const SAMPLE_QUESTIONS = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  readdir.mockResolvedValue([]);
   mkdir.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
   rm.mockResolvedValue(undefined);

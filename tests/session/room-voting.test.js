@@ -42,8 +42,6 @@ describe('Room voting state', () => {
     room.categoryVotes.set(p3, 10);
     const state = room.getState();
     expect(state.voteTallies).toEqual({ 9: 2, 10: 1 });
-    // Keys should be category IDs (numbers as object keys → strings), not player IDs
-    expect(Object.keys(state.voteTallies)).not.toContain(p1);
   });
 
   it('Test 5: resolveWinningCategory() returns category with most votes (plurality)', () => {

@@ -3,7 +3,7 @@
 // can reach an end (winner) without crashing. Uses a simple bot that always
 // picks a legal move (so the game is proven winnable).
 import { describe, it, expect } from 'vitest';
-import { createGame, processAction, getView, checkEnd } from '../../src/engine/engine.js';
+import { createGame, processAction, checkEnd } from '../../src/engine/engine.js';
 import sjuan from '../../games/card-sjuan/rules.js';
 import uno from '../../games/card-uno/rules.js';
 
@@ -18,6 +18,7 @@ function chooseAction(definition, game, turn) {
   }
   if (definition === uno) {
     const hand = s.hands[turn];
+    if (s.pendingDraw > 0) return { type: 'draw', playerId: turn };
     const top = s.discard[s.discard.length - 1];
     const card = hand.find(c =>
       c.color === s.currentColor ||

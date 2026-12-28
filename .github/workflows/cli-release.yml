@@ -15,12 +15,14 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # for the GitHub release; the AUR job only reads
     steps:
       - uses: actions/checkout@v4
 
@@ -40,10 +42,15 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+        # A re-run finds the release already there: replace its tarball, so the AUR job still runs.
         run: |
-          gh release create "$GITHUB_REF_NAME" "smallhours-cli-$VERSION.tar.gz" \
-            --title "smallhours CLI $VERSION" \
-            --notes "Developer CLI tarball (cli/ only), used by the AUR package smallhours-dev."
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "smallhours-cli-$VERSION.tar.gz" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "smallhours-cli-$VERSION.tar.gz" \
+              --title "smallhours CLI $VERSION" \
+              --notes "Developer CLI tarball (cli/ only), used by the AUR package smallhours-dev."
+          fi
 
   aur:
     needs: release

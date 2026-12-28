@@ -41,7 +41,7 @@ export const FACTS = [
   f('In Morocco, you can see goats standing in ____.', 'trees', ['bus queues', 'boats', 'fountains']),
   f('Some male penguins try to win a partner by giving her a ____.', 'pebble', ['fish head', 'feather hat', 'snowball'], ['stone', 'rock']),
   f('A garden snail has thousands of ____.', 'teeth', ['toes', 'eyes', 'eyelashes']),
-  f("A blue whale's tongue can weigh as much as an ____.", 'elephant', ['airport bus', 'ice cream van', 'orca']),
+  f("A blue whale's tongue can weigh as much as an ____.", 'elephant', ['airport bus', 'armchair', 'ostrich']),
   f('A giraffe has the same number of ____ as a human.', 'neck bones', ['toes', 'freckles', 'ribs'], ['bones in its neck', 'neck vertebrae', 'vertebrae']),
   f('Kangaroos find it very hard to walk ____.', 'backwards', ['uphill', 'in the rain', 'before noon'], ['backward', 'back']),
   f('The ice lolly was born when an 11-year-old forgot his ____ outside on a cold night.', 'drink', ['toothbrush', 'soup', 'bath water'], ['soda', 'lemonade', 'juice', 'glass of soda']),

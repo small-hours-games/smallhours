@@ -47,7 +47,7 @@ function maybeFinishStuck(state) {
   // Count cards; lowest wins.
   const ranked = state.players
     .map(p => ({ p, n: (state.hands[p] || []).length }))
-    .sort((a, b) => a.n - b.n || (b.p === state.turn) - (a.p === state.turn));
+    .sort((a, b) => a.n - b.n);
   return { ...state, phase: 'finished', winner: ranked[0].p, lastResult: { stuck: true, winner: ranked[0].p } };
 }
 

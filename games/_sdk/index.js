@@ -204,12 +204,6 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
             };
           case 'question': {
             const question = state.questions[state.currentQuestion];
-            if (!question) {
-              return {
-                state: { ...state, phase: 'finished' },
-                events: [{ type: 'phase_change', phase: 'finished' }],
-              };
-            }
             const correctAnswer = question.correct_answer;
             const newScores = { ...state.scores };
             const newStreaks = { ...state.streaks };

@@ -205,8 +205,9 @@ function findLayoffs(opponentDeadwood, knockerMelds) {
 }
 
 /**
- * Apply all valid layoffs greedily (always beneficial).
- * Repeats until no more layoffs are possible (chained layoffs).
+ * Apply all valid layoffs, repeating until no more are possible (chained layoffs).
+ * Runs come first, until none can grow: a card that fits both a set and a run may open
+ * the run for the next card, while the set has room for that one card only.
  *
  * Returns { remainingDeadwood: [...], updatedMelds: [...] }
  */
@@ -217,7 +218,9 @@ function applyLayoffs(opponentDeadwood, knockerMelds) {
   let changed = true;
   while (changed) {
     changed = false;
-    const layoffs = findLayoffs(remainingDeadwood, updatedMelds);
+    const all = findLayoffs(remainingDeadwood, updatedMelds);
+    const onRuns = all.filter(l => updatedMelds[l.meldIndex].type === 'run');
+    const layoffs = onRuns.length > 0 ? onRuns : all;
     if (layoffs.length > 0) {
       changed = true;
       // Apply all layoffs found in this round

@@ -5,14 +5,15 @@
 
 import express from 'express';
 import {
-  parsePotConfig, makePotRoom, setPotPaid, setPaidOut, newPotRound, setBankPaid, potAdminState, isPotHost, hostBankTerms, getPotGames,
+  parsePotConfig, makePotRoom, setPotPaid, setPaidOut, newPotRound, setBankPaid, potAdminState, isPotHost, hostBankTerms, getPotGames, MAX_STAKE,
 } from '../pot/pot-room.js';
+import { MIN_POT_PLAYERS } from '../pot/payout.js';
 import { notifyRoomCreated } from '../notifications/discord.js';
-import { rateLimit, clientIp } from './rate-limit.js';
+import { rateLimit, cooldown, clientIp } from './rate-limit.js';
 
 const MAX_HOSTED_POTS = 30;                 // open pot rooms made from the landing page
 const POT_CREATE_INTERVAL_MS = 30 * 1000;   // one new pot room per address per 30 s
-const potCreateByIp = new Map();
+const potCreateCooldown = cooldown({ intervalMs: POT_CREATE_INTERVAL_MS });
 
 // The host page asks every 3 s; this leaves room for that and stops a loop guessing host keys.
 const HOST_POT_LIMIT = { windowMs: 60 * 1000, max: 120 };
@@ -74,7 +75,7 @@ export function setupPotRoutes(app, manager) {
   // What the landing page tells a host before they open a room.
   app.get('/api/pots-terms', (_req, res) => {
     const { bankPct } = hostBankTerms();
-    res.json({ bankPct, minPlayers: 4, maxStake: 500, games: getPotGames() });
+    res.json({ bankPct, minPlayers: MIN_POT_PLAYERS, maxStake: MAX_STAKE, games: getPotGames() });
   });
 
   // A host opens a pot room from the landing page.
@@ -82,14 +83,12 @@ export function setupPotRoutes(app, manager) {
     const hosted = [...manager.rooms.values()].filter(r => r.pot?.hostKeyHash).length;
     if (hosted >= MAX_HOSTED_POTS) return res.status(503).json({ error: 'Too many pot rooms open right now. Try again later.' });
     const ip = clientIp(req);
-    const now = Date.now();
-    if (now - (potCreateByIp.get(ip) || 0) < POT_CREATE_INTERVAL_MS) {
+    if (potCreateCooldown.waiting(ip)) {
       return res.status(429).json({ error: 'You just made a pot room. Wait half a minute.' });
     }
     const parsed = parsePotConfig(req.body || {}, { host: true });
     if (!parsed.ok) return res.status(400).json({ error: parsed.error });
-    if (potCreateByIp.size > 1000) potCreateByIp.clear();
-    potCreateByIp.set(ip, now);
+    potCreateCooldown.start(ip);
 
     let room;
     let pot;
@@ -98,7 +97,8 @@ export function setupPotRoutes(app, manager) {
       pot = makePotRoom(room, parsed.config, { createdBy: 'host', host: true });
     } catch (err) {
       if (room) manager.removeRoom(room.code);
-      return res.status(err.status || 500).json({ error: `Could not open the pot room: ${err.message}` });
+      if (!err.status) console.error('[pot] could not open a pot room:', err);
+      return res.status(err.status || 500).json({ error: err.status ? `Could not open the pot room: ${err.message}` : 'Could not open the pot room. Try again.' });
     }
     notifyRoomCreated(room.code).catch(() => {});
     res.status(201).json({ code: room.code, hostKey: pot.hostKey, hostUrl: `/host/${room.code}`, manageUrl: `/pot/${room.code}#key=${pot.hostKey}` });
