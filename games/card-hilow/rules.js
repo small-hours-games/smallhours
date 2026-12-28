@@ -1,7 +1,8 @@
 // Small Hours - Högt/Lågt (Hi-Lo) party game
 // A tur-based party game: the active player draws a card (visible to all).
 // Every other player guesses whether the NEXT drawn card will be HIGHER or LOWER
-// than the current one. Correct guess -> +1 point. Active player rotates each round.
+// than the current one. Correct guess -> +1 point. Equal rank -> nobody scores.
+// Active player rotates each round.
 // First to `target` points wins.
 //
 // Follows the engine pattern: { setup, actions, view, endIf }.
@@ -129,7 +130,7 @@ function resolveRound(state) {
   const others = state.players.filter(p => p !== state.activePlayer);
   const winners = others.filter(p => {
     const g = state.guesses[p];
-    return (g === 'higher' && higher) || (g === 'lower' && !higher);
+    return (g === 'higher' && higher) || (g === 'lower' && next.rank < current.rank);
   });
 
   const scores = { ...state.scores };
