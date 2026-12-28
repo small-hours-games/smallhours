@@ -148,6 +148,13 @@ describe('places and awards', () => {
     ]);
   });
 
+  it('names no streak in a pot game', () => {
+    const stats = bestStreak => ({ right: 4, bestStreak, fastest: 1000 + bestStreak, alone: 0, worstPlace: 1 });
+    const state = { scores: { a: 900, b: 500 }, stats: { a: stats(4), b: stats(1) } };
+    expect(awardsOf(state).map(a => a.id)).toContain('streak');
+    expect(awardsOf({ ...state, classic: true }).map(a => a.id)).not.toContain('streak');
+  });
+
   it('gives no awards to somebody playing alone', () => {
     expect(awardsOf(start(['a']))).toEqual([]);
   });
@@ -164,5 +171,36 @@ describe('places and awards', () => {
 it('explains the points in parts', () => {
   expect(answerPoints(0, 15000, true, { final: true, streak: 5 })).toEqual({
     points: 4300, base: 500, speed: 500, double: true, final: true, bonus: 300, streak: 5, seconds: 0,
+  });
+});
+
+describe('what a phone may send', () => {
+  it('refuses an answer that is not on the card, whatever it is', () => {
+    const s = tick(start(['a', 'b']));
+    for (const odd of ['x'.repeat(1000), null, 4, {}, ['right']]) expect(answer(s, 'a', odd).answers).toEqual({});
+  });
+
+  it('plays an answer with an unknown power-up as a normal answer', () => {
+    for (const odd of ['constructor', '__proto__', ['double'], { toString: null }]) {
+      const s = answer(tick(start(['a', 'b'])), 'a', 'right', odd);
+      expect(s.answers.a.powerupType).toBeNull();
+      expect(tick(answer(s, 'b')).scores.a).toBe(1000);
+    }
+  });
+
+  it('keeps its own clock when the length of a question makes no sense', () => {
+    for (const questionDuration of ['abc', -1, 0, 5, 1e12, NaN, {}]) expect(start(['a'], 4, { questionDuration }).questionDuration).toBe(15000);
+    expect(start(['a'], 4, { questionDuration: 30000 }).questionDuration).toBe(30000);
+  });
+});
+
+describe('who comes later', () => {
+  it('is waited for after their first answer, right or wrong', () => {
+    let s = answer(tick(start(['a'])), 'late', 'w1');
+    expect(s.scores).toEqual({ a: 0, late: 0 });
+    expect(s.phase).toBe('question');
+    s = tick(tick(tick(answer(s, 'a'))));
+    expect(s.phase).toBe('question');
+    expect(answer(s, 'a').phase).toBe('question');
   });
 });

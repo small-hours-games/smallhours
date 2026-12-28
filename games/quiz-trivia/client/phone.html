@@ -1,21 +1,90 @@
-    <!-- QUIZ SECTION -->
+    <!-- QUIZ SECTION (Music Quiz and custom quizzes too). Every element stays; phone.js only changes texts and classes. -->
     <div class="section" id="quizSection">
-      <div class="quiz-top-meta" id="quizTopMeta">
-        <span class="quiz-meta-pill" id="quizRoundPill">Quiz</span>
-        <div class="quiz-timer-display" id="quizTimerText"></div>
-        <span class="quiz-meta-pill score-pill" id="quizScore" style="display:inline-flex;">&#11088; <span class="score-val" id="quizScoreVal">0</span> pts</span>
+      <div class="qp-top" id="quizTop">
+        <span class="qp-round" id="quizRound"></span>
+        <b class="qp-clock" id="quizClock" aria-hidden="true"></b>
+        <span class="qp-score" id="quizScore"></span>
       </div>
-      <div class="timer-bar-container" id="quizTimerContainer" style="display:none;">
-        <div class="timer-bar" id="quizTimerBar"></div>
+      <div class="qp-bar" id="quizBar" aria-hidden="true"><i id="quizBarFill"></i></div>
+
+      <div class="qp-media" id="quizMedia" hidden>
+        <img class="qp-cover" id="quizCover" alt="" hidden>
+        <div class="qp-song"><b id="quizSongTitle"></b><span id="quizSongNote"></span></div>
+        <button type="button" class="qp-sound" id="musicBtn"><i id="musicBtnIcon" aria-hidden="true"></i><span id="musicBtnLabel"></span></button>
       </div>
-      <div class="quiz-worth" id="quizWorth" style="display:none;"></div>
-      <div id="quizMedia" class="hidden"></div>
-      <div class="question-text card" id="quizQuestion"></div>
-      <div class="answer-grid" id="quizAnswers"></div>
-      <div class="quiz-points" id="quizPoints" style="display:none;" aria-live="polite"></div>
-      <div class="powerup-row" id="quizPowerups">
-        <button class="powerup-btn" id="pwDouble" onclick="usePowerup('double')">&#10006;2 Double</button>
-        <button class="powerup-btn" id="pwFifty" onclick="usePowerup('fifty')">50/50</button>
-        <button class="powerup-btn" id="pwFreeze" onclick="usePowerup('freeze')">&#10052; Freeze</button>
+
+      <!-- The question: everything keeps its place from the first second to the reveal -->
+      <div class="qp-play" id="quizPlay" hidden>
+        <div class="qp-ask">
+          <div class="qp-question"><p id="quizQuestion"></p></div>
+          <div class="qp-tray">
+            <div class="qp-tools" id="quizTools">
+              <p class="qp-worth" id="quizWorth"></p>
+              <p class="qp-note" id="quizWorthNote"></p>
+              <div class="qp-powers" id="quizPowers">
+                <button type="button" class="qp-power" id="quizPwDouble"><b>Double</b><span id="quizPwDoubleNote"></span></button>
+                <button type="button" class="qp-power" id="quizPwFifty"><b>50/50</b><span id="quizPwFiftyNote"></span></button>
+                <button type="button" class="qp-power" id="quizPwFreeze"><b>Freeze</b><span id="quizPwFreezeNote"></span></button>
+              </div>
+            </div>
+            <div class="qp-locked" id="quizLocked" role="status">
+              <b id="quizLockedTitle"></b><span id="quizLockedWorth"></span><span id="quizLockedCount"></span>
+            </div>
+          </div>
+        </div>
+        <div class="qp-answers" id="quizAnswers" role="group" aria-label="Answers">
+          <button type="button" class="qp-answer" id="quizAnswer0" data-k="0"><span class="qp-key" aria-hidden="true"><i></i>A</span><span class="qp-text" id="quizAnswerText0"></span></button>
+          <button type="button" class="qp-answer" id="quizAnswer1" data-k="1"><span class="qp-key" aria-hidden="true"><i></i>B</span><span class="qp-text" id="quizAnswerText1"></span></button>
+          <button type="button" class="qp-answer" id="quizAnswer2" data-k="2"><span class="qp-key" aria-hidden="true"><i></i>C</span><span class="qp-text" id="quizAnswerText2"></span></button>
+          <button type="button" class="qp-answer" id="quizAnswer3" data-k="3"><span class="qp-key" aria-hidden="true"><i></i>D</span><span class="qp-text" id="quizAnswerText3"></span></button>
+        </div>
+      </div>
+
+      <!-- The reveal -->
+      <div class="qp-result" id="quizResult" hidden>
+        <div class="qp-verdict" id="quizVerdict" role="status">
+          <div class="qp-verdict-head"><i id="quizVerdictMark" aria-hidden="true"></i><b id="quizVerdictTitle"></b><strong id="quizVerdictPoints"></strong></div>
+          <p id="quizVerdictWhy"></p>
+        </div>
+        <div class="qp-facit">
+          <p class="qp-asked" id="quizAsked"></p>
+          <div class="qp-fact" id="quizFact"><span class="qp-key" aria-hidden="true"><i></i></span><span class="qp-fact-text"><small id="quizFactLabel"></small><b id="quizFactText"></b></span><img id="quizFactImage" alt="" hidden></div>
+          <div class="qp-fact qp-fact-mine" id="quizMine"><span class="qp-key" aria-hidden="true"><i></i></span><span class="qp-fact-text"><small id="quizMineLabel"></small><b id="quizMineText"></b></span></div>
+        </div>
+        <div class="qp-place" id="quizPlace"><b id="quizPlaceNow"></b><span id="quizPlaceGap"></span></div>
+        <div class="qp-reacts" id="quizReacts">
+          <p id="quizReactsLeft"></p>
+          <div class="qp-react-row">
+            <button type="button" id="quizReact0" aria-label="Laugh">😂</button>
+            <button type="button" id="quizReact1" aria-label="Shock">😱</button>
+            <button type="button" id="quizReact2" aria-label="Applause">👏</button>
+            <button type="button" id="quizReact3" aria-label="Fire">🔥</button>
+            <button type="button" id="quizReact4" aria-label="Cry">😭</button>
+            <button type="button" id="quizReact5" aria-label="Mind blown">🤯</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Before the first question, and between two -->
+      <div class="qp-wait" id="quizWait" hidden>
+        <p class="qp-wait-top" id="quizWaitTop"></p>
+        <b class="qp-wait-big" id="quizWaitBig"></b>
+        <p class="qp-wait-change" id="quizWaitChange"></p>
+        <p class="qp-wait-line" id="quizWaitLine"></p>
+        <p class="qp-wait-line qp-hot" id="quizWaitStreak"></p>
+        <p class="qp-wait-next" id="quizWaitNext"></p>
+      </div>
+
+      <!-- The ending -->
+      <div class="qp-end" id="quizEnd" hidden>
+        <div class="qp-end-head" role="status"><i id="quizEndMark" aria-hidden="true"></i><h2 id="quizEndTitle"></h2><p id="quizEndSub"></p></div>
+        <div class="qp-end-stats" id="quizEndStats"></div>
+        <p class="qp-end-record" id="quizEndRecord"></p>
+        <ul class="qp-end-awards" id="quizEndAwards"></ul>
+        <div class="qp-end-go">
+          <p id="quizEndVotes" aria-live="polite"></p>
+          <button type="button" class="qp-go" id="quizAgain">Play again</button>
+          <button type="button" class="qp-back" id="quizBack">Back to lobby</button>
+        </div>
       </div>
     </div>

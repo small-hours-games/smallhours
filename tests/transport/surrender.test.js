@@ -4,6 +4,7 @@ import shithead from '../../games/card-palace/rules.js';
 import blackjack from '../../games/card-blackjack/rules.js';
 import defineRunner from '../../games/arcade-runner/index.js';
 import { createGame } from '../../src/engine/engine.js';
+import { quizEngine } from '../../src/games/quiz-engine.js';
 
 function makeMockCtx() {
   const broadcasts = [];
@@ -139,6 +140,17 @@ describe('handleSurrender', () => {
 
     expect(room.game.state.surrendered?.p1).toBe(true);
     expect(room.game.state.players[room.game.state.currentPlayerIndex]).toBe('p2');
+  });
+
+  it('tells the quiz who gave up, also when the third person joined later and is not in its scores', () => {
+    const ctx = makeMockCtx();
+    const room = makeRoom([{ id: 'p1', username: 'Alice' }, { id: 'p2', username: 'Bob' }, { id: 'late', username: 'Cy' }]);
+    const questions = [{ id: 'q', question: '?', correct_answer: 'a', incorrect_answers: ['b', 'c', 'd'] }];
+    room.game = createGame(quizEngine, { players: ['p1', 'p2'], config: { questions } });
+
+    handleSurrender({}, { playerId: 'p1' }, room, {}, ctx);
+
+    expect(room.game.state.out).toEqual({ p1: true });
   });
 
   it('takes somebody who gives up out of a 3-player Runner race, and they cannot win it', () => {

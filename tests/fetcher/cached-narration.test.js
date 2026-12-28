@@ -3,7 +3,7 @@ vi.mock('node:fs/promises', () => ({ access: vi.fn(), mkdir: vi.fn(), writeFile:
 vi.mock('../../src/fetcher/gemini-tts.js', () => ({ synthesizeSpeech: vi.fn() }));
 import { access, writeFile } from 'node:fs/promises';
 import { synthesizeSpeech } from '../../src/fetcher/gemini-tts.js';
-import { getNarration, warmQuizNarration, getVoiceStatus, testVoice } from '../../src/fetcher/cached-narration.js';
+import { getNarration, warmQuizNarration, getVoiceStatus, testVoice, hostComments } from '../../src/fetcher/cached-narration.js';
 beforeEach(() => {
   vi.clearAllMocks();
   access.mockRejectedValue(new Error('missing'));
@@ -144,6 +144,71 @@ describe('Cached host narration', () => {
         { text: 'The answer is... Daft Punk!', style: 'game-show-reveal' },
         { text: 'The answer is... Get Lucky!', style: 'game-show-reveal' },
       ]);
+    });
+  });
+
+  describe('host comments', () => {
+    const three = [1, 2, 3].map(n => ({ question: `Q${n}?`, correct_answer: `A${n}` }));
+    const texts = () => synthesizeSpeech.mock.calls.map(c => c[0]);
+    const lines = language => Object.values(hostComments(language));
+    beforeEach(() => { process.env.GEMINI_API_KEY = 'test'; });
+    afterEach(() => { delete process.env.GEMINI_API_KEY; vi.unstubAllGlobals(); });
+
+    it('are made after every clip of the questions, in the language of the game only', async () => {
+      await warmQuizNarration(three, { retryDelayMs: 0, language: 'sv' });
+      expect(texts().slice(0, 7)).toEqual(expect.arrayContaining(['Q1?', 'Q2?', 'Q3?']));
+      expect(texts().slice(7)).toEqual(lines('sv'));
+    });
+
+    it('are left out of the call that a start waits for', async () => {
+      await warmQuizNarration(three.slice(0, 1), { maxRetries: 0 });
+      expect(texts().some(t => lines('en').includes(t))).toBe(false);
+    });
+
+    it('cost nothing the next time, and little: under 250 characters a language', async () => {
+      access.mockResolvedValue(undefined);
+      await warmQuizNarration(three, { retryDelayMs: 0 });
+      expect(synthesizeSpeech).not.toHaveBeenCalled();
+      for (const language of ['en', 'sv']) {
+        expect(lines(language).join('').length).toBeLessThan(250);
+        expect(lines(language).join('')).not.toContain('!');
+      }
+    });
+
+    it('stop at the first refusal and never use the basic voice', async () => {
+      const fetcher = vi.fn();
+      vi.stubGlobal('fetch', fetcher);
+      const refused = { ok: false, error: { code: 'API_ERROR', message: 'HTTP 429: quota' } };
+      synthesizeSpeech.mockImplementation(async text => (lines('en').includes(text) ? refused : { ok: true, audioData: Buffer.from('wav') }));
+      await expect(warmQuizNarration(three, { retryDelayMs: 0 })).resolves.toBeUndefined();
+      expect(texts().filter(t => lines('en').includes(t))).toHaveLength(1);
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(getVoiceStatus()).toMatchObject({ voice: 'google', problem: null });
+    });
+
+    it('swallow a disk that is full', async () => {
+      writeFile.mockRejectedValue(new Error('ENOSPC'));
+      await expect(warmQuizNarration(three, { retryDelayMs: 0, maxRetries: 0 })).resolves.toBeUndefined();
+      writeFile.mockResolvedValue(undefined);
+    });
+
+    it('are never made because a TV asks, only read from disk', async () => {
+      const line = hostComments('en').streak;
+      expect(await getNarration(line, { style: 'game-show' })).toMatchObject({ ok: false, error: { code: 'NOT_READY' } });
+      expect(synthesizeSpeech).not.toHaveBeenCalled();
+      const made = await getNarration(line, { style: 'game-show', prepareComment: true });
+      access.mockResolvedValue(undefined);
+      expect(await getNarration(line, { style: 'game-show' })).toMatchObject({ ok: true, cached: true, id: made.id });
+    });
+
+    it('may be spoken by ElevenLabs, which then saves the clip the TV gets', async () => {
+      process.env.ELEVENLABS_API_KEY = 'test';
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('mp3')));
+      const made = await getNarration(hostComments('sv').leader, { style: 'game-show', prepareComment: true });
+      expect(synthesizeSpeech).not.toHaveBeenCalled();
+      access.mockImplementation(async file => { if (!String(file).endsWith('.mp3')) throw new Error('missing'); });
+      expect(await getNarration(hostComments('sv').leader, { style: 'game-show' })).toMatchObject({ ok: true, id: made.id });
+      delete process.env.ELEVENLABS_API_KEY;
     });
   });
 });

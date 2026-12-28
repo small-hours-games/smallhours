@@ -18,7 +18,8 @@ function pointsForRank(rankIndex) {
  */
 export function computeSessionPoints(room, endResult) {
   if (!room || !endResult) return {};
-  const surrendered = room.surrendered instanceof Set ? room.surrendered : new Set();
+  // Who gave up, and who the game says left before the end.
+  const surrendered = new Set([...(room.surrendered instanceof Set ? room.surrendered : []), ...(Array.isArray(endResult.out) ? endResult.out : [])]);
   const humanIds = [...room.players.entries()]
     .filter(([, p]) => p.connected !== false)
     .map(([id]) => id);

@@ -95,7 +95,8 @@ export function awardsOf(state) {
     .sort((a, b) => state.stats[a].fastest - state.stats[b].fastest)[0];
   return [
     ...(quickest ? [{ id: 'fastest', playerId: quickest, value: Math.round(state.stats[quickest].fastest / 100) / 10 }] : []),
-    ...best('streak', s => (s.bestStreak >= 3 ? s.bestStreak : 0)),
+    // Pot rooms give nothing for a streak, so they do not name one either.
+    ...(state.classic ? [] : best('streak', s => (s.bestStreak >= 3 ? s.bestStreak : 0))),
     ...best('comeback', (s, pid) => (s.worstPlace - places[pid] >= 2 ? s.worstPlace - places[pid] : 0)),
     ...best('alone', s => s.alone),
   ];
@@ -170,7 +171,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
         // Pot rooms, played for money: no streaks, no double finale, no Freeze, the full clock.
         ...(config.classic ? { classic: true } : {}),
         questionStartTime: null,
-        questionDuration: config.questionDuration || defaultQuestionDuration,
+        questionDuration: config.questionDuration >= 1000 && config.questionDuration <= 600000 ? Number(config.questionDuration) : defaultQuestionDuration,
         round: 0,
         ...(config.language ? { language: config.language } : {}),   // the host's intro on the TV
       };
@@ -181,8 +182,11 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
         if (state.phase !== 'question' && state.phase !== 'locked') return refuse(state, playerId, 'Not in question phase');
         if (state.answers[playerId]) return refuse(state, playerId, 'Already answered');
 
+        const asked = state.questions[state.currentQuestion];
+        if (answerId !== asked.correct_answer && !asked.incorrect_answers.includes(answerId)) return refuse(state, playerId, 'Not an answer to this question');
+
         // Freeze is its own action (useFreeze). A page from before that sent it along here.
-        if (powerupType === 'freeze') powerupType = null;
+        if (powerupType !== 'double' && powerupType !== 'fifty') powerupType = null;
         let newPowerups = state.powerups;
         let newFiftyActivatedOn = state.fiftyActivatedOn || {};
         if (powerupType) {
@@ -214,10 +218,14 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
           },
         };
 
+        // Who joined during the game plays from their first answer, and is waited for from then on.
+        const scores = playerId in state.scores || state.classic ? state.scores : { ...state.scores, [playerId]: 0 };
+
         return {
           state: {
             ...state,
-            phase: !state.classic && Object.keys(state.scores).every(id => newAnswers[id] || state.out?.[id]) ? 'locked' : state.phase,
+            scores,
+            phase: !state.classic && Object.keys(scores).every(id => newAnswers[id] || state.out?.[id]) ? 'locked' : state.phase,
             answers: newAnswers,
             powerups: newPowerups,
             fiftyActivatedOn: newFiftyActivatedOn,
@@ -490,6 +498,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
       // The places before this question, so the standings can climb from old to new.
       if (state.phase === 'reveal' || state.phase === 'between') {
         base.previousPlaces = { ...(state.previousPlaces || state.places || {}) };
+        base.rightSoFar = Object.fromEntries(Object.entries(state.stats || {}).map(([pid, s]) => [pid, s.right]));
         base.lastPoints = Object.fromEntries(Object.entries(state.roundResults || {}).map(([pid, r]) => [pid, r.points]));
       }
 
@@ -536,6 +545,7 @@ export function createQuizEngine({ defaultQuestionDuration = PHASE_DURATIONS.que
       return {
         winner,
         scores: { ...state.scores },
+        ...(state.out ? { out: Object.keys(state.out) } : {}),   // who gave up or left: no place
         awards: awardsOf(state),
         // For the ending: how many each player got right, of how many.
         results: Object.fromEntries(Object.entries(state.stats || {}).map(([pid, s]) => [pid, { right: s.right, bestStreak: s.bestStreak }])),

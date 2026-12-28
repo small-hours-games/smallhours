@@ -87,9 +87,6 @@
   .host-screen.in-game > .chat-panel { width: calc(var(--tv-sidebar-width) - 16px); right: 8px; bottom: 48px; height: 26dvh; max-height: 26dvh; padding: 10px; }
   .host-screen.in-game.has-party-chat .scoreboard-panel { bottom: calc(26dvh + 56px); }
   .host-screen.in-game .game-title { font-size: 1.7rem; }
-  .host-screen.in-game .quiz-question-text { font-size: clamp(1.3rem,2.2vw,1.8rem); }
-  .host-screen.in-game .quiz-answers-display { gap: 8px; }
-  body.host-screen.in-game .answer-btn { padding: 10px 12px; }
 }
 @media (min-width: 900px) and (max-height: 760px) {
   .host-screen .lobby-panel { padding: 14px; }
@@ -993,10 +990,8 @@ body.light-lobby {
 .light-lobby input, .light-lobby select, .light-lobby textarea { background: var(--night); border-color: var(--night-line-strong); color: #fff; }
 .light-lobby input::placeholder, .light-lobby textarea::placeholder { color: #7f8db0; }
 .light-lobby .toast { background: var(--night-panel); color: #fff; border-color: var(--night-line-strong); box-shadow: 0 10px 25px -8px rgba(0, 0, 0, 0.6); }
-.light-lobby .timer-bar-container, .light-lobby .quiz-display .timer-bar-container { background: rgba(255, 255, 255, 0.12); }
+.light-lobby .timer-bar-container { background: rgba(255, 255, 255, 0.12); }
 .light-lobby .story-overlay { background: rgba(11, 21, 48, 0.94); }
-.light-lobby .quiz-ready-number { color: var(--night-sun); }
-.light-lobby .quiz-question-text { color: #fff; text-shadow: none; }
 .light-lobby .game-title { color: #fff; }
 .light-lobby .score-entry:first-child { background: var(--night-raised); }
 .light-lobby .phone-screen .device-screen,
@@ -1004,17 +999,6 @@ body.light-lobby {
 
 /* Quiz answers (TV and phone): the four game colours with navy ink.
    .correct / .incorrect keep their !important reveal colours. */
-.light-lobby .answer-btn.answer-a,
-.light-lobby .answer-btn.answer-b,
-.light-lobby .answer-btn.answer-c,
-.light-lobby .answer-btn.answer-d { color: var(--night); box-shadow: none; }
-.light-lobby .answer-btn.answer-a { background: var(--game-rummy); }
-.light-lobby .answer-btn.answer-b { background: var(--game-quiz); }
-.light-lobby .answer-btn.answer-c { background: var(--neon-green); }
-.light-lobby .answer-btn.answer-d { background: var(--game-palace); }
-.light-lobby .answer-btn strong { background: rgba(11, 21, 48, 0.16); }
-.light-lobby .answer-btn.correct { color: var(--night) !important; }
-.light-lobby .answer-btn.incorrect { color: #fff; }
 
 /* --- TV: scores, chat and card tables --- */
 .host-screen .scoreboard-panel { background: var(--night-panel); border-color: var(--night-line); }
@@ -1025,20 +1009,8 @@ body.light-lobby {
 .host-screen .timer-seconds { background: var(--game-quiz); color: var(--night); box-shadow: none; }
 .host-screen .timer-seconds.warning { background: var(--night-sun); }
 .host-screen .timer-seconds.critical { background: var(--game-rummy); }
-.host-screen .quiz-question-image { border-color: var(--night-line-strong); background: #f1f5f9; } /* light: many symbols are black on nothing */
 
 /* --- Phone: quiz --- */
-.phone-screen .quiz-top-meta { background: var(--night-panel); border-color: var(--night-line); box-shadow: none; }
-.phone-screen .quiz-meta-pill { background: var(--night-raised); color: #7dd3fc; }
-.phone-screen .quiz-meta-pill.score-pill { background: var(--night-sun); color: var(--night); border-color: transparent; }
-.phone-screen #quizSection .question-text { background: var(--night-panel); border-color: var(--night-line); color: #fff; box-shadow: none; }
-.phone-screen .quiz-timer-display,
-.phone-screen .quiz-timer-display.quiz-ready-number { color: var(--night-sun); }
-.phone-screen .powerup-btn { background: var(--night-raised); border-color: var(--night-line-strong); color: #fff; box-shadow: none; }
-.phone-screen .powerup-btn.selected { background: var(--game-quiz); border-color: var(--game-quiz); color: var(--night); }
-.phone-screen .answer-btn.selected,
-.phone-screen #quizAnswers .answer-btn.selected { border-color: #fff; box-shadow: 0 0 0 3px var(--night-sun); }
-.phone-screen #quizAnswers .answer-btn.selected::after { background: var(--night-sun); color: var(--night); font-weight: 800; }
 .phone-screen .stack-title { color: var(--night-muted); }
 .phone-screen .stack-count-pill { background: var(--game-quiz); color: var(--night); }
 .phone-screen .stack-count-pill.accent { background: var(--night-sun); color: var(--night); }

@@ -1,276 +1,356 @@
-// Quiz on the TV (Music Quiz reuses it).
+// Quiz on the TV. Music Quiz and the custom quizzes use it too. It decides what happens when;
+// SH.quizStage (public/js/quiz-stage.js) draws it. Every message holds the whole state and the same
+// phase comes many times, so one-time things are tied to the phase and its question (`moment`).
+(function () {
+  const REACTIONS = ['😂', '😱', '👏', '🔥', '😭', '🤯'];
+  const REVEAL_SEC = 7, BETWEEN_SEC = 5;
+  // Milliseconds into the reveal. The record of Music Quiz opens with the right answer (quiz-record.js).
+  const RESULT_WAIT_MS = 1500;
+  const AT = { wrong: 600, wrongGap: 250, right: 1400, land: 1900, points: 2900, picture: 3500, streak: 3800 };
+  const FINAL_AT = 2800;   // ms into the standings: "Last question"
 
-    const quizNarrator = createQuizNarrator(speaking => SH.duckMusic(speaking));
-    quizNarrator.prepareIntro('quiz', SH.lastSettings().language);
-    document.addEventListener('pointerdown', () => quizNarrator.retry());
-    document.addEventListener('keydown', () => quizNarrator.retry());
+  const narrator = createQuizNarrator(speaking => SH.duckMusic(speaking));
+  narrator.prepareIntro('quiz', SH.lastSettings().language);
+  document.addEventListener('pointerdown', () => narrator.retry());
+  document.addEventListener('keydown', () => narrator.retry());
 
-    // --- Music Quiz audio (plays on the TV only) ---
-    let musicAudio = null;
-    let musicQuestionId = null;
-    let musicFade = null;
+  /* ---------- The song of Music Quiz: it plays on the TV only ---------- */
+  const song = { audio: null, id: null, fade: null };
 
-    function syncMusic(msg) {
-      const q = msg.question;
-      const preview = q && q.media && q.media.preview;
-      const audible = msg.phase === 'question' || msg.phase === 'reveal';
-      if (!preview || !audible) {
-        if (!audible) stopMusic();
-        return;
-      }
-      // Re-renders within the same question keep the clip running
-      if (q.id === musicQuestionId) { musicFade.sync(msg); return; }
-      if (msg.phase !== 'question') return;
-      stopMusic();
-      musicQuestionId = q.id;
-      musicAudio = new Audio(preview);
-      musicAudio.muted = isMuted;
-      musicFade = createMusicFade(musicAudio);
-      musicFade.start(msg.timeLeft);
-      musicAudio.play().catch(showSoundUnlock);
-    }
+  function syncSong(msg) {
+    const asking = msg.phase === 'question' || msg.phase === 'locked';
+    if (!asking && msg.phase !== 'reveal') { stopSong(); return; }
+    const q = msg.question, preview = q?.media?.preview;
+    if (!preview) return;
+    // More messages about the same question keep the clip running. "Locked" is its last second.
+    if (q.id === song.id) { song.fade.sync(msg); return; }
+    if (msg.phase !== 'question') return;
+    stopSong();
+    song.id = q.id;
+    song.audio = new Audio(preview);
+    song.audio.muted = isMuted;
+    song.fade = createMusicFade(song.audio);
+    song.fade.start(msg.timeLeft);
+    song.audio.play().catch(showUnlock);
+  }
+  function stopSong() {
+    song.fade?.stop();
+    song.audio?.pause();
+    song.fade = song.audio = song.id = null;
+    hideUnlock();
+  }
+  // Browsers play no sound until the page has been touched once.
+  function showUnlock() {
+    if (!song.audio || document.getElementById('soundUnlock')) return;
+    const button = document.createElement('button');
+    button.id = 'soundUnlock';
+    button.className = 'qs-unlock';
+    button.textContent = tr('Tap to turn on the sound');
+    button.onclick = () => { song.audio?.play().catch(() => {}); hideUnlock(); };
+    document.body.appendChild(button);
+  }
+  function hideUnlock() { document.getElementById('soundUnlock')?.remove(); }
 
-    function stopMusic() {
-      if (musicFade) musicFade.stop();
-      musicFade = null;
-      if (musicAudio) musicAudio.pause();
-      musicAudio = null;
-      musicQuestionId = null;
-      hideSoundUnlock();
-    }
+  /* ---------- What is remembered between two messages ---------- */
+  const fresh = () => ({
+    stage: null, moment: null, answered: new Set(), badges: new Set(), reaction: 0, pointsShown: true,
+    streaks: null, record: null, picture: null, last: null, ended: false, ending: null,
+  });
+  let now = fresh();
 
-    // Browsers block autoplay until the page has been clicked once
-    function showSoundUnlock() {
-      if (document.getElementById('soundUnlock')) return;
-      const btn = document.createElement('button');
-      btn.id = 'soundUnlock';
-      btn.className = 'fixed top-20 left-1/2 -translate-x-1/2 z-[1400] px-6 py-3 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-2xl shadow-lg shadow-sky-600/30 flex items-center gap-2';
-      btn.innerHTML = '<i class="fa-solid fa-volume-high"></i> ' + tr('Tap to enable sound');
-      btn.onclick = () => {
-        if (musicAudio) musicAudio.play().catch(() => {});
-        hideSoundUnlock();
-      };
-      document.body.appendChild(btn);
-    }
+  const sound = name => { SH.quizSound?.(name); };
+  const nameOf = (msg, id) => state.playerNames?.[id] || msg.playerNames?.[id] || tr('Player');
+  /** For the one line at the top. */
+  const shortName = (msg, id) => { const n = nameOf(msg, id); return n.length > 14 ? n.slice(0, 13).trim() + '…' : n; };
+  const face = id => SH.avatarSvg(state.playerAvatars?.[id] || '👤', { size: 96 });
+  const seconds = n => {
+    const s = Number(n || 0).toFixed(1);
+    return SH.settings().language === 'sv' ? s.replace('.', ',') : s;
+  };
 
-    function hideSoundUnlock() {
-      document.getElementById('soundUnlock')?.remove();
-    }
-
-    function musicPanel(msg) {
-      const media = msg.question && msg.question.media;
-      if (!media) return '';
-      if (msg.phase === 'reveal' && media.artist) {
-        return '<div class="flex items-center justify-center gap-5 my-1">' +
-          (media.cover ? '<img src="' + escapeHtml(media.cover) + '" alt="" class="w-28 h-28 rounded-2xl object-cover shadow-lg border-4 border-white">' : '') +
-          '<div class="text-left"><div class="font-display text-3xl font-bold text-slate-800">' + escapeHtml(media.title) + '</div>' +
-          '<div class="text-xl text-slate-500 font-semibold">' + escapeHtml(media.artist) + '</div></div>' +
-        '</div>';
-      }
-      const genre = msg.question.category
-        ? '<div class="text-center"><span class="inline-block px-4 py-1 rounded-full bg-sky-100 border border-sky-200 text-sky-800 font-bold text-lg">' + tr('Genre: {name}', { name: escapeHtml(tr(msg.question.category)) }) + '</span></div>'
-        : '';
-      return genre + '<div class="flex items-end justify-center gap-2 h-12 my-1" aria-label="' + tr('Song playing') + '">' +
-        [8, 14, 10, 16, 6, 12, 9, 15, 7].map((h, i) =>
-          '<span class="w-3 rounded-full ' + (i % 2 ? 'bg-sky-600 animate-pulse' : 'bg-sky-400 animate-bounce') + '" style="height:' + (h * 3) + 'px;animation-delay:' + (i * 90) + 'ms"></span>'
-        ).join('') +
-      '</div>';
-    }
-
-    // --- Question countdown, ticked locally from the server's time left ---
-    const hostCountdown = { deadline: 0, total: 0, interval: null };
-
-    function startHostCountdown(timeLeft, timeTotal) {
-      hostCountdown.deadline = Date.now() + timeLeft * 1000;
-      hostCountdown.total = timeTotal;
-      if (!hostCountdown.interval) hostCountdown.interval = setInterval(tickHostCountdown, 250);
-      tickHostCountdown();
-    }
-
-    function tickHostCountdown() {
-      const left = Math.max(0, (hostCountdown.deadline - Date.now()) / 1000);
-      const pct = hostCountdown.total ? (left / hostCountdown.total) * 100 : 0;
-      const cls = 'timer-bar' + (pct < 20 ? ' critical' : pct < 40 ? ' warning' : '');
-      // Only touch class/text when they change: Tailwind's CDN compiler re-runs on every class change
-      const container = document.getElementById('timerContainer');
-      if (container.style.display !== 'block') container.style.display = 'block';
-      const bar = document.getElementById('timerBar');
-      bar.style.width = pct + '%';
-      if (bar.className !== cls) bar.className = cls;
-      const seconds = document.getElementById('timerSeconds');
-      const secCls = 'timer-seconds' + (pct < 20 ? ' critical' : pct < 40 ? ' warning' : '');
-      const secText = String(Math.ceil(left));
-      if (seconds.style.display) seconds.style.display = '';
-      if (seconds.textContent !== secText) seconds.textContent = secText;
-      if (seconds.className !== secCls) seconds.className = secCls;
-      if (left <= 0) stopHostCountdown(true);
-    }
-
-    function stopHostCountdown(keepDisplay) {
-      clearInterval(hostCountdown.interval);
-      hostCountdown.interval = null;
-      if (!keepDisplay) {
-        hostCountdown.deadline = 0;
-        document.getElementById('timerContainer').style.display = 'none';
-        document.getElementById('timerSeconds').style.display = 'none';
-      }
-    }
-
-    function renderQuiz(msg) {
-      const content = document.getElementById('gameContent');
-      const timerContainer = document.getElementById('timerContainer');
-      const timerBar = document.getElementById('timerBar');
-      const roundInfo = document.getElementById('roundInfo');
-
-      if (msg.phase !== 'countdown') stopQuizReadyCountdown();
-      syncMusic(msg);
-      quizNarrator.sync({ ...msg, gameType: state.gameType });
-      if (msg.phase !== 'question') stopHostCountdown();
-
-      // Progress indicator ("Question 3 of 10")
-      if (msg.currentQuestion != null && msg.totalQuestions) {
-        roundInfo.textContent = tr('Question {n} of {total}', { n: msg.currentQuestion + 1, total: msg.totalQuestions });
-      }
-
-      if (msg.phase === 'countdown') {
-        timerContainer.style.display = 'none';
-        content.innerHTML = '<div class="quiz-display countdown-phase">' +
-          '<div class="quiz-question-text">' + tr('Get ready!') + '</div>' +
-          '<div class="quiz-ready-number" id="quizReadyNumber" role="timer" aria-label="' + tr('Quiz starts in') + '">5</div>' +
-          '<div class="quiz-countdown-text">' + tr('First question coming up...') + '</div>' +
-          '</div>';
-        startQuizReadyCountdown('quizReadyNumber', msg.timeLeft);
-        return;
-      }
-
-      if (msg.phase === 'between') {
-        timerContainer.style.display = 'none';
-        const nextQ = (msg.currentQuestion != null ? msg.currentQuestion + 1 : '?');
-        content.innerHTML = '<div class="quiz-display between-phase">' +
-          '<div class="quiz-question-text">' + tr('Next up: Question {n}', { n: nextQ }) + '</div>' +
-          '<div class="quiz-between-text">' + tr('Get ready for the next round...') + '</div>' +
-          '</div>';
-        return;
-      }
-
-      if (msg.phase === 'question') {
-        const q = msg.question || {};
-        // No picture while people answer: it shows the answer, so it waits for the reveal.
-        // One countdown only: the bar under the game title plus the seconds badge in the header
-        let html = '<div class="quiz-display question-phase">' +
-          '<div class="quiz-question-text">' + escapeHtml(q.text || '') + '</div>' +
-          musicPanel(msg) +
-          '<div class="quiz-answers-display">';
-
-        const labels = ['A', 'B', 'C', 'D'];
-        const neonColors = ['var(--neon-red)', 'var(--neon-blue)', 'var(--neon-green)', 'var(--neon-orange)'];
-        (q.answers || []).forEach((a, i) => {
-          html += '<button class="answer-btn answer-' + labels[i].toLowerCase() + '" style="background:' + neonColors[i] + '" data-index="' + i + '" aria-label="' + tr('Answer {letter}: {text}', { letter: labels[i], text: escapeHtml(a) }) + '">' +
-            '<span class="answer-label">' + labels[i] + '.</span>' +
-            '<span class="answer-text">' + escapeHtml(a) + '</span>' +
-          '</button>';
-        });
-
-        html += '</div>';
-
-        const timed = msg.timeLeft != null && msg.timeTotal;
-        if (!timed) timerContainer.style.display = 'none';
-
-        html += '</div>';
-        content.innerHTML = html;
-        // Tick the countdown locally from the server's time left (bar + seconds badge)
-        if (timed) startHostCountdown(msg.timeLeft, msg.timeTotal);
-        else if (hostCountdown.deadline) tickHostCountdown();
-      } else if (msg.phase === 'reveal') {
-        timerContainer.style.display = 'none';
-        const q = msg.question || {};
-        // The answer's picture, as a reward once everyone has answered.
-        const imageHtml = q.image && !q.media
-          ? '<div class="quiz-image-wrap quiz-reveal-image"><img src="' + escapeHtml(q.image) + '" alt="" class="quiz-question-image" loading="eager" onerror="this.parentElement.style.display=\'none\'">' +
-              (q.imageCaption ? '<span class="quiz-image-caption">' + escapeHtml(q.imageCaption) + '</span>' : '') + '</div>'
-          : '';
-        let html = '<div class="quiz-display reveal-phase">' +
-          '<div class="quiz-question-text">' + escapeHtml(q.text || '') + '</div>' +
-          imageHtml +
-          musicPanel(msg) +
-          '<div class="quiz-answers-display">';
-
-        const results = msg.roundResults || {};
-        const right = Object.keys(msg.playerAnswers || {}).filter(pid => results[pid]);
-        // Answers arrive in the order they were given, so the first of the best is the fastest.
-        const fastest = right.length > 1
-          ? right.reduce((best, pid) => (results[pid].speed > results[best].speed ? pid : best))
-          : null;
-        const labels = ['A', 'B', 'C', 'D'];
-        const neonColors = ['var(--neon-red)', 'var(--neon-blue)', 'var(--neon-green)', 'var(--neon-orange)'];
-        (q.answers || []).forEach((a, i) => {
-          const isCorrect = i === msg.correctIndex;
-          const mark = isCorrect ? '<span class="answer-mark correct" aria-label="' + tr('Correct answer') + '">&#9989;</span>' : '<span class="answer-mark incorrect" aria-label="' + tr('Incorrect') + '">&#10060;</span>';
-          const correctClass = isCorrect ? ' correct' : ' incorrect';
-          const names = msg.playerNames || state.playerNames || {};
-          const guesses = Object.entries(msg.playerAnswers || {})
-            .filter(([, answer]) => answer === a)
-            .map(([pid]) => '<span class="answer-player' + (pid === fastest ? ' is-fastest' : '') + '">' + playerAvatarHtml(pid) +
-              '<span>' + escapeHtml(names[pid] || tr('Player')) + '</span>' + pointsHtml(results[pid], pid === fastest) + '</span>');
-          const guessHtml = '<span class="answer-guesses">' +
-            (guesses.length ? guesses.join(' ') : tr('No guesses')) + '</span>';
-          html += '<button class="answer-btn answer-' + labels[i].toLowerCase() + correctClass + '" style="background:' + (isCorrect ? 'var(--neon-green)' : neonColors[i]) + '" disabled aria-disabled="true" aria-label="' + (isCorrect ? tr('Correct answer') : tr('Incorrect')) + ': ' + escapeHtml(a) + '">' +
-            '<span class="answer-label">' + labels[i] + '.</span>' +
-            '<span class="answer-text">' + escapeHtml(a) + '</span>' +
-            mark + guessHtml +
-          '</button>';
-        });
-
-        html += '</div></div>';
-        content.innerHTML = html;
-        if (right.length) countUpTotals(msg);
-      }
-    }
-
-    // "+870 3.9 s" beside the name of everyone who was right.
-    function pointsHtml(result, isFastest) {
-      if (!result) return '';
-      return ' <b class="answer-points">+' + result.points + '</b>' +
-        '<span class="answer-time">' + (result.double ? '×2, ' : '') + result.seconds.toFixed(1) + ' s' + (isFastest ? ', ' + tr('fastest') : '') + '</span>';
-    }
-
-    // The side scoreboard climbs from the old totals to the new ones. Only text changes, no layers.
-    const totals = { timer: null, questionId: null };
-    function countUpTotals(msg) {
-      const id = msg.question && msg.question.id;
-      if (totals.questionId === id) return;
-      stopTotals();
-      totals.questionId = id;
-      const gained = Object.entries(msg.roundResults || {});
-      const started = Date.now();
-      const step = () => {
-        // Hold the old totals while people read their points, then climb for a second.
-        const t = Math.min(1, Math.max(0, (Date.now() - started - 900) / 1000));
-        const rows = document.getElementById('scoreList')?.querySelectorAll('.score-entry') || [];
-        for (const [pid, result] of gained) {
-          const row = [...rows].find(r => r.dataset.playerId === pid);
-          const value = row && row.querySelector('.score-value');
-          if (value) value.textContent = Math.round(msg.scores[pid] - result.points * (1 - t)) + ' p';
-        }
-        if (t >= 1) stopTotals();
-      };
-      totals.timer = setInterval(step, 50);
-      setTimeout(step, 0);
-    }
-    function stopTotals() {
-      clearInterval(totals.timer);
-      totals.timer = null;
-    }
-
-    SH.registerGame('quiz', {
-      render: renderQuiz,
-      onEnter() { quizNarrator.stop(); quizNarrator.prepareIntro(state.gameType, SH.settings().language); },
-      onLeave() { quizNarrator.stop(); stopTotals(); totals.questionId = null; },
-      onMute(muted) {
-        quizNarrator.setMuted(muted);
-        if (musicAudio) musicAudio.muted = muted;
-      },
-      scoreboard(msg) {
-        return msg.totalQuestions ? { roundLabel: tr('Question {n} / {total}', { n: (msg.currentQuestion || 0) + 1, total: msg.totalQuestions }) } : {};
-      },
+  /** The stage, made when it is first needed: the page may have emptied the game area since. */
+  function stageFor() {
+    const music = state.gameType === 'music-quiz';
+    const had = now.stage;
+    now.stage = SH.quizStage(document.getElementById('gameContent'), {
+      colour: shGame(state.gameType)?.theme?.color || (music ? '#a78bfa' : '#38bdf8'), kind: music ? 'music' : 'quiz',
     });
+    if (now.stage !== had) SH.quizSound?.load?.();   // before the first of them is needed
+    return now.stage;
+  }
+
+  /** Everybody's place among those still in the game; who gave up comes last. */
+  function placesFrom(scores, out) {
+    const ids = Object.keys(scores), playing = ids.filter(id => !out.includes(id));
+    return Object.fromEntries(ids.map(id => [id, out.includes(id)
+      ? playing.length + 1
+      : 1 + playing.filter(o => scores[o] > scores[id]).length]));
+  }
+  const scoresBefore = msg => Object.fromEntries(Object.entries(msg.scores || {}).map(([id, n]) => [id, n - (msg.lastPoints?.[id] || 0)]));
+
+  /** The podiums. Until the points have been handed out, the reveal shows the old totals. */
+  function drawPeople(s, msg, quiet) {
+    const held = msg.phase === 'reveal' && !now.pointsShown, out = msg.out || [];
+    const scores = held ? scoresBefore(msg) : msg.scores || {};
+    const places = placesFrom(scores, out);
+    const streaks = held ? now.streaks || {} : msg.streaks || {};
+    s.people(Object.keys(scores).map(id => ({
+      id, name: nameOf(msg, id), avatarHtml: face(id), score: scores[id], place: places[id],
+      streak: msg.classic ? 0 : streaks[id] || 0, out: out.includes(id),
+    })), { quiet });
+    if (!held) now.streaks = { ...msg.streaks };
+  }
+
+  function drawQuestion(s, msg) {
+    const q = msg.question || {};
+    s.title(q.text || '');
+    s.cards((q.answers || []).map((text, i) => ({ key: i, ...SH.quizStage.ANSWERS[i], text })));
+    if (q.media && SH.quizRecord) {
+      now.record ||= SH.quizRecord();
+      s.media(now.record.el);
+    } else if (!now.picture) s.media(null);
+  }
+
+  function drawBadges(s, msg, quiet) {
+    for (const [id, kinds] of Object.entries(msg.powerupsUsed || {})) for (const kind of kinds) {
+      const key = id + ':' + kind;
+      if (now.badges.has(key)) continue;
+      now.badges.add(key);
+      s.badge(id, kind);
+      if (!quiet) sound(kind === 'freeze' ? 'freeze' : 'pop');
+    }
+  }
+
+  /* ---------- The phases ---------- */
+  function countdown(s, msg) {
+    const info = shGame(state.gameType) || {};
+    const lines = [tr('The faster you answer, the more points you get')];
+    if (!msg.classic) {
+      lines.push(tr('Three right in a row gives extra points'));
+      if (!(msg.totalQuestions < 3)) lines.push(tr('The last question counts double'));
+    }
+    s.countdown(msg.timeLeft ?? 5, { title: tr(info.title || info.label || 'Quiz'), lines });
+    s.head({});
+    drawPeople(s, msg, true);
+  }
+
+  function question(s, msg, isNew) {
+    if (isNew) {
+      now.answered = new Set();
+      now.badges = new Set();
+      now.picture = null;
+      s.clearLanded();
+      s.locked([]);
+      s.gain(null);
+      (msg.question?.answers || []).forEach((_, i) => s.cardState(i, 'normal'));
+    }
+    s.scene('question');
+    drawPeople(s, msg, isNew);
+    drawQuestion(s, msg);
+    if (msg.phase === 'locked') { s.clock(null); s.status(tr('Everyone has answered')); }
+    else if (msg.timeLeft != null && msg.timeTotal) s.clock(msg.timeLeft, msg.timeTotal);
+    // Answers that were there when the page loaded are no news.
+    const quiet = isNew && (msg.answered || []).length > 0;
+    const news = (msg.answered || []).filter(id => !now.answered.has(id));
+    s.locked(msg.answered || [], { quiet });
+    now.answered = new Set(msg.answered || []);
+    if (news.length && !quiet) sound('lock');
+    drawBadges(s, msg, quiet);
+  }
+
+  function pictureOf(q) {
+    if (!q.image || q.media) return null;
+    const box = document.createElement('div'), img = document.createElement('img');
+    box.className = 'qs-picture';
+    img.alt = '';
+    img.onerror = () => { if (now.picture === box) { now.picture = null; now.stage?.media(null); } };
+    img.src = q.image;
+    box.appendChild(img);
+    if (q.imageCaption) {
+      const caption = document.createElement('span');
+      caption.className = 'qs-caption';
+      caption.textContent = q.imageCaption;
+      box.appendChild(caption);
+    }
+    return box;
+  }
+
+  function reveal(s, msg, isNew) {
+    if (!isNew) {
+      drawPeople(s, msg, false);
+      drawReactions(s, msg);
+      return;
+    }
+    const q = msg.question || {}, results = msg.roundResults || {}, picks = msg.playerAnswers || {};
+    const past = Math.max(0, ((msg.timeTotal || REVEAL_SEC) - (msg.timeLeft ?? REVEAL_SEC)) * 1000);
+    now.pointsShown = false;
+    now.picture = null;
+    s.scene('reveal');
+    s.clock(null);
+    drawPeople(s, msg, true);
+    drawQuestion(s, msg);
+    s.locked(msg.answered || Object.keys(picks), { quiet: true });
+    drawBadges(s, msg, true);
+    now.reaction = past > 500 ? Math.max(0, ...(msg.reactions || []).map(r => r.n)) : now.reaction;
+
+    // What is already over is drawn at once and without a sound.
+    const step = (at, fn) => {
+      if (past - at > 300) fn(true);
+      else s.later(Math.max(0, at - past), () => fn(false));
+    };
+    const texts = q.answers || [], wrong = texts.map((_, i) => i).filter(i => i !== msg.correctIndex);
+    const right = Object.keys(picks).filter(id => results[id]);
+    // Answers come in the order they were given, so the first of the best is the fastest.
+    const fastest = right.length > 1 ? right.reduce((best, id) => (results[id].speed > results[best].speed ? id : best)) : null;
+    const picture = pictureOf(q);
+
+    s.status(past < AT.right ? tr('The right answer is') : '');
+    if (past < 300) sound('drum');
+    wrong.forEach((i, k) => step(AT.wrong + k * AT.wrongGap, quiet => { s.cardState(i, 'wrong'); if (!quiet) sound('wrong'); }));
+    step(AT.right, quiet => {
+      s.cardState(msg.correctIndex, 'right');
+      s.status(!Object.keys(msg.scores || {}).length ? '' : right.length ? '' : tr('Nobody got this one'));
+      if (!quiet) sound('right');
+    });
+    const land = extra => texts.forEach((text, i) => {
+      const ids = Object.keys(picks).filter(id => picks[id] === text);
+      if (ids.length) s.land(i, ids, i === msg.correctIndex ? extra : { quiet: extra.quiet });
+    });
+    step(AT.land, quiet => { land({ quiet }); if (!quiet && Object.keys(picks).length) sound('pop'); });
+    step(AT.points, quiet => {
+      now.pointsShown = true;
+      const points = Object.fromEntries(right.map(id => [id, results[id].points]));
+      drawPeople(s, { ...msg, ...latest(msg) }, quiet);
+      if (!right.length) return;
+      land({ quiet: true, points, fastest });
+      s.gain(points, { quiet });
+      s.status(fastest
+        ? tr('{name} was fastest: {n} s', { name: shortName(msg, fastest), n: seconds(results[fastest].seconds) })
+        : tr('{name} answered in {n} s', { name: shortName(msg, right[0]), n: seconds(results[right[0]].seconds) }));
+      if (!quiet) sound('points');
+    });
+    if (picture) {
+      now.picture = picture;
+      step(AT.picture, () => { if (now.picture === picture) s.media(picture); });
+    }
+    const hot = right.filter(id => results[id].bonus).sort((a, b) => results[b].streak - results[a].streak);
+    if (hot.length) step(AT.streak, quiet => {
+      const best = results[hot[0]];
+      s.status(tr('{name}: {n} in a row gives {p} extra', { name: shortName(msg, hot[0]), n: best.streak, p: best.bonus }));
+      if (!quiet) sound('streak');
+    });
+    drawReactions(s, msg);
+  }
+  /** Who has left since the reveal began, from the newest message. */
+  const latest = msg => (now.last?.phase === 'reveal' && now.last.currentQuestion === msg.currentQuestion ? { out: now.last.out, scores: now.last.scores } : {});
+
+  function drawReactions(s, msg) {
+    const news = (msg.reactions || []).filter(r => r.n > now.reaction);
+    for (const r of news) {
+      now.reaction = Math.max(now.reaction, r.n);
+      if (REACTIONS[r.e]) s.react(r.playerId, REACTIONS[r.e]);
+    }
+    if (news.length) sound('pop');
+  }
+
+  function between(s, msg, isNew) {
+    const past = Math.max(0, ((msg.timeTotal || BETWEEN_SEC) - (msg.timeLeft ?? BETWEEN_SEC)) * 1000);
+    const scores = msg.scores || {}, ids = Object.keys(scores), out = msg.out || [];
+    now.pointsShown = true;
+    s.scene('standings');
+    drawPeople(s, msg, true);
+    const quiet = isNew && past > 1200;
+    if (ids.length === 1) {
+      const id = ids[0], facts = [];
+      if (msg.rightSoFar) facts.push({ value: (msg.rightSoFar[id] || 0) + '/' + msg.currentQuestion, label: tr('right so far') });
+      if (!msg.classic) facts.push({ value: msg.streaks?.[id] || 0, label: tr('right in a row') });
+      s.solo({ name: nameOf(msg, id), avatarHtml: face(id), score: scores[id], points: msg.lastPoints?.[id] || 0, facts }, { quiet });
+    } else {
+      const places = placesFrom(scores, out), was = placesFrom(scoresBefore(msg), out);
+      const top = Math.max(...ids.filter(id => !out.includes(id)).map(id => scores[id]), 0);
+      s.standings(ids.map(id => ({
+        id, name: nameOf(msg, id), avatarHtml: face(id), score: scores[id], points: msg.lastPoints?.[id] || 0,
+        place: places[id], was: was[id], streak: msg.classic ? 0 : msg.streaks?.[id] || 0,
+        gap: out.includes(id) ? null : top - scores[id], out: out.includes(id),
+      })), { quiet });
+    }
+    if (!isNew) return;
+    if (!quiet && Object.values(msg.lastPoints || {}).some(Boolean)) s.later(SH.quizStage.CLIMB_MS, () => sound('climb'));
+    if (msg.finalQuestion && past < FINAL_AT + 300) s.later(Math.max(0, FINAL_AT - past), () => {
+      s.big(tr('Last question'), tr('Counts double'));
+      sound('final');
+    });
+  }
+
+  /** The end is sent twice, and only the second message has the awards and results: wait for that one. */
+  function finished(s, msg) {
+    clearTimeout(now.endTimer);
+    if (now.ended) return;
+    if (!msg.awards && !msg.surrenderedBy && !msg.late) { now.endTimer = setTimeout(() => finished(s, { ...msg, late: true }), RESULT_WAIT_MS); return; }
+    now.ended = true;
+    // After a surrender the message holds little more than the winner.
+    const all = { ...msg, scores: msg.scores || now.last?.scores || {}, out: msg.out || now.last?.out || [] };
+    if (all.surrenderedBy && !all.out.includes(all.surrenderedBy)) all.out = [...all.out, all.surrenderedBy];
+    const ids = Object.keys(all.scores), names = Object.fromEntries(ids.map(id => [id, nameOf(msg, id)]));
+    s.scene('end');
+    s.head({});
+    try {
+      now.ending = SH.quizEnding(s.stageEl, { colour: shGame(state.gameType)?.theme?.color, ...SH.quizEnding.data(all, names, face) });
+    } catch {
+      const line = document.createElement('div');
+      line.className = 'qs-plain-end';
+      line.textContent = msg.winner ? tr('{name} wins', { name: nameOf(msg, msg.winner) }) : tr('The quiz is over');
+      s.stageEl.appendChild(line);
+    }
+  }
+
+  function render(msg) {
+    syncSong(msg);
+    narrator.sync({ ...msg, gameType: state.gameType });
+    const s = stageFor();
+    // `between` already counts the next question.
+    const moment = (msg.phase === 'locked' ? 'question' : msg.phase) + ':' + (msg.question?.id ?? '') + ':' + msg.currentQuestion;
+    const isNew = moment !== now.moment;
+    now.moment = moment;
+    if (msg.phase !== 'finished') {
+      now.last = msg;
+      if (msg.phase !== 'countdown') s.head({
+        left: msg.totalQuestions ? tr(msg.phase === 'between' ? 'Next: question {n} of {total}' : 'Question {n} of {total}', { n: (msg.currentQuestion || 0) + 1, total: msg.totalQuestions }) : '',
+        right: msg.question?.category && !msg.question.media ? tr(msg.question.category) : '',
+        hot: msg.finalQuestion && msg.phase !== 'between' ? tr('Counts double') : '',
+      });
+    }
+    if (msg.phase === 'countdown') { countdown(s, msg); }
+    else if (msg.phase === 'question' || msg.phase === 'locked') question(s, msg, isNew);
+    else if (msg.phase === 'reveal') reveal(s, msg, isNew);
+    else if (msg.phase === 'between') between(s, msg, isNew);
+    else if (msg.phase === 'finished') finished(s, msg);
+    now.record?.sync(msg);
+  }
+
+  function leave() {
+    clearTimeout(now.endTimer);
+    narrator.stop();
+    stopSong();
+    now.ending?.destroy?.();
+    now.record?.destroy();
+    now.stage?.destroy();
+    now = fresh();
+  }
+
+  SH.registerGame('quiz', {
+    immersive: true,
+    endMs: 10000,
+    figures: 'portraits',
+    render,
+    onEnter() {
+      narrator.stop();
+      narrator.prepareIntro(state.gameType, SH.settings().language);
+    },
+    onLeave: leave,
+    onMute(muted) {
+      narrator.setMuted(muted);
+      if (song.audio) song.audio.muted = muted;
+    },
+  });
+})();

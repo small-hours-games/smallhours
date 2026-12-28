@@ -599,7 +599,12 @@
           renderPlayers();
           renderHostVotes();
           renderPotTv();
-          if (state.gameState && state.gameType) renderGameState({ ...state.gameState, playerNames: state.playerNames });
+          if (state.gameState && state.gameType) {
+            // The same state again, with its clock where it is now.
+            const old = state.gameState;
+            const clock = old.timeLeft == null ? {} : { timeLeft: Math.max(0, old.timeLeft - (Date.now() - state.gameStateAt) / 1000) };
+            renderGameState({ ...old, ...clock, playerNames: state.playerNames });
+          }
           syncCover();
           break;
 
@@ -646,6 +651,7 @@
           if (msg.gameType) state.gameType = msg.gameType;
           if (msg.playerNames) state.playerNames = msg.playerNames;
           state.gameState = msg;
+          state.gameStateAt = Date.now();
           // Track guess events for host display
           if (msg.events) {
             if (!state.gameEvents) state.gameEvents = [];
