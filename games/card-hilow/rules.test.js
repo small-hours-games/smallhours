@@ -48,6 +48,19 @@ describe('hilow (Högt/Lågt) engine', () => {
     expect(r.game.state.round).toBe(2);
   });
 
+  it('scores nobody when the next card has equal rank', () => {
+    let g = createGame(hilow, { players: ['alice', 'bob', 'carol'], config: { target: 5 } });
+    // Popped last -> becomes "next", with the same rank as the current card.
+    g.state.deck.push({ id: 'tie', suit: 'h', rank: g.state.current.rank });
+
+    g = processAction(g, { type: 'guess', playerId: 'bob', direction: 'higher' }).game;
+    g = processAction(g, { type: 'guess', playerId: 'carol', direction: 'lower' }).game;
+
+    expect(g.state.lastResult.winners).toEqual([]);
+    expect(g.state.scores).toEqual({ alice: 0, bob: 0, carol: 0 });
+    expect(g.state.round).toBe(2);
+  });
+
   it('ends when a player reaches the target', () => {
     let g = createGame(hilow, { players: ['alice', 'bob'], config: { target: 1 } });
     // Drive rounds until someone hits target by always guessing and rotating.
