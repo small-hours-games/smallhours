@@ -40,7 +40,7 @@ function makeDeck() {
 
 function cardView(card) {
   if (!card) return null;
-  return { id: card.id, color: card.color, kind: card.kind, value: card.value || null, symbol: card.color ? SYMBOL[card.color] : '🌈' };
+  return { id: card.id, color: card.color, kind: card.kind, value: card.value ?? null, symbol: card.color ? SYMBOL[card.color] : '🌈' };
 }
 
 const uno = {
