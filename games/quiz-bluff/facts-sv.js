@@ -13,7 +13,7 @@ export const FACTS_SV = [
   f('Det första som såldes genom att någon skannade streckkoden, år 1974, var ett paket ____.', 'tuggummi', ['batterier', 'korv', 'toapapper'], ['tuggummin']),
   f('År 1783 fick en anka, en tupp och ett ____ åka luftballong.', 'får', ['marsvin', 'bi', 'lejon'], ['lamm']),
   f('År 1932 förlorade Australiens armé ett "krig" mot ____.', 'emuer', ['kaniner', 'surfare', 'kängurur'], ['emu', 'emus']),
-  f('På Venus är ett dygn längre än ett ____.', 'år', ['människoliv', 'halvår på Mars', 'sommarlov'], ['venusår']),
+  f('På Venus är ett dygn längre än ett ____.', 'år', ['människoliv', 'halvår på Mars', 'decennium'], ['venusår']),
   f('För en botaniker är bananen ett bär, men inte ____.', 'jordgubben', ['vindruvan', 'tomaten', 'blåbäret'], ['jordgubbe', 'jordgubbar', 'smultron', 'hallon']),
   f('När sommaren är riktigt varm blir Eiffeltornet lite ____.', 'högre', ['grönare', 'mer högljutt', 'tyngre'], ['längre', 'större']),
   f('Havsuttrar kan hålla varandra i ____ när de sover, så att de inte driver isär.', 'handen', ['svansen', 'öronen', 'pälsen'], ['tassen', 'tassarna', 'händerna', 'hand', 'tass']),
