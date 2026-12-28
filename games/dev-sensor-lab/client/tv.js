@@ -160,6 +160,9 @@
             const snap = JSON.parse(ev.data);
             snap.receivedAt = Date.now();
             snap.transport = 'p2p';
+            // P2P skips the server's sanitizers, and these values end up in innerHTML: numbers only.
+            const o = snap.orient || {};
+            snap.orient = { alpha: Number(o.alpha) || 0, beta: Number(o.beta) || 0, gamma: Number(o.gamma) || 0 };
             p2pSnaps.set(id, snap);
             patchCard(id, snap);
           } catch {}
