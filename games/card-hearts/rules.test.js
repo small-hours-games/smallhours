@@ -162,6 +162,14 @@ describe('Hearts: what each player sees', () => {
 });
 
 describe('Hearts AI', () => {
+  it('gives the queen of spades to the other team, but a heart to its partner', () => {
+    const choose = (first, second) => chooseHeartsAction(table([['2d'], ['3d'], ['12s', '5h', '9h'], ['4d']], {
+      turnIndex: 2, trick: [{ playerId: 'p1', card: card(first) }, { playerId: 'p2', card: card(second) }],
+    }).state, 'p3');
+    expect(choose('14c', '3c')).toEqual({ type: 'playCard', cardId: '9h' });
+    expect(choose('3c', '14c')).toEqual({ type: 'playCard', cardId: '12s' });
+  });
+
   it('plays whole games with legal moves only', () => {
     for (let i = 0; i < 40; i++) {
       let game = createTestGame(hearts, BOTS, { target: i % 2 ? 100 : 50 });
