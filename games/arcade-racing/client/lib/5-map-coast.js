@@ -890,7 +890,7 @@
     const sky = buildSky(THREE, scene, FOG_COLOR), ferris = wheel && buildFerris(ctx, wheel);
     const train = buildTrain(ctx, land, RAIL, light), gulls = buildGulls(ctx, land), ufos = buildUfos(ctx), mills = buildSails(ctx, sails);
 
-    const close = light ? 42 : 54;      // metres from a stretch where its small things appear
+    const close = light ? 42 : 46;      // metres from a stretch where its small things appear
     return {
       update(dt, now) {
         time.value += dt;

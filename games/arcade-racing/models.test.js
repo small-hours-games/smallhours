@@ -94,15 +94,25 @@ describe('a car made with Sculta', () => {
   const made = cars.LIST.map(c => c.id).filter(id => models['car-' + id]);
 
   it('is as big as the one it replaces, and stays above the road', () => {
-    expect(made.length).toBeGreaterThan(0);
+    expect(made).toHaveLength(6);
+    M.use(models);
     for (const id of made) {
-      const old = cars.draw(id).tris.flatMap(t => t.v), m = models['car-' + id];
+      const old = cars.draw(id).tris.flatMap(t => t.v), m = models['car-' + id], whole = cars.model(id, 0x112233), size = whole.index.slice(0, whole.levels[0].size).map(i => whole.position.slice(i * 3, i * 3 + 3));
       for (const k of [0, 1, 2]) {
-        expect(Math.abs(span(m, k)[0] - Math.min(...old.map(v => v[k]))), `${id} ${k}`).toBeLessThan(0.12);
-        expect(Math.abs(span(m, k)[1] - Math.max(...old.map(v => v[k]))), `${id} ${k}`).toBeLessThan(0.12);
+        expect(Math.abs(Math.min(...size.map(p => p[k])) - Math.min(...old.map(v => v[k]))), `${id} ${k}`).toBeLessThan(0.12);
+        expect(Math.abs(Math.max(...size.map(p => p[k])) - Math.max(...old.map(v => v[k]))), `${id} ${k}`).toBeLessThan(0.12);
       }
       expect(span(m, 1)[0], id).toBeGreaterThan(0.09);
     }
+    M.use(null);
+  });
+
+  it('is drawn for the nearest car only: at the start all six stand together', () => {
+    M.use(models);
+    const bodies = made.map((id, i) => { const l = { levels: cars.model(id, 0x112233).levels, driver: false, open: { value: 0 }, windows: { visible: false }, body: { geometry: { setDrawRange(...a) { this.at = a; } } } }; return { x: i % 2, y: 0, z: 5 + i, look: l }; });
+    cars.eachView({ camera: { position: { x: 0, y: 0, z: 0 } } }, bodies);
+    expect(bodies.map(b => b.look.body.geometry.at[0] === 0)).toEqual([true, false, false, false, false, false]);
+    M.use(null);
   });
 
   it('is drawn close by, the old one further away, and the old one when there is no file', () => {

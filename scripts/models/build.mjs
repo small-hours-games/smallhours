@@ -2,8 +2,9 @@
 // Sculta (https://github.com/wrong-nebula/sculta, MIT) only runs here, pinned; nothing of it reaches the server,
 // the TV or a phone. `npm run models -- --look <folder>` also saves a picture of each model.
 //
-// The file, zipped: "SHM1", a checksum of the rest, the length of the list, the list (JSON: { name: { at, corners, faces, scale } }), and per
-// model its corners (x y z as 16 bits, normal as 3 x 8 bits, kind, colour r g b as the screen shows it, darkness) and faces (16 bits).
+// The file, zipped: "SHM2", a checksum of the rest, the length of the list, the list (JSON: { name: { at, corners, faces, scale } }), and per
+// model 14 rows of one byte per corner (x y z low, x y z high, normal x y z, kind, colour r g b as the screen shows it, darkness), each byte
+// as the step from the one before, and the faces (16 bits: low bytes, then high): how far below the next new corner. Rows of steps zip far better.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -107,6 +108,9 @@ function bake(name, tris) {
   return { size, corners, faces, from: tris.length };
 }
 
+/** A corner as whole numbers. */
+const whole = (c, size) => [...c.v.map(v => Math.round(v / size * 32767)), ...c.n.map(v => Math.round(v * 127)), c.kind, ...c.color, Math.round(c.light * 255)];
+
 /** One script to one model: { name, bytes, about, said }. */
 function build(file) {
   const dir = mkdtempSync(path.join(tmpdir(), 'sculta-'));
@@ -116,13 +120,16 @@ function build(file) {
     const args = ['-y', SCULTA, 'eval', '--strict', '--scene', '--out', glb, ...(look ? ['--render', path.join(look, name + '.png'), '--view', 'quad', '--size', '1000'] : []), source];
     const said = execFileSync('npx', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     if (!/^OK/m.test(said)) throw new Error(`${file}:\n${said}`);
-    const m = bake(name, readGlb(glb)), bytes = Buffer.alloc((m.corners.length * 14 + m.faces.length * 6 + 3) & ~3);
+    const m = bake(name, readGlb(glb)), N = m.corners.length, F = m.faces.length * 3, bytes = Buffer.alloc((N * 14 + F * 2 + 3) & ~3);
     m.corners.forEach((c, i) => {
-      c.v.forEach((v, k) => bytes.writeInt16LE(Math.round(v / m.size * 32767), i * 14 + k * 2));
-      c.n.forEach((v, k) => bytes.writeInt8(Math.round(v * 127), i * 14 + 6 + k));
-      bytes[i * 14 + 9] = c.kind; c.color.forEach((v, k) => { bytes[i * 14 + 10 + k] = v; }); bytes[i * 14 + 13] = Math.round(c.light * 255);
+      const at = whole(c, m.size), before = i ? whole(m.corners[i - 1], m.size) : at.map(() => 0);
+      at.forEach((v, k) => {
+        const step = v - before[k];
+        if (k < 3) { bytes[k * N + i] = step & 255; bytes[(k + 3) * N + i] = step >> 8 & 255; } else bytes[(k + 3) * N + i] = step & 255;
+      });
     });
-    m.faces.flat().forEach((v, i) => bytes.writeUInt16LE(v, m.corners.length * 14 + i * 2));
+    let next = 0;
+    m.faces.flat().forEach((v, i) => { const d = next - v & 65535; bytes[N * 14 + i] = d & 255; bytes[N * 14 + F + i] = d >> 8; if (v >= next) next = v + 1; });
     return { name, bytes, about: { corners: m.corners.length, faces: m.faces.length, scale: Number(m.size.toFixed(5)) }, said: `${name.padEnd(16)} ${m.faces.length} triangles (${m.from} before hidden ones went), ${m.corners.length} corners, ${(bytes.length / 1024).toFixed(1)} kB` };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -149,7 +156,7 @@ function pack(list, chunks) {
   head += ' '.repeat((4 - Buffer.byteLength(head) % 4) % 4);
   const size = Buffer.alloc(4); size.writeUInt32LE(head.length);
   const body = Buffer.concat([size, Buffer.from(head), ...chunks]), top = Buffer.alloc(8);
-  top.write('SHM1'); top.writeUInt32LE(crc32(body), 4);
+  top.write('SHM2'); top.writeUInt32LE(crc32(body), 4);
   mkdirSync(path.dirname(OUT), { recursive: true });
   const packed = gzipSync(Buffer.concat([top, body]), { level: 9 });
   writeFileSync(OUT, packed);

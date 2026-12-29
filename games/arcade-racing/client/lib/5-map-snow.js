@@ -27,8 +27,8 @@
     ],
   };
 
-  const TILE = 160, CELL = 12, FAR = 315, NEAR = 36, HAZE = [90, 320];
-  const FULL = 40, SMALL = 150;      // metres to where houses, lamps and fences turn plain; to where skaters and chimney smoke are left out
+  const TILE = 160, CELL = 12, FAR = 315, NEAR = 24, HAZE = [90, 320];
+  const FULL = 30, SMALL = 150;      // metres to where houses, lamps and fences turn plain; to where skaters and chimney smoke are left out
   const TUNNEL = [0.513, 0.537], LAKE = { x: 232, z: 48, r: 56, y: -0.6 };
   const SNOW = 0xf7f8ff, WOOD = [0x9a5a34, 0xb5533c, 0x7a4a32, 0xc98443, 0x4f6f8f], WARM = 0xffc86b, FOG = 0xdcc4e4;
   const FAN = [0x38bdf8, 0xa78bfa, 0xfb7185, 0xfacc15];

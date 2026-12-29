@@ -252,6 +252,21 @@
     return s;
   }
 
+  // Two things that both shapes of a car have.
+  function surfboard(s) {
+    // The surfboard, nose up: that is what shows over the roof from behind.
+    const board = smooth([[-1.75, 0.03, 2.02], [-1.6, 0.13, 1.99], [-1.0, 0.27, 1.97], [0, 0.32, 2.03], [0.7, 0.24, 2.14], [1.05, 0.02, 2.24]]);
+    const slices = [-1.75, -1.6, -1.2, -0.6, 0.1, 0.65, 0.92, 1.05].map(z => { const [w, y] = board(z); return [[w * 0.7, y - 0.03], [w, y], [w * 0.7, y + 0.03], [-w * 0.7, y + 0.03], [-w, y], [-w * 0.7, y - 0.03]].map(([x, q]) => [x + 0.12, q, z]); });
+    s.loft(slices, i => (i === 0 ? paint(0x38bdf8) : paint(0x7dd3fc)));
+    s.plate(0.12, [[-1.66, 1.98], [-1.36, 1.97], [-1.6, 2.24], [-1.72, 2.26]], 0.03, paint(0xfb7185));
+    s.stick('top', 0.12, -0.3, 0.09, 2.2, WHITE, { nx: 1, ny: 5 });
+  }
+  function helmet(s) {
+    s.helmet = true;                       // somebody without a face: only there when the driver is not (tv-lib/drivers.js)
+    s.ball(0, 0.95, -0.08, 0.2, 0.21, 0.23, (i, j) => (j === 1 && (i === 0 || i === 7) ? GLASS : j === 0 ? WHITE : paint(0xfacc15)), 8, 5);
+    s.helmet = false;
+  }
+
   // --- The six cars ---------------------------------------------------------------------------------------
   const DRAW = {
     /** Low and wide, a big wing, one light from side to side, two exhausts in the middle. */
@@ -339,9 +354,7 @@
       s.bar(0, 0.16, -0.1, 1.42, 0.08, 2.0, DARK, { b: 0.03 });
       // Cockpit, driver and the fin
       s.ball(0, 0.76, 0.05, 0.3, 0.12, 0.55, () => BLACK, 8, 4);
-      s.helmet = true;                       // somebody without a face: only there when the driver is not (tv-lib/drivers.js)
-      s.ball(0, 0.95, -0.08, 0.2, 0.21, 0.23, (i, j) => (j === 1 && (i === 0 || i === 7) ? GLASS : j === 0 ? WHITE : paint(0xfacc15)), 8, 5);
-      s.helmet = false;
+      helmet(s);
       s.pipe([[0.32, 0.8, -0.3], [0.3, 1.0, 0.1], [0, 1.04, 0.42], [-0.3, 1.0, 0.1], [-0.32, 0.8, -0.3]], 0.035, DARK, [0, 1, 0], 4);
       s.plate(0, [[-1.86, 0.62], [-0.35, 0.8], [-0.45, 1.16], [-0.8, 1.26], [-1.7, 1.06]], 0.06, body);
       s.bar(0, 1.05, -0.48, 0.28, 0.26, 0.34, body, { b: 0.07 }); s.stick('front', 0, 1.06, 0.18, 0.14, BLACK, { nx: 1, reach: -0.2 });
@@ -368,12 +381,7 @@
       s.pipe([[0.8, 0.95, -1.9], [0.62, 0.95, -2.04], [-0.62, 0.95, -2.04], [-0.8, 0.95, -1.9]], 0.035, CHROME, [0, 1, 0], 4);
       s.both(k => { s.round(k * 0.62, 0.72, -1.96, 0.13, 2, -0.1, DARK, TAIL, 10, 0.17); s.round(k * 0.5, 0.66, 1.94, 0.18, 2, 0.13, CHROME, HEAD, 9); s.pipe([[k * 0.52, 1.8, -1.2], [k * 0.52, 1.92, -1.18], [k * 0.52, 1.92, 0.42], [k * 0.52, 1.8, 0.44]], 0.03, CHROME, [1, 0, 0], 4); });
       s.bar(0, 0.36, -2.0, 1.72, 0.17, 0.18, CREAM, { b: 0.05 }); s.bar(0, 0.36, 2.0, 1.6, 0.17, 0.2, CREAM, { b: 0.05 });
-      // The surfboard, nose up: that is what shows over the roof from behind.
-      const board = smooth([[-1.75, 0.03, 2.02], [-1.6, 0.13, 1.99], [-1.0, 0.27, 1.97], [0, 0.32, 2.03], [0.7, 0.24, 2.14], [1.05, 0.02, 2.24]]);
-      const slices = [-1.75, -1.6, -1.2, -0.6, 0.1, 0.65, 0.92, 1.05].map(z => { const [w, y] = board(z); return [[w * 0.7, y - 0.03], [w, y], [w * 0.7, y + 0.03], [-w * 0.7, y + 0.03], [-w, y], [-w * 0.7, y - 0.03]].map(([x, q]) => [x + 0.12, q, z]); });
-      s.loft(slices, i => (i === 0 ? paint(0x38bdf8) : paint(0x7dd3fc)));
-      s.plate(0.12, [[-1.66, 1.98], [-1.36, 1.97], [-1.6, 2.24], [-1.72, 2.26]], 0.03, paint(0xfb7185));
-      s.stick('top', 0.12, -0.3, 0.09, 2.2, WHITE, { nx: 1, ny: 5 });
+      surfboard(s);
       s.stick('back', 0, 0.76, 0.88, 0.22, LOGO, { nx: 1 });
       s.stick('back', 0, 0.54, 0.46, 0.145, plate, { nx: 1 });
       s.stick('front', 0, 0.74, 0.34, 0.34, MARK); s.word(-0.05, 0.62, 1.3, body);
@@ -391,6 +399,38 @@
       s.stick('back', 0, 0.36, 0.42, 0.135, plate, { nx: 1 });
       s.word(0.2, 0.5, 1.0, body, { ny: 2 }); s.wordTop(-1.87, 1.5, body);
       return [[0.47, 0.3, -2.2], [-0.47, 0.3, -2.2]];
+    },
+    pickup(s, body, plate) {
+      s.stick('back', 0, 0.8, 1.24, 0.31, LOGO, { nx: 1 }); s.stick('back', 0, 0.48, 0.52, 0.166, plate, { nx: 1 });
+      s.stick('front', 0, 0.76, 0.94, 0.26, GRILLE, { nx: 2 });
+      s.word(0.2, 0.68, 1.1, body, { ny: 2 }); s.wordTop(0.05, 1.1, body);
+      return [[0.6, 0.3, -2.07], [-0.6, 0.3, -2.07]];
+    },
+    rally(s, body, plate) {
+      s.stick('back', 0, 0.57, 0.5, 0.16, plate, { nx: 1 }); s.stick('back', 0, 0.82, 0.76, 0.19, LOGO, { nx: 4, ny: 2, off: 0.014 });
+      s.stick('top', 0, 1.35, 0.42, 0.42, MARK, { ny: 2 });
+      s.word(-0.05, 0.6, 1.3, body, { ny: 2 }); s.stick('top', 0, -0.62, 1.1, 1.1 * WORD_H, WORD_NAVY, { nx: 2 });
+      return [[0.3, 0.24, -2.06], [-0.3, 0.24, -2.06]];
+    },
+    muscle(s, body, plate) {
+      s.both(k => { for (const [z, l, ny] of [[1.72, 0.6, 3], [-0.5, 0.62, 3], [-1.92, 0.34, 1]]) s.stick('top', k * 0.2, z, 0.2, l, WHITE, { nx: 1, ny }); s.stick('top', k * 0.42, 1.04, 0.1, 0.76, WHITE, { nx: 1, ny: 3 }); });
+      s.stick('front', 0, 0.62, 1.2, 0.24, GRILLE, { nx: 2, off: 0.002 });
+      s.stick('back', 0, 0.73, 0.96, 0.24, LOGO, { nx: 1 }); s.stick('back', 0, 0.42, 0.42, 0.135, plate, { nx: 1 });
+      s.word(0.1, 0.56, 1.3, body, { ny: 2 });
+      return [[0.62, 0.27, -2.14], [-0.62, 0.27, -2.14]];
+    },
+    racer(s, body, plate) {
+      helmet(s);
+      s.both(k => s.stick('top', k * 0.1, 1.0, 0.07, 0.7, WHITE, { nx: 1, ny: 4 }));
+      s.stick('back', 0, 0.3, 0.46, 0.15, plate, { nx: 1 }); s.stick('back', 0, 0.9, 0.9, 0.225, LOGO, { nx: 1 });
+      s.word(-1.1, 0.96, 0.95, body, { nx: 1 }); s.wordTop(-1.84, 1.3, body);
+      return [[0.17, 0.5, -2.1], [-0.17, 0.5, -2.1]];
+    },
+    van(s, body, plate) {
+      surfboard(s);
+      s.stick('back', 0, 0.74, 0.88, 0.22, LOGO, { nx: 1 }); s.stick('back', 0, 0.54, 0.46, 0.145, plate, { nx: 1 });
+      s.stick('front', 0, 0.72, 0.34, 0.34, MARK, { ny: 2 }); s.word(-0.05, 0.62, 1.3, body, { ny: 2 });
+      return [[0.45, 0.235, -2.12], [-0.45, 0.235, -2.12]];
     },
   };
   /** The car close by: made with Sculta. null: there is none, or it did not load. */
@@ -653,17 +693,19 @@
     return look;
   }
 
-  const FAR = 35;       // metres from the camera to where the simple car will do
-  const FINE = [12, 8]; // and up to here it is the one made with Sculta; the second for the small pictures of 3 or 4 players
+  const FAR = 31;       // metres from the camera to where the simple car will do
+  const FINE = [12, 8]; // and up to here the nearest car is the one made with Sculta, only that one: at the start all six stand together; the second for the small pictures of 3 or 4 players
 
   /** Just before one player's picture is drawn: cars far from that camera get the simple shape. */
   function eachView(v, bodies) {
-    const eye = v.camera.position, best = FINE[v.area && v.area[2] * v.area[3] < 0.3 ? 1 : 0];
+    const eye = v.camera.position, best = FINE[v.area && v.area[2] * v.area[3] < 0.3 ? 1 : 0], away = b => Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z);
+    let first = null, least = best;
+    for (const b of bodies) { const d = away(b); if (b.look && d <= least) { least = d; first = b; } }
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i], look = b.look;
       if (!look) continue;
-      const dx = b.x - eye.x, dy = b.y - eye.y, dz = b.z - eye.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz), levels = look.levels, last = levels.length - 1;
-      const l = levels[far > FAR ? last : far > best ? last - 1 : 0], head = look.driver ? l.head : 0;
+      const far = away(b), levels = look.levels, last = levels.length - 1;
+      const l = levels[far > FAR ? last : b === first ? 0 : Math.max(0, last - 1)], head = look.driver ? l.head : 0;
       const open = look.view ? look.view(far) : 0, apart = open > 0 && far <= FAR && l.panes > 0;
       look.body.geometry.setDrawRange(l.from, l.size - head - (apart ? l.panes : 0));
       if (apart) look.windows.geometry.setDrawRange(l.from + l.size - l.head - l.panes, l.panes);

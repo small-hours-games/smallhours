@@ -18,15 +18,18 @@
   /** { name: { corners: [{ p, n, kind, glow, color, light }], faces: [corner, corner, corner, ...] } }. kind: see KINDS in scripts/models/build.mjs. */
   function read(buffer) {
     const bytes = new Uint8Array(buffer), v = new DataView(buffer);
-    if (String.fromCharCode(...bytes.subarray(0, 4)) !== 'SHM1' || v.getUint32(4, true) !== crc32(bytes, 8)) throw new Error('damaged models');
+    if (String.fromCharCode(...bytes.subarray(0, 4)) !== 'SHM2' || v.getUint32(4, true) !== crc32(bytes, 8)) throw new Error('damaged models');
     const size = v.getUint32(8, true), list = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + size))), out = {};
     for (const [name, m] of Object.entries(list)) {
-      const from = 12 + size + m.at, corners = [], faces = [];
+      const from = 12 + size + m.at, corners = [], faces = [], N = m.corners, F = m.faces * 3, now = new Int16Array(3), rest = new Uint8Array(8);
       for (let i = 0; i < m.corners; i++) {
-        const o = from + i * 14, n = [6, 7, 8].map(k => v.getInt8(o + k) / 127), l = Math.hypot(...n) || 1;
-        corners.push({ p: [0, 2, 4].map(k => v.getInt16(o + k, true) / 32767 * m.scale), n: n.map(k => k / l), kind: bytes[o + 9], glow: bytes[o + 9] === 1, color: [10, 11, 12].map(k => bytes[o + k] / 255), light: bytes[o + 13] / 255 });
+        // Every number is a step from the corner before (they wrap around).
+        for (let k = 0; k < 3; k++) now[k] += bytes[from + k * N + i] | bytes[from + (k + 3) * N + i] << 8;
+        for (let k = 0; k < 8; k++) rest[k] += bytes[from + (k + 6) * N + i];
+        const n = [0, 1, 2].map(k => (rest[k] << 24 >> 24) / 127), l = Math.hypot(...n) || 1;
+        corners.push({ p: [0, 1, 2].map(k => now[k] / 32767 * m.scale), n: n.map(k => k / l), kind: rest[3], glow: rest[3] === 1, color: [4, 5, 6].map(k => rest[k] / 255), light: rest[7] / 255 });
       }
-      for (let i = 0; i < m.faces * 3; i++) faces.push(v.getUint16(from + m.corners * 14 + i * 2, true));
+      for (let i = 0, next = 0, o = from + N * 14; i < F; i++) { const f = next - (bytes[o + i] | bytes[o + F + i] << 8) & 65535; faces.push(f); if (f >= next) next = f + 1; }
       out[name] = { corners, faces };
     }
     return out;
