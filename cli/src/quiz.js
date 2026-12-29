@@ -7,6 +7,7 @@ export function parseCsv(text) {
   let row = [];
   let field = '';
   let quoted = false;
+  let sep = ''; // the first unquoted , or ; (in the header) is the separator for the whole file
   const src = text.replace(/^\uFEFF/, '');
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
@@ -15,7 +16,7 @@ export function parseCsv(text) {
       else if (c === '"') quoted = false;
       else field += c;
     } else if (c === '"') quoted = true;
-    else if (c === ',' || c === ';') { row.push(field); field = ''; }
+    else if (sep ? c === sep : c === ',' || c === ';') { sep = c; row.push(field); field = ''; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && src[i + 1] === '\n') i++;
       row.push(field); field = '';
