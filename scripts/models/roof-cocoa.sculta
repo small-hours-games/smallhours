@@ -1,0 +1,9 @@
+# Midnight City. Metres; z is up, the front looks to +x. What is called "glow" shines in the night.
+# A mug of cocoa
+mug = cyl(2.0, 3.6, segs=10) | move(0, 0, 1.8) | smooth(35) | mat("rose", color=(1.0,0.46,0.42))
+stripe = pipe(2.06, 1.8, 0.5, segs=10) | move(0, 0, 1.5) | mat("glow_cream", color=(1.0,0.90,0.66))
+handle = torus(1.05, 0.28, segs=8, rings=4) | rot(90, 0, 0) | move(0, 0, 1.9) | rot(0, 0, 90) | move(0, -2.1, 0) | mat("rose", color=(1.0,0.46,0.42))
+rim = pipe(2.12, 1.75, 0.25, segs=10) | move(0, 0, 3.65) | mat("white", color=(1.0,0.98,0.95))
+cocoa = cyl(1.8, 0.1, segs=10, z0=3.45) | mat("cocoa", color=(0.62,0.34,0.22))
+marsh = box(0.95, 0.95, 0.8, at=[(0.6, 0.5, 3.8), (-0.55, -0.6, 3.75), (0.7, -0.75, 3.7)]) | mat("white", color=(1.0,0.98,0.95))
+steam = union([sweep(circle2d(0.2, segs=3), bezier([(0, y, 4.5), (0, y + 1.2, 5.2), (0, y - 1.2, 5.9), (0, y + 0.3, 6.8)], segs=4), scale_end=0.4) for y in [-0.8, 0.5]]) | mat("glow_steam", color=(0.78,0.74,1.0))

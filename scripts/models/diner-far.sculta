@@ -1,0 +1,4 @@
+# Midnight City. Metres; z is up, the front looks to +x. What is called "glow" shines in the night.
+base = box(7.2, 14.2, 5.1, at=(0, 0, 1.6)) | mat("red", color=(0.90,0.40,0.52))
+windows = box(7.4, 13.0, 1.7, at=(0, 0, 2.35)) | mat("glow_window", color=(1.0,0.82,0.50))
+neon = box(7.9, 14.9, 0.25, at=(0, 0, 4.0)) | mat("glow_rose", color=(1.0,0.36,0.58))

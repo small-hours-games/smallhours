@@ -1,0 +1,9 @@
+# Midnight City. Metres; z is up, the front looks to +x. What is called "glow" shines in the night.
+# A milkshake
+foot = revolve([(0,0), (1.4,0), (1.3,0.3), (0.4,0.6), (0.4,0.95), (0,0.95)], segs=8) | smooth(40) | mat("chrome", color=(0.85,0.88,1.0))
+glass = cone(0.8, 1.65, 3.2, segs=8, z0=0.9) | smooth(40) | mat("pink", color=(1.0,0.62,0.76))
+bands = union([pipe(r, r - 0.4, 0.25, segs=8) | move(0, 0, z) for r, z in [(1.2, 2.0), (1.56, 3.2)]]) | mat("glow_rose", color=(1.0,0.36,0.58))
+rim = pipe(1.78, 1.3, 0.25, segs=8) | move(0, 0, 4.1) | mat("white", color=(1.0,0.98,0.95))
+cream = revolve([(0,4.1), (1.5,4.1), (1.3,4.7), (0.85,5.0), (0.75,5.4), (0,5.9)], segs=8) | smooth(50) | mat("white", color=(1.0,0.98,0.95))
+cherry = icosphere(0.5, subdiv=1, at=(0, 0, 6.1)) | mat("glow_cherry", color=(1.0,0.22,0.30))
+straw = cyl(0.17, 3.6, segs=6) | rot(0, -16, 0) | rot(0, 0, 60) | move(-0.3, -0.9, 5.4) | mat("glow_straw", color=(0.30,0.78,1.0))

@@ -1,0 +1,10 @@
+# Midnight City. Metres; z is up, the front looks to +x. What is called "glow" shines in the night.
+# The owl of the Night Owl Club
+body = ellipsoid(1.55, 1.9, 2.4, segs=10, rings=7) | smooth(80) | move(0, 0, 2.3) | mat("owl", color=(0.55,0.47,0.95))
+belly = ellipsoid(0.8, 1.3, 1.6, segs=8, rings=5) | smooth(80) | move(0.95, 0, 1.8) | mat("belly", color=(0.86,0.80,1.0))
+ears = union([cone(0.55, 0, 1.4, segs=4) | rot(s * -22, 0, 0) | move(0.1, s * 1.15, 4.6) for s in [-1, 1]]) | mat("owl", color=(0.55,0.47,0.95))
+wings = union([ellipsoid(1.0, 0.4, 1.6, segs=7, rings=4) | smooth(80) | rot(s * 12, 0, 0) | move(-0.1, s * 1.9, 2.1) for s in [-1, 1]]) | mat("wing", color=(0.38,0.32,0.80))
+eyes = union([cyl(0.78, 0.4, segs=10, axis=x, at=(1.35, s * 0.8, 3.3)) for s in [-1, 1]]) | mat("glow_eye", color=(1.0,0.84,0.24))
+pupils = union([cyl(0.36, 0.5, segs=8, axis=x, at=(1.42, s * 0.72, 3.3)) for s in [-1, 1]]) | mat("dark", color=(0.10,0.09,0.25))
+beak = cone(0.32, 0, 0.9, segs=4) | rot(0, 140, 0) | move(1.75, 0, 2.7) | mat("glow_beak", color=(1.0,0.58,0.20))
+branch = box(0.7, 6.0, 0.5, at=(0.2, 0, 0.1)) | mat("glow_branch", color=(0.30,0.76,1.0))

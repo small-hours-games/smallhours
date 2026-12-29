@@ -67,6 +67,18 @@ describe('Sunny Coast and its models', () => {
   });
 });
 
+describe('Midnight City and its models', () => {
+  it('has a model, and a simple one for afar, for every place it keeps', () => {
+    for (const [, , name, w, d] of window.SH_RACE_CITY.SHOWS) {
+      expect(models).toHaveProperty([name]); expect(models).toHaveProperty([name + '-far']);
+      expect(span(models[name], 2)[1] - span(models[name], 2)[0], name).toBeLessThan(w + 1);
+      expect(span(models[name], 0)[0], name).toBeGreaterThan(-d / 2 - 1.1);
+    }
+    for (const n of ['noodles', 'cocoa', 'owl', 'arcade', 'diner']) expect(models).toHaveProperty(['roof-' + n]);
+    for (const n of ['tower', 'foodtruck']) expect(models).toHaveProperty([n]);
+  });
+});
+
 describe('a car made with Sculta', () => {
   const made = cars.LIST.map(c => c.id).filter(id => models['car-' + id]);
 
