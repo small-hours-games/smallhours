@@ -328,7 +328,7 @@
   function stand(m, rand, share) {
     m.mesh(model(m.far ? 'stand-far' : 'stand'));
     if (m.far) { for (let r = 0; r < 3; r++) for (let k = 0; k < 9; k++) { const z = -6 + k * 1.5 + (r % 2) * 0.6, x = 1.8 - r * 1.8, y = 2 + r * 1.05; m.quad([x, y, z - 0.45], [x, y, z + 0.45], [x, y + 1.1, z + 0.45], [x, y + 1.1, z - 0.45], HAPPY[(k * 5 + r * 2) % 6], [0.9, 0.4, 0]); } return; }
-    for (let r = 0; r < 5; r++) for (let k = 0; k < 13; k++) if (rand() < share) fan(m, rand, 1.62 - r * 0.95, 1.72 + r * 0.62, -6.6 + k * 1.1 + rand() * 0.3);
+    for (let r = 0; r < 5; r++) for (let k = 0; k < 13; k++) if (rand() < share) { if (r > 1) { const z = -6.6 + k * 1.1, x = 1.62 - r * 0.95, y = 1.72 + r * 0.62; m.quad([x, y, z - 0.22], [x, y, z + 0.22], [x, y + 1.1, z + 0.19], [x, y + 1.1, z - 0.19], HAPPY[(k * 5 + r) % 6], [0.9, 0.4, 0]); m.quad([x, y + 1.12, z - 0.17], [x, y + 1.12, z + 0.17], [x, y + 1.5, z + 0.14], [x, y + 1.5, z - 0.14], [0xffd9b8, 0xe0a878, 0x9a6540][(k + r) % 3], [0.9, 0.4, 0]); } else fan(m, rand, 1.62 - r * 0.95, 1.72 + r * 0.62, -6.6 + k * 1.1 + rand() * 0.3); }
   }
   function flamingo(m, ph) {
     m.moves(0, 26, ph);
@@ -734,10 +734,10 @@
     // --- What the models bring: grandstands, beach bars, a pier with a Ferris wheel, a harbour, a chapel on the cliff
     let wheel = null;
     if (nice) {
-      const share = light ? 0.4 : 0.52, twice = (q, draw, turn, size, shadow) => { put(q, draw, turn, size, 0, FAR); put(q, draw, turn, size, shadow, NEAR); };
+      const share = light ? 0.28 : 0.4, twice = (q, draw, turn, size, shadow) => { put(q, draw, turn, size, 0, FAR); put(q, draw, turn, size, shadow, NEAR); };
       for (const at of STANDS) twice(spot(at, -1, 7), m => stand(m, rand, share), 0, 1, 0);
       for (const at of BARS) twice(spot(at, -1, 9), m => m.mesh(model(m.far ? 'beachbar-far' : 'beachbar')), rand() * 6, 1, 6);
-      [[0.03, 9], [0.075, 13], [0.105, 8], [0.685, 9], [0.74, 11], [0.89, 9], [0.935, 12]].forEach(([at, out]) => { const ph = rand(); twice(sea(at, out), m => flamingo(m, ph), rand() * 6, 1.75, 0); });
+      [[0.03, 9], [0.1, 9], [0.685, 9], [0.74, 11], [0.89, 9], [0.935, 12]].forEach(([at, out]) => { const ph = rand(); twice(sea(at, out), m => flamingo(m, ph), rand() * 6, 1.75, 0); });
       // The pier begins on the beach; its deck stays level.
       const deck = (at, y) => ({ ...spot(at, -1, 0), y });
       const p = deck(PIER, 2.5), out = 33;
@@ -752,9 +752,9 @@
       const c = { ...spot(0.402, -1, 17), y: S[Math.round(0.402 * n)].y - 0.6 };
       twice(c, m => { m.ball(-1, -7.5, 0, 14, 9.5, 13, (i, y) => (y > 0.62 ? C.grass : i % 2 ? C.rock : C.rock2), m.far ? 7 : 9, m.far ? 4 : 6, 0.2); m.lift(0.9); m.mesh(model(m.far ? 'chapel-far' : 'chapel')); }, 0, 1.15, 0);
       // People behind the barrier where the road turns, and at the beaches
-      for (const [from, to, side] of [[0.026, 0.044, -1], [0.082, 0.092, -1], [0.152, 0.164, -1], [0.375, 0.392, -1], [0.41, 0.425, -1], [0.69, 0.712, -1], [0.9, 0.925, -1], [0.965, 0.98, -1]]) each(from, to, light ? 3.6 : 2.8, at => { const q = spot(at, side, 1.1 + rand() * 1.5); if (free(q)) put(q, m => fan(m, rand, 0, 0, 0), side > 0 ? 3.1416 : 0, 1.25, 0, NEAR); });
+      for (const [from, to, side] of [[0.026, 0.044, -1], [0.082, 0.092, -1], [0.152, 0.164, -1], [0.375, 0.392, -1], [0.41, 0.425, -1], [0.69, 0.712, -1], [0.9, 0.925, -1], [0.965, 0.98, -1]]) each(from, to, light ? 4.5 : 3.4, at => { const q = spot(at, side, 1.1 + rand() * 1.5); if (free(q)) put(q, m => fan(m, rand, 0, 0, 0), side > 0 ? 3.1416 : 0, 1.25, 0, NEAR); });
       // Flags over the road, through the village and along the first beach
-      each(0.02, 0.118, 46, at => bunting(at)); each(0.66, 0.75, 62, at => bunting(at)); each(0.87, 0.975, 58, at => bunting(at));
+      each(0.022, 0.118, 72, at => bunting(at)); each(0.66, 0.75, 62, at => bunting(at)); each(0.87, 0.975, 58, at => bunting(at));
     }
     function bunting(at) {
       const i = track.wrap(Math.round(at * n)), s = S[i], half = wall[i] + 1.5, high = 8.6;
@@ -890,7 +890,7 @@
     const sky = buildSky(THREE, scene, FOG_COLOR), ferris = wheel && buildFerris(ctx, wheel);
     const train = buildTrain(ctx, land, RAIL, light), gulls = buildGulls(ctx, land), ufos = buildUfos(ctx), mills = buildSails(ctx, sails);
 
-    const close = light ? 48 : 55;      // metres from a stretch where its small things appear
+    const close = light ? 42 : 54;      // metres from a stretch where its small things appear
     return {
       update(dt, now) {
         time.value += dt;
@@ -1010,6 +1010,9 @@
     for (const m of [wheel, seats]) { m.userData.coast = 'ferris'; scene.add(m); }
     wheel.rotation.order = 'YXZ'; wheel.position.set(place.x, place.y, place.z); wheel.rotation.y = place.h;
     seats.position.copy(wheel.position); seats.rotation.y = place.h; seats.frustumCulled = false;
+    // From afar a gondola is a small box.
+    const near = seats.geometry, plain = createPaint(THREE); plain.box(0, -2.5, 0, 1.9, 2.4, 1.9, C.white); const simple = plain.geometry(true);
+    simple.boundingSphere = near.boundingSphere;
     let turn = 0;
     return {
       update(dt) {
@@ -1018,7 +1021,7 @@
         for (let k = 0; k < N; k++) { const a = turn + k / N * 6.2832; seats.setMatrixAt(k, M.makeTranslation(Math.cos(a) * R, Math.sin(a) * R, 0)); }
         seats.instanceMatrix.needsUpdate = true;
       },
-      eachView(at, far) { const d = wheel.position.distanceTo(at); wheel.visible = d < far; seats.visible = d < Math.min(far, 260); },
+      eachView(at, far) { const d = wheel.position.distanceTo(at); wheel.visible = d < far; seats.visible = d < Math.min(far, 260); seats.geometry = d < 110 ? near : simple; },
     };
   }
 
