@@ -36,17 +36,30 @@ const { wss, broadcastToRoom, hasActiveSockets } = setupWebSocket(server, manage
 manager.hasActiveSockets = (code) => hasActiveSockets(code);
 
 // Start listening (dual-stack IPv4+IPv6 by default; fall back to IPv4 if IPv6 is disabled)
+let started = false;
 const onListening = () => {
+  started = true;
   console.log(`Small Hours server listening on port ${PORT}`);
   console.log(`  Local:   http://localhost:${PORT}`);
   console.log(`  Health:  http://localhost:${PORT}/health`);
 };
-server.once('error', (err) => {
-  if (err && (err.code === 'EAFNOSUPPORT' || err.code === 'EADDRNOTAVAIL')) {
+// ws repeats HTTP server errors on wss, where an unhandled one would throw before
+// the handler below runs.
+wss.on('error', () => {});
+let triedIPv4 = false;
+server.on('error', (err) => {
+  if (server.listening) {
+    // Already serving (e.g. a failed accept): keep the rooms alive.
+    console.error('[server] error:', err);
+    return;
+  }
+  if (!triedIPv4 && (err.code === 'EAFNOSUPPORT' || err.code === 'EADDRNOTAVAIL')) {
+    triedIPv4 = true;
     server.listen(PORT, '0.0.0.0', onListening);
     return;
   }
-  throw err;
+  console.error('[fatal] server error:', err);
+  process.exit(1);
 });
 server.listen(PORT, onListening);
 
@@ -96,9 +109,11 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 
 // Crash resilience: a throw inside an async timer/WebSocket callback (e.g. the
 // phase-timer game-end path) must not terminate the whole server and drop all
-// rooms. Log and keep the process alive.
+// rooms. Log and keep the process alive. Before the server is listening there is
+// nothing to keep alive (e.g. the port is taken), so exit and let it be restarted.
 process.on('uncaughtException', (err) => {
   console.error('[fatal] uncaughtException:', err);
+  if (!started) process.exit(1);
 });
 process.on('unhandledRejection', (reason) => {
   console.error('[fatal] unhandledRejection:', reason);
