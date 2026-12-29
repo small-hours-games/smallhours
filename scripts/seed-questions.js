@@ -52,6 +52,7 @@ async function main() {
   console.log(`Seeding question cache (${CATEGORIES.length} categories, ${AMOUNT} questions each)`);
   if (force) console.log('--force: re-fetching all categories');
 
+  let requested = 0;
   let fetched = 0;
   let skipped = 0;
 
@@ -69,9 +70,10 @@ async function main() {
     }
 
     // Rate limit delay (skip before first request)
-    if (fetched > 0) {
+    if (requested > 0) {
       await sleep(DELAY_MS);
     }
+    requested++;
 
     const result = await fetchQuestions(cat.id, AMOUNT);
     if (result.ok) {
