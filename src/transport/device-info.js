@@ -8,11 +8,12 @@ function cleanRaw(ua) {
 function detectBrowser(ua) {
   if (!ua) return 'Unknown';
   if (/SmallHoursTV/i.test(ua)) return 'Small Hours TV';
+  // Before the WebView check: Samsung Internet can also send Version/ and Chrome/
+  if (/SamsungBrowser\/([\d.]+)/i.test(ua)) return 'Samsung Internet';
   // Android WebView (Android TV app or in-app browser)
   if (/; wv\)/i.test(ua) || (/Android/i.test(ua) && /Version\/[\d.]+/i.test(ua) && /Chrome\//i.test(ua))) {
     return 'Android WebView';
   }
-  if (/SamsungBrowser\/([\d.]+)/i.test(ua)) return 'Samsung Internet';
   if (/EdgA?\/([\d.]+)|EdgiOS\/([\d.]+)/i.test(ua)) return 'Edge';
   if (/OPR\/|Opera/i.test(ua)) return 'Opera';
   if (/CriOS\/([\d.]+)/i.test(ua)) return 'Chrome';
