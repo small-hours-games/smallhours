@@ -1,0 +1,22 @@
+# Snowy Peak. Metres; z is up, the ground is at z = 0, the front looks to +x. "wall" and "body" are repainted by the map.
+# The arch over the start: timber, snow, two crossed skis and a star of ice. The drivers come from +y. Its feet stand
+# 34.4 m apart; the board and the lights are road.js's own and hang in the middle.
+_snow = (0.97,0.98,1.0)
+_wood = (0.55,0.33,0.21)
+_dark = (0.40,0.24,0.17)
+F = 17.2
+foot = union([box(2.6, 2.6, 1.6, at=(s*F, 0, 0.1)) for s in [-1,1]]) | mat("stone", color=(0.62,0.64,0.74))
+drift = union([box(2.8, 2.8, 0.35, at=(s*F, 0, 1.05)) for s in [-1,1]]) | mat("snow", color=_snow)
+legs = union([box(1.2, 1.2, 9.4, at=(s*F, 0, 5.4)) for s in [-1,1]]) | mat("wood", color=_wood)
+bands = union([box(1.36, 1.36, 0.4, at=(s*F, 0, z)) for s in [-1,1] for z in [3.2, 6.4]]) | mat("rose", color=(0.98,0.40,0.46))
+beam = box(34.4, 0.6, 0.6, at=(0, 0, 8.3)) | mat("dark", color=_dark)
+gable = extrude2d([(-19.1,9.3), (0,13.6), (19.1,9.3), (19.1,10.1), (0,14.5), (-19.1,10.1)], -0.6, 0.6, plane="xz") | mat("wood", color=_wood)
+roof = extrude2d([(-19.4,9.95), (0,14.4), (19.4,9.95), (19.4,10.6), (18.3,11.0), (1.2,15.0), (0,15.2), (-1.2,15.0), (-18.3,11.0), (-19.4,10.6)], -0.95, 0.95, plane="xz") | smooth(40) | mat("snow", color=_snow)
+braces = union([box(0.4, 0.4, 4.6) | rot(0, s*42, 0) | move(s*14.4, 0, 9.0) for s in [-1,1]]) | mat("dark", color=_dark)
+rods = box(0.22, 0.3, 3.6, at=[(-7.6,0,10.0), (7.6,0,10.0)]) | mat("dark", color=_dark)
+ices = union([cone(0.24, 0.02, 1.0 + 0.5 * (i % 3), segs=3) | rot(180, 0, 0) | move(-15.4 + i * 4.4, 0.7, 10.0 + 4.3 * (1 - abs(-15.4 + i * 4.4) / 19.1) - 0.6) for i in range(8)]) | mat("glow_ice", color=(0.76,0.93,1.0))
+_ski = union([box(0.75, 0.2, 7.6), extrude2d([(-0.375,3.75), (0.375,3.75), (0.2,4.6), (-0.2,4.6)], -0.1, 0.1, plane="xz")])
+ski1 = _ski | rot(0, 48, 0) | move(0, 0.85, 12.0) | mat("rose", color=(0.98,0.36,0.42))
+ski2 = _ski | rot(0, -48, 0) | move(0, 1.1, 12.0) | mat("blue", color=(0.22,0.70,0.96))
+star = union([box(0.34, 0.3, 3.6) | rot(0, a, 0) for a in [0, 60, 120]] + [box(0.26, 0.28, 1.1) | rot(0, 90, 0) | move(0, 0, 1.15) | rot(0, a, 0) for a in range(0, 360, 60)]) | move(0, 1.5, 12.0) | mat("glow_star", color=(0.94,0.99,1.0))
+bulbs = union([icosphere(0.27, subdiv=0) | move(x, 0.75, 9.1 + 4.3 * (1 - abs(x) / 19.1)) for x in [-16.5, -12.5, -8.5, 8.5, 12.5, 16.5]]) | mat("glow_gold", color=(1.0,0.80,0.25))

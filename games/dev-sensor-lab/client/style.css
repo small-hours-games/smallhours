@@ -140,3 +140,4 @@
 .sl-results { display: flex; flex-wrap: wrap; gap: 16px; }
 .sl-result { background: #13234a; border-radius: 18px; padding: 14px 20px; color: #fff; font-size: 1.1rem; }
 .sl-result small { color: #b6c4e6; }
+.sl-check { font-size: 2.4rem; font-weight: 800; text-align: center; }

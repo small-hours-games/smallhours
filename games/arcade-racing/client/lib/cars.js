@@ -232,6 +232,17 @@
         }
       },
       both(fn) { fn(1); fn(-1); },
+      /** A body made with Sculta (scripts/models/car-*.sculta), with its own normals and soft shadows. */
+      mesh(m, body) {
+        const K = window.SH_RACE_MODELS.KINDS, is = { body, dark: DARK, black: BLACK, chrome: CHROME, tail: TAIL, head: HEAD, glass: GLASS, white: WHITE }, own = new Map();
+        const paintOf = c => is[K[c.kind]] || own.get(c.color.join()) || (own.set(c.color.join(), paint(c.color.reduce((n, v) => n * 256 + Math.round(v * 255), 0))), own.get(c.color.join()));
+        begin('mesh');
+        for (let i = 0; i < m.faces.length; i += 3) {
+          const c = [0, 1, 2].map(k => m.corners[m.faces[i + k]]), p = paintOf(c[0]), from = tris.length;
+          tri(c[0].p, c[1].p, c[2].p, p);
+          if (tris.length > from) { tris[from].own = c.map(q => q.n); tris[from].light = c.map(q => q.light); }
+        }
+      },
       sides(...a) { s.stick('left', ...a); s.stick('right', ...a); },
       /** The logo along both sides, `w` long, painted straight on the body. */
       word(z, y, w, body, more) { s.sides(z, y, w, w * WORD_H, wordOn(body), { nx: 3, ny: 1, ...more }); },
@@ -239,6 +250,21 @@
       wordTop(z, w, body, more) { s.stick('top', 0, z, w, w * WORD_H, wordOn(body), { nx: 2, ny: 1, ...more }); },
     };
     return s;
+  }
+
+  // Two things that both shapes of a car have.
+  function surfboard(s) {
+    // The surfboard, nose up: that is what shows over the roof from behind.
+    const board = smooth([[-1.75, 0.03, 2.02], [-1.6, 0.13, 1.99], [-1.0, 0.27, 1.97], [0, 0.32, 2.03], [0.7, 0.24, 2.14], [1.05, 0.02, 2.24]]);
+    const slices = [-1.75, -1.6, -1.2, -0.6, 0.1, 0.65, 0.92, 1.05].map(z => { const [w, y] = board(z); return [[w * 0.7, y - 0.03], [w, y], [w * 0.7, y + 0.03], [-w * 0.7, y + 0.03], [-w, y], [-w * 0.7, y - 0.03]].map(([x, q]) => [x + 0.12, q, z]); });
+    s.loft(slices, i => (i === 0 ? paint(0x38bdf8) : paint(0x7dd3fc)));
+    s.plate(0.12, [[-1.66, 1.98], [-1.36, 1.97], [-1.6, 2.24], [-1.72, 2.26]], 0.03, paint(0xfb7185));
+    s.stick('top', 0.12, -0.3, 0.09, 2.2, WHITE, { nx: 1, ny: 5 });
+  }
+  function helmet(s) {
+    s.helmet = true;                       // somebody without a face: only there when the driver is not (tv-lib/drivers.js)
+    s.ball(0, 0.95, -0.08, 0.2, 0.21, 0.23, (i, j) => (j === 1 && (i === 0 || i === 7) ? GLASS : j === 0 ? WHITE : paint(0xfacc15)), 8, 5);
+    s.helmet = false;
   }
 
   // --- The six cars ---------------------------------------------------------------------------------------
@@ -328,9 +354,7 @@
       s.bar(0, 0.16, -0.1, 1.42, 0.08, 2.0, DARK, { b: 0.03 });
       // Cockpit, driver and the fin
       s.ball(0, 0.76, 0.05, 0.3, 0.12, 0.55, () => BLACK, 8, 4);
-      s.helmet = true;                       // somebody without a face: only there when the driver is not (tv-lib/drivers.js)
-      s.ball(0, 0.95, -0.08, 0.2, 0.21, 0.23, (i, j) => (j === 1 && (i === 0 || i === 7) ? GLASS : j === 0 ? WHITE : paint(0xfacc15)), 8, 5);
-      s.helmet = false;
+      helmet(s);
       s.pipe([[0.32, 0.8, -0.3], [0.3, 1.0, 0.1], [0, 1.04, 0.42], [-0.3, 1.0, 0.1], [-0.32, 0.8, -0.3]], 0.035, DARK, [0, 1, 0], 4);
       s.plate(0, [[-1.86, 0.62], [-0.35, 0.8], [-0.45, 1.16], [-0.8, 1.26], [-1.7, 1.06]], 0.06, body);
       s.bar(0, 1.05, -0.48, 0.28, 0.26, 0.34, body, { b: 0.07 }); s.stick('front', 0, 1.06, 0.18, 0.14, BLACK, { nx: 1, reach: -0.2 });
@@ -357,18 +381,66 @@
       s.pipe([[0.8, 0.95, -1.9], [0.62, 0.95, -2.04], [-0.62, 0.95, -2.04], [-0.8, 0.95, -1.9]], 0.035, CHROME, [0, 1, 0], 4);
       s.both(k => { s.round(k * 0.62, 0.72, -1.96, 0.13, 2, -0.1, DARK, TAIL, 10, 0.17); s.round(k * 0.5, 0.66, 1.94, 0.18, 2, 0.13, CHROME, HEAD, 9); s.pipe([[k * 0.52, 1.8, -1.2], [k * 0.52, 1.92, -1.18], [k * 0.52, 1.92, 0.42], [k * 0.52, 1.8, 0.44]], 0.03, CHROME, [1, 0, 0], 4); });
       s.bar(0, 0.36, -2.0, 1.72, 0.17, 0.18, CREAM, { b: 0.05 }); s.bar(0, 0.36, 2.0, 1.6, 0.17, 0.2, CREAM, { b: 0.05 });
-      // The surfboard, nose up: that is what shows over the roof from behind.
-      const board = smooth([[-1.75, 0.03, 2.02], [-1.6, 0.13, 1.99], [-1.0, 0.27, 1.97], [0, 0.32, 2.03], [0.7, 0.24, 2.14], [1.05, 0.02, 2.24]]);
-      const slices = [-1.75, -1.6, -1.2, -0.6, 0.1, 0.65, 0.92, 1.05].map(z => { const [w, y] = board(z); return [[w * 0.7, y - 0.03], [w, y], [w * 0.7, y + 0.03], [-w * 0.7, y + 0.03], [-w, y], [-w * 0.7, y - 0.03]].map(([x, q]) => [x + 0.12, q, z]); });
-      s.loft(slices, i => (i === 0 ? paint(0x38bdf8) : paint(0x7dd3fc)));
-      s.plate(0.12, [[-1.66, 1.98], [-1.36, 1.97], [-1.6, 2.24], [-1.72, 2.26]], 0.03, paint(0xfb7185));
-      s.stick('top', 0.12, -0.3, 0.09, 2.2, WHITE, { nx: 1, ny: 5 });
+      surfboard(s);
       s.stick('back', 0, 0.76, 0.88, 0.22, LOGO, { nx: 1 });
       s.stick('back', 0, 0.54, 0.46, 0.145, plate, { nx: 1 });
       s.stick('front', 0, 0.74, 0.34, 0.34, MARK); s.word(-0.05, 0.62, 1.3, body);
       return [[0.45, 0.24, -2.12], [-0.45, 0.24, -2.12]].map(e => { s.round(e[0], e[1], -1.96, 0.065, 2, -0.15, CHROME, BLACK, 7); return e; });
     },
   };
+
+  // What the code lays on a body made with Sculta: the stripes, the logo and the number plate. Gives the exhausts.
+  const DRESS = {
+    comet(s, body, plate) {
+      s.both(k => {
+        s.stick('top', k * 0.13, -0.38, 0.11, 0.62, WHITE, { nx: 1, ny: 3 }); s.stick('top', k * 0.13, 1.35, 0.11, 1.1, WHITE, { nx: 1, ny: 6 });
+      });
+      s.stick('back', 0, 0.64, 0.8, 0.2, LOGO, { nx: 1 });
+      s.stick('back', 0, 0.36, 0.42, 0.135, plate, { nx: 1 });
+      s.word(0.2, 0.5, 1.0, body, { ny: 2 }); s.wordTop(-1.87, 1.5, body);
+      return [[0.47, 0.3, -2.2], [-0.47, 0.3, -2.2]];
+    },
+    pickup(s, body, plate) {
+      s.stick('back', 0, 0.8, 1.24, 0.31, LOGO, { nx: 1 }); s.stick('back', 0, 0.48, 0.52, 0.166, plate, { nx: 1 });
+      s.stick('front', 0, 0.76, 0.94, 0.26, GRILLE, { nx: 2 });
+      s.word(0.2, 0.68, 1.1, body, { ny: 2 }); s.wordTop(0.05, 1.1, body);
+      return [[0.6, 0.3, -2.07], [-0.6, 0.3, -2.07]];
+    },
+    rally(s, body, plate) {
+      s.stick('back', 0, 0.57, 0.5, 0.16, plate, { nx: 1 }); s.stick('back', 0, 0.82, 0.76, 0.19, LOGO, { nx: 4, ny: 2, off: 0.014 });
+      s.stick('top', 0, 1.35, 0.42, 0.42, MARK, { ny: 2 });
+      s.word(-0.05, 0.6, 1.3, body, { ny: 2 }); s.stick('top', 0, -0.62, 1.1, 1.1 * WORD_H, WORD_NAVY, { nx: 2 });
+      return [[0.3, 0.24, -2.06], [-0.3, 0.24, -2.06]];
+    },
+    muscle(s, body, plate) {
+      s.both(k => { for (const [z, l, ny] of [[1.72, 0.6, 3], [-0.5, 0.62, 3], [-1.92, 0.34, 1]]) s.stick('top', k * 0.2, z, 0.2, l, WHITE, { nx: 1, ny }); s.stick('top', k * 0.42, 1.04, 0.1, 0.76, WHITE, { nx: 1, ny: 3 }); });
+      s.stick('front', 0, 0.62, 1.2, 0.24, GRILLE, { nx: 2, off: 0.002 });
+      s.stick('back', 0, 0.73, 0.96, 0.24, LOGO, { nx: 1 }); s.stick('back', 0, 0.42, 0.42, 0.135, plate, { nx: 1 });
+      s.word(0.1, 0.56, 1.3, body, { ny: 2 });
+      return [[0.62, 0.27, -2.14], [-0.62, 0.27, -2.14]];
+    },
+    racer(s, body, plate) {
+      helmet(s);
+      s.both(k => s.stick('top', k * 0.1, 1.0, 0.07, 0.7, WHITE, { nx: 1, ny: 4 }));
+      s.stick('back', 0, 0.3, 0.46, 0.15, plate, { nx: 1 }); s.stick('back', 0, 0.9, 0.9, 0.225, LOGO, { nx: 1 });
+      s.word(-1.1, 0.96, 0.95, body, { nx: 1 }); s.wordTop(-1.84, 1.3, body);
+      return [[0.17, 0.5, -2.1], [-0.17, 0.5, -2.1]];
+    },
+    van(s, body, plate) {
+      surfboard(s);
+      s.stick('back', 0, 0.74, 0.88, 0.22, LOGO, { nx: 1 }); s.stick('back', 0, 0.54, 0.46, 0.145, plate, { nx: 1 });
+      s.stick('front', 0, 0.72, 0.34, 0.34, MARK, { ny: 2 }); s.word(-0.05, 0.62, 1.3, body, { ny: 2 });
+      return [[0.45, 0.235, -2.12], [-0.45, 0.235, -2.12]];
+    },
+  };
+  /** The car close by: made with Sculta. null: there is none, or it did not load. */
+  function fine(id, color) {
+    const spec = find(id), m = DRESS[spec.id] && window.SH_RACE_MODELS?.get('car-' + spec.id);
+    if (!m) return null;
+    const s = createShape(), body = paint(color ?? spec.color);
+    s.mesh(m, body);
+    return { tris: s.tris, exhausts: DRESS[spec.id](s, body, plateOf(at(spec.id))) };
+  }
 
   /** One car as plain numbers, without THREE: { tris, parts, exhausts }. few: the simple one for afar. */
   function draw(id, color, few) {
@@ -394,16 +466,16 @@
       for (const b of boxes) most = Math.max(most, 1 - Math.hypot(...b.map(([lo, hi], k) => Math.max(lo - v[k], 0, v[k] - hi))) / 0.36);
       return most;
     };
-    const out = { position: [], normal: [], paint: [], uv: [], kind: [], index: [] };
+    const out = { position: [], normal: [], paint: [], light: [], uv: [], kind: [], index: [] };
     let count = 0;
     for (const t of tris) for (let i = 0; i < 3; i++) {
       const v = t.v[i], p = t.paint, uv = t.uv ? t.uv[i] : [0, 1], n = [0, 0, 0];
-      for (const o of t.at[i].tris) if (dot(o.u, t.u) > 0.62) { n[0] += o.n[0]; n[1] += o.n[1]; n[2] += o.n[2]; }
-      const u = unit(n);
-      let same = t.at[i].made.find(m => m.p === p && m.uv[0] === uv[0] && m.uv[1] === uv[1] && dot(m.u, u) > 0.999);
+      for (const o of t.at[i].tris) if (!t.own && dot(o.u, t.u) > 0.62) { n[0] += o.n[0]; n[1] += o.n[1]; n[2] += o.n[2]; }
+      const u = t.own ? t.own[i] : unit(n), light = t.light ? t.light[i] : 1;
+      let same = t.at[i].made.find(m => m.p === p && m.light === light && m.uv[0] === uv[0] && m.uv[1] === uv[1] && dot(m.u, u) > 0.999);
       if (!same) {
-        t.at[i].made.push(same = { p, uv, u, index: count++ });
-        out.position.push(...v); out.normal.push(...u); out.uv.push(...uv); out.paint.push(p.c); out.kind.push(p.k, p.lamp === 1 && v.core ? 1.4 : p.lamp, p.lamp || v[2] > -1.3 ? 0 : halo(v));
+        t.at[i].made.push(same = { p, uv, u, light, index: count++ });
+        out.position.push(...v); out.normal.push(...u); out.uv.push(...uv); out.paint.push(p.c); out.light.push(light); out.kind.push(p.k, p.lamp === 1 && v.core ? 1.4 : p.lamp, p.lamp || v[2] > -1.3 ? 0 : halo(v));
       }
       out.index.push(same.index);
     }
@@ -551,17 +623,19 @@
   function model(id, color) {
     const key = `${id}|${color}`;
     if (!made.has(key)) {
-      const { tris, exhausts } = draw(id, color), far = draw(id, color, true).tris, count = (list, k) => list.filter(t => t.last === k).length * 3;
-      made.set(key, { ...both(corners(inOrder(tris)), corners(inOrder(far))), exhausts, heads: [count(tris, 2), count(far, 2)], panes: count(tris, 1) });
+      const { tris, exhausts } = draw(id, color), best = fine(id, color), lists = [...(best ? [best.tris] : []), tris, draw(id, color, true).tris], count = (list, k) => list.filter(t => t.last === k).length * 3;
+      let from = 0;
+      const levels = lists.map(list => { const l = { from, size: list.length * 3, panes: count(list, 1), head: count(list, 2) }; from += l.size; return l; });
+      made.set(key, { ...lists.map(list => corners(inOrder(list))).reduce(both), exhausts: best?.exhausts || exhausts, levels, near: levels[levels.length - 1].from });
     }
     return made.get(key);
   }
   /** Windows after the rest, so that one sees through them what is in the car; the empty helmet last, so that it can be left out. */
   const inOrder = tris => [0, 1, 2].flatMap(k => tris.filter(t => t.last === k));
-  /** The car and its simple twin in one list: `near` says how many of the corners in index belong to the first. */
+  /** Two shapes in one list. A car has up to three `levels`: made with Sculta, drawn in code, and simple for afar. */
   function both(a, b) {
-    const n = a.position.length / 3, out = { near: a.index.length };
-    for (const k of ['position', 'normal', 'paint', 'uv', 'kind']) out[k] = a[k].concat(b[k]);
+    const n = a.position.length / 3, out = {};
+    for (const k of ['position', 'normal', 'paint', 'light', 'uv', 'kind']) out[k] = a[k].concat(b[k]);
     out.index = a.index.concat(b.index.map(i => i + n));
     return out;
   }
@@ -569,11 +643,11 @@
   /** A car: { body, exhausts, update(dt, car) }. The body stands on y = 0, without wheels. */
   function build(THREE, id, color, car) {
     const a = model(find(id).id, color), exhausts = a.exhausts, g = new THREE.BufferGeometry(), c = new THREE.Color(), tint = [];
-    for (const hex of a.paint) { c.set(hex); tint.push(c.r, c.g, c.b); }
+    a.paint.forEach((hex, i) => { c.set(hex); const l = a.light[i]; tint.push(c.r * l, c.g * l, c.b * l); });
     g.setIndex(a.index);
     for (const [name, list, n] of [['position', a.position, 3], ['normal', a.normal, 3], ['tint', tint, 3], ['kind', a.kind, 3], ['uv', a.uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
     g.computeBoundingSphere();
-    g.setDrawRange(0, a.near);
+    g.setDrawRange(a.levels[0].from, a.levels[0].size);
     if (!pictures) {
       const made = pictures = SH.stage3d.canvasTexture(THREE, 512, 512, paintPictures);
       pictures.premultiplyAlpha = true; pictures.anisotropy = 2;
@@ -592,7 +666,6 @@
     const glass = new THREE.BufferGeometry(), clear = shader(THREE, CAR_VERT, CAR_FRAG);
     for (const k in g.attributes) glass.setAttribute(k, g.attributes[k]);
     glass.setIndex(g.index); glass.boundingSphere = g.boundingSphere;
-    glass.setDrawRange(a.near - a.heads[0] - a.panes, a.panes);
     clear.uniforms = m.uniforms;
     // Mixed with what is behind, but among the solid things: it must hide the smoke behind the car.
     clear.blending = THREE.CustomBlending; clear.blendSrcAlpha = THREE.ZeroFactor; clear.blendDstAlpha = THREE.OneFactor;
@@ -600,7 +673,7 @@
     windows.visible = false;
     body.add(windows);
     const look = {
-      body, windows, panes: a.panes, exhausts, near: a.near, all: a.index.length, heads: a.heads, open, driver: false, drive: null, view: null,
+      body, windows, exhausts, levels: a.levels, open, driver: false, drive: null, view: null,
       update(dt, now) {
         look.drive?.(dt, now);
         brake.value += (Math.min(1, now.reverse ? 0 : now.brake * 1.3) - brake.value) * Math.min(1, dt * 18);
@@ -620,18 +693,22 @@
     return look;
   }
 
-  const NO_HEADS = [0, 0];
-  const FAR = 35;       // metres from the camera to where the simple car will do
+  const FAR = 31;       // metres from the camera to where the simple car will do
+  const FINE = [12, 8]; // and up to here the nearest car is the one made with Sculta, only that one: at the start all six stand together; the second for the small pictures of 3 or 4 players
 
   /** Just before one player's picture is drawn: cars far from that camera get the simple shape. */
   function eachView(v, bodies) {
-    const eye = v.camera.position;
+    const eye = v.camera.position, best = FINE[v.area && v.area[2] * v.area[3] < 0.3 ? 1 : 0], away = b => Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z);
+    let first = null, least = best;
+    for (const b of bodies) { const d = away(b); if (b.look && d <= least) { least = d; first = b; } }
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i], look = b.look;
       if (!look) continue;
-      const dx = b.x - eye.x, dy = b.y - eye.y, dz = b.z - eye.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz), geometry = look.body.geometry, head = look.driver ? look.heads : NO_HEADS;
-      const open = look.view ? look.view(far) : 0, apart = open > 0 && far <= FAR && look.panes > 0;
-      if (far > FAR) geometry.setDrawRange(look.near, look.all - look.near - head[1]); else geometry.setDrawRange(0, look.near - head[0] - (apart ? look.panes : 0));
+      const far = away(b), levels = look.levels, last = levels.length - 1;
+      const l = levels[far > FAR ? last : b === first ? 0 : Math.max(0, last - 1)], head = look.driver ? l.head : 0;
+      const open = look.view ? look.view(far) : 0, apart = open > 0 && far <= FAR && l.panes > 0;
+      look.body.geometry.setDrawRange(l.from, l.size - head - (apart ? l.panes : 0));
+      if (apart) look.windows.geometry.setDrawRange(l.from + l.size - l.head - l.panes, l.panes);
       look.open.value = apart ? open : 0;
       look.windows.visible = apart;
       look.windows.renderOrder = 6 - far * 1e-3;         // after the sky (5 and a bit), the farthest first: all of it can be behind a window
@@ -659,7 +736,8 @@
     const rim = new THREE.InstancedBufferAttribute(new Float32Array(count * 4).fill(0.7), 4), spokes = new THREE.InstancedBufferAttribute(new Float32Array(count).fill(5), 1);
     rim.setUsage(THREE.DynamicDrawUsage); rim.owner = [];
     g.setAttribute('rim', rim); g.setAttribute('spokes', spokes);
-    rack = new THREE.InstancedMesh(g, shader(THREE, WHEEL_VERT, WHEEL_FRAG), count);
+    const m = shader(THREE, WHEEL_VERT, WHEEL_FRAG);
+    rack = new THREE.InstancedMesh(g, m, count);
     return rack;
   }
 

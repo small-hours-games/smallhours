@@ -1,0 +1,6 @@
+# Snowy Peak. Metres; z is up, the ground is at z = 0, the front looks to +x. "wall" and "body" are repainted by the map.
+_a = (0.93,0.96,1.0)
+dome = revolve([(3.4,-1.0), (3.4,0.2), (3.2,1.3), (2.6,2.3), (1.6,3.0), (0,3.35)], segs=12) | flat() | mat("snow", color=_a)
+belts = union([cyl(r, 0.1, segs=12, z0=z) for (r, z) in [(3.4,0.85), (2.95,1.8)]]) | flat() | mat("line", color=(0.62,0.76,0.95))
+porch = extrude2d([(-1.6,-0.8), (1.6,-0.8), (1.6,1.0), (1.05,1.95), (0,2.3), (-1.05,1.95), (-1.6,1.0)], 2.2, 4.7, plane="yz") | mat("snow", color=_a)
+door = extrude2d([(-1.05,0), (1.05,0), (1.05,0.9), (0.65,1.5), (0,1.72), (-0.65,1.5), (-1.05,0.9)], 4.6, 4.8, plane="yz") | mat("glow_door", color=(1.0,0.74,0.36))

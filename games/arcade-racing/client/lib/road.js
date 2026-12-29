@@ -19,6 +19,7 @@
 //   arrows  false              no arrow boards at sharp bends
 //   flags   false              no waving flags at the start
 //   gantry  false              no start gantry
+//   arch    'arch'             a model from models.js that carries the start's board, in place of the lattice
 //   wet     0..1               a wet street that mirrors streaks of light, in glow: [colours] (default: the brand's four)
 //   snow    0..1               packed snow with tyre tracks instead of tarmac
 //   sheen   colour, shine 0..1 the light that glances off the road far ahead
@@ -450,6 +451,7 @@
         tint.push(Math.round((shine || 0) * 255)); extra.push(layer, e?.[0] || 0, e?.[1] || 0, e?.[2] || 0);
         return pos.length / 3 - 1;
       },
+      face(a, c, d) { index.push(a, c, d); },
       join(a, c, d, e) { index.push(a, c, d, a, d, e); },
       /** Corners in the order: bottom left, bottom right, top right, top left, as the reader sees it. art: a sign, or [u0, v0, u1, v1, layer]. */
       quad(a, c, d, e, art, t, x, flip) {
@@ -751,13 +753,20 @@
         [[-1, -1, 1, -1, 1], [1, -1, 1, 1, 0.75], [1, 1, -1, 1, 0.7], [-1, 1, -1, -1, 0.85]].forEach(([x1, y1, x2, y2, s]) => b.quad(o(a, x1, y1), o(a, x2, y2), o(e, x2, y2), o(e, x1, y1), art, [s * lit, s * lit, s * lit]));
       };
       const X = [right[0], 0, right[1]], Z = [fwd[0], 0, fwd[1]], Y = [0, 1, 0], high = 7.1;
-      for (const s of [-1, 1]) {
+      const arch = look.arch && window.SH_RACE_MODELS?.get(look.arch);
+      if (arch) {
+        const [x0, y0, x1, y1] = [ART.plain[0] + 32, ART.plain[1] + 32, W, H], from = arch.corners.map(v => {
+          const p = corner(c, right, -v.p[0], v.p[1], fwd, v.p[2]), k = v.glow ? 1.45 : (0.86 + 0.2 * v.n[1] - 0.16 * v.n[2] + 0.08 * v.n[0]) * v.light * lit;
+          return b.point(p, x0 / x1, y0 / y1, SIGN, v.color.map(q => q * k));
+        });
+        for (let i = 0; i < arch.faces.length; i += 3) b.face(from[arch.faces[i]], from[arch.faces[i + 1]], from[arch.faces[i + 2]]);
+      } else for (const s of [-1, 1]) {
         const foot = corner(c, right, s * span / 2, -0.5);
         truss(foot, corner(foot, right, 0, high + 1.4), X, Z, 1.15);
         box(b, corner(foot, right, 0, 0.3), right, 1.9, 0.75, fwd, 1.9, FAN[s > 0 ? 2 : 0], lit);
         box(b, corner(foot, right, 0, high + 1.35), right, 1.5, 0.3, fwd, 1.5, 0xfacc15, lit);
       }
-      truss(corner(c, right, -span / 2, high), corner(c, right, span / 2, high), Y, Z, 1.2);
+      if (!arch) truss(corner(c, right, -span / 2, high), corner(c, right, span / 2, high), Y, Z, 1.2);
       const w = Math.min(24, span * 0.74), hh = w / 8;
       box(b, corner(c, right, 0, high - hh / 2 + 0.15), right, w + 0.4, hh + 0.4, fwd, 1.5, WHITE, lit);
       const board = z => { const spot = { c: corner(c, right, 0, high + 0.35, fwd, z), right: z < 0 ? right : [-right[0], -right[1]] }; panel(b, spot, w, -hh / 2, hh / 2, 'gantry', sign); };

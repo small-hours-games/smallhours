@@ -207,7 +207,7 @@
     if (!stage || stage.dataset.key !== key) {
       content.innerHTML = `<div class="sl-live" data-key="${escapeHtml(key)}">${running.map((id, i) => {
         const test = C.TESTS.find(t => t.id === msg.tests[id].id), colour = COLOURS[msg.players.indexOf(id) % COLOURS.length];
-        const body = test.id === 'point' ? '' : test.id === 'draw' ? '<canvas class="sl-sheet" width="600" height="600"></canvas>' : '<div class="sl-count"></div><div class="sl-level"><i></i></div>';
+        const body = test.id === 'point' ? '' : test.id === 'phone' ? '<div class="sl-check"></div><div class="sl-count"></div>' : test.id === 'draw' ? '<canvas class="sl-sheet" width="600" height="600"></canvas>' : '<div class="sl-count"></div><div class="sl-level"><i></i></div>';
         return `<div class="sl-live-one sl-live-${test.id}" data-i="${i}" style="--c:${colour}"><div class="sl-live-head">${test.icon} ${who(id, names)}</div>${body}</div>`;
       }).join('')}<div class="sl-aim" ${running.some(id => msg.tests[id].id === 'point') ? '' : 'hidden'}>${running.map((id, i) => `<div class="sl-ring" data-ring="${i}" style="--c:${COLOURS[msg.players.indexOf(id) % COLOURS.length]}"></div><div class="sl-dot" data-dot="${i}" style="--c:${COLOURS[msg.players.indexOf(id) % COLOURS.length]}"></div>`).join('')}</div></div>`;
       stage = content.querySelector('.sl-live');
@@ -219,6 +219,11 @@
       dot.hidden = !target || t.step < 0 || t.step === C.TARGETS.length - 1;      // the last target is hit without the dot
       if (target) { ring.style.left = target[0] * 100 + '%'; ring.style.top = target[1] * 100 + '%'; dot.style.left = t.x * 100 + '%'; dot.style.top = t.y * 100 + '%'; }
       if (t.id === 'draw') drawInk(one.querySelector('canvas'), msg.ink?.[id] || []);
+      if (t.id === 'phone') {
+        const step = C.CHECK[t.step];
+        one.querySelector('.sl-check').textContent = step ? step.title + '. ' + step.how : 'Press Start on the phone';
+        one.querySelector('.sl-count').textContent = step ? t.left ?? '' : '';
+      }
       if (t.id === 'shake') one.querySelector('.sl-count').textContent = t.count ?? 0;
       if (t.id === 'mic') { one.querySelector('.sl-count').textContent = t.loud ? 'Shout!' : 'Quiet …'; one.querySelector('i').style.width = (t.level || 0) * 100 + '%'; }
     });

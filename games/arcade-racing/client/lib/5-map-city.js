@@ -259,6 +259,21 @@
         }
         for (let i = 0; i < N; i++) m.quad(outer[i], outer[i + 1], inner[i + 1], inner[i], color, shade);
       },
+      /** A model from models.js standing at x, y, z with its front (+x) to yaw. paint: another colour for `body`. Its back is left out: the road is in front. */
+      mesh(model, x, y, z, yaw, size, paint) {
+        const s = Math.sin(yaw), k = Math.cos(yaw), q = size || 1, body = window.SH_RACE_MODELS.KINDS.indexOf('body');
+        for (let j = 0; j < model.faces.length; j++) {
+          if (j % 3 === 0 && [0, 1, 2].every(e => model.corners[model.faces[j + e]].n[0] < -0.4)) { j += 2; continue; }
+          const v = model.corners[model.faces[j]], [a, b, c] = v.p, n = v.n;
+          pos.push(x + (s * a - k * c) * q, y + b * q, z + (k * a + s * c) * q); tex.push(DOT[0], DOT[1]);
+          // Night: lit from the street in front and a little from above; the shade turns violet
+          const l = v.glow ? 1.12 : (0.6 + 0.22 * Math.max(0, n[0]) + 0.16 * n[1] + 0.05 * n[2]) * (0.4 + 0.6 * v.light), g = v.kind === body && paint ? [paint >> 16, paint >> 8 & 255, paint & 255] : v.color.map(e => e * 255);
+          tint.push(Math.min(255, g[0] * l + (v.glow ? 0 : 10)), Math.min(255, g[1] * l), Math.min(255, g[2] * l + (v.glow ? 0 : 26)), 255);
+        }
+      },
+      raw: { pos, tint, tex },
+      /** Puts what another sheet holds behind this one's. */
+      join(o) { for (const k of ['pos', 'tint', 'tex']) for (const v of o.raw[k]) m.raw[k].push(v); return m; },
       count: () => pos.length / 9,
       build(THREE, material, scene) {
         if (!pos.length) return null;
@@ -286,11 +301,20 @@
   /** Big boards on the way: [metres, side, height of the middle, width, picture]. */
   const BOARDS = [[745, 1, 15, 26, 'city'], [860, 1, 15.5, 20, 'cards'], [1095, 1, 11, 24, 'logo'], [1530, -1, 12, 22, 'city'], [1690, -1, 13, 13, 'moon'], [1900, 1, 13, 26, 'logo'], [2000, 1, 11, 18, 'cards']];
 
+  /** What the models bring, each with a place of its own among the houses: [metres, side, name, width, depth, metres behind the wall]. */
+  const SHOWS = [
+    [2053, -1, 'stand', 16, 7, 0.4], [2070, -1, 'stand', 16, 7, 0.4], [180, -1, 'cinema', 19, 13, 5.4], [345, 1, 'diner', 15.5, 8, 4.6],
+    [500, -1, 'stand', 16, 7, 0.4], [1090, -1, 'diner', 15.5, 8, 4.6], [1480, 1, 'cinema', 19, 13, 5.4], [1850, -1, 'diner', 15.5, 8, 4.6], [1930, -1, 'cinema', 19, 13, 5.4],
+  ];
+  /** The middle of such a place, and which way it looks. */
+  const showAt = (track, [m, side, , , d, gap]) => { const p = track.samples[track.wrap(Math.round(m / track.gap))], off = side * (p.half + track.kerb + track.grass + gap + d / 2); return { x: p.x + p.tz * off, z: p.z - p.tx * off, yaw: p.h - side * Math.PI / 2, p }; };
+  const model = name => window.SH_RACE_MODELS?.get(name);
+
   /** How far behind the wall a board's middle is: both its posts stand behind the wall. */
   const behind = w => Math.max(5, w * 0.35 * Math.cos(0.42) + 1.2);
 
   /** Houses in two rows along the lap, never on a road, on the metro, in the canal or in each other. */
-  function plan(track, metro) {
+  function plan(track, metro, shows = []) {
     const S = track.samples, wall = S[0].half + track.kerb + track.grass, near = [];
     let seed = 11;
     const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -309,6 +333,7 @@
     }
     // Room for each board, and for seeing it from the road
     for (const [m, side, , w] of BOARDS) for (const back of [0, 13, 26]) { const p = S[track.wrap(Math.round((m - back) / track.gap))], off = side * (wall + behind(w) + 1); near.push({ x: p.x + p.tz * off, z: p.z - p.tx * off, R: back ? 3 : w * 0.4 }); }
+    for (const o of shows) { const q = showAt(track, o), s = Math.sin(q.yaw), k = Math.cos(q.yaw); for (const j of [-0.4, 0, 0.4]) near.push({ x: q.x + k * j * o[3], z: q.z - s * j * o[3], R: o[4] / 2 + 2.5 }); }
     const houses = [];
     for (const row of [0, 1]) for (const side of [1, -1]) for (let s = 6; s < track.length - 8;) {
       const p = S[track.wrap(Math.round(s / track.gap))], w = row ? 20 + rand() * 12 : 15 + rand() * 11, d = 13 + rand() * 6 + row * 5;
@@ -330,9 +355,9 @@
     const at = (p, off, y) => [p.x + p.tz * off, y ?? p.y, p.z - p.tx * off], mark = m => S[track.wrap(Math.round(m / track.gap))];
     const rand = SH.stage3d.seeded(5), pick = list => list[Math.floor(rand() * list.length)];
     const metro = window.SH_RACE_TRACK.createTrack({ points: METRO, width: 5 });
-    const glows = Array.from({ length: PIECES / 2 }, sheet), pieces = Array.from({ length: PIECES }, (_, i) => ({ paint: sheet(), front: sheet(), light: glows[i >> 1] }));
+    const glows = Array.from({ length: PIECES / 2 }, sheet), pieces = Array.from({ length: PIECES }, (_, i) => ({ paint: sheet(), front: sheet(), far: sheet(), near: sheet(), light: glows[i >> 1] }));     // near and far: one of the two is drawn
     const piece = i => pieces[Math.floor(track.wrap(i) / N * PIECES)];
-    const roofed = p => p.y < ROOFED, shown = [];
+    const roofed = p => p.y < ROOFED, shown = [], nice = !!model('cinema'), levels = [];
     /** Light on the road: a picture lying down. */
     const pool = (m, p, off, wide, long, color, shade) => { const f = long / 2, l = wide / 2, q = (o, d) => { const b = at(p, off + o); return [b[0] + p.tx * d, b[1] + 0.07 + p.slope * d + p.bank * Math.max(-8, Math.min(8, off + o)), b[2] + p.tz * d]; }; m.glow(q(l, -f), q(-l, -f), q(-l, f), q(l, f), color, shade); };
 
@@ -341,17 +366,26 @@
     underpass();
     ground();
     landmarks();
+    if (nice) shows();
     for (const q of pieces) {
-      for (const mesh of [q.front.build(THREE, M.front, scene), q.paint.build(THREE, M.paint, scene)]) if (mesh) shown.push(mesh);
+      const front = q.front.build(THREE, M.front, scene), a = q.far.count() * 3, b = q.paint.count() * 3, c = q.near.count() * 3;
+      // In this order one unbroken part is either far + always, or always + near
+      const mesh = q.far.join(q.paint).join(q.near).build(THREE, M.paint, scene), k = pieces.indexOf(q);
+      if (front) shown.push(front);
+      if (mesh) { shown.push(mesh); levels.push({ mesh, near: [a, b + c], far: [0, a + b], on: Array.from({ length: 9 }, (_, j) => S[track.wrap(Math.round((k + j / 8) * N / PIECES))]), reach: many ? 28 : 40 }); }
     }
     for (const g of glows) { const mesh = g.build(THREE, M.light, scene); if (mesh) { mesh.renderOrder = 2; shown.push(mesh); } }
     const sky = heaven(), train = metroTrain();
 
     function houses() {
       const names = ['noodles', 'open', 'arcade', 'round', 'diner', 'cocoa', 'owl', 'sleep', 'awake', 'quiz'];
+      const ROOFS = { noodles: 'roof-noodles', cocoa: 'roof-cocoa', owl: 'roof-owl', arcade: 'roof-arcade', diner: 'roof-diner' };
       let sign = 0;
-      for (const o of plan(track, metro.samples)) {
-        const { front, paint, light } = piece(o.i), wallColor = WALLS[Math.floor(o.k * 97) % WALLS.length], lit = LIT[Math.floor(o.k * 41) % LIT.length], trim = FAN[o.n % 4];
+      for (const o of plan(track, metro.samples, nice ? SHOWS : [])) {
+        // A shop whose name can be built has it on its roof, low enough to be seen from the car
+        const name = !o.row && o.n % 3 !== 2 ? names[sign++ % names.length] : null, roof = nice && ROOFS[name] && !(o.n % 5 === 2) ? model(ROOFS[name]) : null;
+        if (roof) o.h = Math.min(o.h, 9.5 + o.k * 2);
+        const { front, paint, light, near, far } = piece(o.i), wallColor = WALLS[Math.floor(o.k * 97) % WALLS.length], lit = LIT[Math.floor(o.k * 41) % LIT.length], trim = FAN[o.n % 4];
         const s = Math.sin(o.yaw), k = Math.cos(o.yaw), p = (i, j, l) => [o.x + k * i + s * l, j, o.z - s * i + k * l];
         const block = (w, d, y, h) => {
           const u = Math.round(w / 3), v = Math.max(1, Math.round(h / 3.3)), t = Math.round(d / 3), ou = Math.floor(rand() * 16) / 16, ov = Math.floor(rand() * 16) / 16;
@@ -369,17 +403,35 @@
         if (o.k > 0.3) paint.quad(p(-o.w / 2, y - 0.5, e), p(o.w / 2, y - 0.5, e), p(o.w / 2, y, e), p(-o.w / 2, y, e), trim, 1);
         const top = p(0, 0, 0);
         if (o.row && o.h > 52) { paint.box(top[0], o.h, top[2], 0.7, 9, 0.7, 0x8d86d6, o.yaw); paint.box(top[0], o.h + 9, top[2], 1.3, 1.3, 1.3, 0xff5a72, o.yaw); }
+        else if (roof) { const q = p(0, 0, o.d / 2 - 3.6); near.mesh(roof, q[0], y, q[2], o.yaw, 1.35); simple(far, name, q[0], y, q[2], o.yaw); }
         else if (o.k > 0.72 && step === 1) { const q = p(o.w * 0.25, 0, -o.d * 0.2); paint.box(q[0], y, q[2], 3, 3.6, 3, 0x7a5c9e, o.yaw); paint.blob(q[0], y + 3.6, q[2], 2.3, 1.4, 0x9a78bd); }
         if (o.row) continue;
         // The ground floor: shops
         const w = o.w / 2, tiles = Math.max(1, Math.round(o.w / 7)), from = Math.floor(rand() * 4), z = o.d / 2 + 0.14, U = UV.shops, du = (U[2] - U[0]) / 8, r = [U[0] + from * du, U[1], U[0] + (from + Math.min(4, tiles * 1)) * du, U[3]];
         paint.quad(p(-w, 0, z), p(w, 0, z), p(w, 4.7, z), p(-w, 4.7, z), 0xffffff, 1, r);
         light.glow(p(-w, 0.05, z + 3.6), p(w, 0.05, z + 3.6), p(w, 0.05, z - 1), p(-w, 0.05, z - 1), lit, 0.42, 24);
+        // Striped awnings over the windows, one per shop
+        if (nice) for (let k = 0, n = tiles * 4, c = FAN[(o.n * 3) % 4]; k < n; k++) {
+          const a = -w + 0.3 + k / n * (2 * w - 0.6), b = -w + 0.3 + (k + 1) / n * (2 * w - 0.6);
+          near.quad(p(a, 3.35, z + 1.7), p(b, 3.35, z + 1.7), p(b, 4.75, z), p(a, 4.75, z), k % 2 ? 0xf4ecff : c, [0.95, 0.75]);
+          near.quad(p(a, 3.0, z + 1.7), p(b, 3.0, z + 1.7), p(b, 3.35, z + 1.7), p(a, 3.35, z + 1.7), k % 2 ? 0xf4ecff : c, 1.05);
+        }
+        if (nice) far.quad(p(-w + 0.3, 3.1, z + 1.7), p(w - 0.3, 3.1, z + 1.7), p(w - 0.3, 4.75, z), p(-w + 0.3, 4.75, z), FAN[(o.n * 3) % 4], [0.9, 0.75]);
         // Signs: over the shops, or standing out from the wall
-        if (o.n % 3 !== 2) { const name = names[sign++ % names.length], q = p(0, 0, z + 0.25), long = Math.min(o.w * 0.8, 13); paint.board(q[0], 7.1, q[2], long, long / 4, o.yaw, UV[name]); }
+        if (name) { const q = p(0, 0, z + 0.25), long = Math.min(o.w * 0.8, 13); paint.board(q[0], 7.1, q[2], long, long / 4, o.yaw, UV[name]); }
         if (o.n % 3 === 1 && o.h > 15) for (const turn of [Math.PI / 2, -Math.PI / 2]) { const q = p(-w + 0.4, 0, z + 1.7); paint.board(q[0] + Math.sin(o.yaw + turn) * 0.12, 13, q[2] + Math.cos(o.yaw + turn) * 0.12, 2.6, 10.4, o.yaw + turn, o.n % 2 ? UV.tall : UV.tall2); }
         if (o.n % 5 === 2 && o.h < 26 && !(o.z > 260 && o.x > -100)) { const q = p(0, 0, z - 1); paint.moon(q[0], y + 4.2, q[2], 3.4, o.yaw, 0xfacc15); light.halo(q[0], y + 4.2, q[2], 11, 11, o.yaw, 0xfacc15, 0.4, 40); paint.box(q[0], y, q[2], 0.4, 1.6, 0.4, 0x8d86d6, o.yaw); }
       }
+    }
+
+    /** What a roof carries, from afar: its colours and its outline. */
+    function simple(m, name, x, y, z, yaw) {
+      const b = (up, w, h, c, k = 1) => m.box(x, y + up * 1.35, z, w * 1.35, h * 1.35, w * 1.35, c, yaw, k);
+      if (name === 'noodles') { b(0, 2.6, 1, 0xe0485a); b(1, 4.6, 1.7, 0xff5a5a); }
+      if (name === 'cocoa') b(0, 3.6, 3.8, 0xff8a7a);
+      if (name === 'owl') { b(0, 3.2, 4.6, 0x8c78f2); for (const l of [-0.8, 0.8]) m.board(x + (Math.sin(yaw) * 1.7 + Math.cos(yaw) * l) * 1.35, y + 4.5, z + (Math.cos(yaw) * 1.7 - Math.sin(yaw) * l) * 1.35, 1.9, 1.9, yaw, null, 0xffd63d, 1.1); }
+      if (name === 'arcade') { b(0, 4.4, 1.1, 0x8a70f8); b(1, 0.5, 2.6, 0xd8deff); b(3.6, 1.7, 1.8, 0xff4d5c, 1.2); }
+      if (name === 'diner') { b(0, 2.6, 4, 0xff9cc0); b(4, 2.2, 1.2, 0xfff8f0, 1.1); b(5.4, 0.8, 0.8, 0xff3a4d, 1.2); }
     }
 
     function street() {
@@ -398,20 +450,22 @@
       // Trees with fairy lights and parked cars, between the barrier and the houses
       const paints = [0xf97393, 0x6ec7ff, 0xffd45c, 0xb79cff, 0x7ee2b8, 0xf1f5ff];
       for (let i = 12, n = 0; i < N - 8; i += 7, n++) for (const side of [1, -1]) {
-        const p = S[i], { paint } = piece(i), k = rand(), tight = p.bend * side > 1 / 45 || Math.abs(p.bend) > 1 / 90;
+        const p = S[i], { paint, near, far } = piece(i), k = rand(), tight = p.bend * side > 1 / 45 || Math.abs(p.bend) > 1 / 90;
         if (Math.abs(p.y) > 0.25 || tight || (p.z < -88 && p.z > -128 && p.x < -100) || k > 0.62 || (p.s > 330 && p.s < 480) || BOARDS.some(([m, s]) => s === side && p.s > m - 42 && p.s < m + 12)) continue;
+        if (nice && SHOWS.some(([m, s, , w]) => s === side && Math.abs((p.s - m + track.length * 1.5) % track.length - track.length / 2) < w / 2 + 4)) continue;
         const [x, , z] = at(p, side * (wall + 2.6));
         if (!clear(x, z, 3.2)) continue;
+        if (nice && n % 9 === 4) { const t = model('foodtruck'), yaw = p.h - side * Math.PI / 2; const c = pick(paints); near.mesh(t, x, 0, z, yaw, 1, c); far.box(x, 0.4, z, 5, 2.6, 2.2, c, yaw, 0.75); piece(i).light.glow(...[[-3, -1.5], [3, -1.5], [3, 3], [-3, 3]].map(([l, f]) => [x + Math.cos(yaw) * l + Math.sin(yaw) * f, 0.06, z - Math.sin(yaw) * l + Math.cos(yaw) * f]), 0xffd48a, 0.5, 24); continue; }
         if (k < 0.3) {
           paint.box(x, 0, z, 0.45, 2.6, 0.45, 0x8a5a78, p.h);
-          paint.blob(x, 3.6, z, 2.2, 2, 0x3f9c86); paint.blob(x + 0.2, 5.1, z, 1.6, 1.9, 0x52b893);
-          for (let q = 0; q < 9; q++) { const t = q * 2.4 + i, r = 2.25 - q * 0.16; paint.board(x + Math.cos(t) * r, 3 + q * 0.4, z + Math.sin(t) * r, 0.3, 0.3, p.h + Math.PI, null, [0xffe9a8, 0xffb3c1, 0x9be4ff][q % 3], 1.2); }
+          near.blob(x, 3.6, z, 2.2, 2, 0x3f9c86); near.blob(x + 0.2, 5.1, z, 1.6, 1.9, 0x52b893); far.blob(x, 3.7, z, 2.15, 3.2, 0x48aa8c);
+          for (let q = 0; q < 9; q++) { const t = q * 2.4 + i, r = 2.25 - q * 0.16; near.board(x + Math.cos(t) * r, 3 + q * 0.4, z + Math.sin(t) * r, 0.3, 0.3, p.h + Math.PI, null, [0xffe9a8, 0xffb3c1, 0x9be4ff][q % 3], 1.2); }
         } else {
           const c = pick(paints), yaw = p.h + (k > 0.46 ? Math.PI : 0), s = Math.sin(yaw), q = Math.cos(yaw), put = (f, l) => [x + s * f + q * l, z + q * f - s * l];
           paint.box(x, 0.3, z, 1.85, 0.72, 4.3, c, yaw, 0.85);
-          const [cx, cz] = put(-0.2, 0); paint.box(cx, 1.02, cz, 1.6, 0.58, 2.2, 0x35346e, yaw); paint.box(cx, 1.58, cz, 1.5, 0.08, 2, c, yaw, 0.95);
-          paint.box(x, 0.02, z, 1.95, 0.42, 3.4, 0x191636, yaw);
-          for (const l of [-0.62, 0.62]) { const a = put(2.17, l), b = put(-2.17, l); paint.board(a[0], 0.72, a[1], 0.42, 0.24, yaw, null, 0xfff3c4); paint.board(b[0], 0.72, b[1], 0.42, 0.22, yaw + Math.PI, null, 0xff4766); }
+          const [cx, cz] = put(-0.2, 0); far.box(cx, 1.02, cz, 1.55, 0.64, 2.1, 0x4a4888, yaw); near.box(cx, 1.02, cz, 1.6, 0.58, 2.2, 0x35346e, yaw); near.box(cx, 1.58, cz, 1.5, 0.08, 2, c, yaw, 0.95);
+          near.box(x, 0.02, z, 1.95, 0.42, 3.4, 0x191636, yaw);
+          for (const l of [-0.62, 0.62]) { const a = put(2.17, l), b = put(-2.17, l); near.board(a[0], 0.72, a[1], 0.42, 0.24, yaw, null, 0xfff3c4); near.board(b[0], 0.72, b[1], 0.42, 0.22, yaw + Math.PI, null, 0xff4766); }
         }
       }
       // Strings of light across the lane behind the canal, and across the first streets
@@ -551,6 +605,40 @@
         if (i % 12 === 0 && near.d > wall + 1.6 && !(p.z < -96 && p.z > -118 && p.x < -70)) { paint.box(p.x, LOW, p.z, 1.5, METRO_Y - 1.1 - LOW, 1.5, 0x6e61b8, p.h); paint.box(p.x, METRO_Y - 1.9, p.z, 4, 0.8, 1.7, 0x7a6dc6, p.h); }
       }
     }
+    /** Grandstands, cinemas, diners and the tower. They belong to their piece of the lap, near and far shape, so they cost no draw calls. */
+    function shows() {
+      for (const o of SHOWS) {
+        const [, , name] = o, { x, z, yaw } = showAt(track, o), s = Math.sin(yaw), k = Math.cos(yaw), on = (f, y, l) => [x + s * f + k * l, y, z + k * f - s * l], { near, far, light } = piece(Math.round(o[0] / track.gap));
+        for (const m of [near, far]) {
+          const sign = (f, y, w, h, art) => { const q = on(f, y, 0); m.board(q[0], y, q[2], w, h, yaw, UV[art]); };
+          m.mesh(model(m === far ? name + '-far' : name), x, 0, z, yaw);
+          if (name === 'cinema') {
+            for (const l of [1, -1]) { const q = on(-1, 9.4, l * 9.12); m.board(q[0], 9.4, q[2], 7.4, 3.7, yaw + l * Math.PI / 2, UV.cards); }
+            sign(7.28, 5.35, 7, 1.55, o[0] === 180 ? 'awake' : o[0] === 1480 ? 'quiz' : 'round');
+          }
+          if (name === 'diner') sign(2.45, 6.5, 11, 2.75, 'diner');
+          if (name === 'stand') crowd(m, on, m === far);
+        }
+        const w = o[3] / 2 + 1, f = o[4] / 2, c = name === 'stand' ? 0xa78bfa : name === 'diner' ? 0xff8fa8 : 0xffd48a;
+        light.glow(on(f + 5, 0.06, -w), on(f + 5, 0.06, w), on(f - 1, 0.06, w), on(f - 1, 0.06, -w), c, 0.55, 24);
+        if (name === 'cinema') { const q = on(6, 24, 0); light.halo(q[0], 24, q[2], 14, 14, yaw, 0xfacc15, 0.4, 40); }
+      }
+      // The tower stands behind the big logo and is seen from the whole boulevard
+      const end = piece(Math.round(400 / track.gap));
+      end.paint.mesh(model('tower'), 26, LOW, 418, Math.PI, 1);
+      end.light.halo(26, 78, 406, 46, 46, Math.PI, 0xa78bfa, 0.45, 60);
+    }
+    function crowd(m, on, far) {
+      const glad = [0xfb7185, 0x38bdf8, 0xfacc15, 0xa78bfa, 0x6ee7b7, 0xf4ecff], skin = [0xffd9b8, 0xd9a07a, 0x8f5f45];
+      for (let r = 0; r < 5; r++) for (let k = 0; k < 13; k++) {
+        if ((k * 7 + r * 5) % (far ? 3 : 4) === 0) continue;
+        const l = -6.6 + k * 1.1, f = 1.62 - r * 0.95, y = 1.72 + r * 0.62, h = 1.05 + ((k * 3 + r) % 4) * 0.09, c = glad[(k * 5 + r * 2) % 6];
+        m.quad(on(f, y, l - 0.24), on(f, y, l + 0.24), on(f, y + h, l + 0.19), on(f, y + h, l - 0.19), c, [0.6, 0.9]);
+        if (far) continue;
+        m.quad(on(f, y + h, l - 0.17), on(f, y + h, l + 0.17), on(f, y + h + 0.38, l + 0.14), on(f, y + h + 0.38, l - 0.14), skin[(k + r) % 3], 0.9);
+        if ((k + r) % 3 === 0) m.quad(on(f + 0.05, y + h + 0.45, l + 0.2), on(f + 0.05, y + h + 0.45, l + 0.75), on(f + 0.05, y + h + 0.85, l + 0.75), on(f + 0.05, y + h + 0.85, l + 0.2), glad[(k + r * 3) % 4], 1.15);
+      }
+    }
     function nearest(x, z) { let i = 0, d = Infinity; for (let k = 0; k < N; k += 3) { const l = Math.hypot(S[k].x - x, S[k].z - z); if (l < d) { d = l; i = k; } } return { i, d }; }
 
     // Everything far away moves with the camera: sky, stars, the moon, the far skyline and the searchlights
@@ -630,6 +718,7 @@
         const c = v.camera.position;
         sky.follow(c);
         for (const mesh of shown) { const b = mesh.geometry.boundingSphere, d = Math.hypot(b.center.x - c.x, b.center.z - c.z) - b.radius; mesh.visible = d < reach; }
+        for (const o of levels) o.mesh.geometry.setDrawRange(...(o.on.some(p => Math.hypot(p.x - c.x, p.z - c.z) < o.reach) ? o.near : o.far));
       },
     };
   }
@@ -639,8 +728,8 @@
     fx: { spray: 'water', smoke: 0xc9c2f2, dust: 0x8f86c9 },
     road: {
       road: [0x3f4275, 0x383b6b], line: 0xe9e6ff, centre: 'dash', centreLine: 0xfacc15, kerb: [0xf8fafc, 0xfb5f7c], ground: [0x6156a6, 0x695eb0], verge: 0x564c98, groundWidth: 0,
-      wall: [0xb9b0f5, 0xfb7185], barrier: 'concrete', wet: 0.8, sheen: 0xa78bfa, shine: 0.5, signs: 1.3,
+      wall: [0xb9b0f5, 0xfb7185], barrier: 'concrete', wet: 0.8, arch: 'arch', sheen: 0xa78bfa, shine: 0.5, signs: 1.3,
     },
   };
-  window.SH_RACE_CITY = { plan, METRO, METRO_Y, ROOFED, LIGHT, BOARDS, behind, sheet };
+  window.SH_RACE_CITY = { plan, METRO, METRO_Y, ROOFED, LIGHT, BOARDS, SHOWS, showAt, behind, sheet };
 })();

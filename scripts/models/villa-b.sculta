@@ -1,0 +1,18 @@
+# Sunny Coast. Metres; z is up, the ground is at z = 0, the front looks to +x. "wall" and "roof" are repainted by the map.
+# Three narrow floors, a roof terrace with a pergola, a striped awning over the shop.
+house = box(5.8, 6.4, 10.6, at=(0, 0, 3.3)) | mat("wall", color=(1.0,0.72,0.62))
+base = box(6.1, 6.7, 2.4, at=(0, 0, -1.0)) | mat("stone", color=(0.88,0.80,0.70))
+parapet = union([box(0.35, 6.9, 1.1, at=(s * 2.95, 0, 8.9)) for s in [-1, 1]] + [box(6.2, 0.35, 1.1, at=(0, s * 3.27, 8.9)) for s in [-1, 1]]) | mat("trim", color=(1.0,1.0,0.98))
+bands = union([box(6.1, 6.7, 0.2, at=(0, 0, z)) for z in [3.0, 5.7]]) | mat("trim", color=(1.0,1.0,0.98))
+posts = box(0.18, 0.18, 2.2, at=[(2.3, -2.6, 10.3), (2.3, 2.6, 10.3), (-2.3, -2.6, 10.3), (-2.3, 2.6, 10.3)]) | mat("wood", color=(0.72,0.46,0.27))
+beams = box(5.6, 0.2, 0.2, at=[(0, -2.8 + i * 1.12, 11.45) for i in range(6)]) | mat("wood", color=(0.72,0.46,0.27))
+vine = icosphere(1.0, subdiv=0, at=[(-1.6, -2.2, 11.6), (-1.9, -0.6, 11.7), (-1.5, 1.1, 11.6)]) | flat() | mat("rose", color=(0.93,0.30,0.62))
+_wins = [(y, z) for y in [-1.8, 0, 1.8] for z in [4.35, 7.0]]
+frames = union([box(0.16, 1.2, 1.75, at=(2.9, p[0], p[1])) for p in _wins] + [box(1.25, 0.16, 1.75, at=(x, s * 3.2, z)) for s in [-1, 1] for x in [-1.2, 1.2] for z in [4.35, 7.0]]) | mat("frame", color=(1.0,1.0,0.98))
+panes = union([box(0.24, 0.9, 1.45, at=(2.9, p[0], p[1])) for p in _wins] + [box(0.95, 0.24, 1.45, at=(x, s * 3.2, z)) for s in [-1, 1] for x in [-1.2, 1.2] for z in [4.35, 7.0]]) | mat("pane", color=(0.30,0.68,0.88))
+shop = box(0.2, 4.8, 2.0, at=(2.9, 0, 1.2)) | mat("shopwindow", color=(0.18,0.34,0.52))
+def _strip(i) = extrude2d([(2.9, 3.0), (4.9, 2.35), (4.9, 2.1), (2.9, 2.8)], -2.8 + i * 0.8, -2.0 + i * 0.8, plane="xz")
+awnred = union([_strip(i) for i in [0, 2, 4, 6]]) | mat("roof", color=(0.94,0.30,0.30))
+awnwhite = union([_strip(i) for i in [1, 3, 5]]) | mat("trim", color=(1.0,1.0,0.98))
+sills = union([box(0.4, 1.3, 0.3, at=(3.05, p[0], p[1] - 0.95)) for p in _wins]) | mat("green", color=(0.32,0.68,0.26))
+crates = box(0.9, 1.0, 0.7, at=[(3.7, -1.7, 0.35), (3.7, 1.7, 0.35)]) | mat("orange", color=(1.0,0.62,0.18))
