@@ -269,26 +269,27 @@
 
   // --- The six cars ---------------------------------------------------------------------------------------
   const DRAW = {
-    /** Low and wide, a big wing, one light from side to side, two exhausts in the middle. */
+    /** Low and wide, a big wing, two round lights in a black panel, slats over the engine. Seen from behind it must look like car-comet.sculta: a rival changes from one to the other in the middle of the race. */
     comet(s, body, plate) {
       const wheel = WHEELS.comet.radius;
       s.hull({ wheel, body, r: 0.17, extra: [-0.45, 0.4], keys: [[-2.04, 0.84, 0.8, 0.8, 0.34], [-1.92, 0.91, 0.87, 0.86, 0.26], [-1.3, 0.95, 0.93, 0.84, 0.17], [-0.6, 0.9, 0.8, 0.78, 0.17], [0.55, 0.89, 0.72, 0.74, 0.17], [1.22, 0.93, 0.86, 0.64, 0.17], [1.75, 0.89, 0.66, 0.54, 0.18], [1.98, 0.76, 0.48, 0.46, 0.2], [2.05, 0.64, 0.4, 0.4, 0.24]] });
       s.bar(0, 0.37, -0.02, 1.2, 0.42, 3.1, BLACK, { b: 0 });
-      s.cabin([[-1.62, 0.62, 0.52, 0.78, 0.86], [-0.78, 0.71, 0.55, 0.74, 1.13], [-0.62, 0.72, 0.56, 0.74, 1.16], [-0.12, 0.73, 0.55, 0.72, 1.15], [0.86, 0.66, 0.56, 0.62, 0.7]], ['pppg', 'pppp', 'gppp', 'gpgg'], body, 0.13);
+      s.cabin([[-1.62, 0.62, 0.52, 0.78, 0.86], [-0.78, 0.71, 0.55, 0.74, 1.13], [-0.62, 0.72, 0.56, 0.74, 1.16], [-0.12, 0.73, 0.55, 0.72, 1.15], [0.86, 0.66, 0.56, 0.62, 0.7]], ['pppp', 'pppp', 'gppp', 'gpgg'], body, 0.13);
+      for (let i = 0; i < 4; i++) s.stick('top', 0, -0.95 - i * 0.15, 0.78, 0.055, BLACK, { nx: 1 });
       s.both(k => { s.bar(k * 0.93, 0.34, -0.3, 0.1, 0.2, 1.0, DARK, { b: 0.03 }); s.stick(k > 0 ? 'left' : 'right', -0.62, 0.6, 0.34, 0.2, BLACK, { nx: 2, ny: 2 }); });
       // The wing
       s.both(k => { s.plate(k * 0.5, [[-1.98, 0.8], [-1.6, 0.8], [-1.72, 1.2], [-2.02, 1.2]], 0.05, DARK); s.plate(k * 0.93, [[-2.16, 1.1], [-1.62, 1.12], [-1.62, 1.3], [-2.16, 1.4]], 0.05, body); });
       s.bar(0, 1.24, -1.88, 1.84, 0.1, 0.46, body, { b: 0.035, end: 0, tilt: 0.2 });
-      s.bar(0, 0.55, -2.02, 1.5, 0.36, 0.08, DARK, { b: 0.03 });
-      s.bar(0, 0.75, -2.05, 1.62, 0.1, 0.1, TAIL, { b: 0.03 });
-      s.bar(0, 0.27, -1.98, 1.24, 0.2, 0.24, DARK, { b: 0.03 });
-      s.both(k => { s.round(k * 0.15, 0.29, -2.0, 0.105, 2, -0.16, CHROME, BLACK, 8); s.plate(k * 0.62, [[-2.12, 0.18], [-1.86, 0.14], [-1.86, 0.32], [-2.08, 0.32]], 0.03, BLACK); });
-      s.stick('back', 0, 0.55, 1.18, 0.295, LOGO, { nx: 1 });
-      s.stick('back', -0.43, 0.27, 0.3, 0.097, plate, { nx: 1 });
+      s.bar(0, 0.625, -2.02, 1.68, 0.33, 0.08, BLACK, { b: 0.02 });
+      s.bar(0, 0.768, -2.06, 0.86, 0.035, 0.05, TAIL, { b: 0 });
+      s.bar(0, 0.31, -1.98, 1.48, 0.28, 0.24, DARK, { b: 0.03 });
+      s.both(k => { s.round(k * 0.62, 0.63, -2.05, 0.134, 2, -0.08, CHROME, TAIL, 9); s.round(k * 0.47, 0.3, -2.05, 0.125, 2, -0.18, CHROME, BLACK, 7); });
+      s.stick('back', 0, 0.64, 0.8, 0.2, LOGO, { nx: 1 });
+      s.stick('back', 0, 0.36, 0.42, 0.135, plate, { nx: 1 });
       s.both(k => { s.bar(k * 0.62, 0.56, 1.8, 0.3, 0.13, 0.3, HEAD, { b: 0.03, tilt: -0.3 }); s.stick('top', k * 0.13, -0.38, 0.1, 0.5, WHITE, { nx: 1 }); s.stick('top', k * 0.13, 1.3, 0.1, 1.1, WHITE, { nx: 1, ny: 4 }); });
       s.stick('front', 0, 0.36, 0.9, 0.12, BLACK, { nx: 3 });
       s.word(0.24, 0.59, 1.05, body, { ny: 2 }); s.wordTop(-1.88, 1.5, body);
-      return [[0.15, 0.29, -2.16], [-0.15, 0.29, -2.16]];
+      return [[0.47, 0.3, -2.2], [-0.47, 0.3, -2.2]];
     },
     /** Tall and square with soft corners, an open bed, a roll bar with four lamps, a tailgate with the logo. */
     pickup(s, body, plate) {
@@ -363,7 +364,7 @@
       s.both(k => { s.plate(k * 0.8, [[-2.08, 0.62], [-1.62, 0.62], [-1.58, 1.16], [-1.7, 1.24], [-2.08, 1.26]], 0.05, paint(0xfacc15)); s.plate(k * 0.84, [[1.7, 0.12], [2.08, 0.12], [2.05, 0.28], [1.68, 0.38]], 0.05, paint(0xfacc15)); });
       s.bar(0, 0.2, 1.92, 1.66, 0.05, 0.32, body, { b: 0.02, end: 0, tilt: -0.1 });
       for (const z of [FRONT, REAR]) s.both(k => { s.pipe([[k * 0.16, 0.46, z + 0.1], [k * 0.7, 0.4, z]], 0.03, DARK, [0, 0, 1], 4); s.pipe([[k * 0.16, 0.28, z - 0.14], [k * 0.7, 0.33, z]], 0.03, DARK, [0, 0, 1], 4); });
-      s.bar(0, 0.3, -1.95, 0.92, 0.2, 0.22, DARK, { b: 0.04 });
+      s.bar(0, 0.3, -1.95, 0.92, 0.2, 0.22, DARK, { b: 0.02 });
       s.bar(0, 0.71, -1.98, 0.34, 0.12, 0.12, TAIL, { b: 0.03 }); s.both(k => { s.bar(k * 0.8, 0.92, -2.1, 0.07, 0.5, 0.05, TAIL, { b: 0 }); s.round(k * 0.24, 0.46, 1.3, 0.07, 2, 0.12, DARK, HEAD, 7); s.stick('top', k * 0.12, 1.05, 0.09, 0.8, WHITE, { nx: 1, ny: 2 }); });
       s.stick('back', 0, 0.3, 0.46, 0.15, plate, { nx: 1 }); s.stick('back', 0, 0.93, 0.94, 0.235, LOGO, { nx: 1 });
       s.word(-1.02, 0.92, 1.0, body, { nx: 1 }); s.wordTop(-1.84, 1.4, body);
@@ -390,6 +391,7 @@
   };
 
   // What the code lays on a body made with Sculta: the stripes, the logo and the number plate. Gives the exhausts.
+  // A plate needs something flat behind all four corners: the slanted underside of a bumper is left out (tri), and then there is no plate.
   const DRESS = {
     comet(s, body, plate) {
       s.both(k => {
@@ -401,7 +403,7 @@
       return [[0.47, 0.3, -2.2], [-0.47, 0.3, -2.2]];
     },
     pickup(s, body, plate) {
-      s.stick('back', 0, 0.8, 1.24, 0.31, LOGO, { nx: 1 }); s.stick('back', 0, 0.48, 0.52, 0.166, plate, { nx: 1 });
+      s.stick('back', 0, 0.8, 1.24, 0.31, LOGO, { nx: 1 }); s.stick('back', 0, 0.48, 0.47, 0.15, plate, { nx: 1 });
       s.stick('front', 0, 0.76, 0.94, 0.26, GRILLE, { nx: 2 });
       s.word(0.2, 0.68, 1.1, body, { ny: 2 }); s.wordTop(0.05, 1.1, body);
       return [[0.6, 0.3, -2.07], [-0.6, 0.3, -2.07]];
@@ -415,7 +417,7 @@
     muscle(s, body, plate) {
       s.both(k => { for (const [z, l, ny] of [[1.72, 0.6, 3], [-0.5, 0.62, 3], [-1.92, 0.34, 1]]) s.stick('top', k * 0.2, z, 0.2, l, WHITE, { nx: 1, ny }); s.stick('top', k * 0.42, 1.04, 0.1, 0.76, WHITE, { nx: 1, ny: 3 }); });
       s.stick('front', 0, 0.62, 1.2, 0.24, GRILLE, { nx: 2, off: 0.002 });
-      s.stick('back', 0, 0.73, 0.96, 0.24, LOGO, { nx: 1 }); s.stick('back', 0, 0.42, 0.42, 0.135, plate, { nx: 1 });
+      s.stick('back', 0, 0.73, 0.96, 0.24, LOGO, { nx: 1 }); s.stick('back', 0, 0.55, 0.44, 0.14, plate, { nx: 1 });
       s.word(0.1, 0.56, 1.3, body, { ny: 2 });
       return [[0.62, 0.27, -2.14], [-0.62, 0.27, -2.14]];
     },
@@ -694,13 +696,18 @@
   }
 
   const FAR = 31;       // metres from the camera to where the simple car will do
-  const FINE = [12, 8]; // and up to here the nearest car is the one made with Sculta, only that one: at the start all six stand together; the second for the small pictures of 3 or 4 players
+  const FINE = [12, 8]; // a picture without a player: up to here the nearest car is the one made with Sculta; the second for the small pictures of 3 or 4 players
 
-  /** Just before one player's picture is drawn: cars far from that camera get the simple shape. */
+  /**
+   * Just before one player's picture is drawn: cars far from that camera get the simple shape. One car is the one made
+   * with Sculta, since at the start all six stand together: always the player's own, or it would change every time
+   * somebody drives past the camera.
+   */
   function eachView(v, bodies) {
     const eye = v.camera.position, best = FINE[v.area && v.area[2] * v.area[3] < 0.3 ? 1 : 0], away = b => Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z);
-    let first = null, least = best;
-    for (const b of bodies) { const d = away(b); if (b.look && d <= least) { least = d; first = b; } }
+    const own = v.car && bodies[v.car.index];
+    let first = own?.look && away(own) <= FAR ? own : null, least = best;
+    if (!first) for (const b of bodies) { const d = away(b); if (b.look && d <= least) { least = d; first = b; } }
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i], look = b.look;
       if (!look) continue;

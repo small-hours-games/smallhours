@@ -115,6 +115,32 @@ describe('a car made with Sculta', () => {
     M.use(null);
   });
 
+  it('stays on the car of the player whose picture it is, whoever drives past the camera', () => {
+    M.use(models);
+    const bodies = made.map((id, i) => { const l = { levels: cars.model(id, 0x112233).levels, driver: false, open: { value: 0 }, windows: { visible: false }, body: { geometry: { setDrawRange(...a) { this.at = a; } } } }; return { x: 0, y: 0, z: 3 + i, look: l }; });
+    for (const area of [undefined, [0, 0, 0.5, 0.5]]) for (const z of [6, 8.5, 13]) {
+      bodies[4].z = z;
+      cars.eachView({ car: { index: 4 }, area, camera: { position: { x: 0, y: 0, z: 0 } } }, bodies);
+      expect(bodies.map(b => b.look.body.geometry.at[0] === 0)).toEqual([false, false, false, false, true, false]);
+    }
+    M.use(null);
+  });
+
+  it('has the same back as the simple one: a number plate, and tail lights in the same places', () => {
+    M.use(models);
+    cars.LIST.forEach(({ id }, n) => {
+      const m = cars.model(id, 0x112233), [left, top] = [8 + (n % 3) * 166, 256 + Math.floor(n / 3) * 60];
+      const seen = m.levels.slice(0, 2).map(l => {
+        const all = m.index.slice(l.from, l.from + l.size), uv = i => [m.uv[i * 2] * 512, (1 - m.uv[i * 2 + 1]) * 512];
+        const lamps = all.filter(i => Math.round(m.kind[i * 3 + 1]) === 1).map(i => m.position.slice(i * 3, i * 3 + 3));
+        return { plate: all.filter(i => { const [u, v] = uv(i); return u >= left - 1 && u <= left + 157 && v >= top - 1 && v <= top + 51; }).length, wide: Math.max(...lamps.map(p => p[0])), high: Math.max(...lamps.map(p => p[1])), low: Math.min(...lamps.map(p => p[1])) };
+      });
+      for (const s of seen) expect(s.plate, `${id} plate`).toBe(6);
+      for (const k of ['wide', 'high', 'low']) expect(Math.abs(seen[0][k] - seen[1][k]), `${id} ${k}`).toBeLessThan(0.07);
+    });
+    M.use(null);
+  });
+
   it('is drawn close by, the old one further away, and the old one when there is no file', () => {
     M.use(models);
     for (const id of made) {
