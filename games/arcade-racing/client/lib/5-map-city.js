@@ -639,7 +639,7 @@
     fx: { spray: 'water', smoke: 0xc9c2f2, dust: 0x8f86c9 },
     road: {
       road: [0x3f4275, 0x383b6b], line: 0xe9e6ff, centre: 'dash', centreLine: 0xfacc15, kerb: [0xf8fafc, 0xfb5f7c], ground: [0x6156a6, 0x695eb0], verge: 0x564c98, groundWidth: 0,
-      wall: [0xb9b0f5, 0xfb7185], barrier: 'concrete', wet: 0.8, sheen: 0xa78bfa, shine: 0.5, signs: 1.3,
+      wall: [0xb9b0f5, 0xfb7185], barrier: 'concrete', wet: 0.8, arch: 'arch', sheen: 0xa78bfa, shine: 0.5, signs: 1.3,
     },
   };
   window.SH_RACE_CITY = { plan, METRO, METRO_Y, ROOFED, LIGHT, BOARDS, behind, sheet };

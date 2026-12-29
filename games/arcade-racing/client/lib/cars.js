@@ -478,11 +478,11 @@
       #include <colorspace_fragment>
     }`;
   const WHEEL_VERT = `
-    attribute vec4 rim; attribute float spokes;
+    attribute vec4 rim; attribute float spokes; uniform float uFine[CARS];
     varying vec3 vP; varying vec3 vN; varying vec4 vRim; varying float vSpokes; varying float vFlat;
     #include <fog_pars_vertex>
     void main() {
-      mat4 m = modelMatrix * instanceMatrix;
+      mat4 m = modelMatrix * instanceMatrix * (1.0 - uFine[gl_InstanceID / 4]);      // drawn in detail instead: nothing here
       vP = position; vRim = rim; vSpokes = spokes; vFlat = abs(normal.x);
       vN = mat3(m) * normal;
       vec4 mvPosition = viewMatrix * m * vec4(position, 1.0);
@@ -613,6 +613,7 @@
           rims.owner[at] = mine; dressed = true; spokes.needsUpdate = true;
         }
         for (let k = at; k < at + 4; k++) rims.setW(k, blur);
+        wheel.fine?.wear(at / 4, find(id).id, rim, blur);
         rims.needsUpdate = true;
       },
     };
@@ -626,6 +627,7 @@
   /** Just before one player's picture is drawn: cars far from that camera get the simple shape. */
   function eachView(v, bodies) {
     const eye = v.camera.position;
+    rack?.fine?.eachView(v, bodies);
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i], look = b.look;
       if (!look) continue;
@@ -659,7 +661,11 @@
     const rim = new THREE.InstancedBufferAttribute(new Float32Array(count * 4).fill(0.7), 4), spokes = new THREE.InstancedBufferAttribute(new Float32Array(count).fill(5), 1);
     rim.setUsage(THREE.DynamicDrawUsage); rim.owner = [];
     g.setAttribute('rim', rim); g.setAttribute('spokes', spokes);
-    rack = new THREE.InstancedMesh(g, shader(THREE, WHEEL_VERT, WHEEL_FRAG), count);
+    const m = shader(THREE, WHEEL_VERT, WHEEL_FRAG), fine = { value: new Array(Math.ceil(count / 4)).fill(0) };
+    m.defines = { CARS: fine.value.length }; m.uniforms.uFine = fine;
+    rack = new THREE.InstancedMesh(g, m, count);
+    // Near a camera the wheels have real rims (tv-lib/wheels.js), if their models have loaded.
+    rack.fine = window.SH_RACE_WHEELS?.create(THREE, rack, { WHEELS, LIGHT, shader, fine: fine.value }) || null;
     return rack;
   }
 

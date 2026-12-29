@@ -100,6 +100,15 @@
           if (j) idx.push(p, q, u); if (j < rows - 1) idx.push(p, u, v);
         }
       },
+      /** A model from models.js, in this map's light. */
+      mesh(model) {
+        const from = pos.length / 3;
+        for (const v of model.corners) {
+          c.setRGB(...v.color, THREE.SRGBColorSpace);
+          put(move(v.p), light(turned(v.n), c, v.glow).map(k => k * (v.glow ? 1 : v.light)), 0.008, 0.008);
+        }
+        for (const i of model.faces) idx.push(from + i);
+      },
       get empty() { return !pos.length; },
       /** screen: colours as the screen shows them, for the land's own shader; else linear ones, for three's materials. */
       geometry(screen) {
@@ -232,6 +241,8 @@
   }
 
   function church(b) {
+    const model = window.SH_RACE_MODELS?.get(b.far ? 'church-far' : 'church');
+    if (model) { b.mesh(model); return; }
     house(b, () => 0.3, { w: 10, d: 17, h: 7.5, color: 0xf2e3d0 });
     b.box(0, 0, 10, 5.4, 17, 5.4, 0xf2e3d0);
     b.box(0, 12, 10, 5.7, 0.5, 5.7, 0x7a4a32, SNOW);

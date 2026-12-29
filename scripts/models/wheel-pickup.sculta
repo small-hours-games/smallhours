@@ -1,0 +1,10 @@
+# Hauler, the pickup: six chunky spokes, deep in a big tyre, with bolts
+R = 0.42
+W = 0.32
+r = 0.27
+tyre = _tyre(R, W, r)
+lip = _lip(r, W, 0.12, 0.03)
+back = _back(r, W, 0.13)
+_arm = extrude2d([(0.02,-0.052), (0.25,-0.036), (0.25,0.036), (0.02,0.052)], W/2-0.105, W/2-0.055)
+spokes = union([_arm | rot(0, 0, i*60) for i in range(6)]) | mat("metal", color=(1,1,1))
+hub = _hub(0.085, W/2-0.06, 0.05)

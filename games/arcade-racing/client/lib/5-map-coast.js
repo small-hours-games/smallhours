@@ -121,6 +121,14 @@
           if (j < rings - 1) face(a, d, e);
         }
       },
+      /** A model from models.js, with the same sun on it as on everything else here. */
+      mesh(model) {
+        for (const i of model.faces) {
+          const v = model.corners[i], n = col.length;
+          corner(v.p, v.n, v.color);
+          for (let j = 0; j < 3; j++) col[n + j] = v.glow ? 255 * v.color[j] : col[n + j] * v.light;
+        }
+      },
       raw: { pos, col, move },
       size: () => pos.length / 3,
       /** One mesh of this and what `more` others collected, in that order. plain: for three's own materials, which want linear colours. */
@@ -293,6 +301,8 @@
   }
 
   function lighthouse(m) {
+    const model = window.SH_RACE_MODELS?.get(m.far ? 'lighthouse-far' : 'lighthouse');
+    if (model) { m.mesh(model); return; }
     m.tube(0, -4, 0, 5.4, 4.8, 5, 10, C.stone, true);
     for (let k = 0; k < 6; k++) m.tube(0, 1 + k * 3, 0, mix(3, 1.9, k / 6), mix(3, 1.9, (k + 1) / 6), 3, 12, k % 2 ? C.white : C.red);
     m.tube(0, 19, 0, 2.7, 2.7, 0.35, 12, C.white, true);
@@ -663,7 +673,7 @@
       m.ball(0, -1, 0, 17, 3, 12, C.sand, 10, 4, 0.16); m.ball(1, 0.4, 0, 11, 4.4, 8, C.grass, 8, 4, 0.2); m.ball(6, 1, 3, 4.5, 7, 4, C.rock, 6, 4, 0.3);
       for (const [x, z] of [[-4, 0], [-7, 2], [1, -3]]) { m.lift(3, x, z); palm(m, rand, palmShape(rand, 9 + x * 0.3), true); }
     }, rand() * 6));
-    put({ ...sea(0.3, -9), y: land.beach(Math.round(0.3 * n), 11) - 0.4 }, lighthouse, -1.57, 1.25);
+    both({ ...sea(0.3, -9), y: land.beach(Math.round(0.3 * n), 11) - 0.4 }, lighthouse, -1.57, 1.25);
 
     // Pillars of rock in the sea below the cliff road, green on top
     [[0.185, 20, 11], [0.215, 32, 17], [0.25, 22, 13], [0.272, 40, 21], [0.335, 24, 16], [0.365, 36, 20], [0.4, 26, 13], [0.455, 24, 11]].forEach(([at, out, h]) => put(sea(at, out), m => {

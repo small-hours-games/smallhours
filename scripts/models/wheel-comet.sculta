@@ -1,0 +1,10 @@
+# Comet, the sports car: five split spokes
+R = 0.36
+W = 0.32
+r = 0.275
+tyre = _tyre(R, W, r)
+lip = _lip(r, W, 0.09, 0.022)
+back = _back(r, W, 0.1)
+_arm = extrude2d([(0.03,-0.036), (0.262,-0.074), (0.262,-0.034), (0.13,0), (0.262,0.034), (0.262,0.074), (0.03,0.036)], W/2-0.062, W/2-0.026)
+spokes = union([_arm | rot(0, 0, i*72+18) for i in range(5)]) | mat("metal", color=(1,1,1))
+hub = _hub(0.062, W/2-0.03, 0.022)

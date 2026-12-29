@@ -1,0 +1,6 @@
+# Shared by all wheels: put in front of each wheel-*.sculta. Metres; z is the axle, +z the outside.
+# The names of the materials tell the game what a part is: tyre, metal (takes the car's rim colour), dark, hub.
+def _tyre(R, W, r) = revolve([(r, -W/2), (R-0.045, -W/2), (R-0.008, -W/2+0.03), (R, -W/2+0.075), (R, W/2-0.075), (R-0.008, W/2-0.03), (R-0.045, W/2), (r+0.012, W/2-0.004), (r, W/2-0.02), (r, -W/2)], segs=20) | smooth(50) | mat("tyre", color=(0.2,0.2,0.2))
+def _lip(r, W, deep, t) = pipe(r+0.004, r-t, deep, segs=20, z0=W/2-0.006-deep) | mat("metal", color=(1,1,1))
+def _back(r, W, deep) = cyl(r, 0.012, segs=20, z0=W/2-0.006-deep) | mat("dark", color=(0.3,0.3,0.3))
+def _hub(r, z, h) = cone(r, r*0.72, h, segs=10, z0=z) | mat("hub", color=(1,0.7,0.1))
