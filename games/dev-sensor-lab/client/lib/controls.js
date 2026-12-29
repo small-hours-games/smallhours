@@ -67,6 +67,14 @@
     rows.forEach(function (r) { most = Math.max(most, r[1] - last); last = Math.max(last, r[1]); });
     return Math.max(most, end - last) > 1500;
   }
+  /** The kind of phone and the browser. Nearly every browser also calls itself Chrome or Safari, so those come last. */
+  var BROWSERS = [['Edge', /Edg(A|iOS)?\//], ['Samsung Internet', /SamsungBrowser/], ['Opera', /OPR\/|OPT\//], ['Firefox', /FxiOS|Firefox/], ['Chrome', /CriOS|Chrome/], ['Safari', /Safari/]];
+  function phoneName(ua, app) {
+    var ios = /iPhone OS (\d+)|CPU OS (\d+)/.exec(ua), android = /Android (\d+)(; K\))?/.exec(ua);
+    var browser = BROWSERS.filter(function (b) { return b[1].test(ua); })[0];
+    // "Android 10; K" is what these browsers say on every phone, whatever it runs.
+    return (ios ? 'iPhone, iOS ' + (ios[1] || ios[2]) : android ? 'Android' + (android[2] ? '' : ' ' + android[1]) : 'computer') + ', ' + (browser ? browser[0] : 'browser') + (app ? ', installed app' : '');
+  }
   function phoneSum(r) {
     var parts = [VERDICTS[r.verdict] || r.verdict, r.angles + ' readings a second'];
     if (!r.gyro) parts.push('no gyro');
@@ -91,7 +99,7 @@
     return '';
   }
 
-  var api = { TESTS: TESTS, CHECK: CHECK, cutShort: cutShort, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
+  var api = { TESTS: TESTS, CHECK: CHECK, cutShort: cutShort, phoneName: phoneName, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
   if (typeof SH !== 'undefined') SH.controlTests = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

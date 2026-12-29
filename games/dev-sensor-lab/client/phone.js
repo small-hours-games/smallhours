@@ -432,11 +432,7 @@
     endTest();
   }
   /** Which kind of phone the numbers belong to, no more than that. */
-  function phoneName() {
-    const ua = navigator.userAgent, ios = /iPhone OS (\d+)|CPU OS (\d+)/.exec(ua), android = /Android (\d+)/.exec(ua);
-    const browser = /CriOS|Chrome/.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : 'browser';
-    return (ios ? 'iPhone, iOS ' + (ios[1] || ios[2]) : android ? 'Android ' + android[1] : 'computer') + ', ' + browser;
-  }
+  const phoneName = () => C.phoneName(navigator.userAgent, typeof isInstalledApp === 'function' && isInstalledApp());
 
   const RUN = {
     /** Which motion sensors this phone really has, and how a swing looks in them. */

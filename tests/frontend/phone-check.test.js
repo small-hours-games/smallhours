@@ -17,4 +17,14 @@ describe('the Phone Check', () => {
   it('says so instead of a verdict', () => {
     expect(C.sum('phone', { verdict: 'stopped', angles: 59, gyro: true, share: 1.01, behind: 8 })).toMatch(/^The readings stopped halfway/);
   });
+
+  it('names the browser, and no Android version that every phone claims', () => {
+    const android = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) ';
+    expect(C.phoneName(android + 'Chrome/143.0.0.0 Mobile Safari/537.36 EdgA/143.0.0.0')).toBe('Android, Edge');
+    expect(C.phoneName(android + 'Chrome/143.0.0.0 Mobile Safari/537.36 EdgA/143.0.0.0', true)).toBe('Android, Edge, installed app');
+    expect(C.phoneName(android + 'Chrome/143.0.0.0 Mobile Safari/537.36')).toBe('Android, Chrome');
+    expect(C.phoneName(android + 'SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36')).toBe('Android, Samsung Internet');
+    expect(C.phoneName('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0')).toBe('Android 14, Firefox');
+    expect(C.phoneName('Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1')).toBe('iPhone, iOS 18, Safari');
+  });
 });
