@@ -88,6 +88,27 @@ describe('Lobby soundtrack fades', () => {
     expect(audio.volume).toBeCloseTo(0.12);
     expect(audio.paused).toBe(false);
   });
+  it('fades in the new playlist when the old track ends during the switch fade-out', async () => {
+    const { music, audio, listeners } = setup();
+    music.setActive(true);
+    await settle();
+    vi.advanceTimersByTime(1500);
+    music.setTracks(['/music/three.mp3', '/music/four.mp3']);
+    vi.advanceTimersByTime(600);
+    expect(audio.src).toBe('/music/one.mp3');
+    expect(audio.volume).toBeCloseTo(0.06);
+    audio.paused = true;
+    listeners.ended();
+    expect(audio.src).toBe('/music/three.mp3');
+    expect(audio.volume).toBe(0);
+    vi.advanceTimersByTime(1500);
+    expect(audio.volume).toBeCloseTo(0.12);
+    audio.paused = true;
+    listeners.ended();
+    expect(audio.src).toBe('/music/four.mp3');
+    vi.advanceTimersByTime(1500);
+    expect(audio.volume).toBeCloseTo(0.12);
+  });
   it('loads the playlist it is given', async () => {
     const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ tracks: ['/music/game.mp3'] }) }));
     const { music, audio } = setup(fetcher, { playlistUrl: '/api/game-music' });
