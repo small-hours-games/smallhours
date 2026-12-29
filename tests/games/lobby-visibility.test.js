@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  getLobbyVisibilityOverrides,
   isGameVisibleInLobby,
   setGameLobbyVisibility,
   resetVisibilityCacheForTest,
@@ -44,6 +45,30 @@ describe('Lobby game visibility overrides', () => {
     expect(room.availableGames().some(g => g.type === 'sensor-lab')).toBe(false);
     await setGameLobbyVisibility('sensor-lab', true, visFile);
     expect(room.availableGames().some(g => g.type === 'sensor-lab')).toBe(true);
+  });
+
+  it('keeps the old overrides in memory when the file cannot be written', async () => {
+    resetVisibilityCacheForTest({ shithead: false });
+    const blocker = path.join(tmpDir, 'not-a-folder');
+    await fs.writeFile(blocker, '');
+    await expect(
+      setGameLobbyVisibility('card-palace', true, path.join(blocker, 'lobby-visibility.json'), ['shithead'])
+    ).rejects.toThrow();
+    expect(getLobbyVisibilityOverrides()).toEqual({ shithead: false });
+
+    // A failed write does not block the next one
+    await setGameLobbyVisibility('quiz', false, visFile);
+    expect(getLobbyVisibilityOverrides()).toEqual({ shithead: false, quiz: false });
+  });
+
+  it('keeps both changes when two are saved at the same time', async () => {
+    await Promise.all([
+      setGameLobbyVisibility('quiz', false, visFile),
+      setGameLobbyVisibility('sensor-lab', true, visFile),
+    ]);
+    const expected = { quiz: false, 'sensor-lab': true };
+    expect(getLobbyVisibilityOverrides()).toEqual(expected);
+    expect(JSON.parse(await fs.readFile(visFile, 'utf8')).overrides).toEqual(expected);
   });
 
   it('applies admin guardrail for dev-* / status:dev / GAMES_DEFAULT_HIDDEN and honors legacy alias keys in lobby-visibility.json', async () => {
