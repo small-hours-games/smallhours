@@ -187,6 +187,27 @@ describe('Shithead view — pileTopRank for rank-2 piles', () => {
   });
 });
 
+describe('Palace setup: deck count without config', () => {
+  const seats = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+
+  it('deals six players 3 hand, 3 face-up and 3 face-down cards each', () => {
+    const state = shithead.setup({ players: seats });
+    for (const id of seats) {
+      expect(state.hands[id]).toHaveLength(3);
+      expect(state.faceUp[id]).toHaveLength(3);
+      expect(state.faceDown[id]).toHaveLength(3);
+    }
+  });
+
+  it('still uses one deck for two to five players', () => {
+    for (let count = 2; count <= 5; count++) {
+      const state = shithead.setup({ players: seats.slice(0, count) });
+      expect(state.deckCount).toBe(1);
+      expect(state.drawPile).toHaveLength(52 - count * 9);
+    }
+  });
+});
+
 describe('Palace: hidden cards stay hidden', () => {
   it('card ids are opaque and say nothing about rank or suit', () => {
     const state = shithead.setup({ players: ['alice', 'bob'], config: {} });
