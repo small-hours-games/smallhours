@@ -7,7 +7,7 @@
 // who should get what; the admin pays out with Swish.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { computePayouts, normalizeSwishNumber, normalizePayeeNumber, formatSwishNumber, MIN_POT_PLAYERS, DEFAULT_BANK_PCT } from './payout.js';
+import { computePayouts, normalizeSwishNumber, normalizePayeeNumber, formatSwishNumber, MIN_POT_PLAYERS, DEFAULT_BANK_PCT, MAX_BANK_PCT } from './payout.js';
 import { getPotStore } from './store.js';
 import { prefilledLink, paymentRequestLink } from './swish.js';
 import { potGameIds, resolveGameId } from '../games/registry.js';
@@ -36,7 +36,7 @@ export function parsePotConfig(body = {}, { host = false } = {}) {
   const hostBank = host ? hostBankTerms() : null;
   const bankPct = hostBank ? hostBank.bankPct
     : (body.bankPct === undefined || body.bankPct === '' ? DEFAULT_BANK_PCT : Number(body.bankPct));
-  if (!Number.isFinite(bankPct) || bankPct < 0 || bankPct > 5) return { ok: false, error: 'Bank share must be 0–5 %' };
+  if (!Number.isFinite(bankPct) || bankPct < 0 || bankPct > MAX_BANK_PCT) return { ok: false, error: `Bank share must be 0–${MAX_BANK_PCT} %` };
   const allowedGames = getPotGames();
   const rawType = String(body.gameType || allowedGames[0] || 'quiz');
   const gameType = resolveGameId(rawType) || rawType;
@@ -60,7 +60,7 @@ export function hostBankTerms(env = process.env) {
   const bankPayee = payeeNumber(env.POT_SWISH_NUMBER || '');
   if (!bankPayee) return { bankPct: 0, bankPayee: null };
   const pct = env.POT_HOST_BANK_PCT === undefined || env.POT_HOST_BANK_PCT === '' ? DEFAULT_BANK_PCT : Number(env.POT_HOST_BANK_PCT);
-  return { bankPct: Number.isFinite(pct) ? Math.min(Math.max(pct, 0), 5) : DEFAULT_BANK_PCT, bankPayee };
+  return { bankPct: Number.isFinite(pct) ? Math.min(Math.max(pct, 0), MAX_BANK_PCT) : DEFAULT_BANK_PCT, bankPayee };
 }
 
 /** A number Swish can pay to: a mobile as 07xxxxxxxx, or a 123 number. Null if neither. */

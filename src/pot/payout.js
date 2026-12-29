@@ -5,6 +5,8 @@
 /** Share of the pot for 1st, 2nd and 3rd place, in percent. */
 export const PLACE_SPLIT = [50, 30, 15];
 export const DEFAULT_BANK_PCT = 5;
+/** The bank never takes more than this, whatever the default is. */
+export const MAX_BANK_PCT = 5;
 export const MIN_POT_PLAYERS = 4;
 
 /**
@@ -25,7 +27,7 @@ export const MIN_POT_PLAYERS = 4;
 export function computePayouts({ entries, stake, bankPct = DEFAULT_BANK_PCT }) {
   const stakeKr = Math.floor(Number(stake));
   if (!Number.isFinite(stakeKr) || stakeKr <= 0) throw new Error('Stake must be a positive number of kronor');
-  const bankShare = Math.min(Math.max(Number(bankPct) || 0, 0), 5);
+  const bankShare = Math.min(Math.max(Number(bankPct) || 0, 0), MAX_BANK_PCT);
   const pot = stakeKr * entries.length;
 
   // The winners' part of the pot, split 50:30:15 between the places.

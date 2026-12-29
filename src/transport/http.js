@@ -4,6 +4,7 @@
 import { setupSwishRoutes } from './swish-routes.js';
 import { setupPotRoutes } from './pot-routes.js';
 import { setupPhoneCheckRoutes } from './phone-check-routes.js';
+import { cooldown, clientIp } from './rate-limit.js';
 import { fileURLToPath, pathToFileURL } from 'url';
 import path from 'path';
 import fs from 'fs';
@@ -30,7 +31,7 @@ const AUDIO_DIR = path.resolve(__dirname, '../../data/audio');
 // Room-flood protection
 const MAX_ROOMS = 200;
 const ROOM_CREATE_MIN_INTERVAL_MS = 200;
-const roomCreateByIp = new Map();
+const roomCreateCooldown = cooldown({ intervalMs: ROOM_CREATE_MIN_INTERVAL_MS });
 
 /**
  * Set up HTTP routes on the Express app.
@@ -124,32 +125,26 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
   });
 
   // Create room
-  function getClientIp(req) {
-    const raw = req.ip || req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown';
-    return String(raw).replace(/^::ffff:/, '');
-  }
-
   app.post('/api/rooms', (req, res) => {
     // Basic flood protection: cap total rooms and rate-limit creation.
     if (manager.rooms.size >= MAX_ROOMS) {
       res.status(503).json({ error: 'Server at room capacity' });
       return;
     }
-    const clientIp = getClientIp(req);
-    const now = Date.now();
-    const lastAt = roomCreateByIp.get(clientIp) || 0;
-    if (now - lastAt < ROOM_CREATE_MIN_INTERVAL_MS) {
+    const ip = clientIp(req);
+    if (roomCreateCooldown.waiting(ip)) {
       res.status(429).json({ error: 'Too many rooms created, slow down' });
       return;
     }
-    if (roomCreateByIp.size > 1000) roomCreateByIp.clear();
-    roomCreateByIp.set(clientIp, now);
+    roomCreateCooldown.start(ip);
     try {
       const room = manager.createRoom();
       res.status(201).json({ code: room.code });
       notifyRoomCreated(room.code).catch(() => {});
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      // An error with a status is written for people (the server is updating); others stay in the log.
+      if (!err.status) console.error('[rooms] could not create a room:', err);
+      res.status(err.status || 500).json({ error: err.status ? err.message : 'Could not create a room. Try again.' });
     }
   });
 

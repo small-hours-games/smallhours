@@ -38,7 +38,7 @@ describe('Declarative Card Game Runtime', () => {
 
     // Force a deterministic wild 8 in p1's hand and win condition
     const wild8 = { id: '8h', suit: 'h', rank: 8 };
-    game = { ...game, state: { ...game.state, hands: { p1: [wild8], p2: v2.myHand } } };
+    game = { ...game, state: { ...game.state, hands: { p1: [wild8], p2: game.state.hands.p2 } } };
     const res = act(game, 'playCards', 'p1', { cardIds: ['8h'], chosenSuit: 's' });
     expect(res.events[0].type).toBe('play');
     expect(res.game.state.activeSuit).toBe('s');

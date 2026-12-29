@@ -43,4 +43,12 @@ describe('saving a phone check', () => {
     expect(cleanPhoneCheck({ rows: Array(9000).fill(['o', 1, 2, 3, 4]) }).rows).toHaveLength(8000);
     expect(await readdir(dir)).toHaveLength(1);
   });
+
+  it('stops an address that sends too many', async () => {
+    const answers = [];
+    for (let i = 0; i < 14; i++) answers.push((await post('NONE', 'x')).status);
+    expect(answers.at(-1)).toBe(429);
+    expect((await post('LABS', JSON.stringify({ rows }))).status).toBe(429);
+    expect(await readdir(dir)).toHaveLength(1);
+  });
 });

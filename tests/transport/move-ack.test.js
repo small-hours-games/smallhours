@@ -49,4 +49,18 @@ describe('move acknowledgement', () => {
     expect(toPlayers[0]).toMatchObject({ id: 'p1', msg: { type: 'GAME_STATE', ack: 'abc-2' } });
     expect(toPlayers.some(s => s.msg.type === 'ERROR')).toBe(false);
   });
+
+  it('plays a resent move whose first try broke in the rules', () => {
+    const { room, ctx, toPlayers } = setup();
+    const { definition } = room.game;
+    const hand = room.game.state.hands.p1[0].id;
+    const faceUp = room.game.state.faceUp.p1[0].id;
+    const msg = { action: { type: 'swapCard', handCardId: hand, faceUpCardId: faceUp, moveId: 'abc-3' } };
+    room.game.definition = { ...definition, actions: { ...definition.actions, swapCard() { throw new Error('broken rule'); } } };
+    expect(() => handleGameAction({}, { playerId: 'p1' }, room, msg, ctx)).toThrow('broken rule');
+    room.game.definition = definition;
+    handleGameAction({}, { playerId: 'p1' }, room, msg, ctx);
+    expect(room.game.state.hands.p1.map(c => c.id)).toContain(faceUp);
+    expect(toPlayers.find(s => s.id === 'p1').msg.ack).toBe('abc-3');
+  });
 });

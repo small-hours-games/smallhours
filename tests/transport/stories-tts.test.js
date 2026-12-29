@@ -3,7 +3,6 @@ import { setupRoutes } from '../../src/transport/http.js';
 import { gameStories } from '../../src/games/registry.js';
 import express from 'express';
 import http from 'http';
-import { AddressInfo } from 'net';
 
 // Minimal RoomManager stub good enough for the routes we exercise.
 function fakeManager() {
@@ -40,12 +39,15 @@ describe('stories + tts routes', () => {
   it('POST /api/tts without key returns 502 (graceful, no crash)', async () => {
     const prev = process.env.GEMINI_API_KEY;
     delete process.env.GEMINI_API_KEY;
-    const res = await fetch(base + '/api/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: 'Hej' }),
-    });
-    expect(res.status).toBe(502);
-    if (prev === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = prev;
+    try {
+      const res = await fetch(base + '/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Hej' }),
+      });
+      expect(res.status).toBe(502);
+    } finally {
+      if (prev === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = prev;
+    }
   });
 });
