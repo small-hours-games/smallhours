@@ -13,7 +13,7 @@ export function parseArgs(argv, { booleans = [] } = {}) {
     if (body.startsWith('no-')) { flags[norm(body.slice(3))] = false; continue; }
     const name = norm(body);
     const next = argv[i + 1];
-    if (!booleans.includes(name) && next !== undefined && (!next.startsWith('--') || next === '-')) {
+    if (!booleans.includes(name) && next !== undefined && !next.startsWith('--')) {
       flags[name] = next;
       i++;
     } else {
