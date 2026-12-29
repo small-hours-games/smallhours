@@ -151,7 +151,24 @@ describe('Sjuan - draw action', () => {
     expect(g2.state.winner).toBe('p1');
   });
 
-  it('finishes stuck when deck empty and current player cannot play', () => {
+  it('passes when deck empty and only another player can play', () => {
+    const game = createTestGame(sjuan, ['p1', 'p2']);
+    // p1's rank 3 does not fit on 7, p2's rank 6 does
+    const g = {
+      ...game, state: {
+        ...game.state,
+        deck: [],
+        hands: { p1: [{ id: '3h', suit: 'h', rank: 3 }], p2: [{ id: '6h', suit: 'h', rank: 6 }] },
+      },
+    };
+    const { game: g2, events } = act(g, 'draw', 'p1', {});
+    expect(events[0].type).toBe('passed');
+    expect(g2.state.turn).toBe('p2');
+    expect(g2.state.phase).toBe('play');
+    expect(isOver(g2)).toBeNull();
+  });
+
+  it('finishes stuck when deck empty and no player can play', () => {
     const game = createTestGame(sjuan, ['p1', 'p2']);
     // rank 3 is not adjacent to stack top 7
     const g = {
