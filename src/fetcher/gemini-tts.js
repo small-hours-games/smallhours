@@ -154,6 +154,7 @@ export async function synthesizeSpeech(text, options = {}) {
             },
           },
         }),
+        signal: AbortSignal.timeout(20_000),
       });
 
       if (!response.ok) {
