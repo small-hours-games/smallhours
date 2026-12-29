@@ -591,7 +591,7 @@
   const FOG_COLOR = 0xd4f3ff;
 
   /** Which layers of a stretch to draw, [from, to), when its first and its second half are near. */
-  const range = (first, second) => (second ? [2, 5] : first ? [1, 4] : [0, 3]);
+  const range = (first, second) => (first && second ? [2, 5] : second ? [4, 7] : first ? [1, 4] : [0, 3]);
 
   function build(ctx) {
     const { THREE, scene, track, race, people } = ctx, land = createLand(track), { S, n, ROW, wall, zone, edge, spot } = land;
@@ -599,7 +599,8 @@
     if (light && scene.fog) { scene.fog.near = 130; scene.fog.far = 350; }
     // Every stretch has five layers in one mesh: what is seen only from afar (first half, second half), what is always
     // seen, and what only shows close by (first half, second half). eachView draws one unbroken part of the mesh, so
-    // far stretches are cheap without more draw calls, and the half that is still far ahead is too.
+    // far stretches are cheap without more draw calls, and so is the half that is still far ahead or already behind:
+    // for that the mesh ends with a second copy of `always` and of the first half from afar.
     const PIECES = 20, FAR = 0, ALWAYS = 2, NEAR = 3, layers = () => [0, 1, 2, 3, 4].map(() => createPaint(THREE)), pieces = Array.from({ length: PIECES }, layers), inner = [layers(), layers()];
     for (const p of pieces) p[FAR].far = p[FAR + 1].far = true;
     const halfOf = i => Math.min(2 * PIECES - 1, Math.floor(i / n * 2 * PIECES));
@@ -854,7 +855,8 @@
     });
 
     const paint = paintMaterial(THREE, time);
-    const still = [...pieces, ...inner].map((p, k) => {
+    const still = [...pieces, ...inner].map((five, k) => {
+      const p = [...five, five[ALWAYS], five[FAR]];
       const mesh = new THREE.Mesh(p[0].geometry(false, p.slice(1)), paint), parts = [0];
       for (const q of p) parts.push(parts[parts.length - 1] + q.size());
       mesh.userData.parts = parts;
@@ -890,7 +892,7 @@
     const sky = buildSky(THREE, scene, FOG_COLOR), ferris = wheel && buildFerris(ctx, wheel);
     const train = buildTrain(ctx, land, RAIL, light), gulls = buildGulls(ctx, land), ufos = buildUfos(ctx), mills = buildSails(ctx, sails);
 
-    const close = light ? 42 : 46;      // metres from a stretch where its small things appear
+    const close = light ? 24 : 46;      // metres from a stretch where its small things appear; with 3 or 4 players a picture is half as high, so half the distance looks the same
     return {
       update(dt, now) {
         time.value += dt;

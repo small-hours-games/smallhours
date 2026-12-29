@@ -73,15 +73,11 @@ describe('Sunny Coast: the ground', () => {
 
 describe('Sunny Coast: what is drawn', () => {
   it('draws one unbroken part of a stretch, and never leaves a half of it out', () => {
-    // Layers: 0 and 1 are the plain halves, 2 is always seen, 3 and 4 are the full halves.
+    // The mesh holds: plain first half, plain second half, always, full first half, full second half, always again, plain first half again.
+    const LIST = ['plain 1', 'plain 2', 'always', 'full 1', 'full 2', 'always', 'plain 1'];
     for (const first of [false, true]) for (const second of [false, true]) {
-      const [from, to] = scene.range(first, second), has = k => k >= from && k < to;
-      expect(has(2)).toBe(true);
-      expect(has(1) !== has(4), 'the second half, once').toBe(true);
-      expect(has(0) && has(3), 'the first half twice').toBe(false);
-      expect(has(0) || has(3)).toBe(true);
-      if (first) expect(has(3)).toBe(true);
-      if (second) expect(has(4)).toBe(true);
+      const seen = LIST.slice(...scene.range(first, second)).sort();
+      expect(seen).toEqual(['always', first ? 'full 1' : 'plain 1', second ? 'full 2' : 'plain 2'].sort());
     }
   });
 
