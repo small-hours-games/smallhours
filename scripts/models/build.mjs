@@ -2,7 +2,7 @@
 // Sculta (https://github.com/wrong-nebula/sculta, MIT) only runs here, pinned; nothing of it reaches the server,
 // the TV or a phone. `npm run models -- --look <folder>` also saves a picture of each model.
 //
-// The file: "SHM1", a checksum of the rest, the length of the list, the list (JSON: { name: { at, corners, faces, scale } }), and per
+// The file, zipped: "SHM1", a checksum of the rest, the length of the list, the list (JSON: { name: { at, corners, faces, scale } }), and per
 // model its corners (x y z as 16 bits, normal as 3 x 8 bits, kind, colour r g b as the screen shows it, darkness) and faces (16 bits).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,11 +10,11 @@ import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
-import { crc32 } from 'node:zlib';
+import { crc32, gzipSync } from 'node:zlib';
 
 const SCULTA = 'sculta-3d@0.6.0', HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, '../../games/arcade-racing/client/models/racing.bin');
-export const KINDS = ['paint', 'glow', 'dark', 'body', 'black', 'chrome', 'tail', 'head', 'glass', 'white'];
+export const KINDS = ['paint', 'glow', 'dark', 'body', 'black', 'chrome', 'tail', 'head', 'glass', 'white', 'wall', 'roof'];
 const kindOf = name => (name.startsWith('glow') ? 1 : Math.max(0, KINDS.indexOf(name)));
 const look = process.argv.includes('--look') ? path.resolve(process.argv[process.argv.indexOf('--look') + 1]) : null;
 
@@ -39,7 +39,7 @@ function readGlb(file) {
     for (const p of doc.meshes[node.mesh].primitives) {
       const m = doc.materials[p.material], at = read(p.attributes.POSITION).map(v => spin(v.map((c, k) => c * big[k])).map((c, k) => c + by[k])), nor = read(p.attributes.NORMAL).map(v => spin(v.map((c, k) => c / big[k]))), index = read(p.indices).flat();
       const color = m.pbrMetallicRoughness.baseColorFactor.slice(0, 3).map(v => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)));
-      for (let i = 0; i < index.length; i += 3) tris.push({ v: (flip ? [0, 2, 1] : [0, 1, 2]).map(k => at[index[i + k]]), n: (flip ? [0, 2, 1] : [0, 1, 2]).map(k => unit(nor[index[i + k]])), kind: kindOf(m.name), color });
+      for (let i = 0; i < index.length; i += 3) tris.push({ v: (flip ? [0, 2, 1] : [0, 1, 2]).map(k => at[index[i + k]]), n: (flip ? [0, 2, 1] : [0, 1, 2]).map(k => unit(nor[index[i + k]])), kind: kindOf(m.name), of: m.name, color });
     }
   }
   return tris.filter(t => { const f = cross(sub(t.v[1], t.v[0]), sub(t.v[2], t.v[0])); t.f = unit(f); return Math.hypot(...f) > 1e-7; });
@@ -78,6 +78,12 @@ function bake(name, tris) {
   const flat = Float64Array.from(tris.flatMap(t => [...t.v[0], ...sub(t.v[1], t.v[0]), ...sub(t.v[2], t.v[0])]));
   const lift = (p, n) => p.map((c, k) => c + n[k] * eps);
   let kept = tris.filter(t => inner(t).some(p => open(flat, lift(p, t.f), t.f, Infinity) > 0.004));
+  // Nor the underside of what stands on the ground.
+  const floor = Math.min(...tris.flatMap(t => t.v.map(v => v[1]))) + size * 0.01;
+  kept = kept.filter(t => t.f[1] > -0.9 || t.v.some(v => v[1] > floor));
+  // Nor how thick a flat window or its frame is: from the road only its front counts. There are hundreds of them.
+  const THIN = { frame: 0.17, shutter: 0.17, pane: 0.25 }, side = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  if (name.startsWith('villa-')) kept = kept.filter(({ v: [a, b, c], of }) => Math.min(side(a, b), side(b, c), side(c, a)) > (THIN[of] || 0));
   if (car) kept = kept.filter(t => t.f[1] > -0.7 || t.v.some(v => v[1] > 0.6));      // nobody sees a car from below
   const shade = car ? 0.5 : 0.68;       // how dark the darkest corner is
   const reach = car ? 0.3 : size * 0.12, corners = [], faces = [], seen = new Map(), walls = new Map();
@@ -145,6 +151,7 @@ function pack(list, chunks) {
   const body = Buffer.concat([size, Buffer.from(head), ...chunks]), top = Buffer.alloc(8);
   top.write('SHM1'); top.writeUInt32LE(crc32(body), 4);
   mkdirSync(path.dirname(OUT), { recursive: true });
-  writeFileSync(OUT, Buffer.concat([top, body]));
-  console.log(`${path.relative(process.cwd(), OUT)}: ${((body.length + 8) / 1024).toFixed(1)} kB`);
+  const packed = gzipSync(Buffer.concat([top, body]), { level: 9 });
+  writeFileSync(OUT, packed);
+  console.log(`${path.relative(process.cwd(), OUT)}: ${(packed.length / 1024).toFixed(1)} kB (${((body.length + 8) / 1024).toFixed(1)} kB unpacked)`);
 }

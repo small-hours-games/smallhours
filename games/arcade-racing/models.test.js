@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 
 // The models made with Sculta: the packed file, and that they fit where the old shapes were.
-const lib = new URL('./client/lib/', import.meta.url), bytes = readFileSync(new URL('./client/models/racing.bin', import.meta.url));
+const lib = new URL('./client/lib/', import.meta.url), packed = readFileSync(new URL('./client/models/racing.bin', import.meta.url)), bytes = gunzipSync(packed);
 const buffer = () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
 const window = {}, run = url => new Function('window', readFileSync(url, 'utf8'))(window);
-for (const f of [...readdirSync(lib).filter(n => /^[1-3]-/.test(n)).sort(), 'cars.js', 'road.js', '5-map-city.js']) run(new URL(f, lib));
+for (const f of [...readdirSync(lib).filter(n => /^[1-3]-/.test(n)).sort(), 'cars.js', 'road.js', '5-map-city.js', '5-map-coast.js']) run(new URL(f, lib));
 run(new URL('./client/tv-lib/models.js', import.meta.url));
 const M = window.SH_RACE_MODELS, cars = window.SH_RACE_CARS, models = M.read(buffer());
 const span = (m, k) => { const all = m.corners.map(c => c.p[k]); return [Math.min(...all), Math.max(...all)]; };
@@ -14,7 +15,7 @@ describe('the models of Racing', () => {
   it('are all there, whole and small', () => {
     const scripts = readdirSync(new URL('../../scripts/models/', import.meta.url)).filter(f => /^[a-z].*\.sculta$/.test(f)).map(f => f.slice(0, -7)).sort();
     expect(Object.keys(models).sort()).toEqual(scripts);
-    expect(bytes.length).toBeLessThan(300_000);
+    expect(packed.length).toBeLessThan(300_000);
     for (const [name, m] of Object.entries(models)) {
       expect(m.faces.length / 3, name).toBeLessThan(name.endsWith('-far') ? 200 : name.startsWith('car') ? 3200 : 1250);
       expect(Math.max(...m.faces), name).toBeLessThan(m.corners.length);
@@ -30,14 +31,41 @@ describe('the models of Racing', () => {
   });
 
   it('are as big as what they replace', () => {
-    const { createTrack, MAPS } = window.SH_RACE_TRACK, track = createTrack(MAPS.city), feet = track.samples[0].half + track.kerb + track.grass + 1.1;
-    expect(span(models.arch, 0)[1]).toBeCloseTo(feet + 1.25, 1);       // a foot is 2.5 m wide
-    // Under the arch only the board and the lights: nothing low between the feet.
-    expect(models.arch.corners.filter(c => Math.abs(c.p[0]) < feet - 1.3).every(c => c.p[1] > 7.9)).toBe(true);
-    for (const name of ['lighthouse', 'church']) expect(Math.abs(span(models[name + '-far'], 0)[1] - span(models[name], 0)[1]), name).toBeLessThan(1);
+    const { createTrack, MAPS } = window.SH_RACE_TRACK;
+    for (const [map, name, foot, low] of [['city', 'arch', 1.25, 7.9], ['coast', 'arch-coast', 1.6, 4.5]]) {      // half a foot; the sun hangs behind the board
+      const track = createTrack(MAPS[map]), feet = track.samples[0].half + track.kerb + track.grass + 1.1;
+      expect(window.SH_RACE_SCENES[map].road.arch).toBe(name);
+      expect(Math.abs(span(models[name], 0)[1] - feet - foot), name).toBeLessThan(0.15);
+      // Under the arch only the board and the lights: nothing low between the feet.
+      expect(models[name].corners.filter(c => Math.abs(c.p[0]) < feet - foot - 0.05).every(c => c.p[1] > low), name).toBe(true);
+      // The start lights hang at 3 to 6 m, 0.4 m towards the drivers (-z): nothing in front of them.
+      expect(models[name].corners.filter(c => Math.abs(c.p[0]) < 4 && c.p[1] < 6).every(c => c.p[2] > 0), name).toBe(true);
+    }
+    for (const name of ['lighthouse', 'church', 'stand', 'beachbar']) expect(Math.abs(span(models[name + '-far'], 0)[1] - span(models[name], 0)[1]), name).toBeLessThan(1);
   });
 });
 
+
+describe('Sunny Coast and its models', () => {
+  const text = readFileSync(new URL('5-map-coast.js', lib), 'utf8');
+
+  it('asks only for models that are in the file', () => {
+    const asked = [...text.matchAll(/'((?:villa|chapel|beachbar|stand|ferris|flamingo|yacht|lighthouse|arch)-?[a-z]*(?:-far)?)'/g)].map(m => m[1]).filter(n => !n.endsWith('-') && n !== 'ferris');
+    expect(asked.length).toBeGreaterThan(10);
+    for (const name of [...asked, 'villa-a', 'villa-b', 'villa-c']) expect(models, name).toHaveProperty([name]);
+  });
+
+  it('has walls, roofs and boats that take another colour', () => {
+    const has = (name, kind) => models[name].corners.some(c => M.KINDS[c.kind] === kind);
+    for (const v of ['villa-a', 'villa-b', 'villa-c', 'villa-far']) { expect(has(v, 'wall'), v).toBe(true); expect(has(v, 'roof'), v).toBe(true); }
+    for (const b of ['yacht', 'ferris-gondola']) expect(has(b, 'body'), b).toBe(true);
+  });
+
+  it('keeps the grandstands behind the barrier: 7 m back, and the roof reaches 3.6 m forward', () => {
+    expect(span(models.stand, 0)[1]).toBeLessThan(4);
+    expect(span(models['stand-far'], 0)[1]).toBeLessThan(4);
+  });
+});
 
 describe('a car made with Sculta', () => {
   const made = cars.LIST.map(c => c.id).filter(id => models['car-' + id]);

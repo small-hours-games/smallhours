@@ -6,7 +6,7 @@
   // ?models=old on the TV page shows the race without them, to compare.
   const off = /[?&]models=old\b/.test(window.location?.search || '');
   // What a corner is made of; the same list as in scripts/models/build.mjs.
-  const KINDS = ['paint', 'glow', 'dark', 'body', 'black', 'chrome', 'tail', 'head', 'glass', 'white'];
+  const KINDS = ['paint', 'glow', 'dark', 'body', 'black', 'chrome', 'tail', 'head', 'glass', 'white', 'wall', 'roof'];
   let models = null, loading = null;
 
   function crc32(bytes, from) {
@@ -32,9 +32,11 @@
     return out;
   }
 
+  const unzip = stream => new Response(stream.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+
   function load() {
     if (off || models) return Promise.resolve();
-    loading ||= fetch(FILE, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('no models: ' + r.status); return r.arrayBuffer(); }).then(b => { models = read(b); })
+    loading ||= fetch(FILE, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('no models: ' + r.status); return unzip(r.body); }).then(b => { models = read(b); })
       .catch(err => { console.warn('[racing]', err.message); loading = null; });
     return Promise.race([loading, new Promise(done => setTimeout(done, WAIT_MS))]);
   }

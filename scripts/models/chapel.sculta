@@ -1,0 +1,21 @@
+# Sunny Coast. Metres; z is up, the ground is at z = 0, the front looks to +x. "wall" and "roof" are repainted by the map.
+# The white chapel on the cliff: a blue dome, a bell gable, a terrace with steps.
+_white = (1.0,1.0,0.98)
+_blue = (0.12,0.42,0.86)
+terrace = box(13, 12, 5, at=(0.6, 0, -2.2)) | mat("stone", color=(0.93,0.90,0.86))
+wall = union([box(0.5, 4.6, 1.0, at=(6.9, s * 3.7, 0.7)) for s in [-1, 1]] + [box(13, 0.5, 1.0, at=(0.6, s * 5.8, 0.7)) for s in [-1, 1]]) | mat("white", color=_white)
+steps = union([box(0.9, 2.8, 0.5, at=(7.3 + i * 0.7, 0, 0.05 - i * 0.45)) for i in range(4)]) | mat("white", color=_white)
+nave = extrude2d([(-2.7,0), (2.7,0), (2.7,4.2), (2.2,5.1), (1.2,5.7), (0,5.9), (-1.2,5.7), (-2.2,5.1), (-2.7,4.2)], -4.6, 4.2, plane="yz") | smooth(40) | mat("white", color=_white)
+wings = box(4.2, 8.4, 4.0, at=(-1.4, 0, 2.0)) | mat("white", color=_white)
+drum = cyl(2.35, 1.7, segs=16, z0=5.2) | smooth(40) | mat("white", color=_white) | move(-1.4, 0, 0)
+lights = union([box(0.6, 0.3, 0.95, at=(0, 2.32, 6.05)) | rot(0, 0, i * 45 + 22) for i in range(8)]) | move(-1.4, 0, 0) | mat("pane", color=(0.20,0.40,0.70))
+rim = cyl(2.6, 0.25, segs=16, z0=6.85) | move(-1.4, 0, 0) | mat("white", color=_white)
+dome = revolve([(0,7.1), (2.42,7.1), (2.34,7.85), (2.02,8.6), (1.45,9.2), (0.75,9.6), (0,9.75)], segs=16) | smooth(60) | move(-1.4, 0, 0) | mat("blue", color=_blue)
+knob = icosphere(0.32, subdiv=1, at=(-1.4, 0, 10.0)) | mat("gold", color=(1.0,0.78,0.2))
+_arch = [(-0.62,6.6), (0.62,6.6), (0.62,7.7), (0.42,8.15), (0,8.35), (-0.42,8.15), (-0.62,7.7)]
+gable = extrude2d([(-1.9,4.6), (1.9,4.6), (1.6,8.3), (0.9,9.2), (0,9.6), (-0.9,9.2), (-1.6,8.3)], 3.7, 4.5, plane="yz") | cut(extrude2d(_arch, 3, 5, plane="yz")) | mat("white", color=_white)
+bell = revolve([(0,6.95), (0.42,6.95), (0.34,7.2), (0.25,7.6), (0,7.75)], segs=8) | smooth(50) | move(4.1, 0, 0.1) | mat("gold", color=(1.0,0.78,0.2))
+door = extrude2d([(-0.8,0.2), (0.8,0.2), (0.8,2.2), (0.55,2.75), (0,3.0), (-0.55,2.75), (-0.8,2.2)], 4.1, 4.35, plane="yz") | mat("blue", color=_blue)
+eye = cyl(0.55, 0.3, segs=10, axis=x, at=(4.2, 0, 4.2)) | mat("blue", color=_blue)
+panes = union([box(0.7, 0.2, 1.5, at=(x, s * 4.2, 2.3)) for s in [-1, 1] for x in [-2.5, -0.4]]) | mat("blue", color=_blue)
+pots = icosphere(0.7, subdiv=0, at=[(5.9, -2.4, 0.8), (5.9, 2.4, 0.8), (5.6, 5.0, 0.8), (5.6, -5.0, 0.8)]) | flat() | mat("rose", color=(0.93,0.30,0.62))

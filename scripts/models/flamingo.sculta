@@ -1,0 +1,12 @@
+# A giant inflatable flamingo, floating; it looks to +x.
+_pink = (1.0,0.47,0.66)
+ring = torus(1.75, 0.62, segs=14, rings=6) | scale(1.2, 1.0, 0.95) | smooth(80) | move(0, 0, 0.3) | mat("pink", color=_pink)
+seat = cyl(1.4, 0.1, segs=12, z0=0.0) | mat("rose", color=(1.0,0.74,0.84))
+neck = sweep(circle2d(0.38, segs=6), bezier([(1.7, 0, 0.5), (3.1, 0, 1.6), (0.9, 0, 2.7), (1.5, 0, 4.1), (2.5, 0, 4.0)], segs=8), scale_end=0.95) | smooth(80) | mat("pink", color=_pink)
+head = ellipsoid(0.62, 0.5, 0.52, segs=8, rings=5) | smooth(80) | move(2.45, 0, 3.95) | mat("pink", color=_pink)
+beak = cone(0.34, 0.16, 0.75, segs=7) | rot(0, 118, 0) | move(3.15, 0, 3.7) | smooth(60) | mat("white", color=(1.0,1.0,0.98))
+tip = cone(0.18, 0.03, 0.42, segs=7) | rot(0, 158, 0) | move(3.5, 0, 3.35) | smooth(60) | mat("dark", color=(0.13,0.15,0.25))
+eyes = icosphere(0.12, subdiv=0, at=[(2.65, 0.45, 4.1), (2.65, -0.45, 4.1)]) | mat("dark", color=(0.13,0.15,0.25))
+def _wing(s) = ellipsoid(1.15, 0.3, 0.62, segs=6, rings=4) | rot(0, 16, s * -10) | move(-0.35, s * 1.95, 0.95)
+wings = union([_wing(-1), _wing(1)]) | smooth(80) | mat("wing", color=(1.0,0.33,0.55))
+tail = cone(0.55, 0.1, 1.2, segs=6) | rot(0, -52, 0) | move(-2.4, 0, 1.0) | smooth(60) | mat("wing", color=(1.0,0.33,0.55))
