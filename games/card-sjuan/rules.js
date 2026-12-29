@@ -44,8 +44,8 @@ function canPlayAny(state, playerId) {
 function maybeFinishStuck(state) {
   if (state.deck.length > 0) return null;
   if (canPlayAny(state, state.turn)) return null;
-  // Count cards; lowest wins.
-  const ranked = state.players
+  // Count cards; lowest wins. Only players still in the game: a forfeited hand is empty.
+  const ranked = state.order
     .map(p => ({ p, n: (state.hands[p] || []).length }))
     .sort((a, b) => a.n - b.n);
   return { ...state, phase: 'finished', winner: ranked[0].p, lastResult: { stuck: true, winner: ranked[0].p } };
