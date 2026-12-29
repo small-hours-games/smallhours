@@ -230,6 +230,16 @@ describe('synthesizeSpeech', () => {
       expect(result.error.code).toBe('NO_AUDIO');
     });
 
+    it('limits the request time and returns an error result on a timeout', async () => {
+      fetch.mockRejectedValue(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+
+      const result = await synthesizeSpeech('Test');
+
+      expect(fetch.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+      expect(result.ok).toBe(false);
+      expect(result.error.code).toBe('NETWORK_ERROR');
+    });
+
     it('returns NETWORK_ERROR when fetch throws', async () => {
       fetch.mockRejectedValue(new Error('Connection refused'));
 
