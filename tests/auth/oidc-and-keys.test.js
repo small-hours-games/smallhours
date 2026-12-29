@@ -137,6 +137,35 @@ describe('API key store', () => {
     expect(await verifyApiKey(rawKey, keysFile)).toBeNull();
   });
 
+  it('keeps a revocation made while the key is in use', async () => {
+    const { record, rawKey } = await createApiKey({ name: 'Busy' }, keysFile);
+    const verifyMany = () => Array.from({ length: 20 }, () => verifyApiKey(rawKey, keysFile));
+    await Promise.all([...verifyMany(), revokeApiKey(record.id, keysFile), ...verifyMany()]);
+
+    const [stored] = await listApiKeys(keysFile);
+    expect(stored.revokedAt).toBeTruthy();
+    expect(await verifyApiKey(rawKey, keysFile)).toBeNull();
+  });
+
+  it('keeps every key created while another key is in use', async () => {
+    const { rawKey } = await createApiKey({ name: 'Busy' }, keysFile);
+    const verifies = [];
+    const creates = [];
+    for (let i = 0; i < 10; i++) {
+      verifies.push(verifyApiKey(rawKey, keysFile));
+      creates.push(createApiKey({ name: `New ${i}` }, keysFile));
+    }
+    await Promise.all(verifies);
+    const created = await Promise.all(creates);
+
+    const ids = (await listApiKeys(keysFile)).map(k => k.id);
+    expect(ids).toHaveLength(11);
+    for (const key of created) {
+      expect(ids).toContain(key.record.id);
+      expect((await verifyApiKey(key.rawKey, keysFile))?.id).toBe(key.record.id);
+    }
+  });
+
   it('enforces key scopes on the v1 API routes', async () => {
     const readOnly = (await createApiKey({ name: 'Reader', scopes: ['cards:read'] }, keysFile)).rawKey;
     const standard = (await createApiKey({ name: 'Standard' }, keysFile)).rawKey;
