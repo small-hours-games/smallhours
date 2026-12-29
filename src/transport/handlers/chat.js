@@ -22,7 +22,8 @@ export function handleChatMessage(ws, meta, room, msg, ctx) {
     return;
   }
 
-  const text = String(msg.text || '').replace(/<[^>]*>/g, '').trim().slice(0, 200);
+  // Cap before the regex: its time grows with the square of the length on many '<'.
+  const text = String(msg.text || '').slice(0, 1000).replace(/<[^>]*>/g, '').trim().slice(0, 200);
   if (!text) return;
 
   const player = room.players.get(meta.playerId);
