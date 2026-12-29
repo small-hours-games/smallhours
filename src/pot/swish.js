@@ -65,6 +65,7 @@ export function createSwishClient(env = process.env, { request } = {}) {
     const req = https.request({ host, port: 443, ...loadTls(), ...options, timeout: 10000 }, res => {
       let data = '';
       res.setEncoding('utf8');
+      res.on('error', reject);
       res.on('data', c => { data += c; });
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
     });

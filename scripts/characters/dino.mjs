@@ -44,7 +44,7 @@ export default c => {
   c.mark(stripe, (x, y, z) => Math.max(Math.abs(z + 0.705 + Math.abs(x) * 0.6) - 0.020, 0.265 - y), { on: skin, tag: 'tail' });
   for (const h of [0.60, 0.74, 0.88]) c.mark(stripe, (x, y, z) => Math.max(Math.abs(y - h + Math.abs(x) * 0.55) - 0.024 + Math.max(0, Math.abs(x) - 0.06) * 0.14, z + 0.015), { on: skin, tag: 'torso' });
 
-  for (const [y, z] of [[1.47, 0], [1.37, 0]]) c.mark(stripe, (x, y0, z0) => Math.max(Math.abs(y0 - y + Math.abs(x) * 0.35) - 0.026 + Math.max(0, 0.24 - Math.abs(x)) * 0.0 + Math.max(0, z0 + 0.14) * 0.18, z0 + 0.02, 0.07 - Math.abs(x)), { on: skin, tag: 'head' });
+  for (const h of [1.47, 1.37]) c.mark(stripe, (x, y, z) => Math.max(Math.abs(y - h + Math.abs(x) * 0.35) - 0.026 + Math.max(0, z + 0.14) * 0.18, z + 0.02, 0.07 - Math.abs(x)), { on: skin, tag: 'head' });
 
   // Plates along the back: from the crown to the tail
   const plates = [['head', 0, 1.565, -0.045, 0.2, 1, 0.115, 0.070], ['head', 0, 1.515, -0.185, -0.45, 0.85, 0.150, 0.082], ['head', 0, 1.360, -0.265, -0.9, 0.42, 0.125, 0.072], ['chest', 0, 0.905, -0.13, -1, 0.42, 0.135, 0.070], ['spine', 0, 0.725, -0.185, -1, 0.42, 0.155, 0.078], ['hips', 0, 0.565, -0.225, -0.85, 0.7, 0.135, 0.072], ['tail1', 0.030, 0.468, -0.340, -0.5, 1, 0.115, 0.062], ['tail2', 0.105, 0.400, -0.480, -0.35, 1, 0.095, 0.052], ['tail3', 0.235, 0.355, -0.590, -0.3, 1, 0.075, 0.042]];
