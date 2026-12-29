@@ -64,7 +64,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
     res.json({ games, customSpecs: custom });
   });
 
-  router.post('/games', async (req, res) => {
+  router.post('/games', requireScope('games:write'), async (req, res) => {
     const builtInIds = new Set(listGames().filter(g => !g.isCustom).map(g => g.id));
     const saved = await saveCustomGame(req.body, customGamesDir, { builtInIds });
     if (!saved.ok) return res.status(400).json({ error: saved.error });
@@ -85,7 +85,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
     res.status(404).json({ error: 'Game not found' });
   });
 
-  router.put('/games/:id', async (req, res) => {
+  router.put('/games/:id', requireScope('games:write'), async (req, res) => {
     if (isBuiltInGame(req.params.id)) return res.status(400).json({ error: 'Cannot modify built-in game' });
     const builtInIds = new Set(listGames().filter(g => !g.isCustom).map(g => g.id));
     const saved = await saveCustomGame({ ...req.body, id: req.params.id }, customGamesDir, { builtInIds });
@@ -95,7 +95,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
     res.json({ game: saved.spec });
   });
 
-  router.delete('/games/:id', async (req, res) => {
+  router.delete('/games/:id', requireScope('games:write'), async (req, res) => {
     if (isBuiltInGame(req.params.id)) return res.status(400).json({ error: 'Cannot delete built-in game' });
     const ok = await deleteCustomGame(req.params.id, customGamesDir);
     unregisterDynamicGame(req.params.id);
@@ -104,14 +104,14 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
   });
 
   // --- Shared Card Primitives (same card logic as src/cards/deck.js) ---
-  router.post('/cards/deck', (req, res) => {
+  router.post('/cards/deck', requireScope('cards:read'), (req, res) => {
     const { decks = 1, aceHigh = false, opaqueIds = false } = req.body || {};
     const count = Math.min(6, Math.max(1, Number(decks) || 1));
     const deck = createDeck({ decks: count, aceHigh: Boolean(aceHigh), opaqueIds: Boolean(opaqueIds) });
     res.json({ count: deck.length, cards: deck });
   });
 
-  router.post('/cards/deal', (req, res) => {
+  router.post('/cards/deal', requireScope('cards:read'), (req, res) => {
     const { cards, players, count = 5, shuffleFirst = false } = req.body || {};
     if (!Array.isArray(players) || players.length === 0) {
       return res.status(400).json({ error: 'players[] is required' });
@@ -122,7 +122,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
   });
 
   // --- Live Room & Game Control ---
-  router.post('/rooms', (req, res) => {
+  router.post('/rooms', requireScope('rooms:write'), (req, res) => {
     try {
       const room = manager.createRoom();
       // Developer tools create many test rooms: { notify: false } keeps them out of Discord.
@@ -150,7 +150,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
     });
   });
 
-  router.post('/rooms/:code/start', async (req, res) => {
+  router.post('/rooms/:code/start', requireScope('rooms:write'), async (req, res) => {
     const room = manager.getRoom(String(req.params.code).toUpperCase());
     if (!room) return res.status(404).json({ error: 'Room not found' });
     const { gameType, config = {} } = req.body || {};
@@ -163,7 +163,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
     }
   });
 
-  router.post('/rooms/:code/actions', (req, res) => {
+  router.post('/rooms/:code/actions', requireScope('rooms:write'), (req, res) => {
     const room = manager.getRoom(String(req.params.code).toUpperCase());
     if (!room) return res.status(404).json({ error: 'Room not found' });
     if (!room.game) return res.status(400).json({ error: 'No active game in room' });
