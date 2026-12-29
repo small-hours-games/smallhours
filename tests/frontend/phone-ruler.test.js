@@ -94,4 +94,19 @@ describe('the phone ruler', () => {
     for (let i = 0; i < 120; i++) { ruler.orient({ alpha: 0, beta: 40, gamma: 0 }, i / 60); ruler.move({ rotationRate: { alpha: 0.1, beta: 0, gamma: 0 } }, i / 60); }
     expect(ruler.result()).toMatchObject({ behind: null, share: null, trembles: 0 });
   });
+
+  // Phone Checks of two real phones, December 2026: the soft and the hard swings.
+  it.each([['galaxy-s23', false], ['cheaper-samsung', true]])('measures a real phone: %s, gyro at its limit: %s', (name, topped) => {
+    const ruler = window.SH.phoneRuler();
+    for (const [kind, ms, ...v] of JSON.parse(readFileSync(new URL(`./fixtures/phone-checks/${name}.json`, import.meta.url))).rows) {
+      if (kind === 'o') ruler.orient({ alpha: v[0], beta: v[1], gamma: v[2] }, ms / 1000);
+      else ruler.move({ acceleration: { x: v[0], y: v[1], z: v[2] }, accelerationIncludingGravity: { x: v[3], y: v[4], z: v[5] }, rotationRate: { alpha: v[6], beta: v[7], gamma: v[8] } }, ms / 1000);
+    }
+    const r = ruler.result();
+    expect(r).toMatchObject({ topped, flipped: false, verdict: topped ? 'adjust' : 'good' });
+    expect(r.share).toBeGreaterThan(0.97);
+    expect(r.share).toBeLessThan(1.03);
+    expect(Math.abs(r.behind)).toBeLessThanOrEqual(12);
+    if (topped) expect(r.fastest).toBe(1147); else expect(r.fastest).toBeGreaterThan(1500);
+  });
 });
