@@ -605,22 +605,20 @@
         if (i % 12 === 0 && near.d > wall + 1.6 && !(p.z < -96 && p.z > -118 && p.x < -70)) { paint.box(p.x, LOW, p.z, 1.5, METRO_Y - 1.1 - LOW, 1.5, 0x6e61b8, p.h); paint.box(p.x, METRO_Y - 1.9, p.z, 4, 0.8, 1.7, 0x7a6dc6, p.h); }
       }
     }
-    /** Grandstands, cinemas, diners and the tower: near and far shape in one mesh, of which eachView draws one. */
+    /** Grandstands, cinemas, diners and the tower. They belong to their piece of the lap, near and far shape, so they cost no draw calls. */
     function shows() {
       for (const o of SHOWS) {
-        const [, , name] = o, { x, z, yaw } = showAt(track, o), m = sheet(), s = Math.sin(yaw), k = Math.cos(yaw), on = (f, y, l) => [x + s * f + k * l, y, z + k * f - s * l], { light } = piece(showAt(track, o).p === S[0] ? 0 : Math.round(o[0] / track.gap));
-        const sign = (f, y, w, h, art, turn = 0) => { const q = on(f, y, 0); m.board(q[0], y, q[2], w, h, yaw + turn, UV[art]); };
-        const extra = far => {
-          if (name === 'cinema') for (const l of [1, -1]) { const q = on(-1, 9.4, l * 9.12); m.board(q[0], 9.4, q[2], 7.4, 3.7, yaw + l * Math.PI / 2, UV.cards); }
-          if (name === 'cinema') sign(7.28, 5.35, 7, 1.55, o[0] === 180 ? 'awake' : o[0] === 1480 ? 'quiz' : 'round');
+        const [, , name] = o, { x, z, yaw } = showAt(track, o), s = Math.sin(yaw), k = Math.cos(yaw), on = (f, y, l) => [x + s * f + k * l, y, z + k * f - s * l], { near, far, light } = piece(Math.round(o[0] / track.gap));
+        for (const m of [near, far]) {
+          const sign = (f, y, w, h, art) => { const q = on(f, y, 0); m.board(q[0], y, q[2], w, h, yaw, UV[art]); };
+          m.mesh(model(m === far ? name + '-far' : name), x, 0, z, yaw);
+          if (name === 'cinema') {
+            for (const l of [1, -1]) { const q = on(-1, 9.4, l * 9.12); m.board(q[0], 9.4, q[2], 7.4, 3.7, yaw + l * Math.PI / 2, UV.cards); }
+            sign(7.28, 5.35, 7, 1.55, o[0] === 180 ? 'awake' : o[0] === 1480 ? 'quiz' : 'round');
+          }
           if (name === 'diner') sign(2.45, 6.5, 11, 2.75, 'diner');
-          if (name === 'stand') crowd(m, on, far);
-        };
-        m.mesh(model(name), x, 0, z, yaw); extra(false);
-        const near = m.count() * 3;
-        m.mesh(model(name + '-far'), x, 0, z, yaw); extra(true);
-        const all = m.count() * 3, mesh = m.build(THREE, M.paint, scene);
-        shown.push(mesh); levels.push({ mesh, near: [0, near], far: [near, all - near], on: [{ x, z }], reach: many ? 55 : 85 });
+          if (name === 'stand') crowd(m, on, m === far);
+        }
         const w = o[3] / 2 + 1, f = o[4] / 2, c = name === 'stand' ? 0xa78bfa : name === 'diner' ? 0xff8fa8 : 0xffd48a;
         light.glow(on(f + 5, 0.06, -w), on(f + 5, 0.06, w), on(f - 1, 0.06, w), on(f - 1, 0.06, -w), c, 0.55, 24);
         if (name === 'cinema') { const q = on(6, 24, 0); light.halo(q[0], 24, q[2], 14, 14, yaw, 0xfacc15, 0.4, 40); }

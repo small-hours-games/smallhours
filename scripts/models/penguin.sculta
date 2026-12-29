@@ -1,0 +1,12 @@
+# Snowy Peak. Metres; z is up, the ground is at z = 0, the front looks to +x. "wall" and "body" are repainted by the map.
+# A penguin with a scarf ("body"), 1.7 m so that it is seen from a car.
+_ink = (0.12,0.16,0.32)
+coat = revolve([(0,0.05), (0.5,0.12), (0.62,0.55), (0.52,1.05), (0.36,1.25), (0.38,1.5), (0.24,1.75), (0,1.82)], segs=8) | smooth(60) | mat("ink", color=_ink)
+belly = sphere(0.5, segs=8, rings=5) | scale(0.62, 0.9, 1.1) | move(0.37, 0, 0.62) | smooth(60) | mat("white", color=(1.0,1.0,1.0))
+face = sphere(0.26, segs=6, rings=4) | scale(0.6, 1.05, 0.9) | move(0.24, 0, 1.48) | mat("white", color=(1.0,1.0,1.0))
+eyes = box(0.08, 0.08, 0.12, at=[(0.4, -0.13, 1.55), (0.4, 0.13, 1.55)]) | mat("ink", color=_ink)
+beak = cone(0.12, 0.01, 0.34, segs=4) | rot(0, 90, 0) | move(0.36, 0, 1.4) | mat("beak", color=(1.0,0.62,0.16))
+feet = box(0.42, 0.26, 0.1, at=[(0.28, -0.22, 0.05), (0.28, 0.22, 0.05)]) | mat("beak", color=(1.0,0.62,0.16))
+wings = union([box(0.26, 0.09, 0.85) | rot(s * 38, 0, 0) | move(0, s * -0.8, 0.92) for s in [-1,1]]) | mat("ink", color=_ink)
+scarf = cyl(0.44, 0.2, segs=8, z0=1.12) | mat("body", color=(0.98,0.40,0.46))
+tail = box(0.1, 0.2, 0.55, at=(0.46, 0.2, 0.95)) | mat("body", color=(0.98,0.40,0.46))

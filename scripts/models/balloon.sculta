@@ -1,0 +1,18 @@
+# Snowy Peak. Metres; z is up, the ground is at z = 0, the front looks to +x. "wall" and "body" are repainted by the map.
+# A hot-air balloon; z = 0 is the floor of the basket. White stripes, "body" is repainted.
+_p = [(1.1,5.0), (3.4,8.4), (4.7,11.6), (4.6,14.4), (3.2,16.7), (0.05,17.9)]
+def _slice(i) = loft([(p[1], [(p[0]*cos(pi*i/5), p[0]*sin(pi*i/5)), (p[0]*cos(pi*(i+1)/5), p[0]*sin(pi*(i+1)/5)), (0,0)]) for p in _p])
+s0 = _slice(0) | smooth(30) | mat("body", color=(1.0,1.0,1.0))
+s1 = _slice(1) | smooth(30) | mat("white", color=(1.0,0.96,0.90))
+s2 = _slice(2) | smooth(30) | mat("body", color=(1.0,1.0,1.0))
+s3 = _slice(3) | smooth(30) | mat("white", color=(1.0,0.96,0.90))
+s4 = _slice(4) | smooth(30) | mat("body", color=(1.0,1.0,1.0))
+s5 = _slice(5) | smooth(30) | mat("white", color=(1.0,0.96,0.90))
+s6 = _slice(6) | smooth(30) | mat("body", color=(1.0,1.0,1.0))
+s7 = _slice(7) | smooth(30) | mat("white", color=(1.0,0.96,0.90))
+s8 = _slice(8) | smooth(30) | mat("body", color=(1.0,1.0,1.0))
+s9 = _slice(9) | smooth(30) | mat("white", color=(1.0,0.96,0.90))
+fire = cone(0.5, 0.05, 1.5, segs=5, z0=3.4) | mat("glow_fire", color=(1.0,0.72,0.25))
+ropes = union([box(0.09, 0.09, 4.0, at=(sx * 0.95, sy * 0.95, 3.4)) for sx in [-1,1] for sy in [-1,1]]) | mat("dark", color=(0.40,0.24,0.17))
+basket = box(2.0, 2.0, 1.5, at=(0, 0, 0.75)) | mat("wicker", color=(0.70,0.45,0.25))
+rim = box(2.2, 2.2, 0.3, at=(0, 0, 1.5)) | mat("dark", color=(0.40,0.24,0.17))

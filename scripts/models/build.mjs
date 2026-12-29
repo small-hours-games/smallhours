@@ -82,8 +82,8 @@ function bake(name, tris) {
   const floor = Math.min(...tris.flatMap(t => t.v.map(v => v[1]))) + size * 0.01;
   kept = kept.filter(t => t.f[1] > -0.9 || t.v.some(v => v[1] > floor));
   // Nor how thick a flat window or its frame is: from the road only its front counts. There are hundreds of them.
-  const THIN = { frame: 0.17, shutter: 0.17, pane: 0.25 }, side = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  if (name.startsWith('villa-')) kept = kept.filter(({ v: [a, b, c], of }) => Math.min(side(a, b), side(b, c), side(c, a)) > (THIN[of] || 0));
+  const THIN = { frame: 0.17, shutter: 0.17, pane: 0.25, glow_window: 0.35 }, side = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  if (/^(villa|chalet)-/.test(name)) kept = kept.filter(({ v: [a, b, c], of }) => Math.min(side(a, b), side(b, c), side(c, a)) > (THIN[of] || 0));
   if (car) kept = kept.filter(t => t.f[1] > -0.7 || t.v.some(v => v[1] > 0.6));      // nobody sees a car from below
   const shade = car ? 0.5 : 0.68;       // how dark the darkest corner is
   const reach = car ? 0.3 : size * 0.12, corners = [], faces = [], seen = new Map(), walls = new Map();

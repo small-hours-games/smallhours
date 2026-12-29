@@ -6,7 +6,7 @@ import { gunzipSync } from 'node:zlib';
 const lib = new URL('./client/lib/', import.meta.url), packed = readFileSync(new URL('./client/models/racing.bin', import.meta.url)), bytes = gunzipSync(packed);
 const buffer = () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
 const window = {}, run = url => new Function('window', readFileSync(url, 'utf8'))(window);
-for (const f of [...readdirSync(lib).filter(n => /^[1-3]-/.test(n)).sort(), 'cars.js', 'road.js', '5-map-city.js', '5-map-coast.js']) run(new URL(f, lib));
+for (const f of [...readdirSync(lib).filter(n => /^[1-3]-/.test(n)).sort(), 'cars.js', 'road.js', '5-map-city.js', '5-map-coast.js', '5-map-snow.js']) run(new URL(f, lib));
 run(new URL('./client/tv-lib/models.js', import.meta.url));
 const M = window.SH_RACE_MODELS, cars = window.SH_RACE_CARS, models = M.read(buffer());
 const span = (m, k) => { const all = m.corners.map(c => c.p[k]); return [Math.min(...all), Math.max(...all)]; };
@@ -32,7 +32,7 @@ describe('the models of Racing', () => {
 
   it('are as big as what they replace', () => {
     const { createTrack, MAPS } = window.SH_RACE_TRACK;
-    for (const [map, name, foot, low] of [['city', 'arch', 1.25, 7.9], ['coast', 'arch-coast', 1.6, 4.5]]) {      // half a foot; the sun hangs behind the board
+    for (const [map, name, foot, low] of [['city', 'arch', 1.25, 7.9], ['coast', 'arch-coast', 1.6, 4.5], ['snow', 'arch-snow', 2.2, 7]]) {      // half a foot; the sun hangs behind the board
       const track = createTrack(MAPS[map]), feet = track.samples[0].half + track.kerb + track.grass + 1.1;
       expect(window.SH_RACE_SCENES[map].road.arch).toBe(name);
       expect(Math.abs(span(models[name], 0)[1] - feet - foot), name).toBeLessThan(0.15);
@@ -76,6 +76,17 @@ describe('Midnight City and its models', () => {
     }
     for (const n of ['noodles', 'cocoa', 'owl', 'arcade', 'diner']) expect(models).toHaveProperty(['roof-' + n]);
     for (const n of ['tower', 'foodtruck']) expect(models).toHaveProperty([n]);
+  });
+});
+
+describe('Snowy Peak and its models', () => {
+  it('has every model it asks for, and walls and scarves that take another colour', () => {
+    const text = readFileSync(new URL('./client/lib/5-map-snow.js', import.meta.url), 'utf8'), has = (name, kind) => models[name].corners.some(c => M.KINDS[c.kind] === kind);
+    const asked = [...text.matchAll(/(?:model|get)\((?:\w+\.far \? '([a-z-]+)' : )?'([a-z-]+)'[,)]/g)].flatMap(m => [m[1], m[2]]).filter(Boolean).filter(n => !n.endsWith('-'));
+    expect(asked.length).toBeGreaterThan(10);
+    for (const n of [...asked, 'chalet-a', 'chalet-b', 'chalet-c']) expect(models, n).toHaveProperty([n]);
+    for (const n of ['chalet-a', 'chalet-b', 'chalet-c']) expect(has(n, 'wall'), n).toBe(true);
+    for (const n of ['penguin', 'stall', 'groomer', 'balloon', 'gondola']) expect(has(n, 'body'), n).toBe(true);
   });
 });
 

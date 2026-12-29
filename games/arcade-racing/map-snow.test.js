@@ -76,7 +76,7 @@ describe('Snowy Peak', () => {
 });
 
 describe('Snowy Peak: what stands beside the road', () => {
-  const { BOARDS, poles, fx, road } = window.SH_RACE_SCENES.snow, { lamps, strings } = poles(track.length);
+  const { BOARDS, poles, fx, road, STANDS, SIGHTS, createLand } = window.SH_RACE_SCENES.snow, { lamps, strings } = poles(track.length);
 
   it('keeps every lamp and light pole out of the last metres before a sign', () => {
     const all = [...lamps, ...strings.flatMap(s => [[s, 1], [s, -1]])];
@@ -84,6 +84,24 @@ describe('Snowy Peak: what stands beside the road', () => {
     for (const [s, side] of all) for (const [at, sign] of BOARDS) {
       const before = at * track.length - s;
       if (side === sign) expect(before > 0 && before < 20, `a pole ${before} m before the sign at ${at}`).toBe(false);
+    }
+  });
+
+  it('keeps the sights off the road, clear of each other and out of the way of the signs', () => {
+    const land = createLand(track), L = track.length, W = land.wall, all = [];
+    const put = (name, s, side, off, room) => { const p = track.place((s + L) % L, side * (W + off)); all.push({ name: `${name} at ${(s / L).toFixed(3)}`, s, side, off, x: p.x, z: p.z, room }); };
+    for (const s of STANDS) put('stand', s, -1, 3.9, 3.4);
+    for (const [s, side] of SIGHTS.stalls) put('stall', s, side, 6, 2.5);
+    for (const [f, side] of SIGHTS.igloos) { put('igloo', f * L, side, 13, 4.7); for (let k = 0; k < 4; k++) put('penguin', f * L - 7 + k * 3.4, side, 4, 1); }
+    for (const [f, side] of SIGHTS.groomers) put('groomer', f * L, side, 7.5, 4.4);
+    for (const [f, side, off] of SIGHTS.huts) put('hut', f * L, side, off, 6);
+    for (const [f, side, off] of SIGHTS.jumps) put('jump', f * L, side, off, 20);
+    all.push({ name: 'palace', x: SIGHTS.palace[0], z: SIGHTS.palace[1], room: 17 });
+    for (const a of all) {
+      for (const p of S) if (Math.hypot(p.x - a.x, p.z - a.z) < W + a.room - 0.4) throw new Error(`${a.name} on the road`);
+      for (const b of all) if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < a.room + b.room && !/^(stand|penguin)/.test(a.name + b.name)) throw new Error(`${a.name} in ${b.name}`);
+      // A driver reads a sign from the last twenty metres before it
+      for (const [f, side] of BOARDS) if (a.side === side && a.off < 9) { const before = f * L - a.s; expect(before > -5 && before < 20, `${a.name} in front of the sign at ${f}`).toBe(false); }
     }
   });
 

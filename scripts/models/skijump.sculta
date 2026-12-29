@@ -1,0 +1,15 @@
+# Snowy Peak. Metres; z is up, the ground is at z = 0, the front looks to +x. "wall" and "body" are repainted by the map.
+# A ski jump, seen from the side: the run comes down towards +x and lifts at its end.
+_snow = (0.97,0.98,1.0)
+_run = [(-24,33), (-19,31.5), (-12,23.5), (-4,14.5), (4,8.2), (11,5.4), (17,5.0)]
+_under = [(17,4.2), (11,4.5), (4,7.2), (-4,13.4), (-12,22.3), (-19,30.2), (-24,31.6)]
+run = extrude2d(_run + _under, -2.6, 2.6, plane="xz") | mat("rose", color=(0.98,0.40,0.46))
+snow = extrude2d([(p[0], p[1] + 0.3) for p in _run] + [(p[0], p[1] - 0.05) for p in [(17,5.0), (11,5.4), (4,8.2), (-4,14.5), (-12,23.5), (-19,31.5), (-24,33)]], -2.1, 2.1, plane="xz") | mat("snow", color=_snow)
+rails = union([extrude2d([(p[0], p[1] + 1.2) for p in _run] + [(p[0], p[1] + 0.9) for p in [(17,5.0), (11,5.4), (4,8.2), (-4,14.5), (-12,23.5), (-19,31.5), (-24,33)]], s * 2.6 - 0.1, s * 2.6 + 0.1, plane="xz") for s in [-1,1]]) | mat("white", color=_snow)
+tower = loft([(-8, [(-28,-3.4),(-20,-3.4),(-20,3.4),(-28,3.4)]), (31.4, [(-26.5,-2.2),(-21.5,-2.2),(-21.5,2.2),(-26.5,2.2)])]) | flat() | mat("grey", color=(0.52,0.58,0.80))
+legs = union([box(0.9, 0.9, h + 8, at=(x, s * 2.0, h / 2 - 4)) for (x, h) in [(-10, 20), (1, 10), (11, 4.6)] for s in [-1,1]]) | mat("grey", color=(0.52,0.58,0.80))
+cabin = box(8, 7, 4.2, at=(-24.5, 0, 35.2)) | mat("blue", color=(0.24,0.44,0.74))
+band = box(8.2, 7.2, 1.4, at=(-24.5, 0, 35.6)) | mat("glow_window", color=(1.0,0.80,0.42))
+roof = box(9.4, 8.4, 0.8, at=(-24.5, 0, 37.7)) | mat("snow", color=_snow)
+pole = box(0.24, 0.24, 5, at=(-24.5, 0, 40.4)) | mat("grey", color=(0.52,0.58,0.80))
+flag = extrude2d([(-24.4,42.8), (-20.6,41.9), (-24.4,41.0)], -0.08, 0.08, plane="xz") | mat("glow_gold", color=(0.98,0.80,0.10))
