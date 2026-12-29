@@ -41,12 +41,23 @@ const onListening = () => {
   console.log(`  Local:   http://localhost:${PORT}`);
   console.log(`  Health:  http://localhost:${PORT}/health`);
 };
-server.once('error', (err) => {
-  if (err && (err.code === 'EAFNOSUPPORT' || err.code === 'EADDRNOTAVAIL')) {
+// ws repeats HTTP server errors on wss, where an unhandled one would throw before
+// the handler below runs.
+wss.on('error', () => {});
+let triedIPv4 = false;
+server.on('error', (err) => {
+  if (server.listening) {
+    // Already serving (e.g. a failed accept): keep the rooms alive.
+    console.error('[server] error:', err);
+    return;
+  }
+  if (!triedIPv4 && (err.code === 'EAFNOSUPPORT' || err.code === 'EADDRNOTAVAIL')) {
+    triedIPv4 = true;
     server.listen(PORT, '0.0.0.0', onListening);
     return;
   }
-  throw err;
+  console.error('[fatal] server error:', err);
+  process.exit(1);
 });
 server.listen(PORT, onListening);
 
