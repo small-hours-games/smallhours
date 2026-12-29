@@ -6,14 +6,15 @@
 // model its corners (x y z as 16 bits, normal as 3 x 8 bits, kind, colour r g b as the screen shows it, darkness) and faces (16 bits).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { crc32 } from 'node:zlib';
 
 const SCULTA = 'sculta-3d@0.6.0', HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, '../../games/arcade-racing/client/models/racing.bin');
-export const KINDS = ['paint', 'glow', 'tyre', 'metal', 'dark', 'hub'];
+export const KINDS = ['paint', 'glow', 'dark', 'body', 'black', 'chrome', 'tail', 'head', 'glass', 'white'];
 const kindOf = name => (name.startsWith('glow') ? 1 : Math.max(0, KINDS.indexOf(name)));
 const look = process.argv.includes('--look') ? path.resolve(process.argv[process.argv.indexOf('--look') + 1]) : null;
 
@@ -21,10 +22,9 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 
-/** Triangles of a .glb: { v: 3 points, n: 3 normals, kind, color }. Wheels turn from their z axis to the game's x axis. */
-function readGlb(file, wheel) {
+/** Triangles of a .glb: { v: 3 points, n: 3 normals, kind, color }.  */
+function readGlb(file) {
   const b = readFileSync(file), jsonLength = b.readUInt32LE(12), doc = JSON.parse(b.subarray(20, 20 + jsonLength)), bin = b.subarray(28 + jsonLength), tris = [];
-  const turn = ([x, y, z]) => (wheel ? [y, z, x] : [x, y, z]);
   const read = i => {
     const a = doc.accessors[i], view = doc.bufferViews[a.bufferView], n = { SCALAR: 1, VEC3: 3 }[a.type], size = { 5123: 2, 5125: 4, 5126: 4 }[a.componentType];
     const from = (view.byteOffset || 0) + (a.byteOffset || 0), get = { 5123: 'readUInt16LE', 5125: 'readUInt32LE', 5126: 'readFloatLE' }[a.componentType], step = view.byteStride || n * size;
@@ -39,7 +39,7 @@ function readGlb(file, wheel) {
     for (const p of doc.meshes[node.mesh].primitives) {
       const m = doc.materials[p.material], at = read(p.attributes.POSITION).map(v => spin(v.map((c, k) => c * big[k])).map((c, k) => c + by[k])), nor = read(p.attributes.NORMAL).map(v => spin(v.map((c, k) => c / big[k]))), index = read(p.indices).flat();
       const color = m.pbrMetallicRoughness.baseColorFactor.slice(0, 3).map(v => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)));
-      for (let i = 0; i < index.length; i += 3) tris.push({ v: (flip ? [0, 2, 1] : [0, 1, 2]).map(k => turn(at[index[i + k]])), n: (flip ? [0, 2, 1] : [0, 1, 2]).map(k => unit(turn(nor[index[i + k]]))), kind: kindOf(m.name), color });
+      for (let i = 0; i < index.length; i += 3) tris.push({ v: (flip ? [0, 2, 1] : [0, 1, 2]).map(k => at[index[i + k]]), n: (flip ? [0, 2, 1] : [0, 1, 2]).map(k => unit(nor[index[i + k]])), kind: kindOf(m.name), color });
     }
   }
   return tris.filter(t => { const f = cross(sub(t.v[1], t.v[0]), sub(t.v[2], t.v[0])); t.f = unit(f); return Math.hypot(...f) > 1e-7; });
@@ -72,16 +72,15 @@ function open(flat, from, n, far) {
 }
 
 function bake(name, tris) {
-  const wheel = name.startsWith('wheel-'), size = Math.max(...tris.flatMap(t => t.v.flat().map(Math.abs))), eps = size * 2e-4;
-  // Nobody sees a face that no ray gets away from: where parts overlap, and the inside of a rim.
+  const car = name.startsWith('car-'), size = Math.max(...tris.flatMap(t => t.v.flat().map(Math.abs))), eps = size * 2e-4;
+  // Nobody sees a face that no ray gets away from: where parts overlap.
   const inner = t => [t.v[0].map((_, k) => (t.v[0][k] + t.v[1][k] + t.v[2][k]) / 3), ...t.v.map((v, i) => v.map((c, k) => c * 0.86 + (t.v[(i + 1) % 3][k] + t.v[(i + 2) % 3][k]) * 0.07))];
   const flat = Float64Array.from(tris.flatMap(t => [...t.v[0], ...sub(t.v[1], t.v[0]), ...sub(t.v[2], t.v[0])]));
   const lift = (p, n) => p.map((c, k) => c + n[k] * eps);
   let kept = tris.filter(t => inner(t).some(p => open(flat, lift(p, t.f), t.f, Infinity) > 0.004));
-  // A wheel is seen from outside and from behind: the hidden side needs no detail, and the car is above it.
-  if (wheel) kept = kept.filter(t => t.kind === 2 || t.f[0] > -0.5);
-  const shade = wheel ? 0.42 : 0.68;       // how dark the darkest corner is
-  const reach = wheel ? 0.12 : size * 0.12, corners = [], faces = [], seen = new Map(), walls = new Map();
+  if (car) kept = kept.filter(t => t.f[1] > -0.7 || t.v.some(v => v[1] > 0.6));      // nobody sees a car from below
+  const shade = car ? 0.5 : 0.68;       // how dark the darkest corner is
+  const reach = car ? 0.3 : size * 0.12, corners = [], faces = [], seen = new Map(), walls = new Map();
   // A cut leaves long thin triangles, and a shadow per corner would show as streaks on a flat wall. So a wall has one shade.
   const wall = t => [...t.f.map(c => Math.round(c * 50)), Math.round(dot(t.f, t.v[0]) / size * 500), ...t.color].join();
   for (const t of kept) {
@@ -92,8 +91,8 @@ function bake(name, tris) {
   }
   for (const t of kept) {
     const f = t.v.map((v, i) => {
-      const w = walls.get(wall(t)), light = wheel ? t.open[i] : w.sum / w.area;
-      const key = [...v.map(c => Math.round(c / size * 32767)), ...t.n[i].map(c => Math.round(c * 20)), t.kind, ...t.color, Math.round(light * 12)].join();
+      const w = walls.get(wall(t)), light = w.sum / w.area;
+      const key = [...v.map(c => Math.round(c / size * 32767)), ...t.n[i].map(c => Math.round(c * (car ? 60 : 20))), t.kind, ...t.color, Math.round(light * (car ? 40 : 12))].join();
       if (!seen.has(key)) { seen.set(key, corners.length); corners.push({ v, n: t.n[i], kind: t.kind, color: t.color, light }); }
       return seen.get(key);
     });
@@ -102,33 +101,50 @@ function bake(name, tris) {
   return { size, corners, faces, from: tris.length };
 }
 
-const dir = mkdtempSync(path.join(tmpdir(), 'sculta-')), list = {}, chunks = [], wheelHead = readFileSync(path.join(HERE, '_wheel.sculta'), 'utf8');
-let at = 0;
-try {
-  if (look) mkdirSync(look, { recursive: true });
-  for (const file of readdirSync(HERE).filter(f => /^[a-z].*\.sculta$/.test(f)).sort()) {
-    const name = file.slice(0, -7), wheel = name.startsWith('wheel-'), glb = path.join(dir, name + '.glb'), source = path.join(dir, file);
-    writeFileSync(source, (wheel ? wheelHead : '') + readFileSync(path.join(HERE, file), 'utf8'));
+/** One script to one model: { name, bytes, about, said }. */
+function build(file) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sculta-'));
+  try {
+    const name = file.slice(0, -7), glb = path.join(dir, name + '.glb'), source = path.join(dir, file);
+    writeFileSync(source, readFileSync(path.join(HERE, file), 'utf8'));
     const args = ['-y', SCULTA, 'eval', '--strict', '--scene', '--out', glb, ...(look ? ['--render', path.join(look, name + '.png'), '--view', 'quad', '--size', '1000'] : []), source];
     const said = execFileSync('npx', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     if (!/^OK/m.test(said)) throw new Error(`${file}:\n${said}`);
-    const m = bake(name, readGlb(glb, wheel)), bytes = Buffer.alloc((m.corners.length * 14 + m.faces.length * 6 + 3) & ~3);
+    const m = bake(name, readGlb(glb)), bytes = Buffer.alloc((m.corners.length * 14 + m.faces.length * 6 + 3) & ~3);
     m.corners.forEach((c, i) => {
       c.v.forEach((v, k) => bytes.writeInt16LE(Math.round(v / m.size * 32767), i * 14 + k * 2));
       c.n.forEach((v, k) => bytes.writeInt8(Math.round(v * 127), i * 14 + 6 + k));
       bytes[i * 14 + 9] = c.kind; c.color.forEach((v, k) => { bytes[i * 14 + 10 + k] = v; }); bytes[i * 14 + 13] = Math.round(c.light * 255);
     });
     m.faces.flat().forEach((v, i) => bytes.writeUInt16LE(v, m.corners.length * 14 + i * 2));
-    list[name] = { at, corners: m.corners.length, faces: m.faces.length, scale: Number(m.size.toFixed(5)) };
-    at += bytes.length; chunks.push(bytes);
-    console.log(name.padEnd(16), `${m.faces.length} triangles (${m.from} before hidden ones went), ${m.corners.length} corners, ${(bytes.length / 1024).toFixed(1)} kB`);
-  }
-} finally { rmSync(dir, { recursive: true, force: true }); }
-let head = JSON.stringify(list);
-head += ' '.repeat((4 - Buffer.byteLength(head) % 4) % 4);
-const size = Buffer.alloc(4); size.writeUInt32LE(head.length);
-const body = Buffer.concat([size, Buffer.from(head), ...chunks]), top = Buffer.alloc(8);
-top.write('SHM1'); top.writeUInt32LE(crc32(body), 4);
-mkdirSync(path.dirname(OUT), { recursive: true });
-writeFileSync(OUT, Buffer.concat([top, body]));
-console.log(`${path.relative(process.cwd(), OUT)}: ${((body.length + 8) / 1024).toFixed(1)} kB`);
+    return { name, bytes, about: { corners: m.corners.length, faces: m.faces.length, scale: Number(m.size.toFixed(5)) }, said: `${name.padEnd(16)} ${m.faces.length} triangles (${m.from} before hidden ones went), ${m.corners.length} corners, ${(bytes.length / 1024).toFixed(1)} kB` };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+if (!isMainThread) {
+  parentPort.on('message', file => parentPort.postMessage(build(file)));
+} else {
+  // Several at a time, the slowest (the cars) first; the file has them by name, so it is the same on every run.
+  if (look) mkdirSync(look, { recursive: true });
+  const files = readdirSync(HERE).filter(f => /^[a-z].*\.sculta$/.test(f)).sort((a, b) => b.startsWith('car-') - a.startsWith('car-')), done = [];
+  await Promise.all(Array.from({ length: Math.min(6, Math.max(1, availableParallelism() >> 1)) }, () => new Promise((ok, no) => {
+    const w = new Worker(fileURLToPath(import.meta.url), { argv: process.argv.slice(2) }), next = () => { const f = files.shift(); if (f) w.postMessage(f); else { w.terminate(); ok(); } };
+    w.on('message', r => { done.push(r); next(); }); w.on('error', no);
+    next();
+  })));
+  const list = {}, chunks = [];
+  let at = 0;
+  for (const r of done.sort((a, b) => (a.name < b.name ? -1 : 1))) { list[r.name] = { at, ...r.about }; at += r.bytes.length; chunks.push(Buffer.from(r.bytes)); console.log(r.said); }
+  pack(list, chunks);
+}
+
+function pack(list, chunks) {
+  let head = JSON.stringify(list);
+  head += ' '.repeat((4 - Buffer.byteLength(head) % 4) % 4);
+  const size = Buffer.alloc(4); size.writeUInt32LE(head.length);
+  const body = Buffer.concat([size, Buffer.from(head), ...chunks]), top = Buffer.alloc(8);
+  top.write('SHM1'); top.writeUInt32LE(crc32(body), 4);
+  mkdirSync(path.dirname(OUT), { recursive: true });
+  writeFileSync(OUT, Buffer.concat([top, body]));
+  console.log(`${path.relative(process.cwd(), OUT)}: ${((body.length + 8) / 1024).toFixed(1)} kB`);
+}

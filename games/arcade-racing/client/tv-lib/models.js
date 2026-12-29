@@ -5,6 +5,8 @@
   const FILE = '/games/arcade-racing/models/racing.bin', WAIT_MS = 5000;
   // ?models=old on the TV page shows the race without them, to compare.
   const off = /[?&]models=old\b/.test(window.location?.search || '');
+  // What a corner is made of; the same list as in scripts/models/build.mjs.
+  const KINDS = ['paint', 'glow', 'dark', 'body', 'black', 'chrome', 'tail', 'head', 'glass', 'white'];
   let models = null, loading = null;
 
   function crc32(bytes, from) {
@@ -37,5 +39,5 @@
     return Promise.race([loading, new Promise(done => setTimeout(done, WAIT_MS))]);
   }
 
-  window.SH_RACE_MODELS = { load, read, get: name => models?.[name] || null, use: list => { models = list; } };
+  window.SH_RACE_MODELS = { KINDS, load, read, get: name => models?.[name] || null, use: list => { models = list; } };
 })();

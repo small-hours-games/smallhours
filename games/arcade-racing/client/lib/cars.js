@@ -232,6 +232,17 @@
         }
       },
       both(fn) { fn(1); fn(-1); },
+      /** A body made with Sculta (scripts/models/car-*.sculta), with its own normals and soft shadows. */
+      mesh(m, body) {
+        const K = window.SH_RACE_MODELS.KINDS, is = { body, dark: DARK, black: BLACK, chrome: CHROME, tail: TAIL, head: HEAD, glass: GLASS, white: WHITE }, own = new Map();
+        const paintOf = c => is[K[c.kind]] || own.get(c.color.join()) || (own.set(c.color.join(), paint(c.color.reduce((n, v) => n * 256 + Math.round(v * 255), 0))), own.get(c.color.join()));
+        begin('mesh');
+        for (let i = 0; i < m.faces.length; i += 3) {
+          const c = [0, 1, 2].map(k => m.corners[m.faces[i + k]]), p = paintOf(c[0]), from = tris.length;
+          tri(c[0].p, c[1].p, c[2].p, p);
+          if (tris.length > from) { tris[from].own = c.map(q => q.n); tris[from].light = c.map(q => q.light); }
+        }
+      },
       sides(...a) { s.stick('left', ...a); s.stick('right', ...a); },
       /** The logo along both sides, `w` long, painted straight on the body. */
       word(z, y, w, body, more) { s.sides(z, y, w, w * WORD_H, wordOn(body), { nx: 3, ny: 1, ...more }); },
@@ -370,6 +381,27 @@
     },
   };
 
+  // What the code lays on a body made with Sculta: the stripes, the logo and the number plate. Gives the exhausts.
+  const DRESS = {
+    comet(s, body, plate) {
+      s.both(k => {
+        s.stick('top', k * 0.13, -0.38, 0.11, 0.62, WHITE, { nx: 1, ny: 3 }); s.stick('top', k * 0.13, 1.35, 0.11, 1.1, WHITE, { nx: 1, ny: 6 });
+      });
+      s.stick('back', 0, 0.64, 0.8, 0.2, LOGO, { nx: 1 });
+      s.stick('back', 0, 0.36, 0.42, 0.135, plate, { nx: 1 });
+      s.word(0.2, 0.5, 1.0, body, { ny: 2 }); s.wordTop(-1.87, 1.5, body);
+      return [[0.47, 0.3, -2.2], [-0.47, 0.3, -2.2]];
+    },
+  };
+  /** The car close by: made with Sculta. null: there is none, or it did not load. */
+  function fine(id, color) {
+    const spec = find(id), m = DRESS[spec.id] && window.SH_RACE_MODELS?.get('car-' + spec.id);
+    if (!m) return null;
+    const s = createShape(), body = paint(color ?? spec.color);
+    s.mesh(m, body);
+    return { tris: s.tris, exhausts: DRESS[spec.id](s, body, plateOf(at(spec.id))) };
+  }
+
   /** One car as plain numbers, without THREE: { tris, parts, exhausts }. few: the simple one for afar. */
   function draw(id, color, few) {
     const spec = find(id), s = createShape(few);
@@ -394,16 +426,16 @@
       for (const b of boxes) most = Math.max(most, 1 - Math.hypot(...b.map(([lo, hi], k) => Math.max(lo - v[k], 0, v[k] - hi))) / 0.36);
       return most;
     };
-    const out = { position: [], normal: [], paint: [], uv: [], kind: [], index: [] };
+    const out = { position: [], normal: [], paint: [], light: [], uv: [], kind: [], index: [] };
     let count = 0;
     for (const t of tris) for (let i = 0; i < 3; i++) {
       const v = t.v[i], p = t.paint, uv = t.uv ? t.uv[i] : [0, 1], n = [0, 0, 0];
-      for (const o of t.at[i].tris) if (dot(o.u, t.u) > 0.62) { n[0] += o.n[0]; n[1] += o.n[1]; n[2] += o.n[2]; }
-      const u = unit(n);
-      let same = t.at[i].made.find(m => m.p === p && m.uv[0] === uv[0] && m.uv[1] === uv[1] && dot(m.u, u) > 0.999);
+      for (const o of t.at[i].tris) if (!t.own && dot(o.u, t.u) > 0.62) { n[0] += o.n[0]; n[1] += o.n[1]; n[2] += o.n[2]; }
+      const u = t.own ? t.own[i] : unit(n), light = t.light ? t.light[i] : 1;
+      let same = t.at[i].made.find(m => m.p === p && m.light === light && m.uv[0] === uv[0] && m.uv[1] === uv[1] && dot(m.u, u) > 0.999);
       if (!same) {
-        t.at[i].made.push(same = { p, uv, u, index: count++ });
-        out.position.push(...v); out.normal.push(...u); out.uv.push(...uv); out.paint.push(p.c); out.kind.push(p.k, p.lamp === 1 && v.core ? 1.4 : p.lamp, p.lamp || v[2] > -1.3 ? 0 : halo(v));
+        t.at[i].made.push(same = { p, uv, u, light, index: count++ });
+        out.position.push(...v); out.normal.push(...u); out.uv.push(...uv); out.paint.push(p.c); out.light.push(light); out.kind.push(p.k, p.lamp === 1 && v.core ? 1.4 : p.lamp, p.lamp || v[2] > -1.3 ? 0 : halo(v));
       }
       out.index.push(same.index);
     }
@@ -478,11 +510,11 @@
       #include <colorspace_fragment>
     }`;
   const WHEEL_VERT = `
-    attribute vec4 rim; attribute float spokes; uniform float uFine[CARS];
+    attribute vec4 rim; attribute float spokes;
     varying vec3 vP; varying vec3 vN; varying vec4 vRim; varying float vSpokes; varying float vFlat;
     #include <fog_pars_vertex>
     void main() {
-      mat4 m = modelMatrix * instanceMatrix * (1.0 - uFine[gl_InstanceID / 4]);      // drawn in detail instead: nothing here
+      mat4 m = modelMatrix * instanceMatrix;
       vP = position; vRim = rim; vSpokes = spokes; vFlat = abs(normal.x);
       vN = mat3(m) * normal;
       vec4 mvPosition = viewMatrix * m * vec4(position, 1.0);
@@ -551,17 +583,19 @@
   function model(id, color) {
     const key = `${id}|${color}`;
     if (!made.has(key)) {
-      const { tris, exhausts } = draw(id, color), far = draw(id, color, true).tris, count = (list, k) => list.filter(t => t.last === k).length * 3;
-      made.set(key, { ...both(corners(inOrder(tris)), corners(inOrder(far))), exhausts, heads: [count(tris, 2), count(far, 2)], panes: count(tris, 1) });
+      const { tris, exhausts } = draw(id, color), best = fine(id, color), lists = [...(best ? [best.tris] : []), tris, draw(id, color, true).tris], count = (list, k) => list.filter(t => t.last === k).length * 3;
+      let from = 0;
+      const levels = lists.map(list => { const l = { from, size: list.length * 3, panes: count(list, 1), head: count(list, 2) }; from += l.size; return l; });
+      made.set(key, { ...lists.map(list => corners(inOrder(list))).reduce(both), exhausts: best?.exhausts || exhausts, levels, near: levels[levels.length - 1].from });
     }
     return made.get(key);
   }
   /** Windows after the rest, so that one sees through them what is in the car; the empty helmet last, so that it can be left out. */
   const inOrder = tris => [0, 1, 2].flatMap(k => tris.filter(t => t.last === k));
-  /** The car and its simple twin in one list: `near` says how many of the corners in index belong to the first. */
+  /** Two shapes in one list. A car has up to three `levels`: made with Sculta, drawn in code, and simple for afar. */
   function both(a, b) {
-    const n = a.position.length / 3, out = { near: a.index.length };
-    for (const k of ['position', 'normal', 'paint', 'uv', 'kind']) out[k] = a[k].concat(b[k]);
+    const n = a.position.length / 3, out = {};
+    for (const k of ['position', 'normal', 'paint', 'light', 'uv', 'kind']) out[k] = a[k].concat(b[k]);
     out.index = a.index.concat(b.index.map(i => i + n));
     return out;
   }
@@ -569,11 +603,11 @@
   /** A car: { body, exhausts, update(dt, car) }. The body stands on y = 0, without wheels. */
   function build(THREE, id, color, car) {
     const a = model(find(id).id, color), exhausts = a.exhausts, g = new THREE.BufferGeometry(), c = new THREE.Color(), tint = [];
-    for (const hex of a.paint) { c.set(hex); tint.push(c.r, c.g, c.b); }
+    a.paint.forEach((hex, i) => { c.set(hex); const l = a.light[i]; tint.push(c.r * l, c.g * l, c.b * l); });
     g.setIndex(a.index);
     for (const [name, list, n] of [['position', a.position, 3], ['normal', a.normal, 3], ['tint', tint, 3], ['kind', a.kind, 3], ['uv', a.uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
     g.computeBoundingSphere();
-    g.setDrawRange(0, a.near);
+    g.setDrawRange(a.levels[0].from, a.levels[0].size);
     if (!pictures) {
       const made = pictures = SH.stage3d.canvasTexture(THREE, 512, 512, paintPictures);
       pictures.premultiplyAlpha = true; pictures.anisotropy = 2;
@@ -592,7 +626,6 @@
     const glass = new THREE.BufferGeometry(), clear = shader(THREE, CAR_VERT, CAR_FRAG);
     for (const k in g.attributes) glass.setAttribute(k, g.attributes[k]);
     glass.setIndex(g.index); glass.boundingSphere = g.boundingSphere;
-    glass.setDrawRange(a.near - a.heads[0] - a.panes, a.panes);
     clear.uniforms = m.uniforms;
     // Mixed with what is behind, but among the solid things: it must hide the smoke behind the car.
     clear.blending = THREE.CustomBlending; clear.blendSrcAlpha = THREE.ZeroFactor; clear.blendDstAlpha = THREE.OneFactor;
@@ -600,7 +633,7 @@
     windows.visible = false;
     body.add(windows);
     const look = {
-      body, windows, panes: a.panes, exhausts, near: a.near, all: a.index.length, heads: a.heads, open, driver: false, drive: null, view: null,
+      body, windows, exhausts, levels: a.levels, open, driver: false, drive: null, view: null,
       update(dt, now) {
         look.drive?.(dt, now);
         brake.value += (Math.min(1, now.reverse ? 0 : now.brake * 1.3) - brake.value) * Math.min(1, dt * 18);
@@ -613,7 +646,6 @@
           rims.owner[at] = mine; dressed = true; spokes.needsUpdate = true;
         }
         for (let k = at; k < at + 4; k++) rims.setW(k, blur);
-        wheel.fine?.wear(at / 4, find(id).id, rim, blur);
         rims.needsUpdate = true;
       },
     };
@@ -621,19 +653,20 @@
     return look;
   }
 
-  const NO_HEADS = [0, 0];
   const FAR = 35;       // metres from the camera to where the simple car will do
+  const FINE = [12, 8]; // and up to here it is the one made with Sculta; the second for the small pictures of 3 or 4 players
 
   /** Just before one player's picture is drawn: cars far from that camera get the simple shape. */
   function eachView(v, bodies) {
-    const eye = v.camera.position;
-    rack?.fine?.eachView(v, bodies);
+    const eye = v.camera.position, best = FINE[v.area && v.area[2] * v.area[3] < 0.3 ? 1 : 0];
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i], look = b.look;
       if (!look) continue;
-      const dx = b.x - eye.x, dy = b.y - eye.y, dz = b.z - eye.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz), geometry = look.body.geometry, head = look.driver ? look.heads : NO_HEADS;
-      const open = look.view ? look.view(far) : 0, apart = open > 0 && far <= FAR && look.panes > 0;
-      if (far > FAR) geometry.setDrawRange(look.near, look.all - look.near - head[1]); else geometry.setDrawRange(0, look.near - head[0] - (apart ? look.panes : 0));
+      const dx = b.x - eye.x, dy = b.y - eye.y, dz = b.z - eye.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz), levels = look.levels, last = levels.length - 1;
+      const l = levels[far > FAR ? last : far > best ? last - 1 : 0], head = look.driver ? l.head : 0;
+      const open = look.view ? look.view(far) : 0, apart = open > 0 && far <= FAR && l.panes > 0;
+      look.body.geometry.setDrawRange(l.from, l.size - head - (apart ? l.panes : 0));
+      if (apart) look.windows.geometry.setDrawRange(l.from + l.size - l.head - l.panes, l.panes);
       look.open.value = apart ? open : 0;
       look.windows.visible = apart;
       look.windows.renderOrder = 6 - far * 1e-3;         // after the sky (5 and a bit), the farthest first: all of it can be behind a window
@@ -661,11 +694,8 @@
     const rim = new THREE.InstancedBufferAttribute(new Float32Array(count * 4).fill(0.7), 4), spokes = new THREE.InstancedBufferAttribute(new Float32Array(count).fill(5), 1);
     rim.setUsage(THREE.DynamicDrawUsage); rim.owner = [];
     g.setAttribute('rim', rim); g.setAttribute('spokes', spokes);
-    const m = shader(THREE, WHEEL_VERT, WHEEL_FRAG), fine = { value: new Array(Math.ceil(count / 4)).fill(0) };
-    m.defines = { CARS: fine.value.length }; m.uniforms.uFine = fine;
+    const m = shader(THREE, WHEEL_VERT, WHEEL_FRAG);
     rack = new THREE.InstancedMesh(g, m, count);
-    // Near a camera the wheels have real rims (tv-lib/wheels.js), if their models have loaded.
-    rack.fine = window.SH_RACE_WHEELS?.create(THREE, rack, { WHEELS, LIGHT, shader, fine: fine.value }) || null;
     return rack;
   }
 

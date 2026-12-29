@@ -96,7 +96,7 @@ describe('the drivers', () => {
     await ready();
     look.update(0.016, car);
     cars.eachView({ camera: { position: new THREE.Vector3(6, 0, 0) } }, [{ x: 0, y: 0, z: 0, look }]);
-    expect(look.body.geometry.drawRange).toEqual({ start: 0, count: look.near }); expect(look.open.value).toBe(0);
+    expect(look.body.geometry.drawRange).toEqual({ start: 0, count: look.levels[0].size }); expect(look.open.value).toBe(0);
     expect(drivers.all[0].old.group.visible).toBe(false);
     car.finished = 50; look.update(0.016, car);
     expect(drivers.all[0].old.group.visible).toBe(true);

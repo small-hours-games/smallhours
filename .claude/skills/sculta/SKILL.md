@@ -9,9 +9,10 @@ Read this part first; where it differs from the general guide below, this part c
 
 - **Version:** always `npx -y sculta-3d@0.6.0`. Do not use the install scripts, a newer version or `npm install` without asking: it is a young project by an outside author, and 0.6.0 is the one whose code was read (no install scripts, no network use).
 - **Where:** scripts are in `scripts/models/*.sculta`; `npm run models` builds them all into `games/arcade-racing/client/models/racing.bin` (`npm run models -- --look <folder>` also saves pictures). Commit script and `.bin` together.
-- **What the build does:** takes out faces nobody can see, bakes soft shadows into the corners and packs everything. The game adds its own light, so only `color` counts; `metallic`, `roughness` and textures are ignored. A material whose name starts with `glow` shines by itself. On wheels `tyre`, `metal`, `dark` and `hub` have a meaning.
+- **What the build does:** takes out faces nobody can see, bakes soft shadows into the corners and packs everything. The game adds its own light, so only `color` counts; `metallic`, `roughness` and textures are ignored. A material whose name starts with `glow` shines by itself. On cars (`car-<id>`) the names `body` (the player's colour), `dark`, `black`, `chrome`, `tail`, `head`, `glass` and `white` take the game's own paint.
 - **Look:** toy-like, round, bright flat colours, as the rest of the game. No fine detail that shimmers on a TV.
-- **Budget:** a player's picture in Racing holds 45,000 triangles and 55 draw calls. A landmark: up to 1,200 triangles near and 200 in its `-far` twin. A wheel: up to 750.
+- **Budget:** a player's picture in Racing holds 45,000 triangles and 55 draw calls. A landmark: up to 1,200 triangles near and 200 in its `-far` twin. A car: up to 3,200, most of it at the back, where the player looks.
+- **Cars:** see `car-comet.sculta`: rings along the car joined with `loft`, real holes for wheel arches and windows, everything turned at the end. Same size as the old car, or `models.test.js` fails.
 - **Check:** look at the picture, then at the game itself in a browser. Vitest does not compile shaders.
 
 The general guide is Sculta's own (MIT, (c) wrong-nebula, https://github.com/wrong-nebula/sculta), copied from the 0.6.0 package.
