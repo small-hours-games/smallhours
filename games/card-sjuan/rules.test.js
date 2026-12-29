@@ -25,6 +25,20 @@ describe('Sjuan - setup', () => {
     expect(game.state.deck).toHaveLength(52 - 28);
   });
 
+  it('deals 7 cards to each of 7 players leaving 3 in deck', () => {
+    const players = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const game = createTestGame(sjuan, players);
+    for (const p of players) expect(game.state.hands[p]).toHaveLength(7);
+    expect(game.state.deck).toHaveLength(3);
+  });
+
+  it('deals 6 cards to each of 8 players leaving 4 in deck', () => {
+    const players = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const game = createTestGame(sjuan, players);
+    for (const p of players) expect(game.state.hands[p]).toHaveLength(6);
+    expect(game.state.deck).toHaveLength(4);
+  });
+
   it('endIf returns null at start', () => {
     expect(isOver(createTestGame(sjuan, ['p1', 'p2']))).toBeNull();
   });
