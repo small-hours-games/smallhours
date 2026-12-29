@@ -81,7 +81,9 @@ function shutdown(signal) {
     broadcastToRoom(code, { type: 'SERVER_RESTARTING' });
   }
 
-  // Close WebSocket server (terminates all connections)
+  // wss.close only stops new connections, so close the connected clients too.
+  // Otherwise server.close would wait for their sockets until the timeout.
+  for (const client of wss.clients) client.close(1001);
   wss.close(() => {
     console.log('WebSocket server closed');
   });

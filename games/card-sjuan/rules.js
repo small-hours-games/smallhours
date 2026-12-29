@@ -39,11 +39,11 @@ function canPlayAny(state, playerId) {
   return hand.some(c => state.stacks[c.suit] === c.rank + 1 || state.stacks[c.suit] === c.rank - 1);
 }
 
-// If the deck is empty and the current player cannot play, the game is stuck:
+// If the deck is empty and no remaining player can play, the game is stuck:
 // finish it, winner = fewest cards (tie -> first seat, as the screens say).
 function maybeFinishStuck(state) {
   if (state.deck.length > 0) return null;
-  if (canPlayAny(state, state.turn)) return null;
+  if (state.order.some(p => canPlayAny(state, p))) return null;
   // Count cards; lowest wins.
   const ranked = state.players
     .map(p => ({ p, n: (state.hands[p] || []).length }))
@@ -106,7 +106,7 @@ const sjuan = {
       if (state.phase !== 'play') return { state };
       if (playerId !== state.turn) return { state, events: [{ type: 'error', playerId, message: 'Not your turn' }] };
       if (state.deck.length === 0) {
-        // No cards to draw: if stuck (can't play either), finish the game.
+        // No cards to draw: if stuck (nobody can play), finish the game.
         const stuck = maybeFinishStuck(state);
         if (stuck) return { state: stuck, events: [{ type: 'stuck', playerId }] };
         // Otherwise just pass the turn.
