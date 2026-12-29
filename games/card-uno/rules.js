@@ -15,7 +15,6 @@ export function configureRules(cards = {}) {
 
 const COLORS = ['r', 'y', 'g', 'b'];
 const COLOR_NAME = { r: 'Röd', y: 'Gul', g: 'Grön', b: 'Blå' };
-const COLOR_HEX = { r: '#e63946', y: '#ffd166', g: '#2a9d8f', b: '#457b9d' };
 const SYMBOL = { r: '🟥', y: '🟨', g: '🟩', b: '🟦' };
 
 function makeDeck() {
@@ -102,7 +101,6 @@ const uno = {
       let currentColor = card.color || state.currentColor;
       let pendingDraw = 0;
       if (card.kind === 'reverse') direction = -direction;
-      if (card.kind === 'skip') { /* skip next */ }
       if (card.kind === 'draw2') pendingDraw = 2;
       if (card.kind === 'wild') currentColor = chosenColor || state.currentColor;
 

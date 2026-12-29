@@ -147,6 +147,29 @@ describe("Texas Hold'em rules", () => {
     expect(Object.values(g.state.chips).reduce((a, b) => a + b, 0)).toBe(1400);
   });
 
+  it('an all-in player who wins because two deeper players fold gets the whole pot, with no parts in the showdown', () => {
+    let g = createTestGame(holdem, ['p1', 'p2', 'p3'], { hands: 2 });
+    g.state.chips.p1 = 100;
+    g = act(g, 'raise', 'p1', { to: 100 }).game;
+    g = act(g, 'call', 'p2').game;
+    g = act(g, 'call', 'p3').game;
+    expect(g.state.phase).toBe('flop');
+    g = act(g, 'raise', 'p2', { to: 400 }).game;
+    g = act(g, 'call', 'p3').game;
+    expect(g.state.phase).toBe('turn');
+    g = act(g, 'fold', 'p2').game;
+    g = act(g, 'fold', 'p3').game;
+
+    const view = viewFor(g, 'p1');
+    expect(view.phase).toBe('showdown');
+    expect(view.showdown.reason).toBe('fold');
+    expect(view.showdown.winners.map(w => [w.playerId, w.amount])).toEqual([['p1', 1100]]);
+    expect(view.showdown.pots).toBeUndefined();   // the TV then shows the pot as one amount
+    expect(view.pot).toBe(1100);
+    expect(view.pots).toEqual([300, 800]);
+    expect(view.chips).toEqual({ p1: 1100, p2: 500, p3: 500 });
+  });
+
   it('says a hand in plain words', () => {
     const words = (...cards) => handInWords(evaluateBestHand(cards));
     expect(words(c(13), c(13, 'h'), c(4), c(4, 'd'), c(9), c(2, 'h'), c(7, 'c'))).toBe('Two pairs: kings and fours');

@@ -10,7 +10,7 @@ import { getGame, unregisterDynamicGame } from '../../src/games/registry.js';
 import { createServerUpdater } from '../../src/admin/server-update.js';
 import { main } from '../../cli/src/main.js';
 import { parseArgs } from '../../cli/src/args.js';
-import { normalizeServer } from '../../cli/src/config.js';
+import { normalizeServer, readConfig } from '../../cli/src/config.js';
 import { questionsFromCsv, quizSpec } from '../../cli/src/quiz.js';
 
 describe('smallhours CLI: argument parsing and quiz files', () => {
@@ -134,6 +134,28 @@ describe('smallhours CLI against a real /api/v1', () => {
   it('refuses a wrong key and saves nothing', async () => {
     await expect(main(['connect', '--server-login', base, '--api-key=sh_live_nope'], io)).rejects.toThrow(/401/);
     await expect(fs.stat(path.join(env.SMALLHOURS_CONFIG_DIR, 'config.json'))).rejects.toThrow();
+  });
+
+  it('reads a missing config file as empty', async () => {
+    expect(await readConfig(path.join(tmp, 'missing', 'config.json'))).toEqual({ current: null, servers: {} });
+  });
+
+  it('rejects a malformed config, naming the file but not its contents', async () => {
+    const file = path.join(tmp, 'config.json');
+    await fs.writeFile(file, '{"servers":{"https://a.example":{"apiKey":"sh_live_a"},}}');
+    const error = await readConfig(file).catch(e => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toContain(file);
+    expect(error.message).not.toContain('sh_live');
+  });
+
+  it('fails to connect with a malformed config and leaves the file unchanged', async () => {
+    const file = path.join(env.SMALLHOURS_CONFIG_DIR, 'config.json');
+    const damaged = '{"servers":{"https://a.example":{"apiKey":"sh_live_a"},}}';
+    await fs.mkdir(env.SMALLHOURS_CONFIG_DIR, { recursive: true });
+    await fs.writeFile(file, damaged);
+    await expect(main(['connect', '--server-login', base, '--api-key', '-'], io)).rejects.toThrow(/not a valid JSON config/);
+    expect(await fs.readFile(file, 'utf8')).toBe(damaged);
   });
 
   it('asks you to connect before commands that need a key', async () => {
