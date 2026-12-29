@@ -36,7 +36,9 @@ const { wss, broadcastToRoom, hasActiveSockets } = setupWebSocket(server, manage
 manager.hasActiveSockets = (code) => hasActiveSockets(code);
 
 // Start listening (dual-stack IPv4+IPv6 by default; fall back to IPv4 if IPv6 is disabled)
+let started = false;
 const onListening = () => {
+  started = true;
   console.log(`Small Hours server listening on port ${PORT}`);
   console.log(`  Local:   http://localhost:${PORT}`);
   console.log(`  Health:  http://localhost:${PORT}/health`);
@@ -107,9 +109,11 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 
 // Crash resilience: a throw inside an async timer/WebSocket callback (e.g. the
 // phase-timer game-end path) must not terminate the whole server and drop all
-// rooms. Log and keep the process alive.
+// rooms. Log and keep the process alive. Before the server is listening there is
+// nothing to keep alive (e.g. the port is taken), so exit and let it be restarted.
 process.on('uncaughtException', (err) => {
   console.error('[fatal] uncaughtException:', err);
+  if (!started) process.exit(1);
 });
 process.on('unhandledRejection', (reason) => {
   console.error('[fatal] unhandledRejection:', reason);
