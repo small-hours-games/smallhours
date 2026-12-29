@@ -192,7 +192,8 @@ function setup({ players, config }) {
     throw new Error('Shithead requires at least 2 players');
   }
 
-  const deckCount = (config && config.decks) || 1;
+  // Each player is dealt 9 cards, so six players need a second deck.
+  const deckCount = (config && config.decks) || Math.ceil(players.length * 9 / 52);
   // Opaque ids: a face-down card's id reaches its owner's phone.
   const deck = createDeck({ aceHigh: true, decks: deckCount, opaqueIds: true });
   let deckIndex = 0;

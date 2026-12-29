@@ -53,8 +53,10 @@ function maybeFinishStuck(state) {
 
 const sjuan = {
   setup({ players, config }) {
-    const handSize = (config && config.handSize) || 7;
-    const { hands, rest: deck } = deal(createDeck(), players, handSize);
+    const cards = createDeck();
+    // Equal hands for everyone, and at least one card left to draw.
+    const handSize = Math.min((config && config.handSize) || 7, Math.floor((cards.length - 1) / players.length));
+    const { hands, rest: deck } = deal(cards, players, handSize);
     const order = [...players];
     return {
       phase: 'play',

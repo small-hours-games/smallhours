@@ -73,7 +73,7 @@
           if (last && last.who.join() === p.winners.join()) last.amount += tcNum(p.amount);
           else pots.push({ amount: tcNum(p.amount), who: p.winners });
         });
-      } else (msg.pots || []).forEach(amount => pots.push({ amount: tcNum(amount), who: null }));
+      } else if (!ended) (msg.pots || []).forEach(amount => pots.push({ amount: tcNum(amount), who: null }));   // won by folds: one pot
       if (pots.length < 2) return tr(given ? 'Pot was {n}' : 'Pot {n}', { n: thMoney(ended && pots.length ? pots[0].amount : msg.pot) });
       const names = p => (p.who.length > 2 ? tr('{n} players', { n: p.who.length }) : p.who.map(thName).join(' ' + tr('and') + ' '));
       if (ended && pots.length > 2) return tr(given ? 'Pot was {n} in {parts} parts' : 'Pot {n} in {parts} parts', { n: thMoney(pots.reduce((sum, p) => sum + p.amount, 0)), parts: pots.length });   // each seat says how much
@@ -92,7 +92,7 @@
         const who = msg.showdown.pots.filter(p => !p.back).map(p => p.winners.join());
         return who.some((w, i) => i && w !== who[i - 1]);
       }
-      return (msg.pots || []).length > 1 && (msg.activePlayers || []).filter(id => !(msg.folded || {})[id]).length !== 2;
+      return !ended && (msg.pots || []).length > 1 && (msg.activePlayers || []).filter(id => !(msg.folded || {})[id]).length !== 2;
     }
 
     function thRule(msg) {

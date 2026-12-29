@@ -1,6 +1,6 @@
 // Turbo: a rocket with legs. The nose and the porthole are its head and turn on the blue ring; the tail is its body.
 // blue: true is the one from Ping Pong, where a white rocket would hide a white ball.
-import { plate, face, faceBones, joints, tubes, boot, lathe, fin, bellows } from './kit.mjs';
+import { face, faceBones, joints, tubes, boot, lathe, fin, bellows } from './kit.mjs';
 
 export default ({ blue = false } = {}) => c => {
   const hull = c.paint(blue ? '#3553cf' : '#eef2fa', 'paint'), arm = c.paint(blue ? '#4a68dd' : '#cbd5e6', blue ? 'paint' : 'metal'), red = c.paint('#e81f4b', 'paint'), ring = c.paint(blue ? '#22d0ff' : '#129cf0', 'paint'), low = c.paint(blue ? '#0fa0e6' : '#0673bd', 'paint');
