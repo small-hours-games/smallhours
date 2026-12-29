@@ -59,7 +59,14 @@
   var VERDICTS = {
     good: 'Good to go: needs no correction', adjust: 'Playable: the games should correct for it',
     slow: 'Too few readings for swings', none: 'No motion sensor',
+    stopped: 'The readings stopped halfway. Run it again, with this page open',
   };
+  /** Did the readings stop for a while, or before the end? Then a result would leave out the swings that matter. ms. */
+  function cutShort(rows, end) {
+    var last = 0, most = 0;
+    rows.forEach(function (r) { most = Math.max(most, r[1] - last); last = Math.max(last, r[1]); });
+    return Math.max(most, end - last) > 1500;
+  }
   function phoneSum(r) {
     var parts = [VERDICTS[r.verdict] || r.verdict, r.angles + ' readings a second'];
     if (!r.gyro) parts.push('no gyro');
@@ -84,7 +91,7 @@
     return '';
   }
 
-  var api = { TESTS: TESTS, CHECK: CHECK, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
+  var api = { TESTS: TESTS, CHECK: CHECK, cutShort: cutShort, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
   if (typeof SH !== 'undefined') SH.controlTests = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -473,11 +473,13 @@
           later(() => next(i + 1), step.s * 1000);
         };
         const finish = async () => {
+          const cut = rows.length > 0 && C.cutShort(rows, at());
           test.onOrient = test.onMotion = null;
           beep();
           big(null);
           say('Saving …');
           const result = ruler.result() || { verdict: 'none', angles: 0, motions: 0, gyro: false };
+          if (cut) result.verdict = 'stopped';
           let saved = false;
           if (rows.length) {
             try { saved = (await fetch('/api/phone-check/' + encodeURIComponent(state.code || ''), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ phone: phoneName(), steps, result, rows }) })).ok; } catch { /* offline: the result still shows */ }
