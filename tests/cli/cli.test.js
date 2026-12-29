@@ -40,6 +40,18 @@ describe('smallhours CLI: argument parsing and quiz files', () => {
     expect(normalizeServer('http://127.0.0.1:3001')).toBe('http://127.0.0.1:3001');
   });
 
+  it('keeps an unquoted comma inside a field of a semicolon-separated CSV', () => {
+    expect(questionsFromCsv('question;correct;wrong1;wrong2\nCapital of Sweden, the city?;Stockholm;Oslo;Bergen')).toEqual([
+      { question: 'Capital of Sweden, the city?', correctAnswer: 'Stockholm', incorrectAnswers: ['Oslo', 'Bergen'] },
+    ]);
+  });
+
+  it('keeps an unquoted semicolon inside a field of a comma-separated CSV', () => {
+    expect(questionsFromCsv('question,correct,wrong1,wrong2\nWhich ends a statement; in C?,a ; sign,a dot,a colon')).toEqual([
+      { question: 'Which ends a statement; in C?', correctAnswer: 'a ; sign', incorrectAnswers: ['a dot', 'a colon'] },
+    ]);
+  });
+
   it('reads quiz CSVs with quotes, semicolons, extra wrong answers and a BOM', () => {
     const csv = '\uFEFFQuestion,Correct,Wrong1,Wrong2,Category,Difficulty\n'
       + '"Capital of Sweden, the city?",Stockholm,Oslo,"Copenhagen ""DK""",Geo,EASY\r\n'
