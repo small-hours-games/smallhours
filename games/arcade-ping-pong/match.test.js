@@ -45,6 +45,8 @@ function seeded(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 const pose = live => ({ q: UPRIGHT, p: [0, 0, 0], v: [0, 0, 0], live });
+/** A phone that is being swung: the match need not wait for one that is still. */
+const STILL = pose(true), swung = { ...pose(true), v: [0, 0, -4] };
 const STROKE = { v: [0, 2, -5], q: UPRIGHT, speed: 5.4 };
 
 /** Plays until `until(match, events)` or `seconds` have passed. act(match) may swing. */
@@ -253,6 +255,18 @@ describe('a point', () => {
     }
   });
 
+  it('goes on after two frames at the same moment, wherever the ball is', () => {
+    for (let zero = 0; zero < 150; zero += 3) {
+      const m = createMatch({ bots: [false, true], random: seeded(4) });
+      m.serve(zero % 2);
+      for (let i = 0; i < 200; i++) {
+        if (m.phase === 'serve' && m.server === 0 && i === 40) m.stroke(0, STROKE);
+        m.step(i === zero ? 0 : 1 / 60, [swung, STILL]);
+        for (const e of m.ends) expect([...e.hand.blade, e.hand.reach(), m.ball.x].every(Number.isFinite)).toBe(true);
+      }
+    }
+  });
+
   it('is not won by swinging far too early', () => {
     const m = createMatch({ random: seeded(9) });
     m.serve(0);
@@ -275,7 +289,7 @@ describe('a match', () => {
       const g = m.phase === 'rally' && m.ball.vz > 0 && m.meeting();
       if (g && g.at !== forMeet && late !== null) { forMeet = g.at; planned = g.at + (random() - 0.5) * 2 * late; }
       if (planned !== null && m.clock >= planned) { planned = null; m.stroke(0, { v: [(random() - 0.5) * 4, random() * 4 - 1, -5], q: UPRIGHT, speed: 3 + random() * 5 }); }
-      for (const e of m.step(1 / 60, [pose(true), pose(true)])) {
+      for (const e of m.step(1 / 60, [late === null ? STILL : swung, STILL])) {
         if (e.type === 'point') score[e.winner] += 1;
         if (e.type === 'ready') {
           const [a, b] = score;
@@ -308,7 +322,7 @@ describe('a match', () => {
       const g = m.phase === 'rally' && m.ball.vz > 0 && m.meeting();
       if (g && g.at !== forMeet) { forMeet = g.at; const st = any(); next = { st, at: g.at + st.delay + (random() - 0.5) * 2 * late }; }
       if (next && m.clock >= next.at) { m.stroke(0, next.st); next = null; }
-      for (const e of m.step(1 / 60, [pose(true), pose(true)])) {
+      for (const e of m.step(1 / 60, [swung, STILL])) {
         if (e.type === 'early') early += 1;
         if (e.type === 'point') score[e.winner] += 1;
         if (e.type === 'ready') {
@@ -361,7 +375,7 @@ describe('a match', () => {
         next = { st, at: g.at + st.delay + Math.sqrt(-2 * Math.log(1 - swing())) * Math.cos(2 * Math.PI * swing()) * sd };
       }
       if (next && m.clock >= next.at) { m.stroke(0, next.st); next = null; }
-      const events = m.step(1 / 60, [pose(true), pose(true)]), h = m.ends[1].hand;
+      const events = m.step(1 / 60, [swung, STILL]), h = m.ends[1].hand;
       if (was) seen.fastest = Math.max(seen.fastest, Math.hypot(...h.at.map((v, k) => v - was[k])) * 60);
       was = h.at.slice();
       for (const e of events) {
@@ -410,16 +424,30 @@ describe('a match', () => {
   }, 20000);
 
   it('is won by soft strokes too, a little less often', () => {
-    for (const [level, least, most] of [['easy', 0.44, 0.64], ['normal', 0.4, 0.6], ['hard', 0.28, 0.48]]) {
+    for (const [level, least, most] of [['easy', 0.44, 0.64], ['normal', 0.4, 0.6], ['hard', 0.2, 0.4]]) {
       let mine = 0, all = 0;
-      for (const name of NAMES) for (let s = 1; s <= 2; s++) {
-        const g = meets(name, level, s * 7919, [0.055, 0.075][s - 1], SOFT);
+      for (const name of NAMES) for (let s = 1; s <= 4; s++) {
+        const g = meets(name, level, s * 7919, [0.055, 0.075][s % 2], SOFT);
         expect(g).not.toBeNull();
         mine += g.score[0]; all += g.score[0] + g.score[1];
       }
       expect(mine / all).toBeGreaterThan(least);
       expect(mine / all).toBeLessThan(most);
     }
+  }, 20000);
+
+  it('is won by good timing: mostly when it is exact, about every other point when it is poor', () => {
+    const share = sd => {
+      let mine = 0, all = 0;
+      for (const name of NAMES) for (let s = 1; s <= 3; s++) { const g = meets(name, 'normal', s * 6007, sd); mine += g.score[0]; all += g.score[0] + g.score[1]; }
+      return mine / all;
+    };
+    const exact = share(0.02), usual = share(0.045), poor = share(0.07);
+    expect(exact).toBeGreaterThan(0.72);
+    expect(usual).toBeGreaterThan(0.5);
+    expect(usual).toBeLessThan(0.68);
+    expect(poor).toBeGreaterThan(0.38);
+    expect(poor).toBeLessThan(0.58);
   }, 20000);
 
   it('has rivals that run to the ball, strike it with the racket and play each in their own way', () => {

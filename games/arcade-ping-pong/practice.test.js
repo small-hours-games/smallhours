@@ -31,6 +31,18 @@ describe('learning both sides in the warm-up', () => {
     expect(seen.filter(e => e.type === 'hit').slice(0, 2).map(e => e.wing)).toEqual(['fh', 'bh']);
   });
 
+  it('goes on after two frames at the same moment, while the ball is at the racket', () => {
+    const p = pong.SH_PONG_PRACTICE.createPractice(), pose = { q: pong.SH_PONG_RACKET.fromAngles(0, 90, 0), p: [0, 0, 0], v: [0, 0, 0] };
+    let zeros = 0;
+    for (let i = 0; i < 600; i++) {
+      const at = p.phase === 'feed' && p.ball.z > 1.5;
+      zeros += at ? 1 : 0;
+      p.step(at && zeros % 2 ? 0 : 1 / 60, pose);
+      expect(p.hand.blade.every(Number.isFinite)).toBe(true);
+    }
+    expect(zeros).toBeGreaterThan(2);
+  });
+
   it('is not done as long as only one side of the racket was used', () => {
     expect(warmUp(15, s => (s.ball.z > 1.45 ? 'fh' : null)).p.learned).toBe(false);
   });

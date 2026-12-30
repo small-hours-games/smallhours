@@ -271,9 +271,10 @@
    */
   function createFollower() {
     // What a message at least needs on its way, and how long a lost line is guessed on.
-    const AHEAD_S = 0.008, MOST_S = 0.05, WINDOW_S = 1, SILENT_S = 0.5;
+    const AHEAD_S = 0.008, MOST_S = 0.05, WINDOW_S = 1, SILENT_S = 0.5, SELDOM_S = 0.025;
     // Takes the last tremble out of a hand at rest, and hides nothing of a stroke.
     const CALM = 40, QUICK = 60;
+    const BACK = 0.35, WAIT = 12;  // radians; how slowly it goes back over them
     let a = null, b = null, shown = null, place = [0, 0, 0], from = 0;
     // Our clock minus the phone's: the least seen in this second and in the one before. The quickest message tells it best.
     let gap = Infinity, gapBefore = Infinity, since = 0;
@@ -296,9 +297,14 @@
         if (!b) return null;
         const dt = clamp(now - from, 0, 0.1), rate = len(b.w);
         from = now;
-        const age = clamp(now - Math.min(gap, gapBefore) - b.t + AHEAD_S, 0, MOST_S);
+        // Poses that come seldom say less about the next moment: then it guesses less far.
+        const age = clamp(now - Math.min(gap, gapBefore) - b.t + AHEAD_S, 0, a && b.t - a.t > SELDOM_S ? 0.033 : MOST_S);
         const q = rate > 0.01 ? mul(about(b.w.map(v => v / rate), rate * age), b.q) : b.q;
-        shown = shown ? mix(shown, q, 1 - Math.exp(-dt * (CALM + QUICK * rate))) : q;
+        // Turned on too far, the next pose is a little behind what is shown. Going back to it at once would be seen as a
+        // tremble, so the picture nearly waits there for the phone, which is on its way.
+        const off = shown && rate > 1 ? spinOf(shown, q, 1) : null, back = off ? -dot(off, b.w) / rate : 0;
+        const pull = back > 0 && back < BACK ? WAIT : CALM + QUICK * rate;
+        shown = shown ? mix(shown, q, 1 - Math.exp(-dt * pull)) : q;
         place = place.map((p, i) => p + (b.p[i] - p) * (1 - Math.exp(-dt * 40)));
         return { q: shown, p: place, v: b.v };
       },

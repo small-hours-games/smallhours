@@ -111,10 +111,21 @@ describe('a shot', () => {
     expect(smash(16)).toBeGreaterThan(smash(13) + 1);
   });
 
-  it('is aimed over the whole width by strokes that differ', () => {
-    for (const name of ['hard', 'soft']) for (const side of ['fh', 'bh']) {
-      const x = normal(REC[name], side).map(st => B.shotFrom(st, { x: 0, y: 1, z: 1.55 }, 0.7).x);
-      expect(quantile(x, 0.9) - quantile(x, 0.1)).toBeGreaterThan(0.6);      // before: 0.24 for hard forehands
+  // A little is scatter: nobody swings the same twice. A lot is meant.
+  it('goes to a corner from a stroke turned well off its usual line, and hardly to the side from one a little off', () => {
+    for (const [name, list] of Object.entries(REC)) for (const side of ['fh', 'bh']) {
+      const x = [];
+      for (const st of normal(list, side)) {
+        const { off } = B.shotFrom(st, { x: 0, y: 1, z: 1.55 }, 0.7), at = turned => B.shotFrom({ ...st, usual: off - turned }, { x: 0, y: 1, z: 1.55 }, 0.7).x;
+        if (Math.abs(off) > 1) continue;
+        x.push([at(0.17), at(0.7), -at(-0.7)]);
+      }
+      expect(x.length, name + side).toBeGreaterThan(3);
+      for (const [little, right, left] of x) {
+        expect(Math.abs(little)).toBeLessThan(0.12);
+        expect(right).toBeGreaterThan(0.3);
+        expect(left).toBeGreaterThan(0.3);
+      }
     }
   });
 
@@ -138,6 +149,28 @@ describe('a shot', () => {
     expect(share(REC[name], NORMAL, ['chop'])).toBe(0);
     const smashes = REC[name].filter(s => s.kind === 'smash' && s.speed > 9);   // softer: something else was read first
     for (const s of smashes) expect(B.shotFrom(s, { x: 0, y: 1.25, z: 1.55 }, 0.7).kind).toBe('smash');
+  });
+  /** What the phone sends for a finger that moved this far, px and ms: its own code, for a phone without motion. */
+  function swipe(dx, dy, took, serving) {
+    const code = readFileSync(new URL('./client/phone.js', import.meta.url), 'utf8').match(/ {2}function swipe\(dx, dy, took\) \{[\s\S]*?\n {2}\}/)[0];
+    const { about, mul, fromAngles } = window.SH_PONG_RACKET;
+    let sent;
+    new Function('pp', 'state', 'clamp', 'SERVES', 'mul', 'about', 'fromAngles', 'tell', 'short', `${code}\nswipe(${dx}, ${dy}, ${took});`)(
+      { game: { serverId: serving ? 'me' : 'you' }, rally: 0 }, { playerId: 'me' }, B.clamp, 3.6, mul, about, fromAngles, s => { sent = s; }, a => a);
+    return sent;
+  }
+  it('is backspin from a finger that goes down the glass and topspin from one that goes up, in a serve too', () => {
+    for (const far of [80, 150, 300]) for (const took of [80, 150, 300]) for (const side of [-0.5, 0, 0.5]) for (const y of [0.95, 1.1]) {
+      const shot = (dy, from = { x: 0, y, z: 1.55 }) => B.shotFrom(swipe(side * far, dy * far, took), from, 0.7);
+      expect(swipe(0, far, took).side).toBeUndefined();
+      expect(shot(1).kind).toBe('chop');
+      const least = 0.05;                                    // a hard one at a high ball is nearly a smash, with little spin
+      expect(shot(1).spin).toBeLessThan(-least);
+      expect(shot(-1).spin).toBeGreaterThan(least);
+      const serve = dy => B.serveFrom(swipe(side * far, dy * far, took, true), { x: 0.3, y: 1, z: 1.6 }, 0.7);
+      expect(serve(1).spin).toBeLessThan(-least);
+      expect(serve(-1).spin).toBeGreaterThan(least);
+    }
   });
   it('is a chop from most real chops', () => {
     // The others do not look like one: the phone went up, or level with the back to the table.
@@ -205,5 +238,56 @@ describe('the racket at the hit', () => {
     const { serve } = play({ pool: REC.hard, level: 'normal', seed: 5, points: 30, toss });
     expect(serve.length).toBeGreaterThan(12);
     expect(quantile(serve, 0.9)).toBeLessThan(0.14);
+  });
+
+  it('is where the ball is when it is only held out, also while the phone moves a little', () => {
+    const wave = m => ({ q: UPRIGHT, p: [0, 0, 0], v: [0.9 * Math.sin(m.clock * 5), 0, 0.9 * Math.cos(m.clock * 5)], live: true }), off = [];
+    for (let seed = 1; seed <= 12; seed++) {
+      const m = createMatch({ bots: [false, true], random: mixed(seed), level: seed % 2 ? 'hard' : 'normal' }), still = { q: UPRIGHT, p: [0, 0, 0], v: [0, 0, 0], live: true };
+      m.serve(1);
+      for (let i = 0; i < 60 * 60; i++) {
+        const b = { ...m.ball };
+        for (const e of m.step(1 / 60, [wave(m), still])) {
+          if (e.type === 'ready') m.serve(1);
+          if (e.type === 'hit' && e.by === 0 && e.kind === 'block') { const { blade } = m.ends[0].hand; off.push(Math.hypot(b.x - blade[0], b.y - blade[1], b.z - blade[2])); }
+        }
+      }
+    }
+    expect(off.length).toBeGreaterThan(40);
+    expect(quantile(off, 0.99)).toBeLessThan(0.2);          // before: up to 0.53
+  });
+});
+
+describe('the line of a player', () => {
+  it('is found in the first strokes, and an aim that is held on purpose goes on working', () => {
+    const { about, mul } = window.SH_PONG_RACKET, random = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+    const still = { q: UPRIGHT, p: [0, 0, 0], v: [0, 0, -4], live: true };
+    const aimed = (st, a) => { const q = about([0, 1, 0], a); return { ...st, q: mul(q, st.q), v: turn(q, st.v) }; };
+    const first = [], tenth = [], plain = [];
+    for (let run = 0; run < 80; run++) {
+      const pool = REC[Object.keys(REC)[run % 4]], m = createMatch({ bots: [false, true], random, level: 'easy' });
+      let meet = null, next = null, turnBy = 0;
+      const n = { fh: 0, bh: 0 };
+      m.serve(1);
+      for (let i = 0; i < 60 * 240 && n.fh < 25; i++) {
+        const g = m.phase === 'rally' && m.ball.vz > 0 && m.meeting();
+        if (g && g.at !== meet) {
+          meet = g.at;
+          const side = g.x > window.SH_PONG_HAND.BODY_X ? 'fh' : 'bh', all = normal(pool, side), st = all[Math.floor(random() * all.length)];
+          turnBy = n[side] >= 15 ? 0.35 : 0;                 // 20 degrees to the left
+          next = { st: aimed(st, turnBy), at: g.at };
+        }
+        if (next && m.clock >= next.at) { m.stroke(0, next.st); next = null; }
+        for (const e of m.step(1 / 60, [still, still])) {
+          if (e.type === 'ready') m.serve(1);
+          if (e.type !== 'hit' || e.by !== 0 || e.kind === 'block' || !e.wing) continue;
+          const at = land(m.ball, m.ball).x, k = n[e.wing]++;
+          if (k > 9 && k < 15) plain.push(at); else if (k >= 15 && k < 18) first.push(at); else if (k >= 22 && k < 25) tenth.push(at);
+        }
+      }
+    }
+    const left = list => list.filter(x => x < -0.12).length / list.length;
+    expect(left(first)).toBeGreaterThan(left(plain) + 0.15);
+    expect(left(tenth)).toBeGreaterThan(left(first) - 0.05);
   });
 });
