@@ -14,7 +14,7 @@ function deezerTrack(id, title, artist, extra = {}) {
 }
 
 function stubFetch(body) {
-  const fn = vi.fn(() => Promise.resolve({ json: () => Promise.resolve(body) }));
+  const fn = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(body) }));
   vi.stubGlobal('fetch', fn);
   return fn;
 }
@@ -55,6 +55,13 @@ describe('fetchPlaylistTracks', () => {
     expect((await fetchPlaylistTracks(5)).error.code).toBe('NOT_FOUND');
     stubFetch({ error: { type: 'Exception', message: 'Quota limit exceeded', code: 4 } });
     expect((await fetchPlaylistTracks(6)).error.code).toBe('RATE_LIMITED');
+  });
+
+  it('reports HTTP errors with their status, not as a network failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+      ok: false, status: 502, json: () => Promise.reject(new SyntaxError('Unexpected token')),
+    })));
+    expect(await fetchPlaylistTracks(8)).toEqual({ ok: false, error: { code: 'DEEZER_ERROR', message: 'Deezer returned 502' } });
   });
 
   it('reports network failures', async () => {
