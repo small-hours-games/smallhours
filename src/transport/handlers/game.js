@@ -10,7 +10,7 @@ import { potStartBlocker, startPotGame, settlePot, isPotSpectator } from '../../
 
 /**
  * The countdown ran out: start the game with the most votes. A game with a category vote
- * (Quiz) opens that first; when its countdown runs out too, the game starts.
+ * (Quiz, Music Quiz) opens that first; when its countdown runs out too, the game starts.
  *
  * @param {object} room
  * @param {object} ctx
@@ -23,11 +23,12 @@ export async function startVotedGame(room, ctx) {
   }
   const categoryVote = getGame(gameType)?.categoryVote;
   if (categoryVote && !room.votingActive) {
-    await openCategoryVote(room, ctx);
+    await openCategoryVote(room, gameType, ctx);
     return;
   }
   const config = room.optionsFor(gameType);
-  if (categoryVote) config.categoryId = room.resolveWinningCategory();
+  // Every category somebody chose is in the game (a phone's options can't add any).
+  if (categoryVote) config.categories = room.chosenCategories();
   await startGameInRoom(room, gameType, config, ctx);
 }
 

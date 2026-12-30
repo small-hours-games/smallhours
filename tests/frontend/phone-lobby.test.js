@@ -33,7 +33,7 @@ describe('What the bar says', () => {
     expect(words(lobby(people(false)))).toMatchObject({ title: 'Pick a game', start: '', counting: false });
     expect(words(lobby(people(true), { gameSuggestions: { p0: 'tennis' }, leadingGame: 'tennis' }))).toMatchObject({ title: 'Tennis', start: 'Start', counting: false });
     // The quiz has a topic to pick first, and the button says so.
-    expect(words(lobby(people(true), { gameSuggestions: { p0: 'quiz' }, leadingGame: 'quiz' })).start).toBe('Pick a topic');
+    expect(words(lobby(people(true), { gameSuggestions: { p0: 'quiz' }, leadingGame: 'quiz' })).start).toBe('Pick a category');
   });
 
   it('names those the room waits for', () => {
@@ -69,7 +69,7 @@ describe('What the bar says', () => {
 
   it('leads back to the topics from the list of games, and says why another game waits', () => {
     const s = lobby(people(false, false), { votingActive: true, browsing: true, gameSuggestions: { p0: 'quiz', p1: 'quiz' }, leadingGame: 'quiz' });
-    expect(words(s)).toMatchObject({ topics: true, title: 'The quiz topics are open' });
+    expect(words(s)).toMatchObject({ topics: true, title: 'The categories are open' });
     expect(words({ ...s, gameSuggestions: { p0: 'tennis', p1: 'quiz' } }).note).toBe('You voted for Tennis. It needs more votes than the quiz.');
     expect(words({ ...s, browsing: false }).topics).toBe(false);
   });

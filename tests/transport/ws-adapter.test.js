@@ -118,7 +118,7 @@ function connectPlayer(env, username, roomCode) {
   return ws;
 }
 
-/** Everyone votes for a game (and the quiz topic) and its countdown runs out. Needs fake timers. */
+/** Everyone votes for a game (and a quiz's first category) and its countdown runs out. Needs fake timers. */
 async function startByVote(env, players, gameType, config = {}) {
   env.room.gameOptions.set(gameType, config);
   // Alone: Start. A group: the countdown, which is longer for a game with settings.
@@ -130,7 +130,8 @@ async function startByVote(env, players, gameType, config = {}) {
   for (const ws of players) ws.emit('message', JSON.stringify({ type: 'SUGGEST_GAME', gameType }));
   await startOrWait();
   if (!env.room.votingActive) return;
-  for (const ws of players) ws.emit('message', JSON.stringify({ type: 'CATEGORY_VOTE', categoryId: 9 }));
+  const [{ id: categoryId }] = env.room.availableCategories;
+  for (const ws of players) ws.emit('message', JSON.stringify({ type: 'CATEGORY_VOTE', categoryId }));
   await startOrWait();
 }
 

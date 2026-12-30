@@ -41,6 +41,7 @@ export function tvPage({ gameType = 'quiz', names = {}, ending = false, record =
   const context = {
     document, setTimeout, clearTimeout, setInterval, clearInterval, Date, isMuted: false,
     state: { gameType, playerNames: names, playerAvatars: {} },
+    shCategoryLabel: name => name.replace(/^Entertainment: /, ''),
     shGame: id => ({ quiz: { title: 'Quiz Time', theme: { color: '#38bdf8' } }, 'music-quiz': { label: 'Music Quiz', theme: { color: '#a78bfa' } } })[id],
     createQuizNarrator: () => ({ sync: m => page.narrated.push(m.phase), stop: () => page.narrated.push('stop'), prepareIntro() {}, retry() {}, setMuted() {} }),
     createMusicFade: () => ({ start() {}, stop() {}, sync() {} }),

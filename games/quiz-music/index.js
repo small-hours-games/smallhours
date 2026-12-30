@@ -7,6 +7,7 @@ export default function defineGame(sdk) {
     id: 'music-quiz',
     aliases: ['quiz-music'],
     category: 'quiz',
+    categoryVote: true,
     screensFrom: ['quiz'],   // client/ only registers the quiz's screens
     potEligible: true,
     order: 2,
@@ -18,8 +19,8 @@ export default function defineGame(sdk) {
     blurb: 'Audio trivia • Hear the track & guess the hit',
     tagline: 'hear the track, guess the hit',
     taglineSv: 'hör låten, gissa hiten',
-    about: 'Hear a short clip from a song and pick the right answer on your phone.',
-    aboutSv: 'Hör ett kort klipp ur en låt och välj rätt svar på mobilen.',
+    about: 'Vote for the music you like, hear a short clip and pick the right answer.',
+    aboutSv: 'Rösta på musiken du gillar, hör ett kort klipp och välj rätt svar.',
     phases: PHASE_DURATIONS,
     hasOptions: true,
     privateKeys: ['hasAnswered', 'selectedAnswer', 'eliminatedAnswers'],

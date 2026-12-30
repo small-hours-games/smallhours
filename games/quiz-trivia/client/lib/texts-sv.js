@@ -129,7 +129,7 @@ SH.addTexts('sv', {
   'Knew what nobody else knew: {n}': 'Kunde det ingen annan kunde: {n}',
   'Play again': 'Spela igen',
   'Back to lobby': 'Till lobbyn',
-  'The topic vote is open': 'Ämnesröstningen är öppen',
+  'The category vote is open': 'Kategoriröstningen är öppen',
   '{name} wants to play again': '{name} vill spela igen',
   '{n} want to play again': '{n} vill spela igen',
   // Music Quiz

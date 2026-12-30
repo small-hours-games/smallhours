@@ -15,7 +15,7 @@ vi.mock('../../src/fetcher/cached-fetcher.js', async (importOriginal) => ({
 
 import { fetchPlaylistTracks, musicPlaylists } from '../../src/fetcher/deezer.js';
 import { fetchQuestions, fetchCategories, MAIN_CATEGORY_IDS } from '../../src/fetcher/cached-fetcher.js';
-import { buildMixedQuestions } from '../../games/quiz-music/rules.js';
+import { buildMixedQuestions, MIX_ID } from '../../games/quiz-music/rules.js';
 import { Room } from '../../src/session/room.js';
 import { processAction, getView } from '../../src/engine/engine.js';
 import { openCategoryVote } from '../../src/transport/handlers/vote.js';
@@ -54,7 +54,7 @@ describe('Quiz category vote', () => {
   it('offers only the main categories, in order', async () => {
     const room = new Room('CATS');
     room.addPlayer('Alice');
-    await openCategoryVote(room, makeCtx());
+    await openCategoryVote(room, 'quiz', makeCtx());
     expect(room.availableCategories.map(c => c.id)).toEqual(MAIN_CATEGORY_IDS);
     expect(MAIN_CATEGORY_IDS.length).toBeGreaterThanOrEqual(5);
     expect(MAIN_CATEGORY_IDS.length).toBeLessThanOrEqual(6);
@@ -98,15 +98,85 @@ describe('Music Quiz', () => {
     room.addPlayer('Bob');
   });
 
-  it('starts straight from the dashboard vote, without a category vote', async () => {
+  it('opens its own category vote: every playlist and Mix', async () => {
     room.suggestGame(alice, 'music-quiz');
+    await startVotedGame(room, makeCtx());
+    expect(room.game).toBeNull();
+    expect(room.votingActive).toBe(true);
+    expect(room.availableCategories.map(c => c.name)).toEqual([...musicPlaylists().map(p => p.name), 'Mix']);
+    expect(fetchCategories).not.toHaveBeenCalled();
+  });
+
+  /** Alice votes for one category and Bob for another; the names of the questions' categories. */
+  async function play(...picks) {
+    room.suggestGame(alice, 'music-quiz');
+    await startVotedGame(room, makeCtx());
+    picks.forEach((id, i) => room.categoryVotes.set([...room.players.keys()][i], id));
     const ctx = makeCtx();
     await startVotedGame(room, ctx);
     expect(ctx.sent.find(m => m.type === 'ERROR')).toBeUndefined();
-    expect(room.votingActive).toBe(false);
-    expect(fetchCategories).not.toHaveBeenCalled();
-    expect(ctx.sent.find(m => m.type === 'MINI_GAME_STARTING').gameType).toBe('music-quiz');
-    expect(room.game.state.questions).toHaveLength(10);
+    return room.game.state.questions.map(q => q.category);
+  }
+  const [eighties, nineties] = musicPlaylists();
+  const count = (list, name) => list.filter(n => n === name).length;
+
+  it('shares the questions equally between two categories, which take turns', async () => {
+    const names = await play(eighties.id, nineties.id);
+    expect(count(names, eighties.name)).toBe(5);
+    expect(count(names, nineties.name)).toBe(5);
+    for (let i = 1; i < names.length; i++) expect(names[i]).not.toBe(names[i - 1]);
+    // Only what was chosen is fetched, and artist and title questions still alternate.
+    expect(fetchPlaylistTracks.mock.calls.map(c => c[0]).sort()).toEqual([eighties.id, nineties.id].sort());
+    expect(room.game.state.questions.map(q => q.question === 'Who is the artist?')).toEqual(Array.from({ length: 10 }, (_, i) => i % 2 === 0));
+  });
+
+  it('plays only the one category everybody chose', async () => {
+    expect(new Set(await play(nineties.id, nineties.id))).toEqual(new Set([nineties.name]));
+  });
+
+  it('counts Mix as one category, filled with the ones nobody chose', async () => {
+    const names = await play(eighties.id, MIX_ID);
+    expect(count(names, eighties.name)).toBe(5);
+    expect(new Set(names.filter(n => n !== eighties.name)).size).toBe(5);
+  });
+
+  it('gives the part of a category that cannot be loaded to the others', async () => {
+    fetchPlaylistTracks.mockImplementation(async id => (id === eighties.id
+      ? { ok: false, error: { message: 'gone' } } : { ok: true, tracks: tracksFor(id) }));
+    expect(await play(eighties.id, nineties.id)).toEqual(Array(10).fill(nineties.name));
+  });
+
+  it('plays other songs when no chosen category can be loaded', async () => {
+    fetchPlaylistTracks.mockImplementation(async id => (id === eighties.id
+      ? { ok: false, error: { message: 'gone' } } : { ok: true, tracks: tracksFor(id) }));
+    const names = await play(eighties.id, eighties.id);
+    expect(names).toHaveLength(10);
+    expect(names).not.toContain(eighties.name);
+  });
+
+  it('repeats the songs heard longest ago rather than leaving the chosen category', async () => {
+    for (const t of tracksFor(eighties.id)) room.usedQuestionIds.add('dz_' + t.id);
+    await play(eighties.id, nineties.id);
+    const mine = room.game.state.questions.filter(q => q.category === eighties.name).map(q => q.id);
+    expect(mine).toEqual(tracksFor(eighties.id).slice(0, 5).map(t => 'dz_' + t.id));
+  });
+
+  it('has the vote in a pot room too, and shares the plain ten questions', async () => {
+    const ids = [...room.players.keys(), room.addPlayer('Cia').playerId, room.addPlayer('Dan').playerId];
+    const watcher = room.addPlayer('Eve').playerId;   // has not paid: watches
+    room.pot = { gameType: 'music-quiz', status: 'collecting', stake: 20, bankPct: 5, entries: new Map(ids.map(id => [id, { paid: true }])) };
+    await openCategoryVote(room, 'music-quiz', makeCtx());
+    ids.forEach((id, i) => room.categoryVotes.set(id, i < 3 ? eighties.id : nineties.id));
+    room.categoryVotes.set(watcher, MIX_ID);
+    expect(room.getState().categoryShares).toEqual({ [eighties.id]: 5, [nineties.id]: 5 });
+    const { questions, classic } = (await room.startGame('music-quiz', { categories: room.chosenCategories() })).state;
+    expect(classic).toBe(true);
+    expect(count(questions.map(q => q.category), eighties.name)).toBe(5);
+  });
+
+  it('ignores categories a phone slips into the settings', async () => {
+    room.gameOptions.set('music-quiz', { categories: [nineties.id], categoryId: nineties.id });
+    expect(new Set(await play(eighties.id, eighties.id))).toEqual(new Set([eighties.name]));
   });
 
   it('picks a random genre for every question, never the same twice in a row', async () => {
@@ -174,6 +244,8 @@ describe('Music Quiz', () => {
   it('logs a failed start on the server as well as telling the phone', async () => {
     fetchPlaylistTracks.mockResolvedValue({ ok: false, error: { code: 'NETWORK_ERROR', message: 'fetch failed' } });
     room.suggestGame(alice, 'music-quiz');
+    await startVotedGame(room, makeCtx());
+    room.categoryVotes.set(alice, MIX_ID);
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const ctx = makeCtx();
     await startVotedGame(room, ctx);
