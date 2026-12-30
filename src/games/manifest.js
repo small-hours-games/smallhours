@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkFacts } from '../stats/record.js';
 
 export const CATEGORY_PREFIXES = new Set([
   'card',
@@ -49,6 +50,16 @@ export function manifestProblem(game, folder) {
   if (!game.label) return 'label is missing';
   if (!Number.isInteger(game.min) || !Number.isInteger(game.max) || game.min > game.max) return 'min/max players are invalid';
   return null;
+}
+
+/** A game's own statistics (docs/statistics.md), or undefined. A mistake in them costs the numbers, not the game. */
+export function usableStats({ id, stats }) {
+  if (stats === undefined || stats === null) return undefined;
+  const wrong = typeof stats !== 'object' ? 'stats is not an object'
+    : checkFacts(stats.facts ?? {}) || ['follow', 'collect'].filter(fn => stats[fn] !== undefined && typeof stats[fn] !== 'function').map(fn => `stats.${fn} is not a function`)[0];
+  if (!wrong) return stats;
+  console.warn(`[games] ${id} plays without its own statistics: ${wrong}`);
+  return undefined;
 }
 
 const VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*))?$/;

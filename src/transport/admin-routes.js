@@ -37,6 +37,7 @@ import { resolveGamesDirs } from '../games/paths.js';
 import { parsePotConfig, makePotRoom, potAdminState, getPotGames } from '../pot/pot-room.js';
 import { mountPotActions } from './pot-routes.js';
 import { rateLimit } from './rate-limit.js';
+import { setupStatsRoutes } from './stats-routes.js';
 import { getPotStore } from '../pot/store.js';
 import { DEFAULT_BANK_PCT, MIN_POT_PLAYERS } from '../pot/payout.js';
 import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
@@ -170,6 +171,7 @@ function buildTablesSnapshot(manager) {
 }
 
 export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager, lobbyIdleStore = defaultLobbyIdleStore, serverUpdater = getServerUpdater(), gamePackages = getGamePackages(), visibilityFile } = {}) {
+  setupStatsRoutes(app);   // first: no page address below may catch these
   const pageLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
 
   app.get('/admin', pageLimiter, async (req, res) => {
