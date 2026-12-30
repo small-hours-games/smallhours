@@ -134,6 +134,19 @@
       <div id="lobbyVisibilityList" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
     </section>
 
+    <!-- Game versions -->
+    <section id="gameVersionsSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">Game Versions</h2>
+          <p class="text-xs text-slate-400">Change the version of one game without restarting the server. Games already being played finish on the version they started with.</p>
+          <p id="gameVersionsNote" class="text-xs text-slate-400 mt-1" aria-live="polite"></p>
+        </div>
+        <button id="gameVersionsCheckBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold disabled:opacity-40">Check for new versions</button>
+      </div>
+      <div id="gameVersionsList" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+
     <!-- Lobby Music -->
     <section id="lobbyMusicSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
       <div class="flex flex-wrap items-start justify-between gap-3">

@@ -10,7 +10,7 @@ import path from 'path';
 import fs from 'fs';
 import express from 'express';
 import { notifyRoomCreated } from '../notifications/discord.js';
-import { gameStories, getGame, publicGames } from '../games/registry.js';
+import { gameStories, getGame, getGameRelease, isRelease, publicGames } from '../games/registry.js';
 import { clientDirForGame, renderGamePage } from '../games/client.js';
 import { API_CARD_CLIENT_DIR } from '../games/paths.js';
 import { BUILD_INFO } from '../version.js';
@@ -49,11 +49,11 @@ const staticAssetHeaders = {
   },
 };
 
-async function servePage(res, file) {
+async function servePage(res, file, room) {
   try {
     const html = await fs.promises.readFile(path.join(PUBLIC_DIR, file), 'utf8');
     res.setHeader('Cache-Control', 'no-cache');
-    res.type('html').send(renderGamePage(html, file === 'host.html' ? 'tv' : 'phone'));
+    res.type('html').send(renderGamePage(html, file === 'host.html' ? 'tv' : 'phone', room?.game ? room.screens : undefined));
   } catch {
     res.status(404).json({ error: 'Not found' });
   }
@@ -152,6 +152,18 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
   // Resolve dynamically via getGame() so category-prefixed folders (e.g. card-palace/),
   // aliases (e.g. /games/shithead/*), and external GAMES_DIR paths all work seamlessly.
   app.use('/games/_api-card', express.static(API_CARD_CLIENT_DIR, { index: false, ...staticAssetHeaders }));
+  // /games/<id>/<version>-<build>/...: those files and no others, so a browser may keep them.
+  app.use('/games/:gameId/:release', (req, res, next) => {
+    if (!isRelease(req.params.release)) return next();
+    const pinned = getGameRelease(req.params.gameId, req.params.release);
+    // Not loaded (the server restarted since): the current files are the best there is.
+    const game = pinned || getGame(req.params.gameId);
+    if (!game) return next();
+    // Files that can still be edited under this address (a checkout) are not kept.
+    const fixed = pinned && (BUILD_INFO.builtAt || pinned.sourceDir !== pinned.originDir);
+    const options = fixed ? { immutable: true, maxAge: '1y' } : { setHeaders: res => res.setHeader('Cache-Control', 'no-cache') };
+    return express.static(clientDirForGame(game), { index: false, ...options })(req, res, next);
+  });
   app.use('/games/:gameId', (req, res, next) => {
     const game = getGame(req.params.gameId);
     if (!game) return next();
@@ -256,7 +268,7 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
     }
 
     if (file === 'host.html' || file === 'player.html') {
-      servePage(res, file);
+      servePage(res, file, manager.getRoom?.(req.path.split('/')[2]?.toUpperCase()));
       return;
     }
 

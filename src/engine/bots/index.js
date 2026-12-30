@@ -13,10 +13,12 @@ export function hasBot(gameType) {
 
 /**
  * The next move any bot wants to make, or null when it is a human's move.
+ * A running game passes its own definition: the catalog may hold a newer version by now.
+ * @param {object|string} game - the game's definition, or its id for the version in the catalog
  * @returns {{ type: string, playerId: string } | null}
  */
-export function nextBotAction(gameType, state, botIds) {
-  const choose = getGame(gameType)?.ai?.choose;
+export function nextBotAction(game, state, botIds) {
+  const choose = (typeof game === 'string' ? getGame(game) : game)?.ai?.choose;
   if (!choose) return null;
   for (const botId of botIds) {
     const action = choose(state, botId);
