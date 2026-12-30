@@ -107,7 +107,7 @@ try {
     for (let i = 0; i < burst; i++) {
       const got = await page.evaluate(({ step }) => {
         window.drawing = false;
-        for (let t = 0; t < step - 1e-6; t += 1 / 60) go();
+        for (let t = 1 / 60; t < step - 1e-6; t += 1 / 60) go();   // the last frame of the step is the drawn one
         const app = __runner.app, R = app.renderer;
         window.drawing = true;
         R.info.autoReset = false; R.info.reset();
