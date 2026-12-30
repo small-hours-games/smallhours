@@ -4,16 +4,15 @@
 // and plain manifest objects, category-prefixed folders (e.g. `card-palace/`),
 // and backward-compatible ID `aliases` (e.g. `aliases: ['shithead']`).
 
-import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
-import { pathToFileURL } from 'node:url';
 import { join, resolve } from 'node:path';
 import { loadCustomGames, buildCustomGameDefinition } from './custom-store.js';
 import { isGameVisibleInLobby, isGameDefaultHidden, getVisibilityOverride } from './visibility.js';
 import { DEFAULT_GAMES_DIR, resolveGamesDirs } from './paths.js';
 import { platformSdk } from './sdk.js';
 import { BUILD_INFO } from '../version.js';
-import { CATEGORY_PREFIXES, gameInfoProblem, inferCategoryFromFolder, manifestProblem, readGameInfo } from './manifest.js';
+import { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem, readGameInfo } from './manifest.js';
+import { buildOf, checkLoads, copyGame, importGame, removeCopy } from './loader.js';
 
 export { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem };
 
@@ -49,40 +48,13 @@ export async function loadGames(dir = resolveGamesDirs(), { sdk = platformSdk } 
       if (games.has(entry.name) || seenAliases.has(entry.name)) continue;
       const sourceDir = join(baseDir, entry.name);
       try {
-        const info = readGameInfo(sourceDir);
-        const misfit = gameInfoProblem(info, { sdk: sdk.version, platform: BUILD_INFO.version });
-        if (misfit) {
-          console.error(`[games] skipping ${entry.name}: ${misfit}`);
+        const game = await importGame(sourceDir, sdk);
+        const { id, aliases } = game;
+        if (games.has(id) || seenAliases.has(id)) {
+          console.error(`[games] skipping ${entry.name}: duplicate id "${id}"`);
           continue;
         }
-        const mod = await import(pathToFileURL(join(sourceDir, 'index.js')).href);
-        const exported = mod.default;
-        const rawGame = typeof exported === 'function' ? await exported(sdk) : exported;
-        const problem = manifestProblem(rawGame, entry.name)
-          || (info.id !== undefined && info.id !== rawGame.id ? `game.json says id "${info.id}", index.js says "${rawGame.id}"` : null);
-        if (problem) {
-          console.error(`[games] skipping ${entry.name}: ${problem}`);
-          continue;
-        }
-        if (games.has(rawGame.id) || seenAliases.has(rawGame.id)) {
-          console.error(`[games] skipping ${entry.name}: duplicate id "${rawGame.id}"`);
-          continue;
-        }
-        const aliases = Array.isArray(rawGame.aliases)
-          ? [...new Set(rawGame.aliases.map(a => String(a || '').trim()).filter(a => a && a !== rawGame.id))]
-          : [];
-        const category = rawGame.category || inferCategoryFromFolder(entry.name);
-        const hasClientFiles = existsSync(join(sourceDir, 'client', 'tv.js')) || existsSync(join(sourceDir, 'client', 'phone.js'));
-        const game = {
-          ...rawGame,
-          version: info.version,
-          aliases,
-          category,
-          folder: entry.name,
-          sourceDir,
-          hasClientFiles,
-          hasLobbyTile: existsSync(join(sourceDir, 'client', 'tile.svg')),
-        };
+        game.build = await buildOf(sourceDir);
         games.set(game.id, game);
         for (const alias of aliases) {
           if (!games.has(alias) && !seenAliases.has(alias)) {
@@ -116,22 +88,124 @@ function rebuildAliasMap() {
 }
 
 export async function reloadGames(dir = resolveGamesDirs()) {
+  // Read everything first: the catalog is then replaced in one go, never half empty.
   const loaded = await loadGames(dir);
+  const custom = await loadCustomGames();
   GAMES.clear();
   BUILTIN_IDS.clear();
   for (const [id, game] of loaded) {
     GAMES.set(id, game);
     BUILTIN_IDS.add(id);
+    rememberVersion({ ...game, originDir: game.sourceDir });
   }
   rebuildAliasMap();
 
-  for (const spec of await loadCustomGames()) {
+  for (const spec of custom) {
     if (spec.enabled && !BUILTIN_IDS.has(spec.id) && !ALIAS_TO_ID.has(spec.id)) {
       GAMES.set(spec.id, { ...buildCustomGameDefinition(spec), isCustom: true });
     }
   }
   catalogVersion += 1;
   return GAMES;
+}
+
+// --- One game at a time ---
+
+// id -> build -> game: every version this process has loaded. Their code stays in memory until
+// a restart (Node never forgets a module), so going back to one costs nothing.
+const VERSIONS = new Map();
+const swapGuards = new Set();
+const swapListeners = new Set();
+let swapQueue = Promise.resolve();
+
+function rememberVersion(game) {
+  if (!VERSIONS.has(game.id)) VERSIONS.set(game.id, new Map());
+  VERSIONS.get(game.id).set(game.build, game);
+  GAMES.set(game.id, game);
+}
+
+/** One loaded version of a game, also after it was replaced: a room may still be playing it. */
+export function getGameBuild(id, build) {
+  return VERSIONS.get(resolveGameId(id))?.get(build);
+}
+
+/** How many versions of a game are in memory. */
+export function loadedVersionCount(id) {
+  return VERSIONS.get(resolveGameId(id))?.size || 0;
+}
+
+/** guard(next, current) returns why a swap may not happen now, or null. Returns its own remover. */
+export function addSwapGuard(guard) {
+  swapGuards.add(guard);
+  return () => swapGuards.delete(guard);
+}
+
+/** listener(next, previous) runs after a swap; previous is null for a new game. Returns its own remover. */
+export function onGameSwapped(listener) {
+  swapListeners.add(listener);
+  return () => swapListeners.delete(listener);
+}
+
+function swapProblem(next, current) {
+  const taken = [next.id, ...next.aliases].find(name => {
+    const owner = resolveGameId(name);
+    return owner && owner !== current?.id;
+  });
+  if (taken) return `"${taken}" already belongs to another game`;
+  if (!current) return null;
+  if (!BUILTIN_IDS.has(current.id)) return `"${current.id}" already belongs to a custom game`;
+  // Saved links, pot rooms and the settings in /admin may use the old names.
+  const dropped = current.aliases.find(alias => !next.aliases.includes(alias));
+  if (dropped) return `the alias "${dropped}" is gone; keep it, because links and settings may use it`;
+  for (const guard of swapGuards) {
+    const reason = guard(next, current);
+    if (reason) return reason;
+  }
+  return null;
+}
+
+async function swapNow(sourceDir, { sdk = platformSdk } = {}) {
+  const origin = resolve(sourceDir);
+  const { dir, build } = await copyGame(origin);
+  let used = false;
+  try {
+    const info = readGameInfo(dir);
+    const known = VERSIONS.get(info.id)?.get(build);
+    let next = known;
+    if (!next) {
+      await checkLoads(dir);
+      next = { ...await importGame(dir, sdk), build, originDir: origin };
+    }
+    const current = GAMES.get(next.id) || null;
+    if (current?.build === build) return { ok: true, changed: false, game: current };
+    const problem = swapProblem(next, current);
+    if (problem) throw new Error(problem);
+
+    // No await from here on: nobody sees the catalog without this game.
+    used = !known;
+    rememberVersion(next);
+    BUILTIN_IDS.add(next.id);
+    rebuildAliasMap();
+    catalogVersion += 1;
+    for (const listener of swapListeners) {
+      try { listener(next, current); } catch (err) { console.error('[games] after a swap:', err); }
+    }
+    console.log(`[games] ${next.id} ${current ? `${current.version} (${current.build}) -> ` : ''}${next.version} (${build})`);
+    return { ok: true, changed: true, game: next, previous: current };
+  } finally {
+    if (!used) await removeCopy(dir).catch(() => {});
+  }
+}
+
+/**
+ * Put the game in this folder live, in place of the version that runs now (or as a new game),
+ * without touching any other. New games start on it; running ones keep theirs. When anything is
+ * wrong with it the old version stays: { ok: false, error }. One swap at a time.
+ */
+export function swapGame(sourceDir, options) {
+  const run = swapQueue.then(() => swapNow(sourceDir, options)).catch(err => ({ ok: false, error: err.message }));
+  swapQueue = run;
+  return run;
 }
 
 await reloadGames();
