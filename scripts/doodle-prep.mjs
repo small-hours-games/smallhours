@@ -28,7 +28,8 @@ function rand() { // the same samples every run
 
 async function download(word) {
   const file = path.join(dir, 'raw', `${word}.ndjson`);
-  try { if ((await stat(file)).size > 0) return file; } catch { /* not there yet */ }
+  // A smaller file may come from a run with fewer drawings per word: fetch it again.
+  try { if ((await stat(file)).size >= BYTES) return file; } catch { /* not there yet */ }
   const res = await fetch(BASE + encodeURIComponent(word) + '.ndjson', { headers: { Range: `bytes=0-${BYTES}` } });
   if (!res.ok) throw new Error(`${word}: HTTP ${res.status}`);
   await writeFile(file, Buffer.from(await res.arrayBuffer()));
