@@ -7,6 +7,7 @@ on:
     paths:
       - web/**
       - src/version.js
+      - src/dev-look.js
       - .github/workflows/web.yml
       # The files it shares with the games: the list in web/shared.js (a test compares them)
       - public/css/light-lobby.css

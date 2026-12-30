@@ -1,5 +1,7 @@
 // Small Hours - /admin Portal & OIDC Routes
 
+import { BUILD_INFO } from '../version.js';
+import { sendPage } from '../dev-look.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -178,7 +180,7 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       }
       return res.redirect('/admin/login?next=%2Fadmin');
     }
-    res.sendFile(path.join(PUBLIC_DIR, 'admin.html'));
+    sendPage(res, path.join(PUBLIC_DIR, 'admin.html'), { version: BUILD_INFO.version });
   });
 
   app.get('/dashboard', pageLimiter, async (req, res) => {
@@ -189,7 +191,7 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       }
       return res.redirect('/admin/login?next=%2Fdashboard');
     }
-    res.sendFile(path.join(PUBLIC_DIR, 'dashboard.html'));
+    sendPage(res, path.join(PUBLIC_DIR, 'dashboard.html'), { version: BUILD_INFO.version });
   });
 
   app.get('/admin/pots', pageLimiter, async (req, res) => {
@@ -200,7 +202,7 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       }
       return res.redirect('/admin/login?next=%2Fadmin%2Fpots');
     }
-    res.sendFile(path.join(PUBLIC_DIR, 'pots.html'));
+    sendPage(res, path.join(PUBLIC_DIR, 'pots.html'), { version: BUILD_INFO.version });
   });
 
   app.get('/admin/login', async (req, res) => {
