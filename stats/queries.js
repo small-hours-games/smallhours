@@ -148,12 +148,9 @@ export function questions(store, f) {
 }
 
 function allMedians(store, f) {
-  const lists = new Map();
-  for (const r of store.db.prepare(`SELECT q, answers.ms FROM games g JOIN asked ON game_n = g.n JOIN answers USING (a) WHERE ${f.where}`).iterate(...f.args)) {
-    const list = lists.get(r.q);
-    if (list) list.push(r.ms); else lists.set(r.q, [r.ms]);
-  }
-  return new Map([...lists].map(([q, list]) => [q, median(list)]));
+  // One text of times for each question: reading every answer as a row of its own takes ten times as long.
+  const rows = store.db.prepare(`SELECT q, group_concat(answers.ms) times FROM games g JOIN asked ON game_n = g.n JOIN answers USING (a) WHERE ${f.where} GROUP BY q`).all(...f.args);
+  return new Map(rows.map(r => [r.q, median(r.times.split(',').map(Number))]));
 }
 
 /** Map of question to its answers within the filter. */
