@@ -1,7 +1,7 @@
 // The countdown that starts a game once the players have voted.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Room } from '../../src/session/room.js';
-import { createAutoStart, ALL_VOTED_MS, MAJORITY_MS } from '../../src/transport/auto-start.js';
+import { createAutoStart, ALL_VOTED_MS, SETUP_MS, AFTER_CHANGE_MS, MAJORITY_MS } from '../../src/transport/auto-start.js';
 
 describe('auto start', () => {
   let room, start, auto, open;
@@ -83,6 +83,26 @@ describe('auto start', () => {
     expect(left()).toBe(5);
   });
 
+  it('gives a group 15 seconds when the game has settings', () => {
+    const [a, b] = join(2);
+    vote(a, 'tennis'); vote(b, 'tennis');
+    expect(left()).toBe(15);
+    vi.advanceTimersByTime(SETUP_MS);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('a changed setting never leaves less than 10 seconds, and never takes any away', () => {
+    const [a, b] = join(2);
+    vote(a, 'tennis'); vote(b, 'tennis');
+    vi.advanceTimersByTime(3000);
+    auto.check(room, { changed: true });
+    expect(left()).toBe(12);
+    vi.advanceTimersByTime(8000);
+    auto.check(room, { changed: true });
+    expect(left()).toBe(AFTER_CHANGE_MS / 1000);
+    expect(room.autoStart.mode).toBe('all');
+  });
+
   it('draws a tie when the countdown starts and says so', () => {
     const [a, b] = join(2);
     vote(a, 'quiz'); vote(b, 'shithead');
@@ -91,21 +111,38 @@ describe('auto start', () => {
     expect(['quiz', 'shithead']).toContain(state.leadingGame);
   });
 
-  it('only a lone player can skip the countdown', () => {
+  it('somebody alone gets no countdown and starts when they want', () => {
     const [a] = join(1);
-    vote(a);
+    expect(auto.startNow(room)).toBe(false);   // nothing voted for
+    vote(a, 'tennis');
+    vi.advanceTimersByTime(MAJORITY_MS * 10);
+    expect(left()).toBeNull();
+    expect(start).not.toHaveBeenCalled();
     expect(auto.startNow(room)).toBe(true);
+    expect(auto.startNow(room)).toBe(false);   // it is running
     expect(start).toHaveBeenCalledTimes(1);
+  });
 
-    room.game = null;
-    const { playerId: b } = room.addPlayer('Bob');
+  it('nobody in a group can start it alone', () => {
+    const [a, b] = join(2);
+    vote(a);
+    expect(auto.startNow(room)).toBe(false);
     vote(b);
     expect(auto.startNow(room)).toBe(false);
   });
 
+  it('stops counting when everyone but one has left', () => {
+    const [a, b] = join(2);
+    vote(a); vote(b);
+    room.players.get(b).connected = false;
+    auto.check(room);
+    expect(left()).toBeNull();
+    expect(auto.startNow(room)).toBe(true);
+  });
+
   it('does nothing in a room that was closed', () => {
-    const [a] = join(1);
-    vote(a);
+    const [a, b] = join(2);
+    vote(a); vote(b);
     open = false;
     vi.advanceTimersByTime(ALL_VOTED_MS);
     expect(start).not.toHaveBeenCalled();

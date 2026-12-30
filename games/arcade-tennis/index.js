@@ -19,6 +19,7 @@ export default function defineGame() {
     aboutSv: 'Svinga mobilen för att serva, lobba och smasha, mot en vän eller datorn.',
     soloBlurb: 'Solo vs AI • Your phone is the racket!',
     music: true,
+    hasOptions: true,   // client/lib/options.js
     roundCountdown: false,
     // The TV plays the AI player; the engine's bot hook stays idle.
     ai: { default: 1, max: 1, choose: () => null },

@@ -3,9 +3,19 @@
 // page's globals: state, send, escapeHtml, showToast, and audio on the TV.
 //
 // Phone: section (element id), render(msg), and optionally onEnter(), reset(),
-//        redraw() (after a resize, an error or a setting), lobbyOptions(config):
-//        HTML for the game's options in the lobby; a button calls
-//        setGameOption({ name: value }), and the game's setup gets it in config.
+//        redraw() (after a resize, an error or a setting).
+//
+// Settings in the lobby: client/lib/options.js (loaded by both screens) calls
+//   SH.gameOptions(id, (config, { players }) => [
+//     { key: 'laps', title: 'Laps', value: 3, choices: [
+//       { value: 1, label: '1 lap', note: 'Quick', picture: '<svg …>' }, … ] }, … ]);
+// (with every text through tr) and the manifest says hasOptions: true, so the server gives a group time to choose.
+//   value    what is chosen now: config[key], or the game's default when that is missing or wrong
+//   note     a few words under the label; picture: HTML of a drawing; both optional
+//   short    words for the one-line summary on the bar and the TV, when the label alone says too little there
+// Leave out a group that has no meaning for this number of players. The game's setup gets
+// config[key] and must check it: a phone can send anything. AI opponents are added by the page.
+//
 // TV:    render(msg), and optionally onEnter(msg), onLeave(msg), onMute(muted),
 //        scoreboard(msg, { names, ids, scores }) -> { entries?, roundLabel? },
 //        alwaysScoreboard (show it even before the game has scores),
@@ -18,6 +28,7 @@
 // Phone:  ownEnding (the game shows its own places and a way back to the lobby, so the page's
 //        "Match Complete" sheet stays away).
 var SH_PLUGINS = {};
+var SH_OPTIONS = {};
 var SH = {
   registerGame: function (id, plugin) {
     SH_PLUGINS[id] = plugin;
@@ -43,6 +54,13 @@ var SH = {
       }
     }
     return null;
+  },
+  gameOptions: function (id, groups) { SH_OPTIONS[id] = groups; },
+  /** The groups of settings a game offers now, or []. ids: the game's id and its aliases. */
+  optionsOf: function (ids, config, about) {
+    var id = ids.concat(typeof SH_DYNAMIC_ALIASES === 'undefined' ? [] : SH_DYNAMIC_ALIASES.filter(function (a) { return ids.indexOf(a.id) >= 0; }).map(function (a) { return a.base; }))
+      .find(function (x) { return SH_OPTIONS[x]; });
+    return id ? SH_OPTIONS[id](config || {}, about || { players: 1 }) : [];
   },
   eachGame: function (fn) { Object.keys(SH_PLUGINS).forEach(function (id) { fn(SH_PLUGINS[id], id); }); },
   fetchFigures: function (id, avatars) {

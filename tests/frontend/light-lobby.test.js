@@ -22,7 +22,7 @@ describe('Light lobby uses the multiplayer state', () => {
     context.document = { getElementById: () => list };
     loadCatalog(context);
     const source = read('player.html');
-    runInNewContext(source.slice(source.indexOf('    function renderVoteList('), source.indexOf('    function suggestGame(')), context);
+    runInNewContext(source.slice(source.indexOf('    function renderVoteList('), source.indexOf('    // Write a list only when it changed')), context);
     context.renderVoteList();
     expect(list.innerHTML).toContain('data-game="quiz" aria-pressed="true"');
     expect(list.innerHTML).toContain('lobby-vote-count">2</span>');

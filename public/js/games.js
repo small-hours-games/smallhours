@@ -135,3 +135,46 @@ function shSeats(players, o) {
       '<b>' + escapeHtml(p.username || p.name) + '</b>' +
       (anyScore ? '<small>' + tr('{n} pts', { n: p.sessionScore || 0 }) + '</small>' : '') + '</li>');
 }
+
+// --- A game's settings, the same words on the phones and the TV ---
+
+/** Every group of settings for this game now: the AI opponents (alone), then the game's own (SH.gameOptions).
+    An older release of a game may still give finished HTML (lobbyOptions); that becomes { html }. */
+function shOptionGroups(g, config, players) {
+  const chosen = config || {}, groups = [];
+  if (g.aiMax > 1 && players === 1) {
+    const cast = typeof SH_AI !== 'undefined' ? SH_AI : [];
+    const seats = chosen.bots || 1;
+    groups.push({
+      key: 'bots', title: tr('AI opponents'), value: seats,
+      choices: Array.from({ length: g.aiMax }, (_, i) => i + 1).map(n => ({
+        value: n, label: String(n), note: cast.slice(0, n).map(p => p.avatar).join(''),
+        short: tr(n > 1 ? '{n} AI opponents' : '{n} AI opponent', { n }),
+      })),
+    });
+  }
+  const own = SH.optionsOf([g.type].concat(g.aliases || []), chosen, { players });
+  if (own.length) return groups.concat(own);
+  const old = SH.game(g.type)?.lobbyOptions?.(chosen);
+  return old ? groups.concat({ html: old }) : groups;
+}
+
+/** "City · Hard · Short" */
+function shOptionSummary(groups) {
+  return groups.map(o => (o.choices || []).find(c => c.value === o.value)).filter(Boolean).map(c => c.short || c.label).join(' · ');
+}
+
+/** The groups as buttons. Labels are the games' own words; picture is their own HTML. */
+function shOptionsHtml(groups, readOnly) {
+  return groups.map(o => {
+    if (o.html) return '<div class="opt-old"' + (readOnly ? ' inert' : '') + '>' + o.html + '</div>';
+    const pictures = o.choices.some(c => c.picture), n = o.choices.length;
+    const columns = pictures ? (n === 3 ? 3 : 2) : n > 4 ? Math.ceil(n / 2) : n;
+    return '<div class="opt" role="group" data-key="' + escapeHtml(o.key) + '" aria-label="' + escapeHtml(o.title) + '"><div class="opt-title">' + escapeHtml(o.title) + '</div>' +
+      '<div class="opt-row" style="--n:' + columns + '">' + o.choices.map(c =>
+        '<button type="button" class="opt-choice' + (c.picture ? ' has-picture' : '') + '" data-value="' + escapeHtml(JSON.stringify(c.value)) + '" aria-pressed="' + (c.value === o.value) + '"' + (readOnly ? ' disabled' : '') + '>' +
+          (c.picture ? '<span class="opt-picture" aria-hidden="true">' + c.picture + '</span>' : '') +
+          '<span class="opt-label">' + escapeHtml(c.label) + '</span>' + (c.note ? '<span class="opt-note">' + escapeHtml(c.note) + '</span>' : '') + '</button>').join('') +
+      '</div></div>';
+  }).join('');
+}

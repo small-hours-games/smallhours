@@ -124,8 +124,6 @@
 
         <div id="potPanel" class="pot-panel" hidden></div>
 
-        <div id="lobbyStart" class="space-y-2"></div>
-
         <div id="voteList" class="phone-lobby"></div>
 
         <section class="phone-players">
@@ -160,8 +158,6 @@
           <button type="button" onclick="showSection('lobbySection')"><i class="fa-solid fa-chevron-left"></i> Games</button>
         </div>
 
-        <div id="categoryStart"></div>
-
         <div id="categoryList" class="phone-lobby"></div>
 
         <section class="phone-players">
@@ -173,6 +169,13 @@
 
     <!-- game-sections -->
   </main>
+
+  <!-- What happens next, always in view, and the leading game's settings (js/phone-lobby.js) -->
+  <div class="setup-sheet" id="setupSheet" hidden>
+    <div class="setup-backdrop" onclick="closeSetup()"></div>
+    <div class="setup-panel" role="dialog" aria-labelledby="setupTitle"></div>
+  </div>
+  <div class="lobby-bar" id="lobbyBar" hidden></div>
 
   <!-- Avatar picker: the face the TV shows next to your name -->
   <div class="avatar-sheet" id="avatarSheet" hidden>
@@ -253,6 +256,7 @@
   <script src="/js/avatars.js"></script>
   <!-- game-catalog -->
   <script src="/js/games.js"></script>
+  <script src="/js/phone-lobby.js"></script>
   <script>
     let roundCountdownTimer = null;
     let roundCountdownHideTimer = null;
@@ -737,7 +741,6 @@
             try { seen = !!localStorage.getItem('sh_avatar_seen'); } catch { /* ignore */ }
             if (!seen && !saved) setTimeout(() => { if (!state.gameType) openAvatarPicker(); }, 600);
           }
-          if (!state.joinedOnce) showToast(tr('Joined room {code}', { code: state.code }), 'success');   // not on every reconnect
           state.joinedOnce = true;
           break;
 
@@ -1047,6 +1050,7 @@
         el.offsetHeight; // force reflow
         el.style.animation = 'fadeIn 0.3s ease';
       }
+      renderLobbyBar();
       syncSurrenderBtn();
     }
 
@@ -1097,12 +1101,12 @@
     function renderLobby() {
       renderPotPanel();
       renderVoteList();
-      renderLobbyStart();
       renderLobbyPlayers();
       renderCategoryVote();
       const back = document.getElementById('categoryReturn');
       back.classList.toggle('hidden', !state.votingActive);
       back.classList.toggle('flex', !!state.votingActive);
+      renderLobbyBar();
     }
 
     // --- Pot room: play for money ---
@@ -1298,100 +1302,6 @@
       el.innerHTML = drawn.html;
     }
 
-    function suggestGame(game) {
-      const mine = (state.gameSuggestions || {})[state.playerId];
-      send({ type: 'SUGGEST_GAME', gameType: mine === game ? null : game });   // a second tap takes the vote back
-    }
-
-    // --- Start: a vote means "I'm ready", and the server starts the game on its own ---
-    function countdownNow() {
-      return state.countdownEndsAt == null ? null : Math.max(0, Math.ceil((state.countdownEndsAt - performance.now()) / 1000));
-    }
-    setInterval(() => {
-      const n = countdownNow();
-      if (n != null) document.querySelectorAll('.vote-countdown-num').forEach(el => { el.textContent = n; });
-    }, 200);
-
-    // Where the vote stands: who is missing, or how long until the start.
-    function voteStatusHtml(pick) {
-      const { voted, total } = state.vote || { voted: 0, total: 0 };
-      const ready = !!state.pot && !state.votingActive;
-      const tally = tr(ready ? '{n} of {total} ready' : '{n} of {total} voted', { n: voted, total });
-      const iVoted = !!state.players.find(p => p.playerId === state.playerId)?.voted;
-      const ask = ready ? tr('Tap Ready when you want to start.')
-        : state.votingActive ? tr('Tap a topic: your vote means you are ready.') : tr('Tap a game: your vote means you are ready.');
-      let title, note;
-      if (state.starting) {
-        title = tr('Starting…');
-        note = tr('Getting everything ready.');
-      } else if (state.countdown) {
-        title = tr('{game} starts in', { game: pick }) + ' <b class="vote-countdown-num">' + countdownNow() + '</b>';
-        note = state.countdown.mode === 'majority' ? tally + '. ' + (iVoted ? tr('The rest can still vote.') : ask)
-          : state.countdown.tie ? tr('It was a tie, so it was drawn at random.')
-          : total === 1 ? tr('Tap your pick again to stop.') : ready ? tr('Everyone has tapped Ready.') : tr('Everyone has voted.');
-        if (state.countdown.tie && state.countdown.mode === 'majority') note = tr('A tie, drawn at random.') + ' ' + note;
-      } else {
-        title = tally;
-        note = iVoted ? tr('The game starts when everyone is ready.') : ask;
-      }
-      return '<div class="vote-status' + (state.countdown ? ' is-counting' : '') + '" role="status"><div class="vote-status-title">' + title + '</div>' +
-        '<div class="vote-status-note">' + note + '</div>' +
-        (state.countdown && total === 1 ? '<button onclick="startNow()" class="start-game-cta"><i class="fa-solid fa-play"></i> <span>' + tr('Start now') + '</span></button>' : '') + '</div>';
-    }
-
-    function startNow() {
-      send({ type: 'START_NOW' });
-    }
-
-    function toggleReady() {
-      const me = state.players.find(p => p.playerId === state.playerId);
-      send({ type: 'SET_READY', ready: !me?.ready });
-    }
-
-    function renderLobbyStart() {
-      const leaderType = state.pot ? state.pot.gameType : state.leadingGame;
-      const leader = leaderType ? shGame(leaderType) : null;
-      let html = '';
-      if (state.pot) {
-        const mine = state.players.find(p => p.playerId === state.playerId);
-        if (state.pot.status === 'collecting') {
-          html = voteStatusHtml(leader.icon + ' ' + escapeHtml(leader.label));
-          if (!state.votingActive) html += '<button onclick="toggleReady()" aria-pressed="' + !!mine?.ready + '" class="start-game-cta">' +
-            '<span>' + (mine?.ready ? tr('✓ Ready (tap to undo)') : tr('Ready')) + '</span></button>';
-        }
-      } else {
-        html = voteStatusHtml(leader ? leader.icon + ' ' + escapeHtml(leader.label) : '');
-        // Whoever voted for the leading game can set it up.
-        if (leader && !state.votingActive && !state.starting && (state.gameSuggestions || {})[state.playerId] === leaderType) html += gameOptionsHtml(leader);
-      }
-      const el = document.getElementById('lobbyStart');
-      if (el._html !== html) { el._html = html; el.innerHTML = html; }
-    }
-
-    function gameOptionsHtml(leader) {
-      let html = '';
-      if (playsVsAi(leader) && leader.aiMax > 1) {
-        const seats = state.gameOptions.bots || 1;
-        // Each AI seat is a character (SH_AI): the buttons show who joins, the line names them.
-        const cast = (typeof SH_AI !== 'undefined' ? SH_AI : []);
-        const faces = n => cast.length ? cast.slice(0, n).map(p => p.avatar).join('') : '\u{1F916} ' + n;
-        const who = cast.slice(0, seats).map(p => escapeHtml(p.avatar + ' ' + p.name)).join(', ');
-        html += '<div class="ai-seat-picker"><span class="ai-seat-label">' + tr('AI opponents') + '</span><div class="grid grid-cols-4 gap-2">' +
-          Array.from({ length: leader.aiMax }, (_, i) => i + 1).map(n =>
-          '<button onclick="setGameOption({ bots: ' + n + ' })" aria-pressed="' + (seats === n) + '" aria-label="' + tr(n > 1 ? '{n} AI opponents' : '{n} AI opponent', { n }) + '" class="ai-seat-btn p-2 rounded-xl border-2 text-sm font-extrabold transition ' +
-          (seats === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700') + '">' +
-          faces(n) + '</button>').join('') + '</div>' +
-          (who ? '<p class="ai-seat-cast">' + tr('vs {names}', { names: who }) + '</p>' : '') + '</div>';
-      }
-      return html + (SH.game(leader.type)?.lobbyOptions?.(state.gameOptions) || '');
-    }
-
-    // Options are shared: the server keeps them and shows them to everyone who voted for the game.
-    function setGameOption(patch) {
-      state.gameOptions = { ...state.gameOptions, ...patch };
-      send({ type: 'SET_GAME_OPTIONS', gameType: state.leadingGame, config: state.gameOptions });
-    }
-
     // Write a list only when it changed, and keep the avatars' sway in step across
     // re-renders: a fresh element would restart its animation and the faces would jump.
     const AVATAR_SWAY_S = 60 / 136 * 2;
@@ -1421,9 +1331,6 @@
         topics: cats, tallies: state.voteTallies,
         vote: c => ({ mine: state.myCategory === c.id, attrs: 'onclick="voteCategory(' + Number(c.id) + ')"' }),
       }));
-
-      const lead = cats.find(c => c.id === state.leadingCategory);
-      document.getElementById('categoryStart').innerHTML = voteStatusHtml(lead ? shCategoryIcon(lead.name) + ' ' + escapeHtml(tr(shCategoryLabel(lead.name))) : tr('The quiz'));
 
     }
 

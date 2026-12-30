@@ -309,12 +309,6 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
     expect(h.dcSent.filter(m => m.type === 'skip')).toHaveLength(1);
   });
 
-  it('marks the usual choices in the lobby when nobody chose', () => {
-    const { registered } = setupTennisPhone(), html = registered.lobbyOptions({}), on = [...html.matchAll(/setGameOption\(\{ (\w+): '(\w+)' \}\)" aria-pressed="true"/g)].map(m => m.slice(1).join(' '));
-    expect(on).toEqual(['place surprise', 'level normal', 'length normal']);
-    expect(registered.lobbyOptions({ place: 'city', level: 'hard', length: 'short' }).match(/aria-pressed="true"/g)).toHaveLength(3);
-  });
-
   it('passes a point of the TV on to the server', () => {
     const h = start();
     h.registered.onRtcSignal({ signal: { tnPoint: { winnerId: 'p1', serial: 4 } } });

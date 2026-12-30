@@ -118,7 +118,7 @@ describe('The same lobby on the phones', () => {
     const source = read('player.html');
     const slice = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
     runInNewContext(slice('    function connectedCount(', '    function renderLobby('), context);
-    runInNewContext(slice('    function renderVoteList(', '    function suggestGame('), context);
+    runInNewContext(slice('    function renderVoteList(', '    // Write a list only when it changed'), context);
     runInNewContext(slice('    // Write a list only when it changed', '    // --- Quiz category vote ---'), context);
     return { elements, context };
   }
