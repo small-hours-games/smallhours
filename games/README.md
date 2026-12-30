@@ -11,11 +11,15 @@ Every folder here is one game. The server finds them at startup, so adding a gam
 
 Set `hidden: true` while a game has no screens.
 
+## Release a change to one game
+
+Raise `version` in its `game.json` and push. After a change in `_sdk/`, do so for every game that imports it: `node scripts/game-package.mjs changed origin/main` lists them. GitHub then publishes the game on its own, and `/admin` > Game Versions installs it without a restart (on dev it installs by itself). See "Game versions" in `AGENTS.md`.
+
 ## What is in a game folder
 
 | File | What it does |
 | --- | --- |
-| `game.json` | `id`, `version` (raise it when the game changes), and what it needs: `sdk` (`src/games/sdk.js`) and `platform` (the server's version, for page helpers in `public/`). A game that does not fit is skipped before its code runs |
+| `game.json` | `id`, `version` (raise it with every change, or the release of the game fails), and what it needs: `sdk` (`src/games/sdk.js`) and `platform` (the server's version, for page helpers in `public/`). A game that does not fit is skipped before its code runs |
 | `index.js` | The manifest: name, players, and the options below |
 | `rules.js` | `setup`, `actions`, `view`, `endIf`. Use `src/cards/deck.js` for cards |
 | `bot.js` | Optional AI: `(state, botId) -> action or null` |
