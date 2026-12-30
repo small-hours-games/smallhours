@@ -56,6 +56,6 @@
     SH.registerGame('_template', {
       section: 'exampleSection',
       render(msg) { exLock.answered(); renderExampleState(msg); },
-      redraw() { exLock.answered(); exRedraw(); },
+      redraw() { exRedraw(); },   // local repaint (rotation, resize): must not release the move lock
       reset() { exLock.answered(); state.exSelected = null; state.exLastMsg = null; },
     });

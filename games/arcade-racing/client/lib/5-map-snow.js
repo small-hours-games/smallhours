@@ -27,8 +27,10 @@
     ],
   };
 
-  const TILE = 160, CELL = 12, FAR = 315, NEAR = 24, HAZE = [90, 320];
-  const FULL = 30, SMALL = 150;      // metres to where houses, lamps and fences turn plain; to where skaters and chimney smoke are left out
+  const TILE = 160, CELL = 12, FAR = 315, HAZE = [90, 320];
+  // Metres to where trees and then houses, lamps and fences turn plain, and to where skaters and chimney smoke are left out.
+  // With 3 or 4 players a picture is half as high: half the distance looks the same.
+  const DETAIL = { near: 24, full: 30, small: 150 }, DETAIL_SMALL = { near: 12, full: 12, small: 80 };
   const TUNNEL = [0.513, 0.537], LAKE = { x: 232, z: 48, r: 56, y: -0.6 };
   const SNOW = 0xf7f8ff, WOOD = [0x9a5a34, 0xb5533c, 0x7a4a32, 0xc98443, 0x4f6f8f], WARM = 0xffc86b, FOG = 0xdcc4e4;
   const FAN = [0x38bdf8, 0xa78bfa, 0xfb7185, 0xfacc15];
@@ -47,8 +49,8 @@
 
   /** Collects lit triangles. frame() sets where the next things stand; their corners run anticlockwise seen from outside. */
   function createBuilder(THREE) {
-    const pos = [], col = [], uvs = [], layers = [[], [], []], c = new THREE.Color();      // layers: far only, always, near only
-    let idx = layers[1];
+    const pos = [], col = [], uvs = [], always = [], things = [], c = new THREE.Color();      // things: { far, near } corners of what is there twice
+    let idx = always;
     let ox = 0, oy = 0, oz = 0, s = 0, k = 1, size = 1;
     const move = p => { const x = p[0] * size, z = p[2] * size; return [ox + k * x + s * z, oy + p[1] * size, oz - s * x + k * z]; };
     const turned = n => [k * n[0] + s * n[2], n[1], -s * n[0] + k * n[2]];
@@ -56,8 +58,8 @@
     const b = {
       far: false,
       /** Draw the same thing twice: b.far is true for the plain look from afar, false for the full one close by. */
-      both(draw) { idx = layers[2]; b.far = false; const out = draw(b); idx = layers[0]; b.far = true; draw(b); idx = layers[1]; b.far = false; return out; },
-      near(draw) { idx = layers[2]; draw(b); idx = layers[1]; },
+      both(draw) { const t = { far: [], near: [] }; things.push(t); idx = t.near; b.far = false; const out = draw(b); idx = t.far; b.far = true; draw(b); idx = always; b.far = false; return out; },
+      near(draw) { const t = { far: [], near: [] }; things.push(t); idx = t.near; draw(b); idx = always; },
       lift(d) { oy += d * size; },
       frame(x, y, z, h, scale) { ox = x; oy = y; oz = z; s = Math.sin(h || 0); k = Math.cos(h || 0); size = scale || 1; return b; },
       /** A corner in world metres with its own normal, for smooth ground. */
@@ -122,20 +124,41 @@
         for (let i = 0; i < faces.length; i += 3) { const t = [faces[i], faces[i + 1], faces[i + 2]]; if (!front || t.some(v => corners[v].n[0] > -0.4)) for (const v of t) idx.push(from + v); }
       },
       get empty() { return !pos.length; },
+    };
+    /** The things in two groups, cut along x or z where it saves most: a group costs its corners times how far it reaches (a camera sees it in full from 15 m around it). */
+    function halves() {
+      const at = things.filter(t => t.near.length || t.far.length).map(t => { const of = t.near.length ? t.near : t.far, m = [0, 0]; for (const i of of) { m[0] += pos[i * 3] / of.length; m[1] += pos[i * 3 + 2] / of.length; } return { t, m }; });
+      let best = { A: at, B: [], cost: Infinity };
+      for (const k of [0, 1]) {
+        const list = [...at].sort((p, q) => p.m[k] - q.m[k]), n = list.length;
+        // The cost of the first i things, and of the rest, in one pass from each end.
+        const costs = l => { const lo = [1e9, 1e9], hi = [-1e9, -1e9], out = [0]; let sum = 0; for (const p of l) { sum += p.t.near.length; for (const j of [0, 1]) { lo[j] = Math.min(lo[j], p.m[j]); hi[j] = Math.max(hi[j], p.m[j]); } out.push(sum * (hi[0] - lo[0] + 30) * (hi[1] - lo[1] + 30)); } return out; };
+        const first = costs(list), rest = costs([...list].reverse());
+        for (let i = 1; i < n; i++) if (first[i] + rest[n - i] < best.cost) best = { A: list.slice(0, i), B: list.slice(i), cost: first[i] + rest[n - i] };
+      }
+      return { A: best.A.map(p => p.t), B: best.B.map(p => p.t) };
+    }
+    Object.assign(b, {
       /** screen: colours as the screen shows them, for the land's own shader; else linear ones, for three's materials. */
       geometry(screen) {
         const g = new THREE.BufferGeometry(), n = pos.length / 3;
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        const all = layers.flat(), curve = v => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+        // What is there twice goes in two halves, A and B, so that a camera at one end of a tile gets only that end in full.
+        // One unbroken part of the list draws each case: far A, far B, always, near A, near B, always, far A.
+        const { A, B } = halves(), far = [A, B].map(h => h.flatMap(t => t.far)), near = [A, B].map(h => h.flatMap(t => t.near)), split = near[0].length && near[1].length;
+        const all = [far[0], far[1], always, near[0], near[1], ...(split ? [always, far[0]] : [])].flat(), curve = v => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
         if (screen) g.setAttribute('tint', new THREE.Uint8BufferAttribute(col.map(v => Math.round(curve(v) * 255)), 3, true));
         else g.setAttribute('color', new THREE.Uint16BufferAttribute(col.map(v => Math.round(v * 65535)), 3, true));
-        g.userData.far = layers[0].length + layers[1].length; g.userData.near = layers[0].length; g.userData.all = all.length;
+        const a = far[0].length, f = a + far[1].length, l = always.length, m = near[0].length, k = near[1].length;
+        /** [first corner, how many]: which half is close by. */
+        g.userData.parts = { none: [0, f + l], both: [f, l + m + k], A: [a, f - a + l + m], B: [f + l + m, k + l + a] };
+        g.userData.boxes = [A, B].map(h => { const x = new THREE.Box3(), p = new THREE.Vector3(); for (const t of h) for (const i of t.near) x.expandByPoint(p.fromArray(pos, i * 3)); return x; });
         g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(all, 1) : new THREE.Uint16BufferAttribute(all, 1));
         g.computeBoundingSphere();
         return g;
       },
-    };
+    });
     return b;
   }
 
@@ -713,7 +736,7 @@
   }
 
   function build({ THREE, scene, track, people }) {
-    const rand = SH.stage3d.seeded(77), few = people.length > 2, all = new Map();
+    const rand = SH.stage3d.seeded(77), few = people.length > 2, { near: NEAR, full: FULL, small: SMALL } = few ? DETAIL_SMALL : DETAIL, all = new Map();
     const tiles = { at(x, z) { const key = Math.floor(x / TILE) + '|' + Math.floor(z / TILE); if (!all.has(key)) all.set(key, Object.assign(createBuilder(THREE), { key, Color: THREE.Color })); return all.get(key); } };
     const land = createLand(track), W = land.wall, line = cableLine(land), smoke = [];
     ground(tiles, track, land);
@@ -765,7 +788,7 @@
     scene.add(signs(THREE, tiles, track, land, badge, line));
 
     const map = snowTexture(THREE), snow = landMaterial(THREE, map);
-    for (const b of all.values()) if (!b.empty) { const m = add(b.geometry(true), snow); m.name = 'snow land'; m.geometry.computeBoundingBox(); hidden.push([m, m.geometry.boundingSphere, m.geometry.boundingBox]); }
+    for (const b of all.values()) if (!b.empty) { const m = add(b.geometry(true), snow); m.name = 'snow land'; hidden.push([m, m.geometry.boundingSphere, m.geometry.userData]); }
 
     // --- What moves
     const dome = sky(THREE, rand), lights = aurora(THREE), flakes = snowfall(THREE, few ? 340 : 560, rand);
@@ -826,10 +849,11 @@
       if (old) { move.subVectors(old, at).multiplyScalar(0.9); if (move.lengthSq() > 9) move.set(0, 0, 0); old.copy(at); } else { move.set(0, 0, 0); last.set(v, at.clone()); }
       for (let i = 0; i < woods.length; i++) { const [near, far, s] = woods[i], d = at.distanceTo(s.center) - s.radius; near.visible = d < NEAR; far.visible = d >= NEAR && d < FAR; }
       for (let i = 0; i < hidden.length; i++) {
-        const [m, s, box] = hidden[i], g = m.geometry, k = g.userData;
+        const [m, s, { parts, boxes }] = hidden[i];
         m.visible = at.distanceTo(s.center) - s.radius < FAR;
         if (!m.visible) continue;
-        if (box.distanceToPoint(at) < FULL) g.setDrawRange(k.near, k.all - k.near); else g.setDrawRange(0, k.far);
+        const a = boxes[0].distanceToPoint(at) < FULL, b = boxes[1].distanceToPoint(at) < FULL;
+        m.geometry.setDrawRange(...parts[a && b ? 'both' : a ? 'A' : b ? 'B' : 'none']);
       }
       skaters.visible = at.distanceTo(skaters.boundingSphere.center) - LAKE.r < SMALL;
       puffs.visible = at.distanceTo(cloud.center) - cloud.radius < SMALL;
@@ -843,6 +867,6 @@
     sky: 0xf0a6bf, fog: FOG, fogFrom: HAZE[0], fogTo: HAZE[1], light: [0xfff1ea, 0x8a9fe0, 2.7],
     road: { road: [0x5d6884, 0x58627e], kerb: [0xf8fafc, 0xfb7185], ground: [0xf1f3fd, 0xe6ecfb], wall: [0x2f4fa8, 0x38bdf8], verge: 0xd5def5, boards: false, groundWidth: 2, groundEnd: 0xf4f6ff, snow: 0.6, arch: 'arch-snow' },
     fx: { spray: 'snow', dust: 0xf3f6ff, smoke: 0xeef0ff },
-    build, BOARDS, poles, STANDS, SIGHTS, createLand,
+    build, BOARDS, poles, STANDS, SIGHTS, createLand, createBuilder,
   };
 })();

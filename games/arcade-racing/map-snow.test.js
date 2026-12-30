@@ -110,3 +110,34 @@ describe('Snowy Peak: what stands beside the road', () => {
     expect(fx.spray).toBe('snow');
   });
 });
+
+describe('Snowy Peak: what is drawn', () => {
+  it('draws everything once, plain far away and in full close by, one half of a block at a time', async () => {
+    const THREE = await import(new URL('../../public/vendor/three/three.module.min.js', import.meta.url));
+    const b = window.SH_RACE_SCENES.snow.createBuilder(THREE);
+    // Each thing is a triangle at its own height: 10 + n plain, 20 + n in full, 30 + n only close by, 1 always there.
+    const flat = y => b.tri([0, y, 0], [1, y, 0], [0, y, 1], 0xffffff);
+    b.frame(0, 0, 0); flat(1);
+    [0, 5, 100, 104].forEach((x, n) => { b.frame(x, 0, 0); b.both(() => flat(b.far ? 10 + n : 20 + n)); });
+    b.frame(103, 0, 0); b.near(() => flat(30));
+    const g = b.geometry(true), { parts, boxes } = g.userData, at = g.attributes.position;
+    const seen = k => { const [from, n] = parts[k], out = []; for (let i = from; i < from + n; i += 3) out.push(Math.round(at.getY(g.index.array[i]))); return out.sort((p, q) => p - q); };
+    expect(seen('none')).toEqual([1, 10, 11, 12, 13]);
+    expect(seen('both')).toEqual([1, 20, 21, 22, 23, 30]);
+    expect(seen('A')).toEqual([1, 12, 13, 20, 21]);
+    expect(seen('B')).toEqual([1, 10, 11, 22, 23, 30]);
+    expect(boxes[0].max.x).toBeLessThan(10);
+    expect(boxes[1].min.x).toBeGreaterThan(90);
+  });
+
+  it('works for a block with nothing, or only one thing, that is there twice', async () => {
+    const THREE = await import(new URL('../../public/vendor/three/three.module.min.js', import.meta.url));
+    for (const things of [0, 1]) {
+      const b = window.SH_RACE_SCENES.snow.createBuilder(THREE), tri = () => b.tri([0, 0, 0], [1, 0, 0], [0, 0, 1], 0xffffff);
+      b.frame(0, 0, 0); tri(); if (things) b.both(tri);
+      const g = b.geometry(true), { parts, boxes } = g.userData, eye = new THREE.Vector3(), near = boxes.map(x => x.distanceToPoint(eye) < 12);
+      const [from, n] = parts[near[0] && near[1] ? 'both' : near[0] ? 'A' : near[1] ? 'B' : 'none'];
+      expect(n / 3).toBe(1 + things); expect(from + n).toBeLessThanOrEqual(g.index.count);
+    }
+  });
+});

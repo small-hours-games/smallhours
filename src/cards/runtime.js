@@ -193,6 +193,7 @@ export function buildCardGameDefinition(spec) {
         }
         const ids = Array.isArray(cardIds) ? cardIds : [];
         if (ids.length === 0) return { state, events: [{ type: 'error', message: 'Select at least one card' }] };
+        if (new Set(ids).size !== ids.length) return { state, events: [{ type: 'error', message: 'Card selected twice' }] };
         const hand = state.hands[playerId] || [];
         const selected = ids.map(id => hand.find(c => c.id === id)).filter(Boolean);
         if (selected.length !== ids.length) {

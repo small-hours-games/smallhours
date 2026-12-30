@@ -97,6 +97,7 @@ function createLobbyMusic(audio, onPlaybackChange = () => {}, { playlistUrl: ini
     if (pendingSwitch) {
       const nextUrl = pendingSwitch;
       pendingSwitch = null;
+      clearSrcOnStop = false;
       audio.src = nextUrl;
       retry();
       return;

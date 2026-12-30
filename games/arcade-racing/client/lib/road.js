@@ -55,7 +55,7 @@
   const FAN = [0x38bdf8, 0xa78bfa, 0xfb7185, 0xfacc15], NAVY = 0x0b1530, WHITE = 0xf8fafc;
   const SHARP = [0, 0x67e8f9, 0xfacc15, 0xfb7185];      // arrow boards, by how sharp the bend is
   const TILE = 18, PIECE = 88, W = 1024, H = 512;       // metres per repeat of the pictures; samples per mesh; size of a picture
-  const FAR = 75;                                        // metres to where a stretch is drawn with fewer corners
+  const FAR = 75, FAR_SMALL = 40;                        // metres to where a stretch is drawn with fewer corners; the second for the small pictures of 3 or 4 players (view.js marks their cameras)
   const KERB_U = 64 / W, KERB_UP = 0.05;
   const ROAD = 0, GROUND = 1, TRIM = 2, SIGN = 3, ICE = 4;
   const GAMES = ['quiz', 'palace', 'tennis', 'runner'];
@@ -470,7 +470,7 @@
         g.computeBoundingSphere();
         const mesh = new THREE.Mesh(g, material), { center, radius } = g.boundingSphere, far = parts.far.length, both = parts.both.length, near = parts.near.length;
         // Far away: every other row, fewer corners across, no posts and tyres. The same corners, another part of the list.
-        mesh.onBeforeRender = (_, __, camera) => { if (center.distanceTo(camera.position) - radius > FAR) g.setDrawRange(0, far + both); else g.setDrawRange(far, both + near); };
+        mesh.onBeforeRender = (_, __, camera) => { if (center.distanceTo(camera.position) - radius > (camera.userData?.small ? FAR_SMALL : FAR)) g.setDrawRange(0, far + both); else g.setDrawRange(far, both + near); };
         mesh.matrixAutoUpdate = false;
         return mesh;
       },
