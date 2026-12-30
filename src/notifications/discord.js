@@ -1,10 +1,10 @@
 // Sends a Discord webhook notification when a new game room is created.
 // No-ops silently if DISCORD_WEBHOOK_URL is not set.
 
-const WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL;
-const DOMAIN = process.env.DOMAIN || 'localhost:3000';
-
 export async function notifyRoomCreated(roomCode) {
+  // Read on each call: server.js loads .env after this module is imported.
+  const WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL;
+  const DOMAIN = process.env.DOMAIN || 'localhost:3000';
   if (!WEBHOOK_URL) return;
 
   const hostUrl = `https://${DOMAIN}/host/${roomCode}`;
