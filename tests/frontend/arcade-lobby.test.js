@@ -100,7 +100,7 @@ describe('Arcade lobby on the TV', () => {
     }
     expect(publicGames().filter(g => g.hasUi).every(g => g.tile && g.tagline)).toBe(true);
     // A new release gives every picture a new address, so no screen keeps an old one.
-    expect(publicGames().filter(g => g.tile).every(g => /\/tile\.svg\?v=\d+\.\d+\.\d+$/.test(g.tile))).toBe(true);
+    expect(publicGames().filter(g => g.tile).every(g => /\/\d+\.\d+\.\d+-[0-9a-f]{10}\/tile\.svg$/.test(g.tile))).toBe(true);
   });
 
   it('keeps the elements that the live show and the card duel measure', () => {

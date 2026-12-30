@@ -1,0 +1,6 @@
+{
+  "id": "radar-lab",
+  "version": "1.0.0",
+  "sdk": "^1.0.0",
+  "platform": ">=2.119.0"
+}
