@@ -192,6 +192,7 @@
   // --- CSV export straight from the TV (nothing is stored on the server) ----
   window.rlExport = function rlExport() {
     if (!isOpen(rl.xdc)) { showToast?.('No direct link to the TV yet'); return; }
+    if (rl.exportBuf) return; // still receiving: a second tap must not drop the first rows
     rl.exportBuf = [];
     const btn = $('rlExportBtn');
     if (btn) btn.textContent = 'Receiving…';

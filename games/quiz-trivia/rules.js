@@ -3,6 +3,7 @@ import {
   defaultSdk,
   quizEngine,
   PHASE_DURATIONS,
+  shuffle,
 } from '../_sdk/index.js';
 
 let fetchQuestions = defaultSdk.content.fetchQuestions;
@@ -43,11 +44,7 @@ const quiz = {
       const supplement = await fetchQuestions(config.categoryId, amount);
       if (supplement.ok) candidates = [...candidates, ...supplement.questions];
     }
-    const pool = [...new Map(candidates.map(q => [q.id, q])).values()];
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
+    const pool = shuffle([...new Map(candidates.map(q => [q.id, q])).values()]);
     const recency = new Map([...usedQuestionIds].map((id, i) => [id, i]));
     const unused = pool.filter(q => !recency.has(q.id));
     const repeats = pool.filter(q => recency.has(q.id))
