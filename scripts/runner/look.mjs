@@ -27,7 +27,7 @@ const [W, H] = opt('size', '1920x1080').split('x').map(Number), places = opt('at
 const people = Number(opt('people', 1)), bots = Number(opt('bots', 3)), burst = Number(opt('burst', 1)), every = Number(opt('every', 0.1));
 
 const list = d => { const dir = path.join(CLIENT, d); return fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort().map(f => `/game/${d}/${f}`) : []; };
-const shared = ['game-api', 'input-link', 'avatars', 'avatar-3d', 'stage-3d', 'toon-3d', 'character-skin', 'character-moves', 'character-3d', 'character-arms', 'ai-robots', 'show-robots'].map(n => `/js/${n}.js`);
+const shared = ['input-link', 'avatars', 'avatar-3d', 'stage-3d', 'toon-3d', 'character-skin', 'character-moves', 'character-3d', 'character-arms', 'ai-robots', 'show-robots'].map(n => `/js/${n}.js`);
 const { publicPersonas } = await import('../../src/engine/bots/personas.js');
 const page0 = `<!doctype html><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Barlow+Condensed:wght@700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/css/card-loader.css"><link rel="stylesheet" href="/game/style.css"><style>body{margin:0;background:#000}#gameContent{width:${W}px;height:${H}px}</style>
 <div id="gameContent"></div><script>var SH_AI = ${JSON.stringify(publicPersonas())};
@@ -41,7 +41,7 @@ ${argv.includes('--serve') ? '' : `(() => {                                   //
   window.requestAnimationFrame = f => { frames.push(f); return frames.length; }; window.cancelAnimationFrame = () => {};
   window.frame = dt => { now += dt * 1000; const f = frames; frames = []; for (const x of f) x(now); };
 })();`}
-</script>${['game-api.js', 'i18n.js', 'card-loader.js'].map(f => '/js/' + f).concat(shared.filter(f => !/\/(i18n|game-api|card-loader)\.js$/.test(f)), list('lib'), list('tv-lib'), `<LANG>`, '/game/tv.js').map(s => s === '<LANG>' ? `<script>SH.applySettings({ language: '${opt('lang', 'en')}' })</script>` : `<script src="${s}"></script>`).join('')}${argv.includes('--serve') ? `<script>(${live.toString()})()</script>` : ''}`;
+</script>${['game-api.js', 'i18n.js', 'card-loader.js'].map(f => '/js/' + f).concat(shared, list('lib'), list('tv-lib'), `<LANG>`, '/game/tv.js').map(s => s === '<LANG>' ? `<script>SH.applySettings({ language: '${opt('lang', 'en')}' })</script>` : `<script src="${s}"></script>`).join('')}${argv.includes('--serve') ? `<script>(${live.toString()})()</script>` : ''}`;
 
 const TYPES = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', html: 'text/html', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2' };
 const server = http.createServer((q, r) => {
