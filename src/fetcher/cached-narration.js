@@ -173,7 +173,7 @@ export async function synthesizeFallbackSpeech(text, language) {
     for (const chunk of chunks) {
       const q = encodeURIComponent(chunk);
       const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${language === 'sv' ? 'sv' : 'en-GB'}&q=${q}`;
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
       if (!res.ok) {
         return { ok: false, error: { code: 'FALLBACK_TTS_ERROR', message: `HTTP ${res.status}` } };
       }
