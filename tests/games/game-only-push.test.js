@@ -13,6 +13,11 @@ describe('a push with only games', () => {
     expect(listOf(read('.github/workflows/games.yml'), 'paths')).toEqual(['games/**']);
   });
 
+  it('is checked for new versions before it is merged, on both branches that release games', () => {
+    expect(read('.github/workflows/version-check.yml')).toContain('  pull_request:\n    branches: [main, dev]\n');
+    expect(read('.github/workflows/games.yml')).toContain('  push:\n    branches: [main, dev]\n');
+  });
+
   it('needs a new server version only when a server is built', () => {
     const own = new RegExp(read('.github/workflows/version-check.yml').match(/own='(.*)'/)[1]);
     for (const path of ['games/card-sjuan/rules.js', 'web/site.js', '.github/workflows/web.yml', '.trail/learnings/x.md']) expect(own.test(path), path).toBe(true);
