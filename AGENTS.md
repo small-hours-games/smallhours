@@ -17,7 +17,7 @@ Small Hours Games is a real-time multiplayer party game platform. A shared TV or
 ```bash
 npm install                    # install dependencies if needed
 npm start                      # server on port 3001, or PORT from environment
-npm run dev                    # server with Node watch mode
+npm run dev                    # development: a saved game goes live by itself, a change in src/ restarts
 npm test                       # all tests, single run
 npx vitest run tests/engine/quiz.test.js  # one test file
 npm run test:watch             # interactive test watch mode
@@ -95,6 +95,16 @@ export default {
 - A game's lobby options are shared: `lobbyOptions(config)` draws them, `setGameOption({ ... })` sends them, and `setup` gets them in `config`.
 - The TV owns the room's life: 20 s after its last TV/host socket closes (`tvLeft` in `ws-adapter.js`) the room closes and every phone goes to the front page. A refresh or a short Wi-Fi drop fits in that time. Pot rooms, and rooms that never had a TV, stay open. Home on the remote: the page sends `TV_HIDDEN`, and the server closes its socket (4005) after 60 s; the server counts because Android freezes a hidden app.
 - Preserve reconnect, disconnect grace, identity reclaim, and timer cancellation behavior when changing lifecycle code.
+
+## Game versions
+
+Each game has its own version in `games/<folder>/game.json`, with the `sdk` and `platform` (server) versions it needs; `src/games/manifest.js` refuses a misfit before its code runs. `swapGame(folder)` in `src/games/registry.js` puts one game's new version live without a restart: `src/games/loader.js` copies it (with `_sdk`) to a new folder, because Node never reloads a path, loads it in a worker first, and then replaces that one catalog entry. Anything wrong keeps the old version. A running game keeps the version it started with, so code that serves a running game reads `room.game.definition`, never `getGame(room.gameType)`. Games may keep module-level state only if two versions can run side by side. Changes in `src/`, `public/` and the injected SDK still need a restart.
+
+Client files are served at `/games/<id>/<version>-<hash of the files>/...`, so an address always means the same files. In client code use `SH.gameFile('<id>', 'sounds/x.mp3')`, never a fixed `/games/<id>/` address. A page opened during a game gets the versions that room plays (`room.screens`). The server sends `SCREENS` with the page version it has now; `public/js/page-version.js` reloads an open TV or phone in an idle lobby (no votes, countdown, game or pot), or at once when a game starts whose screens the page does not have. A game that draws with another game's screens names it in `screensFrom` (Music Quiz: `['quiz']`).
+
+**Releasing one game:** raise `version` in its `game.json` with every change (also in the games that import `games/_sdk` when that changes; `version-check.yml` checks pull requests to `main`). On a push to `main` or `dev` that touches `games/`, `.github/workflows/games.yml` tests, then `scripts/game-package.mjs release` packs each changed game as one JSON file in the GitHub release `game-<id>-v<version>` and lists it in `main.json` or `dev.json` of the release `games-index`. Test versions such as `1.4.0-dev.12` are for `dev` only. A released version never changes: other files need another version, or the run fails before it publishes anything. `node scripts/game-package.mjs pack <folder>` makes a package locally.
+
+**Installing:** "Game Versions" in `/admin` (`src/games/packages.js`; admin session only, no API key) installs, pins and rolls back without a restart. Files are in `data/games/<id>/<version>/`, choices in `data/games/state.json`. After a restart (`src/games/installed.js`) the pin runs, otherwise the newest of the installed versions and the server's own copy; one that does not load, or that stopped the server while it was put live, is passed over and `/admin` says why. The active version, the pinned one and two older ones are kept. On the dev channel new versions install by themselves (checked every 5 minutes, not over a pin); on `main` they wait for a click. `GAMES_AUTO_INSTALL=0` or `1` overrides that, and `GAMES_DATA_DIR` (a real environment variable, not in `.env`) moves the folder for local trials. Limit: packages have a checksum from the same GitHub release list but no signature, and game code runs with the server's rights, so whoever can write releases in this repo can run code on the servers.
 
 ## Adding or changing a game
 
