@@ -14,7 +14,7 @@ function scoreboard(gameType, tvFile) {
   if (tvFile) {
     // Only the registration matters here: it holds the scoreboard().
     const source = read(tvFile);
-    runInNewContext(source.slice(source.indexOf('    SH.registerGame(')), { ...context, renderShithead() {}, shLeave() {}, renderGinRummy() {}, renderQuiz() {} });
+    runInNewContext(source.slice(source.indexOf('    SH.registerGame(')), { ...context, renderShithead() {}, shLeave() {}, renderGinRummy() {} });
   }
   return msg => context.getScoreboardData({ playerNames: { a: 'Anna', b: 'Bo' }, ...msg }, gameType);
 }
@@ -33,7 +33,7 @@ describe('TV scoreboard', () => {
     expect(entries.map(e => [e.id, e.valueText, e.isOut])).toEqual([['b', 'Place 1', true], ['a', '3 cards', false]]);
   });
 
-  it('Gin Rummy labels the hand and the quiz labels the question', () => {
+  it('Gin Rummy labels the hand', () => {
     expect(scoreboard('gin-rummy', 'games/card-gin-rummy/client/tv.js')({ scores: {}, handNumber: 2 }).roundLabel).toBe('Hand 2');
   });
 });
