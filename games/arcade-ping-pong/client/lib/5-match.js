@@ -366,6 +366,7 @@
       m.clock += dt;
       ends.forEach((e, i) => {
         e.pose = e.bot ? botPose(i) : poses[i];
+        if (!e.bot && e.pose.live && (m.phase === 'point' || m.phase === 'idle')) e.hand.rest(dt, e.pose);
         const mine = m.phase === 'rally' && hitter !== i, near = mine && meet && (e.bot ? e.plan && m.clock > e.plan.go : m.clock - since > 0.1);
         let to = e.bot ? sway(e, i) : e.hand.home;
         if (near) to = { x: clamp(meet.x, -1.1, 1.1), y: clamp(meet.y, 0.84, 1.4), z: clamp(meet.z + (e.bot ? 0.1 : HOLD), 0.9, HOME.z) };

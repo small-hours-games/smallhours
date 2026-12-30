@@ -29,15 +29,20 @@
       soft(v[2] + FOREARM * Math.cos(READY), AHEAD, BACK)];
   }
 
+  // Nobody rests with the phone as it was held for reading: the owner's points to the side and lies flat between points,
+  // each time a little differently. How it is held then is the player's own ready pose, and has the blade at home.
+  // Learned this fast (seconds), once the phone has been still for a moment, and never further than MOST_REST.
+  const REST_S = 0.8, STILL_S = 0.25, STILL_SPEED = 0.6, MOST_REST = [0.5, 0.3, 0.35];
+
   // A swing carries the blade away from where the racket glided to. With a ball on its way at most CLOSE
   // (metres), or the racket is drawn far from the ball it hits; afterwards it swings out freely, up to FREE.
   const CLOSE = 0.1, FREE = 0.9, CLOSE_RATE = 9, FREE_RATE = 7;
 
   function createHand() {
-    let most = FREE, lean = null, hand = 1, base = [HOME.x, HOME.y, HOME.z];
+    let most = FREE, lean = null, hand = 1, still = 0, rest = [0, 0, 0], base = [HOME.x, HOME.y, HOME.z];
     const h = { at: base, blade: [HOME.x, HOME.y, HOME.z], home: HOME };
     /** The side of the body the racket waits on. */
-    h.setLeft = left => { hand = left ? -1 : 1; h.home = left ? { ...HOME, x: -HOME.x } : HOME; h.body = left ? -BODY_X : BODY_X; };
+    h.setLeft = left => { if (hand !== (left ? -1 : 1)) rest = [0, 0, 0]; hand = left ? -1 : 1; h.home = left ? { ...HOME, x: -HOME.x } : HOME; h.body = left ? -BODY_X : BODY_X; };
     h.body = BODY_X;
     /**
      * Moves the blade towards `to`, sideways at most `fastest` m/s. pose: { q, p } from the phone.
@@ -50,10 +55,17 @@
       if (lean) { base = base.map((v, i) => v + lean[i]); lean = null; }
       base = base.map((v, i) => v + Math.max(-step, Math.min(step, (goal[i] - v) * k)));
       most += ((close ? CLOSE : FREE) - most) * (1 - Math.exp(-dt * (close ? CLOSE_RATE : FREE_RATE)));
-      const own = armOf(pose.q, hand).map((v, i) => v + pose.p[i] * PUSH), share = most / Math.hypot(most, own[0], own[1], own[2]);
+      const own = armOf(pose.q, hand).map((v, i) => v - rest[i] + pose.p[i] * PUSH), share = most / Math.hypot(most, own[0], own[1], own[2]);
       const grip = turn(pose.q, [0, BLADE_UP, 0]);
       h.blade = base.map((v, i) => v + own[i] * share);
       h.at = h.blade.map((v, i) => v - grip[i]);
+    };
+    /** Between points: a phone that is still is held as its player rests. */
+    h.rest = function (dt, pose) {
+      still = Math.hypot(pose.v[0], pose.v[1], pose.v[2]) < STILL_SPEED ? still + dt : 0;
+      if (still < STILL_S) return;
+      const k = 1 - Math.exp(-dt / REST_S);
+      rest = armOf(pose.q, hand).map((v, i) => rest[i] + (clamp(v, -MOST_REST[i], MOST_REST[i]) - rest[i]) * k);
     };
     function reachOut(dt, pose, to, fastest) {
       const arm = turn(pose.q, [0, BLADE_UP, 0]), k = 1 - Math.exp(-dt * 11), step = (fastest || 9) * dt;

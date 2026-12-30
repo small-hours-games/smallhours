@@ -200,6 +200,43 @@ describe('the arm that carries it', () => {
   });
 });
 
+describe('how a player rests', () => {
+  const { about, mul, fromAngles } = R;
+  /** Flat and turned out to the side of the hand, as the owner holds the phone between points. */
+  const flat = left => ({ q: mul(about([0, 1, 0], (left ? 1 : -1) * 0.65), fromAngles(0, 12, 0)), p: [0, 0, 0], v: [0, 0, 0] });
+  const off = hand => Math.hypot(hand.blade[0] - hand.home.x, hand.blade[1] - hand.home.y, hand.blade[2] - hand.home.z);
+  const hold = (hand, pose, seconds, rest) => { for (let i = 0; i < seconds * 60; i++) { if (rest) hand.rest(1 / 60, pose); hand.move(1 / 60, pose, hand.home, 2.7, false); } };
+
+  it('is learned between points, with either hand, so the racket does not wait low and far out', () => {
+    for (const left of [false, true]) {
+      const hand = createHand(), pose = flat(left);
+      hand.setLeft(left);
+      hold(hand, pose, 2, false);
+      expect(off(hand)).toBeGreaterThan(0.3);
+      for (let point = 0; point < 3; point++) hold(hand, pose, 1.2, true);
+      expect(off(hand)).toBeLessThan(0.05);
+    }
+  });
+
+  it('is not learned from a phone that moves, nor from a glance', () => {
+    const hand = createHand(), pose = flat(false);
+    hold(hand, { ...pose, v: [2, 0, 0] }, 2, true);
+    expect(off(hand)).toBeGreaterThan(0.3);
+    hold(hand, pose, 0.2, true);
+    expect(off(hand)).toBeGreaterThan(0.3);
+  });
+
+  it('stays as it was while a point is on', () => {
+    const { createMatch } = window.SH_PONG_MATCH, m = createMatch({ bots: [false, true] }), pose = { ...flat(false), live: true };
+    m.serve(0);
+    for (let i = 0; i < 240; i++) m.step(1 / 60, [pose, pose]);
+    expect(m.phase).toBe('serve');
+    const before = m.ends[0].hand.blade.slice();
+    for (let i = 0; i < 120; i++) m.step(1 / 60, [pose, pose]);
+    m.ends[0].hand.blade.forEach((v, i) => expect(v).toBeCloseTo(before[i], 2));
+  });
+});
+
 describe('the side a computer plays', () => {
   it('is chosen once for each ball, also when the ball comes back while the last stroke is still held', () => {
     const stance = createStance({ bot: true }), hand = createHand();
