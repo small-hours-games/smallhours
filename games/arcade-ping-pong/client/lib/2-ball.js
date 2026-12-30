@@ -21,7 +21,8 @@
   const ramp = (v, a, b) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
   function fly(ball, dt) {
-    const along = Math.hypot(ball.vx, ball.vz), drag = DRAG * Math.hypot(along, ball.vy), push = ball.spin * (ball.spin > 0 ? SPIN_PULL : SPIN_HOLD);
+    // Math.sqrt, not Math.hypot, which takes ten times as long: a shot is tried out over some thousand of these steps.
+    const flat = ball.vx * ball.vx + ball.vz * ball.vz, along = Math.sqrt(flat), drag = DRAG * Math.sqrt(flat + ball.vy * ball.vy), push = ball.spin * (ball.spin > 0 ? SPIN_PULL : SPIN_HOLD);
     const ahead = along > 1e-6 ? push * ball.vy / along - drag : -drag;
     const ax = ball.vx * ahead, ay = -(ball.g || GRAVITY) - push * along - drag * ball.vy, az = ball.vz * ahead;
     ball.x += (ball.vx + ax / 2 * dt) * dt;
@@ -51,8 +52,8 @@
 
   const STEP = 1 / 80, trial = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, g: 0 };
   /** Speed to leave `from` with, to come down on the table at x, z after t seconds, and how far `over` the net. */
-  function reach(from, x, z, t, spin) {
-    const n = Math.ceil(t / STEP), h = t / n, v = { vx: (x - from.x) / t, vy: (TABLE.top + R - from.y) / t + (from.g || GRAVITY) / 2 * t, vz: (z - from.z) / t, over: 9 };
+  function reach(from, x, z, t, spin, step = STEP) {
+    const n = Math.ceil(t / step), h = t / n, v = { vx: (x - from.x) / t, vy: (TABLE.top + R - from.y) / t + (from.g || GRAVITY) / 2 * t, vz: (z - from.z) / t, over: 9 };
     for (let k = 0; k < 5; k++) {              // flown, and put right by what it missed by
       trial.x = from.x; trial.y = from.y; trial.z = from.z;
       trial.vx = v.vx; trial.vy = v.vy; trial.vz = v.vz; trial.spin = spin; trial.g = from.g;
@@ -86,20 +87,30 @@
     return Object.assign(at(pace), { pace });
   }
 
-  // How a stroke usually goes, across: the mean of where the face looks and where the swing goes, + to the
-  // right, for a soft and for a hard one, about the middle of the owner's recordings (right hand). A forehand
-  // swings across the body, a hard backhand the other way. Only what differs from that steers the ball, or every
-  // stroke would go to the same corner. The same person swings differently from day to day, so the match learns
-  // the rest: `stroke.usual`, see 5-match.js.
-  const USUAL = { fh: { soft: -0.62, hard: -0.62 }, bh: { soft: 0.1, hard: 0.73 } };
-  const SOFT = 7, HARD = 12;                   // m/s
-  const SPAN = 0.62, STEER = 3.6;              // metres a stroke can aim to the side, and how sharply it steers
-  const ASTRAY = 1.05;                         // further off its line than this a hard stroke leaves the table
+  // Which way a stroke usually goes, seen from above, in radians, 0 at the table and + to the right: a forehand far
+  // across the body, a backhand the other way when it is not soft. About the middle of the owner's recordings (right
+  // hand). Only what differs from that steers the ball, or every stroke would go to the same corner. The same person
+  // swings differently from day to day, so the match learns the rest: `stroke.usual`, see 5-match.js.
+  const USUAL = { fh: { soft: -1.1, hard: -1.1 }, bh: { soft: 0.2, hard: 0.95 } };
+  const SOFT = 6, HARD = 9;                    // m/s
+  // SPAN: metres a stroke can aim to the side. Two strokes that are meant the same are never quite the same, so close
+  // to the usual line little happens; TURNED off it (and more) the ball goes clearly to the side.
+  // A swipe on the glass has no such scatter: SWIPED is enough for it.
+  const SPAN = 0.62, TURNED = 0.6, SWIPED = 0.4, CALM = 2;
+  const acrossFor = (off, turned) => SPAN * Math.sign(off) * Math.tanh(Math.pow(Math.abs(off) / turned, CALM));
+  /** The other way round, for a stroke without a side: how far it is turned to go to x. */
+  const offFor = x => SWIPED * Math.sign(x) * Math.pow(Math.atanh(Math.min(0.97, Math.abs(x) / SPAN)), 1 / CALM);
+  const ASTRAY = 1.6;                          // further off its line than this a hard stroke leaves the table
 
-  /** How far a stroke is turned off its usual line, + to the right. */
+  /**
+   * How far a stroke is turned off its usual line, in radians, + to the right. The way is that of the swing and the
+   * face together: a face that looks up says little about it, and then counts for little.
+   */
   function offLine(stroke, n, speed) {
     const line = USUAL[stroke.side], usual = line ? mix(line.soft, line.hard, ramp(speed, SOFT, HARD)) : 0;
-    return (n[0] + stroke.v[0] / speed) / 2 - (stroke.left ? -usual : usual) - (stroke.usual || 0);
+    const x = n[0] + stroke.v[0] / speed, z = n[2] + stroke.v[2] / speed;
+    const off = Math.atan2(x, -z) - (stroke.left ? -usual : usual) - (stroke.usual || 0);
+    return Math.atan2(Math.sin(off), Math.cos(off)) * ramp(Math.sqrt(x * x + z * z), 0, 0.5);
   }
 
   /**
@@ -130,6 +141,11 @@
    * For the near player; the far one gives and gets everything turned half around.
    */
   function shotFrom(stroke, from, help, haste) {
+    const w = wanted(stroke, from, help, haste), out = aimAt(from, w.x, w.z, w.pace, w.spin, w.clear);
+    return Object.assign(w, { vx: out.vx, vy: out.vy + w.lift, vz: out.vz });
+  }
+  /** The same, before it is worked out how the ball has to leave for it. lift: what a bad stroke adds, upwards. */
+  function wanted(stroke, from, help, haste) {
     const v = stroke.v, speed = Math.max(0.01, stroke.speed || len(v));
     let n = turn(stroke.q, [0, 0, 1]);
     // The stroke knows its side. Without one, it is the side that looks at the table and leads the way.
@@ -137,7 +153,8 @@
     n = n.map(a => a * side);
     // power: up to a usual firm stroke. force: on from there, up to the hardest smash anybody swings (20 m/s).
     const power = clamp((speed - 1.7) / 11, 0, 1), force = clamp((speed - 1.7) / 18.3, 0, 1), rise = v[1] / speed;
-    let spin = spinOf(n, v.map(a => a / speed), speed, side);
+    // A swipe on the glass has no side and no grip either: its slant alone tells the spin.
+    let spin = stroke.side ? spinOf(n, v.map(a => a / speed), speed, side) : clamp(rise * clamp(speed / 4, 0, 1) + Math.max(0, -n[1]) * 0.6, -1, 1);
     let kind = spin > 0.3 ? 'topspin' : spin < -0.3 ? 'chop' : 'drive';
     // Hitting a high ball hard and not upwards is a smash, not a chop: from up there the table lies below.
     const high = ramp(from.y - TABLE.top, 0.2, 0.5), flat = (1 - ramp(rise, 0.4, 0.7)) * (1 - ramp(spin, 0.3, 0.6)), smash = high * flat * ramp(power, 0.25, 0.7);
@@ -148,46 +165,59 @@
     const carry = 0.75 * ramp(power, 0.3, 1) * (1 - high) * (1 - chop) * (1 - lob);
     spin = mix(Math.max(spin, mix(spin, 1, carry * 0.8)), 0.1, smash);
     spin = mix(spin, clamp(spin, -0.2, 0.3), lob);
-    const off = offLine(stroke, n, speed), astray = Math.max(0, Math.abs(off) - ASTRAY) * ramp(power, 0.8, 1);
-    let x = SPAN * Math.tanh(STEER * off) + Math.sign(off) * astray * (6 - 4 * help), z = mix(mix(-(0.62 + power * 0.5), -1.05, smash), -1, lob);
+    const off = offLine(stroke, n, speed), astray = Math.max(0, Math.abs(off) - ASTRAY) * ramp(power, 0.8, 1) * (1 - smash);
+    let x = acrossFor(off, stroke.side ? TURNED : SWIPED) + Math.sign(off) * astray * (2 - 1.2 * help), z = mix(mix(-(0.62 + power * 0.5), -1.05, smash), -1, lob);
     // A face turned far too open sends it long, far too closed sends it down into the net.
     const wrong = n[1] > 0.6 ? n[1] - 0.6 : Math.min(0, n[1] + 0.55) * (1 - ramp(spin, 0.2, 0.4));
     const miss = wrong * (1 - help) * (1 - help) * 2.2;
     if (miss > 0) z -= miss;
-    const out = aimAt(from, x, z, pace, spin, mix(0.05, 0.02, smash));
-    if (miss < 0) out.vy += miss * 1.6;
     // Nor does help save a hard one torn straight up, or hacked down at a low ball.
     const wild = ramp(power, 0.4, 0.9) * (Math.max(0, rise - 0.75) * 5 - Math.max(0, -rise - 0.9) * 8 * (1 - high));
-    out.vy += wild;
     const plain = (1 - ramp(Math.abs(spin), 0.25, 0.6)) * (1 - smash) * (1 - lob);
-    return { vx: out.vx, vy: out.vy, vz: out.vz, spin, kind, power: Math.pow(force, 0.6), effort: power, side, x, z, plain, off };
+    return { spin, kind, power: Math.pow(force, 0.6), effort: power, side, x, z, plain, off, pace, clear: mix(0.05, 0.02, smash), lift: Math.min(0, miss) * 1.6 + wild };
   }
+
+  /**
+   * Flies a serve in steps of h: b is left where it comes down the second time. Returns how far it clears the net.
+   * The bounce is put between two steps, so that long ones do for trying out.
+   */
+  function flyServe(b, h) {
+    let first = false, over = -1;
+    for (let n = Math.ceil(2.2 / h); n > 0; n--) {
+      const { x, y, z, vx, vy, vz } = b;
+      fly(b, h);
+      if (z > 0 && b.z <= 0) over = y + (b.y - y) * z / (z - b.z) - TABLE.top - TABLE.net - R;
+      if (b.vy < 0 && b.y <= TABLE.top + R) {
+        const part = clamp((y - TABLE.top - R) / (y - b.y), 0, 1) * h;
+        Object.assign(b, { x, y, z, vx, vy, vz });
+        fly(b, part);
+        if (first) break;
+        first = true;
+        bounce(b);
+        fly(b, h - part);
+      }
+    }
+    return over;
+  }
+
+  const SERVE_STEP = 1 / 40;              // coarser than a flight: many are tried in one frame
 
   /**
    * A serve: first onto the server's own half, then over the net. Tries first bounces and speeds and
    * takes the one that lands closest to where the stroke wants it.
    */
   function serveFrom(stroke, from, help) {
-    const want = shotFrom(stroke, from, help), spin = clamp(want.spin, -0.7, 0.7), deep = -(0.72 + want.effort * 0.42), x = clamp(want.x, -0.6, 0.6);
-    const start = { x: 0, y: from.y, z: from.z, g: from.g }, b = { ...start };
+    const want = wanted(stroke, from, help), spin = clamp(want.spin, -0.7, 0.7), deep = -(0.72 + want.effort * 0.42), x = clamp(want.x, -0.6, 0.6);
+    const start = { x: 0, y: from.y, z: from.z, g: from.g }, b = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin, g: from.g };
     let best = null;
     for (let pace = 1.6; pace <= 4.6; pace += 0.3) {
+      const slow = Math.abs(pace - 2.7 - want.effort * 1.8) * 0.25;
+      if (best && slow >= best.off) continue;                  // however well it lands
       for (let own = 1.15; own > 0.3; own -= 0.16) {
-        const v = reach(start, 0, own, (from.z - own) / pace, spin);
-        Object.assign(b, start, { vx: 0, vy: v.vy, vz: v.vz, spin });
-        let first = 0, over = -1;
-        for (let clock = 0; clock < 2.2; clock += STEP) {
-          const z = b.z;
-          fly(b, STEP);
-          if (z > 0 && b.z <= 0) over = b.y - TABLE.top - TABLE.net - R;
-          if (b.vy < 0 && b.y <= TABLE.top + R) {
-            if (first) break;
-            first = 1;
-            bounce(b);
-          }
-        }
-        if (over < 0.03 || b.z > -0.35 || b.z < -1.28) continue;
-        const off = Math.abs(b.z - deep) + Math.abs(pace - 2.7 - want.effort * 1.8) * 0.25;
+        const v = reach(start, 0, own, (from.z - own) / pace, spin, SERVE_STEP);
+        b.x = 0; b.y = from.y; b.z = from.z; b.vx = 0; b.vy = v.vy; b.vz = v.vz; b.spin = spin;
+        const over = flyServe(b, SERVE_STEP), off = Math.abs(b.z - deep) + slow;
+        if (over < 0.035 || b.z > -0.35 || b.z < -1.28) continue;
         if (!best || off < best.off) best = { off, vy: v.vy, vz: v.vz, vx: (x - from.x) / (b.z - from.z) * v.vz };
       }
     }
@@ -214,10 +244,11 @@
   const HOLD = 0.05;           // a racket waits this far behind the best place, and strikes from this close
   /** Carries a hand so that the middle of its blade is at x, y, z, sideways no faster than `glide` m/s. */
   function chase(hand, dt, pose, x, y, z, glide) {
+    if (!(dt > 0)) return;                               // two frames at the same moment: nothing has moved
     const k = 1 - Math.exp(-dt * GLIDE_K), b = hand.blade, from = hand.reach();
     const to = { x: from + clamp((x - b[0]) / k, -glide * dt / k, glide * dt / k), y: b[1] + (y - b[1]) / k, z: b[2] + (z - b[2]) / k };
     hand.move(dt, pose, to, CHASE, true);
   }
 
-  window.SH_PONG_BALL = { TABLE, R, GRAVITY, HOLD, clamp, ramp, fly, bounce, overTable, aimAt, shotFrom, serveFrom, tapUp, chase, CHASE };
+  window.SH_PONG_BALL = { TABLE, R, GRAVITY, HOLD, clamp, ramp, fly, bounce, overTable, aimAt, shotFrom, serveFrom, tapUp, chase, CHASE, offFor };
 })();

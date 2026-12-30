@@ -10,7 +10,7 @@
   'use strict';
 
   const { about, mul, faceOf } = window.SH_PONG_RACKET;
-  const { TABLE, R, GRAVITY, HOLD, clamp, ramp, fly, bounce, overTable, aimAt, shotFrom, serveFrom, chase, CHASE } = window.SH_PONG_BALL;
+  const { TABLE, R, GRAVITY, HOLD, clamp, ramp, fly, bounce, overTable, aimAt, shotFrom, serveFrom, chase, CHASE, offFor } = window.SH_PONG_BALL;
   const { createHand, BLADE_R, HOME } = window.SH_PONG_HAND;
 
   const HELP = 0.7;
@@ -21,7 +21,7 @@
   const EARLY_S = 0.15, EARLY_LEAST_S = 0.1;
   const GOOD_S = 0.02;               // this far off is still in time: no hand and no phone is more exact
   const NEAR_M = 0.3;                // the racket goes out this far to a ball that a swing is waiting for
-  const BACK_M = 0.35;               // and follows a late one this far back, so that it is struck by the blade
+  const BACK_M = 0.4;                // and follows a late one this far back, so that it is struck by the blade
   const STILL = 1.5;                 // m/s at the blade
   const SPIN_FELT = 0.6;             // the share of the ball's spin a racket has to answer
   const BEND_S = 0.3;                // a ball that gets another shot bends over to it for this long
@@ -30,11 +30,12 @@
   // stroke by stroke, is forgiven on top. Straight from the phone only the TV's picture is behind; a
   // swing that came round by the server (WebSocket) gets more. block: no swing by then, and the ball
   // meets the racket as it is held.
-  const DIRECT = { late: 0.13, lag: 0.06, block: 0.11 }, RELAYED = { late: 0.18, lag: 0.13, block: 0.15 };
+  const DIRECT = { late: 0.14, lag: 0.06, block: 0.11 }, RELAYED = { late: 0.18, lag: 0.13, block: 0.15 };
   const LATE_LEAST_S = 0.05;         // however hot the rally
   // Nobody swings along the same line as the next: most of what a player's strokes have in common, side by side, is taken
-  // out, so that what differs from stroke to stroke steers. Slowly, or aiming at one corner would soon stop working.
-  const LINE_LEARN = 0.1, LINE_SHARE = 0.7, LINE_MOST = 0.45;
+  // out, so that what differs from stroke to stroke steers. It is found in the first strokes of each side; after that it
+  // hardly moves, or aiming at one corner would soon stop working.
+  const LINE_FIRST = 12, LINE_LEARN = 0.01, LINE_SHARE = 0.9, LINE_MOST = 0.9;          // radians
   const LAG_FIRST = 0.02, LAG_LEAST = -0.05, LAG_LEARN = 0.25;
   const SAFE_CLEAN = 0.6;            // on easy, a hit less clean than this is played safely
   const GLIDE = 2.7;                 // m/s sideways: a wide, fast ball can be out of reach
@@ -58,7 +59,7 @@
     const RIVALS = window.SH_PONG_RIVALS, grade = RIVALS.levelOf(level);      // loaded after this file
     const gravity = grade.gravity || GRAVITY;
     const ball = { x: 0, y: -1, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, g: gravity };
-    const ends = bots.map((bot, i) => ({ bot, rival: bot ? RIVALS.pick(rivals[i]) : null, hand: createHand(), stroke: null, serve: null, swungAt: -9, swing: 0, q: UPRIGHT, plan: null, lead: 0, arm: [0, 0, 0], idle: 0, lags: { fh: LAG_FIRST, bh: LAG_FIRST }, usual: { fh: 0, bh: 0 }, line: DIRECT }));
+    const ends = bots.map((bot, i) => ({ bot, rival: bot ? RIVALS.pick(rivals[i]) : null, hand: createHand(), stroke: null, serve: null, swungAt: -9, swing: 0, q: UPRIGHT, plan: null, lead: 0, arm: [0, 0, 0], idle: 0, lags: { fh: LAG_FIRST, bh: LAG_FIRST }, usual: { fh: 0, bh: 0 }, known: { fh: 0, bh: 0 }, line: DIRECT }));
     const m = { ball, ends, phase: 'idle', server: 0, rally: 0, longest: 0, clock: 0, pointWinner: null, inPlay: false };
     let hitter = 0, last = null, since = 0, onOwn = false, landed = 0, meet = null, serving = false, dropped = false, bend = null, out = [];
 
@@ -90,7 +91,7 @@
     }
     /** A rally heats up: every stroke is a little faster, and the moment to hit gets shorter. */
     const haste = () => 1 + Math.min(0.5, 0.028 * m.rally);
-    const calm = () => clamp(4 / Math.max(1, Math.hypot(ball.vx, ball.vz)), 0.6, 1) * (1 - Math.min(0.6, 0.055 * Math.max(0, m.rally - 3)));
+    const calm = () => clamp(4 / Math.max(1, Math.hypot(ball.vx, ball.vz)), 0.6, 1) * (1 - Math.min(0.6, 0.03 * Math.max(0, m.rally - 3)));
     const early = () => Math.max(EARLY_LEAST_S, EARLY_S * calm());
     const lateBy = e => Math.max(LATE_LEAST_S, e.line.late * calm());
     /** A player's usual delay. A forehand is read sooner after its hardest turning than a backhand, so each side has its own. */
@@ -140,7 +141,8 @@
     function strokeShot(e, st, b) {
       if (!st.side) return shotFrom(st, b, HELP, haste());
       const mine = e.usual[st.side], shot = shotFrom({ ...st, usual: mine }, b, HELP, haste());
-      e.usual[st.side] = clamp(mine + ((shot.off + mine) * LINE_SHARE - mine) * LINE_LEARN, -LINE_MOST, LINE_MOST);
+      const n = e.known[st.side]++, learn = n < LINE_FIRST ? 1 / (n + 4) : LINE_LEARN;
+      e.usual[st.side] = clamp(mine + (clamp(shot.off + mine, -1, 1) * LINE_SHARE - mine) * learn, -LINE_MOST, LINE_MOST);
       return shot;
     }
 
@@ -239,6 +241,7 @@
     /** The ball meets a racket that is only held out. A soft ball comes back; spin has to be answered. */
     function block(i) {
       const e = ends[i], b = local(ball, i), { n } = faceOf(face(i)), dx = b.x - e.hand.blade[0], dy = b.y - e.hand.blade[1];
+      if (b.z - e.hand.blade[2] > BLADE_R) return false;       // it is already past
       if (n[2] > -0.35 || Math.abs(dx) > BLADE_R * 1.7 || Math.abs(dy) > BLADE_R * 2.4) return false;
       const soft = grade.safe ? 0.8 : 1, pace = Math.hypot(b.vx, b.vz), spin = b.spin * SPIN_FELT * soft - (n[1] < -0.2 ? 0.45 : 0) + (n[1] > 0.25 ? 0.35 : 0);
       const shot = aimAt(b, clamp(n[0] * 0.8, -0.7, 0.7), -clamp(0.45 + pace * 0.1, 0.5, 1.05), 2.5 + pace * 0.12, 0, 0.09);
@@ -260,12 +263,15 @@
       ball.vy = TOSS_V * gravity / GRAVITY;             // as long in the air, however hard it falls
       ball.vx = 0.216 * sign(m.server) * Math.sign(ends[m.server].hand.home.x);     // towards the racket
       out.push({ type: 'toss', by: m.server });
-      if (ends[m.server].bot) ends[m.server].plan = { at: m.clock + TOSS_HIT_S, how: 'serve', shot: {} };
+      if (ends[m.server].bot) {
+        const b = local(ball, m.server), t = TOSS_HIT_S;       // where its racket has to be by then
+        ends[m.server].plan = { at: m.clock + t, how: 'serve', shot: {}, to: { x: b.x + b.vx * t, y: b.y + (b.vy - gravity / 2 * t) * t, z: b.z } };
+      }
     }
     function botServe(e) {
       const s = RIVALS.serve(e.rival, grade, facing(m.server), random);
-      // The other way round from what shotFrom does with a face and a direction, so that it goes to s.x.
-      const x = Math.atanh(clamp((s.x + 0.03) / 1.365 / 0.42, -0.97, 0.97)) / 0.68;
+      // Turned as far as shotFrom needs it for the ball to go to s.x.
+      const x = 1.8 * offFor((s.x + 0.03) / 1.365);
       return { v: [x * s.speed * 0.5, s.spin * s.speed, -s.speed * 0.8], q: mul(about([0, 1, 0], -x * 0.5), UPRIGHT), speed: s.speed };
     }
     const speedOf = p => Math.hypot(p.v[0], p.v[1], p.v[2]);
@@ -468,7 +474,7 @@
 
       /** poses: for each end { q, p, v, live, away }, live false while a phone is silent, away true when it is gone. */
       step(dt, poses) {
-        advance(dt, poses);
+        advance(dt > 0 ? dt : 0, poses);
         const seen = out;         // with what a stroke or a lift did since the last step
         out = [];
         return seen;

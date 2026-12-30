@@ -48,9 +48,9 @@
   // ahead and pulls itself together when behind. safe: a person's badly timed hit is played safely.
   // gravity: how fast the ball falls, m/s² (left out: the usual, about half of what is real).
   const LEVELS = {
-    easy: { slip: 0.27, pace: 0.88, feet: 1.2, away: 0.2, wide: 0.8, read: 0.07, lead: 0.1, safe: true },
+    easy: { slip: 0.29, pace: 0.88, feet: 1.2, away: 0.2, wide: 0.8, read: 0.07, lead: 0.1, safe: true },
     normal: { slip: 0.24, pace: 1, feet: 1.12, away: 1, wide: 1, read: 0, lead: 0.05, safe: false },
-    hard: { slip: 0.11, pace: 1.11, feet: 1.3, away: 1.4, wide: 1.15, read: -0.03, lead: 0.04, safe: false, gravity: 6.8 },
+    hard: { slip: 0.14, pace: 1.11, feet: 1.3, away: 1.4, wide: 1.15, read: -0.03, lead: 0.04, safe: false, gravity: 6.8 },
   };
   const levelOf = name => (Object.hasOwn(LEVELS, name || '') ? LEVELS[name] : LEVELS.normal);
 
