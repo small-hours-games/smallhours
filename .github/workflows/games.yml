@@ -1,0 +1,51 @@
+name: Game releases
+
+# Each changed game becomes a package in a GitHub release of its own (game-<id>-v<version>), and
+# main.json or dev.json in the release "games-index" tells the servers about it. /admin installs it
+# without a restart. All the work is in scripts/game-package.mjs; see AGENTS.md > Game versions.
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - games/**
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  release:
+    needs: test
+    if: github.repository == 'small-hours-games/smallhours'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # for the releases
+    # One at a time per branch, so two runs cannot overwrite each other's index (each branch has
+    # its own file). GitHub may drop a waiting run; the next one releases everything since the last.
+    concurrency:
+      group: games-index-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Publish the games that changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/game-package.mjs release "$CHANNEL" "$BEFORE"

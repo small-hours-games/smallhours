@@ -4,17 +4,22 @@ Every folder here is one game. The server finds them at startup, so adding a gam
 
 ## Add a card game
 
-1. Copy `_template/` to `games/<id>/`, and set `id` in `index.js` to that same name. Rename the screen's ids and functions (`ex...`) so they do not clash with another game.
+1. Copy `_template/` to `games/<id>/`, and set `id` in `index.js` and `game.json` to that same name. Rename the screen's ids and functions (`ex...`) so they do not clash with another game.
 2. Change the rules in `rules.js`, and keep its test passing.
 3. Change the screens in `client/`. The TV is the shared table `SH.cardTable` (guide at the top of `public/js/card-table.js`), the phone the shared card phone (guide at the top of `public/css/card-phone.css`); cards and gestures come from `public/js/table-cards.js`.
-4. Start the server. The game is in the lobby.
+4. Run `npm run dev`. The game is in the lobby, and every file you save in its folder goes live within a second or two: the rooms stay open, idle screens fetch it by themselves, and "Restart game" on the TV page (or R) starts a running game again on the new version. A file with a mistake is named in the terminal and the last good version stays.
 
 Set `hidden: true` while a game has no screens.
+
+## Release a change to one game
+
+Raise `version` in its `game.json` and push. After a change in `_sdk/`, do so for every game that imports it: `node scripts/game-package.mjs changed origin/main` lists them. GitHub then publishes the game on its own, and `/admin` > Game Versions installs it without a restart (on dev it installs by itself). See "Game versions" in `AGENTS.md`.
 
 ## What is in a game folder
 
 | File | What it does |
 | --- | --- |
+| `game.json` | `id`, `version` (raise it with every change, or the release of the game fails), and what it needs: `sdk` (`src/games/sdk.js`) and `platform` (the server's version, for page helpers in `public/`). A game that does not fit is skipped before its code runs |
 | `index.js` | The manifest: name, players, and the options below |
 | `rules.js` | `setup`, `actions`, `view`, `endIf`. Use `src/cards/deck.js` for cards |
 | `bot.js` | Optional AI: `(state, botId) -> action or null` |

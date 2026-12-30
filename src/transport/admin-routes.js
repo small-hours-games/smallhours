@@ -39,6 +39,7 @@ import { getPotStore } from '../pot/store.js';
 import { DEFAULT_BANK_PCT, MIN_POT_PLAYERS } from '../pot/payout.js';
 import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
 import { defaultLobbyIdleStore } from '../music/lobby-idle.js';
+import { getGamePackages } from '../games/packages.js';
 import { getServerUpdater, activityFrom, updateNow } from '../admin/server-update.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url));
@@ -72,7 +73,7 @@ function buildTablesSnapshot(manager) {
 
   for (const [code, room] of manager.rooms) {
     const conns = manager.wsControls?.getRoomConnections?.(code) || { hosts: [], observers: [] };
-    const gameEntry = room.game && room.gameType ? getGame(room.gameType) : null;
+    const gameEntry = room.game?.definition || null;
     const gameState = room.game?.state || null;
     const status = room.game ? 'in_game' : room.votingActive ? 'voting' : 'lobby';
 
@@ -166,7 +167,7 @@ function buildTablesSnapshot(manager) {
   };
 }
 
-export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager, lobbyIdleStore = defaultLobbyIdleStore, serverUpdater = getServerUpdater(), visibilityFile } = {}) {
+export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager, lobbyIdleStore = defaultLobbyIdleStore, serverUpdater = getServerUpdater(), gamePackages = getGamePackages(), visibilityFile } = {}) {
   const pageLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
 
   app.get('/admin', pageLimiter, async (req, res) => {
@@ -303,6 +304,7 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
     const builtIn = listGames().filter(g => !g.isCustom).map(g => ({
       id: g.id,
       label: g.label,
+      version: g.version,
       icon: g.icon,
       category: g.category || 'party',
       folder: g.folder || g.id,
@@ -325,6 +327,26 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
     bumpCatalogVersion();
     res.json({ id: game.id, visibleInLobby: isGameVisibleInLobby(game) });
   });
+
+  // Released game versions. A request names a game and a version, never an address.
+  app.get('/admin/api/game-versions', requireAdminSession, async (req, res) => {
+    try {
+      res.json(await gamePackages.list({ refresh: req.query.refresh === '1' }));
+    } catch (err) {
+      res.status(500).json({ error: `Cannot read the installed games: ${err.message}` });
+    }
+  });
+  const changeVersion = change => async (req, res) => {
+    try {
+      const result = await change(String(req.params.id), String(req.body?.version || ''));
+      res.status(result.ok ? 200 : 409).json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  };
+  app.post('/admin/api/game-versions/:id/install', requireAdminSession, express.json(), changeVersion((id, version) => gamePackages.install(id, version)));
+  app.put('/admin/api/game-versions/:id/pin', requireAdminSession, express.json(), changeVersion((id, version) => gamePackages.pin(id, version)));
+  app.delete('/admin/api/game-versions/:id/pin', requireAdminSession, changeVersion(id => gamePackages.unpin(id)));
 
   app.post('/admin/api/games', requireAdminSession, express.json(), async (req, res) => {
     const builtInIds = new Set(listGames().filter(g => !g.isCustom).map(g => g.id));

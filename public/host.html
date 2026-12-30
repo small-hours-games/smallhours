@@ -64,6 +64,7 @@
 
   <!-- The TV app sees the card fan until the lobby is drawn (uncover below) -->
   <script src="/js/game-api.js"></script>
+  <script src="/js/page-version.js"></script>
   <script src="/js/card-loader.js"></script>
   <script>if (document.documentElement.classList.contains('tv-start')) SH.loadingCover.show({ limit: 15000 });</script>
   <!-- Here and not in the head: the card fan is on the screen before these heavy ones run, and nothing below is drawn before them -->
@@ -397,6 +398,12 @@
     document.addEventListener('click', unlockTvAudio, { once: true });
     document.addEventListener('keydown', unlockTvAudio, { once: true });
 
+    // Muted before the page renewed itself: still muted.
+    try {
+      if (sessionStorage.getItem('sh_muted')) toggleMute();
+      sessionStorage.removeItem('sh_muted');
+    } catch { /* storage blocked */ }
+
     // --- Init ---
     (function init() {
       placePartyChat(false);
@@ -439,19 +446,13 @@
     })();
 
     // --- WebSocket ---
-    // A deploy restarts the server; the TV reconnects on its own, but it would keep running the
-    // page it loaded before (old scripts and styles) while the badge shows the new version.
-    // So when the build changes, reload, at once in the lobby or as soon as the game ends.
-    let pageBuild = null;
-    let reloadForBuild = false;
-    function noteBuild(info) {
-      const id = info.commit || info.version;
-      if (!pageBuild) { pageBuild = id; return; }
-      if (id !== pageBuild) { reloadForBuild = true; reloadIfIdle(); }
-    }
-    function reloadIfIdle() {
-      if (reloadForBuild && !state.gameType) location.reload();
-    }
+    // A game or the server got a new version: this screen fetches the new page by itself, at once in an
+    // idle lobby or as soon as the game ends (public/js/page-version.js). Nobody presses refresh on a TV.
+    const pageVersion = SH.pageVersion({
+      idle: () => !state.gameType && SH.lobbyIsIdle(state.lobby) && !settings.isOpen(),
+      before: () => { try { sessionStorage.setItem('sh_muted', isMuted ? '1' : ''); } catch { /* storage blocked */ } },
+    });
+    const reloadIfIdle = () => pageVersion.check();
 
     function connect() {
       const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -468,7 +469,6 @@
         if (TV_MODE && document.visibilityState === 'hidden') tellHidden();
         shLoadBuildInfo(info => {
           shFillBuildBadge(document.getElementById('buildBadge'), info);
-          noteBuild(info);
         });
       };
 
@@ -553,6 +553,10 @@
           bringBackSettings();
           lobbyMusic.reload();
           fetch('/api/lobby-idle').then(r => r.json()).then(c => lobbyIdle.configure(c)).catch(() => {});
+          break;
+
+        case 'SCREENS':
+          pageVersion.note(msg);
           break;
 
         case 'LOBBY_IDLE_UPDATED':

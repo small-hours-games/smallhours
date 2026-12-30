@@ -69,6 +69,7 @@ export async function startGameInRoom(room, gameType, config, ctx) {
 
     if (room.pot) startPotGame(room);
 
+    ctx.sendScreens?.(room);   // first: a page with another version reloads instead of starting
     broadcastToRoom(room.code, {
       type: 'MINI_GAME_STARTING',
       gameType,
