@@ -127,6 +127,10 @@ function drawFromDeck(drawPile, pile, count, reshuffle) {
 export function buildCardGameDefinition(spec) {
   const { rules, deck: deckCfg, deal: dealCfg } = spec;
 
+  function canDraw(state) {
+    return state.drawPile.length > 0 || (rules.reshuffleDiscardWhenEmpty && state.pile.length > 1);
+  }
+
   function findLegalMove(state, playerId) {
     const hand = state.hands[playerId] || [];
     const playable = hand.filter(c => canPlayOnPile(c, state, rules));
@@ -138,7 +142,7 @@ export function buildCardGameDefinition(spec) {
       }
       return { type: 'playCards', ...payload };
     }
-    if (state.drawPile.length > 0 || (rules.reshuffleDiscardWhenEmpty && state.pile.length > 1)) {
+    if (canDraw(state)) {
       return { type: 'drawCard' };
     }
     return { type: 'passTurn' };
@@ -318,7 +322,9 @@ export function buildCardGameDefinition(spec) {
         if (state.players[state.currentIndex] !== playerId) {
           return { state, events: [{ type: 'error', message: 'Not your turn' }] };
         }
-        if (!rules.allowPass) {
+        // Even without allowPass, a player with no other move must be able to end the turn.
+        const canPlay = (state.hands[playerId] || []).some(c => canPlayOnPile(c, state, rules));
+        if (!rules.allowPass && (canDraw(state) || canPlay)) {
           return { state, events: [{ type: 'error', message: 'Passing is not allowed' }] };
         }
         const seq = state.seq + 1;
