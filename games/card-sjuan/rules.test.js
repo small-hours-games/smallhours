@@ -182,6 +182,27 @@ describe('Sjuan - draw action', () => {
     expect(isOver(g2)).toBeNull();
   });
 
+  it('never gives a stuck game to a player who forfeited', () => {
+    const game = act(createTestGame(sjuan, ['a', 'b', 'c']), 'forfeit', 'b', {}).game;
+    // rank 3 is not adjacent to stack top 7
+    const g = {
+      ...game, state: {
+        ...game.state,
+        deck: [],
+        hands: {
+          ...game.state.hands,
+          a: [{ id: '3h', suit: 'h', rank: 3 }, { id: '3d', suit: 'd', rank: 3 }],
+          c: [{ id: '3s', suit: 's', rank: 3 }],
+        },
+      },
+    };
+    const { game: g2, events } = act(g, 'draw', 'a', {});
+    expect(events[0].type).toBe('stuck');
+    expect(g2.state.phase).toBe('finished');
+    expect(g2.state.winner).toBe('c');
+    expect(isOver(g2)).toMatchObject({ winner: 'c', scores: { c: 1 } });
+  });
+
   it('finishes stuck when deck empty and no player can play', () => {
     const game = createTestGame(sjuan, ['p1', 'p2']);
     // rank 3 is not adjacent to stack top 7
