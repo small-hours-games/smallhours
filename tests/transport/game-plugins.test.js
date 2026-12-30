@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import express from 'express';
 import http from 'http';
-import { loadGames, publicGames, listGames, getGame } from '../../src/games/registry.js';
+import { loadGames, publicGames, listGames, getGame, gameBase } from '../../src/games/registry.js';
 import { setupRoutes } from '../../src/transport/http.js';
 import { renderGamePage } from '../../src/games/client.js';
 import { getHostView } from '../../src/transport/host-view.js';
@@ -119,11 +119,11 @@ describe('game routes', () => {
     const v = encodeURIComponent(BUILD_INFO.shortCommit || BUILD_INFO.version || 'dev');
     const phone = await (await fetch(base + '/player/ABCD')).text();
     const tv = await (await fetch(base + '/host/ABCD')).text();
-    expect(phone).toContain(`<script src="/games/card-palace/phone.js?v=${v}"></script>`);
+    expect(phone).toContain(`<script src="${gameBase(getGame('card-palace'))}phone.js"></script>`);
     expect(phone).toContain('id="shitheadSection"');
-    expect(tv).toContain(`<script src="/games/card-palace/tv.js?v=${v}"></script>`);
-    expect(tv).toContain(`<script src="/games/tennis/tv.js?v=${v}"></script>`);
-    expect(tv).toContain(`<link rel="stylesheet" href="/games/tennis/style.css?v=${v}">`);
+    expect(tv).toContain(`<script src="${gameBase(getGame('card-palace'))}tv.js"></script>`);
+    expect(tv).toContain(`<script src="${gameBase(getGame('tennis'))}tv.js"></script>`);
+    expect(tv).toContain(`<link rel="stylesheet" href="${gameBase(getGame('tennis'))}style.css">`);
     expect(tv).toContain(`<script src="/js/avatar-3d.js?v=${v}"></script>`);
     expect(tv).toContain(`<link rel="stylesheet" href="/css/host.css?v=${v}">`);
     expect(tv).not.toContain('id="shitheadSection"');
@@ -143,6 +143,17 @@ describe('game routes', () => {
     expect(html).not.toContain('/games/uno/');
   });
 
+  it('serves a game at the address of its version, and the current files when that one is gone', async () => {
+    const release = await fetch(base + gameBase(getGame('card-palace')) + 'tv.js');
+    expect(await release.text()).toContain("SH.registerGame('shithead'");
+    // A checkout can still be edited under this address.
+    expect(release.headers.get('cache-control')).toBe('no-cache');
+    const gone = await fetch(base + '/games/shithead/0.9.0-0123456789/tv.js');
+    expect(gone.status).toBe(200);
+    expect(gone.headers.get('cache-control')).toBe('no-cache');
+    expect((await fetch(base + gameBase(getGame('card-palace')) + '../rules.js')).status).toBe(404);
+  });
+
   it('does not serve the rules of a game', async () => {
     const res = await fetch(base + '/games/card-palace/rules.js');
     expect(await res.text()).not.toContain('swapCard');
@@ -152,11 +163,11 @@ describe('game routes', () => {
 describe('client/tv-lib', () => {
   it('is loaded by the TV before tv.js, and never by a phone', () => {
     const tv = renderGamePage('<!-- game-scripts -->', 'tv'), phone = renderGamePage('<!-- game-scripts -->', 'phone');
-    const at = file => tv.indexOf(`/games/pingpong/${file}`);
+    const at = file => tv.indexOf(gameBase(getGame('pingpong')) + file);
     expect(at('lib/5-match.js')).toBeGreaterThan(-1);
     expect(at('tv-lib/stage.js')).toBeGreaterThan(at('lib/5-match.js'));
     expect(at('tv.js')).toBeGreaterThan(at('tv-lib/stage.js'));
-    expect(phone).toContain('/games/pingpong/lib/1-racket.js');
+    expect(phone).toContain(gameBase(getGame('pingpong')) + 'lib/1-racket.js');
     expect(phone).not.toContain('tv-lib');
   });
 });

@@ -240,6 +240,7 @@
   </div>
 
   <script src="/js/game-api.js"></script>
+  <script src="/js/page-version.js"></script>
   <script src="/js/i18n.js"></script>
   <script src="/js/lang-sv.js"></script>
   <script src="/js/table-cards.js"></script>
@@ -487,6 +488,14 @@
     const settings = SH.createSettings({ send, ready: () => !!state.playerId && state.ws?.readyState === WebSocket.OPEN });
     document.addEventListener('keydown', e => settings.key(e));
 
+    // A new version of a game: fetch the new page by itself, but never while this phone is in use
+    // (public/js/page-version.js).
+    const pageVersion = SH.pageVersion({
+      idle: () => !state.gameType && SH.lobbyIsIdle(state.lobby) && !settings.isOpen() &&
+        document.getElementById('avatarSheet').hidden && document.getElementById('surrenderModal').hidden &&
+        !document.querySelector('.game-over-card')?.offsetParent && !document.getElementById('chatInput')?.value,
+    });
+
     // --- Init ---
     (function init() {
       const pathParts = window.location.pathname.split('/');
@@ -732,6 +741,10 @@
           state.joinedOnce = true;
           break;
 
+        case 'SCREENS':
+          pageVersion.note(msg);
+          break;
+
         case 'POT_PRIVATE':
           state.potLast2 = msg.last2 || null;
           state.potEditing = false;
@@ -781,6 +794,7 @@
         case 'LOBBY_UPDATE': {
           hideRoundCountdownUI();
           const lobbyState = msg.state || msg;
+          state.lobby = lobbyState;
           SH.applySettings(lobbyState);
           settings.sync();
           state.players = lobbyState.players || [];
