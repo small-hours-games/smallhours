@@ -108,8 +108,8 @@
       let goal = 0;
       if (hold > 0) goal = side;
       else if (x != null) { goal = guess(pose, x); if (!bot && Math.abs(goal) > 0.2) side = Math.sign(goal); }
-      chosen = x != null;
-      if (!chosen) ready = 0;
+      chosen = x != null && hold === 0;            // during the hold no side was picked for this ball
+      if (x == null) ready = 0;
       s.side = side > 0 ? 'fh' : 'bh';
       s.wing += (goal - s.wing) * (1 - Math.exp(-dt * 8));
       // Coming in close the way out shrinks with the distance; afterwards it grows back slowly.
