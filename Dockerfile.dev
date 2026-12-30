@@ -11,4 +11,5 @@ ENV GIT_SHA=$GIT_SHA
 ARG BUILD_CHANNEL=dev
 ENV BUILD_CHANNEL=$BUILD_CHANNEL
 EXPOSE 3000
-CMD ["npm", "run", "dev"]
+# Like production, and not "npm run dev": live editing turns off the released game versions
+CMD ["node", "src/server.js"]

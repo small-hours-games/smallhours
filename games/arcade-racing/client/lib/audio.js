@@ -6,7 +6,7 @@
 // effects, and the map's ambience with the music. A limiter and a soft ceiling stand at the end.
 (function () {
   'use strict';
-  const CLIPS = '/games/arcade-racing/sounds/';
+  const CLIPS = window.SH?.gameFile?.('arcade-racing', 'sounds/') || '/games/arcade-racing/sounds/';
   // ---------------------------------------------------------------- the sounds, as numbers
   // Plain arithmetic, so tests can check them without a browser. Every sound is a Float32Array at RATE.
   // The whole function is also sent to a worker as text, so it uses nothing from outside itself.
