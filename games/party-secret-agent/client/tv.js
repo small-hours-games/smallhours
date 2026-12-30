@@ -43,7 +43,10 @@
 
   function tick() {
     const el = document.getElementById('saTvTime');
-    if (el) el.textContent = sa?.endsAt ? `${Math.max(0, Math.ceil((sa.endsAt - performance.now()) / 1000))}` : '';
+    if (!el) return;
+    const left = sa?.endsAt ? Math.max(0, Math.ceil((sa.endsAt - performance.now()) / 1000)) : null;
+    el.textContent = left ?? '';
+    el.classList.toggle('sa-late', left !== null && left <= 5);
   }
 
   function render(msg) {
