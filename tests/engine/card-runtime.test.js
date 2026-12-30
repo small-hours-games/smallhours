@@ -47,6 +47,47 @@ describe('Declarative Card Game Runtime', () => {
     expect(end.winner).toBe('p1');
   });
 
+  describe('multi-card plays with allowMultiSameRank', () => {
+    const eightS = { id: '8s', suit: 's', rank: 8 };
+    const eightD = { id: '8d', suit: 'd', rank: 8 };
+    const threeC = { id: '3c', suit: 'c', rank: 3 };
+    const eightH = { id: '8h', suit: 'h', rank: 8 };
+
+    function multiGame() {
+      const { spec } = validateCardSpec({
+        id: 'multi-test',
+        label: 'Multi Test',
+        deal: { hand: 3 },
+        rules: { playMatch: 'any', allowMultiSameRank: true },
+      });
+      const game = createTestGame(buildCardGameDefinition(spec), ['p1', 'p2']);
+      return {
+        ...game,
+        state: {
+          ...game.state,
+          hands: { ...game.state.hands, p1: [eightS, eightD, threeC] },
+          pile: [eightH],
+          activeSuit: 'h',
+        },
+      };
+    }
+
+    it('rejects a repeated card id and leaves the state unchanged', () => {
+      const game = multiGame();
+      const before = structuredClone(game.state);
+      const res = act(game, 'playCards', 'p1', { cardIds: ['8s', '8s'] });
+      expect(res.events).toEqual([{ type: 'error', message: 'Card selected twice' }]);
+      expect(res.game.state).toEqual(before);
+    });
+
+    it('plays two different cards of the same rank', () => {
+      const res = act(multiGame(), 'playCards', 'p1', { cardIds: ['8s', '8d'] });
+      expect(res.events[0].type).toBe('play');
+      expect(res.game.state.hands.p1).toEqual([threeC]);
+      expect(res.game.state.pile).toEqual([eightH, eightS, eightD]);
+    });
+  });
+
   it('draws from deck when requested and exposes legal AI moves', () => {
     const { spec } = validateCardSpec({
       id: 'draw-test',

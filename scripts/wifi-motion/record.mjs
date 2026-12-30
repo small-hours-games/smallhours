@@ -25,7 +25,7 @@ process.stderr.write(`\nStarting in 5 s. Total ${total / 60} min.\n`);
 await new Promise(r => setTimeout(r, 5000));
 const t0 = Date.now();
 console.log('t_ms,seg,kind,v1,v2');
-const ping = spawn('ping', ['-I', 'wlan0', '-i', '0.05', '-W', '1', '1.1.1.1']);
+const ping = spawn('ping', ['-I', 'wlan0', '-i', '0.05', '-W', '1', '1.1.1.1'], { stdio: ['ignore', 'pipe', 'inherit'] });
 ping.stdout.on('data', d => {
   for (const m of String(d).matchAll(/icmp_seq=(\d+).*time=([\d.]+)/g)) {
     const t = Date.now() - t0; const s = segAt(t / 1000); if (s) console.log(`${t},${s},rtt,${m[2]},${m[1]}`);

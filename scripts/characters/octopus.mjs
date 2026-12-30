@@ -1,6 +1,6 @@
 // The octopus: a big soft head, huge eyes, eight arms. Two of them play, two stand and run, four hang around like a skirt.
 export default c => {
-  const skin = c.paint('#f0325f', 'wet', { fade: { to: '#b81d6b', from: [0, 0.85, 0], until: [0, 0.15, 0] } }), pale = c.paint('#ffc2c9', 'wet'), cup = c.paint('#ffe3dc', 'wet');
+  const skin = c.paint('#f0325f', 'wet', { fade: { to: '#b81d6b', from: [0, 0.85, 0], until: [0, 0.15, 0] } }), cup = c.paint('#ffe3dc', 'wet');
   const spot = c.paint('#ff7b8f', 'wet'), mouth = c.paint('#6d1638', 'mouth'), tongue = c.paint('#ff93a0', 'mouth');
 
   c.about({
