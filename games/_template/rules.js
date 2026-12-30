@@ -1,5 +1,5 @@
 // A complete, small card game to copy: match the top card by suit or rank, first out wins.
-import { createDeck as defaultCreateDeck, deal as defaultDeal } from '../_sdk/index.js';
+import { createDeck as defaultCreateDeck, deal as defaultDeal, shuffle } from '../_sdk/index.js';
 let createDeck = defaultCreateDeck;
 let deal = defaultDeal;
 export function configureRules(cards = {}) {
@@ -32,13 +32,15 @@ export default {
       return { state: { ...state, hands, pile, turn: nextPlayer(state) } };
     },
 
-    // Take a card, or just pass when the deck is empty.
+    // Take a card. An empty deck is refilled from the pile under its top card; with nothing there, just pass.
     draw(state, { playerId }) {
       if (playerId !== state.turn) return { state, events: [notYourTurn] };
-      const deck = [...state.deck];
+      const refill = !state.deck.length;
+      const deck = refill ? shuffle(state.pile.slice(0, -1)) : [...state.deck];
+      const pile = refill ? state.pile.slice(-1) : state.pile;
       const drawn = deck.pop();
       const hands = drawn ? { ...state.hands, [playerId]: [...state.hands[playerId], drawn] } : state.hands;
-      return { state: { ...state, deck, hands, turn: nextPlayer(state) } };
+      return { state: { ...state, deck, pile, hands, turn: nextPlayer(state) } };
     },
   },
 

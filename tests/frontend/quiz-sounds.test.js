@@ -9,7 +9,7 @@ const wav = name => new URL(`public/quiz/sounds/${name}.wav`, root);
 const settle = () => new Promise(r => setTimeout(r));
 
 /** The TV page: the real card-sounds.js on a Web Audio that only writes down what it is asked. */
-function page({ broken = [], cards = true } = {}) {
+function page({ broken = [], cards = true, wait = () => {} } = {}) {
   const started = [], fetched = [];
   class AudioContext {
     constructor() { this.currentTime = 1; this.state = 'running'; this.destination = {}; }
@@ -21,7 +21,7 @@ function page({ broken = [], cards = true } = {}) {
   const clock = { now: 1000 };
   const context = {
     AudioContext, Math, console: { warn() {} }, Date: { now: () => clock.now },
-    fetch: vi.fn(async url => { fetched.push(url); return { ok: !broken.some(n => url.includes(n)), arrayBuffer: async () => url }; }),
+    fetch: vi.fn(async url => { fetched.push(url); await wait(url); return { ok: !broken.some(n => url.includes(n)), arrayBuffer: async () => url }; }),
   };
   context.window = context;
   runInNewContext((cards ? read('public/js/card-sounds.js') : '') + '\n' + read('public/js/quiz-sounds.js'), context);
@@ -84,6 +84,40 @@ describe('SH.quizSound', () => {
     slow.pass(400);
     await settle();
     expect(slow.played()).toEqual([]);
+  });
+
+  /** A page where lock.wav comes when arrive() is called, and no other file ever does. */
+  function lockOnTheWay() {
+    let arrive;
+    const file = new Promise(r => { arrive = r; });
+    return { ...page({ wait: url => (url.endsWith('/lock.wav') ? file : new Promise(() => {})) }), arrive };
+  }
+
+  it('plays a sound asked for while its file is loading, without waiting for the other files', async () => {
+    const { play, played, quizFetches, pass, arrive } = lockOnTheWay();
+    play.load();
+    pass(50);
+    play('lock');
+    await settle();
+    expect(played()).toEqual([]);
+    pass(50);
+    arrive();
+    await settle();
+    expect(played()).toEqual(['/quiz/sounds/lock.wav']);
+    expect(quizFetches().sort()).toEqual(NAMES.map(n => `/quiz/sounds/${n}.wav`).sort());   // each one once
+  });
+
+  it('leaves out a sound asked for while loading when its file comes too late', async () => {
+    const { play, played, pass, arrive } = lockOnTheWay();
+    play.load();
+    pass(50);
+    play('lock');
+    pass(300);
+    arrive();
+    await settle();
+    expect(played()).toEqual([]);
+    play('lock');   // the file is there now
+    expect(played()).toEqual(['/quiz/sounds/lock.wav']);
   });
 
   it('thins out many answers at once', async () => {

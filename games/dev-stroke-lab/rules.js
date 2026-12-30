@@ -35,7 +35,7 @@ export default {
     /** What the player is asked for now, for the TV to show. */
     now(state, { playerId, set, running }) {
       if (!state.people[playerId] || !word(set)) return same(state);
-      return change(state, playerId, { now: { set, running: !!running }, done: false });
+      return change(state, playerId, { now: { set, running: !!running, n: 0 }, done: false });
     },
 
     /** One stroke. The first of a set replaces what that set had: that is how a set is done again. */
@@ -45,7 +45,8 @@ export default {
       const kept = n === 0 ? me.takes.filter(t => t.set !== set) : me.takes;
       if (kept.length >= MAX_TAKES) return same(state);
       const take = { set, n: num(n), kind, beat: num(beat), rows: rows.slice(0, MAX_ROWS).map(row).filter(Boolean) };
-      return change(state, playerId, { takes: [...kept, take] });
+      const now = me.now?.set === set ? { ...me.now, n: take.n + 1 } : me.now;
+      return change(state, playerId, { takes: [...kept, take], now });
     },
 
     done(state, { playerId }) {
@@ -59,6 +60,7 @@ export default {
     for (const id of state.players) {
       const { takes, now, done } = state.people[id], sets = {};
       for (const t of takes) sets[t.set] = (sets[t.set] || 0) + 1;
+      if (now?.running) sets[now.set] = now.n;   // a set done again counts from 0, though its old takes are still kept
       counts[id] = { now, done, sets };
     }
     return { phase: state.phase, players: state.players, counts };
