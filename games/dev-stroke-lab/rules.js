@@ -2,7 +2,7 @@
 // Nothing is written to disk here. The recording lives in the room, and any host socket of that room
 // (/ws/host/CODE) gets it whole as `recordings` once the player is done.
 
-const MAX_TAKES = 90, MAX_ROWS = 700, MAX_COLUMNS = 11;
+const MAX_TAKES = 140, MAX_ROWS = 700, MAX_COLUMNS = 11;
 const num = (v, max = 1e7) => (Number.isFinite(v) ? Math.max(-max, Math.min(max, Math.round(v * 100) / 100)) : 0);
 const word = v => (typeof v === 'string' && /^[a-z-]{1,20}$/.test(v) ? v : null);
 
