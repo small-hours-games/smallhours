@@ -1239,4 +1239,22 @@ describe('ws-adapter - a game that changes while it is played', () => {
     expect(env.room.game.state.moves).toEqual([['bot_1', 'old'], ['bot_1', 'old']]);
     expect(env.room.game.state.phase).toBe('second');
   });
+
+  it('tells a page its version when it joins, when the catalog changes and before a game starts', async () => {
+    vi.useFakeTimers();
+    env = makeEnv();
+    const ws = connectPlayer(env, 'Alice');
+    const screens = () => ws._sent.filter(m => m.type === 'SCREENS');
+    expect(screens()).toEqual([{ type: 'SCREENS', page: expect.stringMatching(/^[0-9a-f]{12}$/), game: null }]);
+
+    registerDynamicGame(version({}));
+    expect(screens()).toHaveLength(2);
+    expect(screens()[1].page).not.toBe(screens()[0].page);
+
+    await startByVote(env, [ws], 'shithead', { bots: 1 });
+    await vi.waitFor(() => expect(env.room.game).not.toBeNull());
+    const types = ws._sent.map(m => m.type);
+    expect(types.lastIndexOf('SCREENS')).toBeLessThan(types.indexOf('MINI_GAME_STARTING'));
+    expect(screens().at(-1).game).toEqual({ id: env.room.game.id, releases: { 'card-palace': expect.stringMatching(/^\d+\.\d+\.\d+-[0-9a-f]{10}$/) } });
+  });
 });

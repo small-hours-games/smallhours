@@ -10,7 +10,8 @@ import * as voteHandlers from './handlers/vote.js';
 import { handleSetRoomSettings } from './handlers/settings.js';
 import { getHostView } from './host-view.js';
 import { nextBotAction } from '../engine/bots/index.js';
-import { addSwapGuard, onGameSwapped } from '../games/registry.js';
+import { addSwapGuard, addVersionUser, onCatalogChanged, releaseOf } from '../games/registry.js';
+import { pageVersion } from '../games/client.js';
 import { createAutoStart, updateLobby } from './auto-start.js';
 import { parseUserAgent } from './device-info.js';
 
@@ -339,6 +340,7 @@ export function setupWebSocket(server, manager) {
     autoStart.stop();
     stopListening();
     removeGuard();
+    removeUser();
   });
 
   // --- Connection handling ---
@@ -401,6 +403,7 @@ export function setupWebSocket(server, manager) {
     if (role === 'host') {
       tvIsBack(code);
       send(ws, { type: 'DISPLAY_OK', roomCode: code, state: room.getState() });
+      sendScreens(room, ws);
     }
     send(ws, { type: 'LOBBY_UPDATE', state: room.getState() });
 
@@ -460,6 +463,15 @@ export function setupWebSocket(server, manager) {
     });
   });
 
+  /** Tell one screen, or the whole room, which page it should have (public/js/page-version.js). */
+  function sendScreens(room, ws = null) {
+    const releases = Object.fromEntries((room.game ? room.screens || [] : []).map(g => [g.id, releaseOf(g)]));
+    // Somebody who gave up sits in the lobby and needs no game.
+    const out = ws && room.surrendered?.has(socketMeta.get(ws)?.playerId);
+    const msg = { type: 'SCREENS', page: pageVersion(), game: room.game && !out ? { id: room.game.id, releases } : null };
+    if (ws) send(ws, msg); else broadcastToRoom(room.code, msg);
+  }
+
   // --- Context object passed to all handlers ---
 
   function makeCtx() {
@@ -482,6 +494,7 @@ export function setupWebSocket(server, manager) {
       getPlayerNames,
       checkChatRateLimit,
       autoStart,
+      sendScreens,
     };
   }
   const ctx = makeCtx();
@@ -832,13 +845,15 @@ export function setupWebSocket(server, manager) {
     return sent;
   }
 
-  // A game got a new version (swapGame). Rooms that play it go on with theirs; the others show
-  // the new name, limits and options at once.
-  const stopListening = onGameSwapped(() => {
+  // A game was replaced, added, shown or hidden. Rooms that play go on with what they have; the
+  // others show the change at once, and every page hears whether it is out of date.
+  const stopListening = onCatalogChanged(() => {
     for (const room of manager.rooms.values()) {
       if (!room.game && !room.startingGame) updateLobby(room, ctx);
+      sendScreens(room);
     }
   });
+  const removeUser = addVersionUser(() => [...manager.rooms.values()].flatMap(room => (room.game ? room.screens || [] : [])));
   // Money is in a pot before its game starts, so that game must stay playable there.
   const removeGuard = addSwapGuard((next, current) => {
     if (!current.potEligible || next.potEligible) return null;
