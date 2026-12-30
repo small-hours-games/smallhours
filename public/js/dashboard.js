@@ -92,6 +92,7 @@ function matchesSearch(table, q) {
       p.device?.raw,
     ]),
     ...table.hosts.flatMap(h => [h.device?.label, h.device?.os, h.device?.browser, h.device?.raw]),
+    ...table.observers.flatMap(o => [o.username, o.device?.label, o.device?.os, o.device?.browser, o.device?.raw]),
     ...table.bots.map(b => b.username),
   ].filter(Boolean).join(' ').toLowerCase();
   return hay.includes(q);
