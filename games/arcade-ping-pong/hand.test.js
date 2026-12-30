@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'fs';
 
 const window = {};
 const lib = new URL('./client/lib/', import.meta.url);
-for (const f of readdirSync(lib).sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
+for (const f of readdirSync(lib).filter(n => n !== 'options.js').sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
 const R = window.SH_PONG_RACKET, { createHand, createStance, BLADE_UP } = window.SH_PONG_HAND;
 const recording = name => JSON.parse(readFileSync(new URL(`../../tests/frontend/fixtures/ping-pong-strokes/${name}.json`, import.meta.url)));
 const HARD = recording('right-android'), SOFT = recording('right-android-soft');

@@ -118,14 +118,21 @@ function connectPlayer(env, username, roomCode) {
   return ws;
 }
 
-/** Everyone votes for a game (and the quiz topic) and its countdown runs out. Needs fake timers. */
+/** Everyone votes for a game (and a quiz's first category) and its countdown runs out. Needs fake timers. */
 async function startByVote(env, players, gameType, config = {}) {
   env.room.gameOptions.set(gameType, config);
+  // Alone: Start. A group: the countdown, which is longer for a game with settings.
+  const startOrWait = async () => {
+    players[0].emit('message', JSON.stringify({ type: 'START_NOW' }));
+    const { autoStart } = env.room;
+    await vi.advanceTimersByTimeAsync(autoStart ? autoStart.endsAt - Date.now() : 0);
+  };
   for (const ws of players) ws.emit('message', JSON.stringify({ type: 'SUGGEST_GAME', gameType }));
-  await vi.advanceTimersByTimeAsync(5000);
+  await startOrWait();
   if (!env.room.votingActive) return;
-  for (const ws of players) ws.emit('message', JSON.stringify({ type: 'CATEGORY_VOTE', categoryId: 9 }));
-  await vi.advanceTimersByTimeAsync(5000);
+  const [{ id: categoryId }] = env.room.availableCategories;
+  for (const ws of players) ws.emit('message', JSON.stringify({ type: 'CATEGORY_VOTE', categoryId }));
+  await startOrWait();
 }
 
 /** Grab the playerId from the JOIN_OK response. */
@@ -891,7 +898,7 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     }
   });
 
-  it('counts down again without a player who dropped off', async () => {
+  it('lets the one who is left start when the other player dropped off', async () => {
     vi.useFakeTimers();
     env = makeEnv();
     const a = connectPlayer(env, 'Alice');
@@ -899,8 +906,9 @@ describe('ws-adapter - AI opponents for a lone player', () => {
     a.emit('message', JSON.stringify({ type: 'SUGGEST_GAME', gameType: 'shithead' }));
     expect(a._sent.at(-1).state.countdown).toBeNull();
     b.emit('close');
-    expect(a._sent.at(-1).state.countdown).toMatchObject({ mode: 'all', secondsLeft: 5 });
-    await vi.advanceTimersByTimeAsync(5000);
+    expect(a._sent.at(-1).state).toMatchObject({ countdown: null, vote: { voted: 1, total: 1 } });
+    a.emit('message', JSON.stringify({ type: 'START_NOW' }));
+    await vi.advanceTimersByTimeAsync(0);
     expect(env.room.game).not.toBeNull();
   });
 

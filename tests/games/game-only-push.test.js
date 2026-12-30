@@ -3,14 +3,19 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
-const listOf = (text, key) => text.match(new RegExp(`${key}:\\n((?: +- .*\\n)+)`))[1].trim().split(/\n\s*/).map(l => l.slice(2));
+const listOf = (text, key) => text.match(new RegExp(`${key}:\\n((?: +[-#] .*\\n)+)`))[1].trim().split(/\n\s*/).filter(l => l[0] === '-').map(l => l.slice(2));
 
 describe('a push with only games', () => {
   it('builds no server image, and is released by its own workflow', () => {
     for (const file of ['docker.yml', 'docker-dev.yml']) {
       expect(listOf(read(`.github/workflows/${file}`), 'paths-ignore')).toEqual(['web/**', '.github/workflows/web.yml', 'games/**', '.trail/**']);
     }
-    expect(listOf(read('.github/workflows/games.yml'), 'paths')).toEqual(['games/**']);
+    expect(listOf(read('.github/workflows/games.yml'), 'paths')).toEqual(expect.arrayContaining(['games/**', 'src/games/**', 'tests/games/**']));
+  });
+
+  it('is checked for new versions before it is merged, on both branches that release games', () => {
+    expect(read('.github/workflows/version-check.yml')).toContain('  pull_request:\n    branches: [main, dev]\n');
+    expect(read('.github/workflows/games.yml')).toContain('  push:\n    branches: [main, dev]\n');
   });
 
   it('needs a new server version only when a server is built', () => {

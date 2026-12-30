@@ -7,7 +7,9 @@ SH.addTexts('sv', {
   'Move! The more you move, the more points.': 'Rör på dig! Ju mer du rör dig, desto mer poäng.',
   'Caught!': 'Du åkte dit!',
   'FREEZE!': 'FRYS!',
-  'You moved. Next round!': 'Du rörde dig. Nästa runda!',
+  'You moved: no points this time. Wait for the music.': 'Du rörde dig: inga poäng den här gången. Vänta på musiken.',
+  'You held still: +{n} points': 'Du stod still: +{n} poäng',
+  'Don\'t touch the screen': 'Rör inte skärmen',
   'Hold perfectly still…': 'Håll dig helt still …',
   'Get ready…': 'Gör dig redo …',
   'Room hype': 'Rummets energi',
@@ -17,4 +19,9 @@ SH.addTexts('sv', {
   'Nobody move…': 'Ingen rör sig …',
   'Shake it! More moving = more points': 'Skaka loss! Mer rörelse = mer poäng',
   'No motion sensor? Tap here to dance. Don\'t touch it during a freeze!': 'Ingen rörelsesensor? Tryck här för att dansa. Rör den inte när musiken är tyst!',
+
+  // The setting in the lobby
+  'Rounds': 'Rundor',
+  '{n} rounds': '{n} rundor',
+  'About {n} min': 'Cirka {n} min',
 });

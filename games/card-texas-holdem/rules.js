@@ -314,7 +314,8 @@ function dealNewHand(state) {
 
 export default {
   setup({ players, config = {} }) {
-    const maxHands = Math.max(1, Number(config.hands) || DEFAULT_HANDS);
+    // A phone can send anything: what makes no sense gives the usual length.
+    const maxHands = Number.isInteger(config.hands) && config.hands > 0 && config.hands <= 50 ? config.hands : DEFAULT_HANDS;
     const chips = Object.fromEntries(players.map(id => [id, STARTING_CHIPS]));
     return dealNewHand({
       players: [...players],

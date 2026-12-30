@@ -8,6 +8,13 @@ on:
     branches: [main, dev]
     paths:
       - games/**
+      - .github/workflows/games.yml
+      # A fix in these can be what a refused release was waiting for. Nothing new to release: nothing happens.
+      - scripts/game-package.mjs
+      - src/games/**
+      - tests/games/**
+  # By hand, when a release failed for another reason: gh workflow run games.yml --ref dev
+  workflow_dispatch:
 
 permissions:
   contents: read

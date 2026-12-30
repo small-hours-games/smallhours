@@ -1497,3 +1497,21 @@ describe('what the shared card table needs', () => {
     expect(manifest.ai.delay({ phase: 'drawing', lastEvent: { seq: 3 } })).toBeUndefined();
   });
 });
+
+describe('settings from the lobby', () => {
+  const setup = config => ginRummy.setup({ players: ['p1', 'p2'], config });
+
+  it('takes a valid choice', () => {
+    const s = setup({ targetScore: 150, handTimeLimitSec: 20 });
+    expect(s.config.targetScore).toBe(150);
+    expect(s.phaseDurations).toEqual({ scoring: 20_000 });
+  });
+
+  it('plays the usual game after nonsense', () => {
+    for (const bad of [1e9, -5, 1.5, '50', 'x', null, {}, [50]]) {
+      const s = setup({ targetScore: bad, bigGinBonus: bad, handTimeLimitSec: bad });
+      expect(s.config).toEqual({ targetScore: 100, bigGinBonus: 31 });
+      expect(s.phaseDurations).toBeNull();
+    }
+  });
+});

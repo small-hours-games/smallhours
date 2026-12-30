@@ -86,7 +86,8 @@
       if (msg.phase === 'betting') {
         const all = (msg.players || []).filter(id => !bjGone(msg, id)), wait = all.filter(id => !msg.seats[id].betPlaced);
         const others = wait.filter(id => id !== state.playerId);
-        if (others.length && others.length < 3 && all.length > 1) return tr('Waiting for {name}', { name: others.map(id => tcName(id, msg)).join(' ' + tr('and') + ' ') });
+        // Never "waiting for" somebody else while the table waits for my own bet.
+        if (!wait.includes(state.playerId) && others.length && others.length < 3 && all.length > 1) return tr('Waiting for {name}', { name: others.map(id => tcName(id, msg)).join(' ' + tr('and') + ' ') });
         return all.length > 1 ? tr('{n} of {total} have bet', { n: all.length - wait.length, total: all.length }) : tr('Get closer to 21 than the dealer');
       }
       if (msg.phase === 'settled') {

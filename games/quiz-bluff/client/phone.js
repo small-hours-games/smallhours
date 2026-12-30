@@ -338,10 +338,5 @@
       const input = $('bqInput');
       if (input) input.value = '';
     },
-    lobbyOptions(config) {
-      return '<div class="grid grid-cols-3 gap-2">' + [3, 5, 8].map(n =>
-        `<button onclick="setGameOption({ rounds: ${n} })" aria-pressed="${(config.rounds || 5) === n}" class="p-2.5 rounded-xl border-2 text-xs font-extrabold transition ${
-          (config.rounds || 5) === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${tr('{n} rounds', { n })}</button>`).join('') + '</div>';
-    },
   });
 })();

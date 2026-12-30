@@ -121,7 +121,7 @@
     sec.dataset.phase = mine && msg.phase === 'draw' ? 'solved' : msg.phase;
     $('ddRound').textContent = msg.round ? tr('Round {n}', { n: `${msg.round}/${msg.rounds}` }) : 'Doodle Dash';
     $('ddScore').textContent = tr('{n} pts', { n: msg.scores?.[me()] ?? 0 });
-    $('ddAskLabel').textContent = msg.phase === 'reveal' ? tr('It was') : tr('Draw');
+    $('ddAskLabel').textContent = msg.phase === 'reveal' ? tr('It was') : mine ? tr('You drew') : tr('Draw');
     $('ddWord').textContent = tr(msg.word) || '…';
     const cover = $('ddCover');
     const says = $('ddSays');
@@ -130,7 +130,9 @@
       says.textContent = tr('Show me: {word}', { word: tr(msg.word) });
     } else if (msg.phase === 'draw') {
       cover.textContent = mine ? `+${mine.points}` : '';
-      says.textContent = mine ? tr('{word}! Got it in {s} s', { word: tr(msg.word), s: mine.seconds }) : DoodleDraw.says(msg.guesses?.[me()]);
+      if (mine && msg.players.length > 1) cover.append(Object.assign(document.createElement('small'), { textContent: tr('The others are still drawing') }));
+      says.textContent = mine ? tr('{word}! Got it in {s} s', { word: tr(msg.word), s: mine.seconds })
+        : dd.strokes.length || msg.guesses?.[me()] ? DoodleDraw.says(msg.guesses?.[me()]) : tr('Draw, and I will guess');
     } else if (msg.phase === 'reveal') {
       cover.textContent = mine ? `+${mine.points}` : tr('Time’s up');
       const g = msg.guesses?.[me()];
@@ -186,11 +188,6 @@
     tick();
   }
 
-  function option(name, value, label, picked) {
-    return '<button onclick="setGameOption({ ' + name + ': ' + value + ' })" class="p-2.5 rounded-xl border-2 text-xs font-extrabold transition ' +
-      (picked ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700') + '">' + label + '</button>';
-  }
-
   SH.registerGame('doodle-dash', {
     section: 'doodleDashSection',
     render,
@@ -205,13 +202,6 @@
       dd.queue = [];
       dd.drawing = false;
       dd.endsAt = null;
-    },
-    lobbyOptions(config) {
-      const rounds = config.rounds || 6;
-      const seconds = config.seconds || 20;
-      return '<div class="grid grid-cols-3 gap-2">' +
-        [4, 6, 8].map(n => option('rounds', n, tr('{n} rounds', { n }), rounds === n)).join('') +
-        [15, 20, 30].map(n => option('seconds', n, tr('{n} s to draw', { n }), seconds === n)).join('') + '</div>';
     },
   });
 })();

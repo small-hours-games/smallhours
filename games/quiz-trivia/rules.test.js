@@ -647,6 +647,18 @@ describe('prepare: questions the quality review turned down are swapped for spar
     expect(config.questions.every(q => q.review.ok)).toBe(true);
   });
 
+  it('deals the number the lobby chose, and 10 when it is missing or nonsense', async () => {
+    setup(() => null);
+    const more = Array.from({ length: 20 }, (_, i) => ({ ...bank[0], id: `m${i}` }));
+    configureRules({ fetchQuestions: async () => ({ ok: true, questions: more }) });
+    const dealt = async questionCount => {
+      const { config } = await quiz.prepare({ questionCount }, { usedQuestionIds: new Set() });
+      return createGame(quiz, { players: ['p1'], config }).state.questions.length;
+    };
+    for (const n of [5, 10, 15]) expect(await dealt(n)).toBe(n);
+    for (const odd of [undefined, null, 0, -5, 1e9, 7.5, '15', [15], {}]) expect(await dealt(odd)).toBe(10);
+  });
+
   it('starts anyway with unreviewed questions (no Gemini, offline)', async () => {
     setup(() => null);
     const { config } = await quiz.prepare({ questionCount: 10 }, { usedQuestionIds: new Set() });
@@ -658,6 +670,51 @@ describe('prepare: questions the quality review turned down are swapped for spar
     const { config } = await quiz.prepare({ questionCount: 10 }, { usedQuestionIds: new Set() });
     expect(config.questions).toHaveLength(10);
     expect(config.questions.slice(0, 6).every(q => q.review.ok)).toBe(true);
+  });
+});
+
+describe('prepare: every chosen topic gets an equal part', () => {
+  const bank = (topic, n) => Array.from({ length: n }, (_, i) => ({
+    id: `${topic}-${i}`, question: `${topic} ${i}?`, correct_answer: 'Yes', incorrect_answers: ['No', 'Maybe', 'Never'],
+    difficulty: 'easy', category: 'T' + topic,
+  }));
+  /** sizes: { topic: number of questions }, a missing topic can't be fetched. The questions' topics, in order. */
+  async function deal(sizes, config, { used = [], review = () => null } = {}) {
+    configureRules({
+      fetchQuestions: async id => (sizes[id] ? { ok: true, questions: bank(id, sizes[id]) } : { ok: false, error: { message: 'offline' } }),
+      warmQuizNarration: async () => {},
+      enrichQuestionsWithImages: async qs => qs.map(q => ({ ...q, review: { ok: !review(q) } })),
+      questionsFor: async qs => qs,
+    });
+    const { config: { questions } } = await quiz.prepare(config, { usedQuestionIds: new Set(used) });
+    expect(new Set(questions.map(q => q.id)).size).toBe(questions.length);
+    return questions;
+  }
+  const topics = questions => questions.map(q => Number(q.id.split('-')[0]));
+
+  it('takes turns between the topics; the first gets the question left over', async () => {
+    expect(topics(await deal({ 9: 20, 22: 20 }, { categories: [22, 9], questionCount: 5 }))).toEqual([22, 9, 22, 9, 22]);
+    const three = topics(await deal({ 9: 20, 22: 20, 23: 20 }, { categories: [9, 22, 23] }));
+    expect([9, 22, 23].map(t => three.filter(x => x === t).length)).toEqual([4, 3, 3]);
+  });
+
+  it('swaps a turned-down question for one of the same topic', async () => {
+    const dealt = await deal({ 9: 20, 22: 20 }, { categories: [9, 22] }, { review: q => q.id === '9-0' || q.id === '22-3' });
+    expect(topics(dealt).filter(t => t === 9)).toHaveLength(5);
+    expect(dealt.every(q => q.review.ok)).toBe(true);
+  });
+
+  it('lets the others fill in for a topic that is short or cannot be fetched', async () => {
+    const short = topics(await deal({ 9: 2, 22: 30 }, { categories: [9, 22] }));
+    expect([9, 22].map(t => short.filter(x => x === t).length)).toEqual([2, 8]);
+    expect(topics(await deal({ 22: 30 }, { categories: [9, 22] }))).toEqual(Array(10).fill(22));
+    await expect(deal({}, { categories: [9, 22] })).rejects.toThrow('Failed to fetch questions: offline');
+  });
+
+  it('plays the unseen questions of each topic first, and still takes one categoryId', async () => {
+    const dealt = await deal({ 9: 6, 22: 6 }, { categories: [9, 22], questionCount: 6 }, { used: ['9-0', '9-1', '9-2', '22-5', '22-4', '22-3'] });
+    expect(dealt.map(q => q.id).sort()).toEqual(['22-0', '22-1', '22-2', '9-3', '9-4', '9-5']);
+    expect(topics(await deal({ 9: 20 }, { categoryId: 9, questionCount: 5 }))).toEqual(Array(5).fill(9));
   });
 });
 

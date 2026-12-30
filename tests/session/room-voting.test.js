@@ -44,50 +44,48 @@ describe('Room voting state', () => {
     expect(state.voteTallies).toEqual({ 9: 2, 10: 1 });
   });
 
-  it('Test 5: resolveWinningCategory() returns category with most votes (plurality)', () => {
+  /** A room whose players vote for these categories, one each; null has not voted. */
+  function votes(...picks) {
     const room = new Room('TEST');
-    const { playerId: p1 } = room.addPlayer('Alice');
-    const { playerId: p2 } = room.addPlayer('Bob');
-    const { playerId: p3 } = room.addPlayer('Charlie');
-    room.availableCategories = [{ id: 9, name: 'Gen' }, { id: 10, name: 'Books' }, { id: 11, name: 'Sci' }];
-    room.categoryVotes.set(p1, 10);
-    room.categoryVotes.set(p2, 10);
-    room.categoryVotes.set(p3, 11);
-    expect(room.resolveWinningCategory()).toBe(10);
+    const ids = picks.map((_, i) => room.addPlayer('P' + i).playerId);
+    room.openCategories('quiz', [{ id: 9, name: 'Gen' }, { id: 10, name: 'Books' }, { id: 11, name: 'Sci' }]);
+    picks.forEach((pick, i) => { if (pick) room.categoryVotes.set(ids[i], pick); });
+    return { room, ids };
+  }
+
+  it('Test 5: every chosen category is in the game, in equal parts whatever the number of votes', () => {
+    const { room } = votes(10, 10, 10, 11);
+    expect(room.chosenCategories()).toEqual([10, 11]);
+    expect(room.getState().categoryShares).toEqual({ 10: 5, 11: 5 });
   });
 
-  it('Test 6: a tie between categories is drawn at random among the tied ones, and the draw stands', () => {
-    const room = new Room('TEST');
-    const ids = ['Alice', 'Bob', 'Charlie', 'Diana', 'Eve'].map(n => room.addPlayer(n).playerId);
-    room.votingActive = true;
-    room.availableCategories = [{ id: 9, name: 'Gen' }, { id: 10, name: 'Books' }, { id: 11, name: 'Sci' }];
-    [9, 9, 10, 10, 11].forEach((cat, i) => room.categoryVotes.set(ids[i], cat));
-    expect(room.resolveWinningCategory()).toBeNull();
-    room.drawTie();
-    const drawn = room.resolveWinningCategory();
-    expect([9, 10]).toContain(drawn);
-    for (let i = 0; i < 20; i++) { room.drawTie(); expect(room.resolveWinningCategory()).toBe(drawn); }
+  it('Test 6: the most voted gets the question left over, and a tie is drawn once', () => {
+    const { room } = votes(9, 11, 11);
+    room.gameOptions.set('quiz', { questionCount: 5 });
+    room.gameSuggestions.set([...room.players.keys()][0], 'quiz');
+    expect(room.getState().categoryShares).toEqual({ 11: 3, 9: 2 });
+
+    const firsts = new Set();
+    for (let i = 0; i < 60; i++) {
+      const tied = votes(9, 10).room;
+      const [first] = tied.chosenCategories();
+      for (let n = 0; n < 5; n++) expect(tied.chosenCategories()[0]).toBe(first);
+      firsts.add(first);
+    }
+    expect([...firsts].sort()).toEqual([10, 9]);
   });
 
   it('Test 7: votes of disconnected players do not count', () => {
-    const room = new Room('TEST');
-    const { playerId: p1 } = room.addPlayer('Alice');
-    const { playerId: p2 } = room.addPlayer('Bob');
-    room.votingActive = true;
-    room.availableCategories = [{ id: 9, name: 'Gen' }, { id: 10, name: 'Books' }];
-    room.categoryVotes.set(p1, 9);
-    room.categoryVotes.set(p2, 10);
-    room.players.get(p1).connected = false;
-    expect(room.resolveWinningCategory()).toBe(10);
-    expect(room.getState().voteTallies).toEqual({ 10: 1 });
+    const { room, ids } = votes(9, 10);
+    room.players.get(ids[0]).connected = false;
+    expect(room.chosenCategories()).toEqual([10]);
+    expect(room.getState()).toMatchObject({ voteTallies: { 10: 1 }, categoryShares: { 10: 10 } });
   });
 
-  it('Test 8: resolveWinningCategory() with no votes returns first available category ID', () => {
-    const room = new Room('TEST');
-    room.addPlayer('Alice');
-    room.availableCategories = [{ id: 9, name: 'Gen' }, { id: 10, name: 'Books' }];
-    // No votes
-    expect(room.resolveWinningCategory()).toBe(9);
+  it('Test 8: without votes no category is chosen', () => {
+    const { room } = votes(null);
+    expect(room.chosenCategories()).toEqual([]);
+    expect(room.getState().categoryShares).toEqual({});
   });
 
   it('Test 9: removePlayer() also deletes from categoryVotes', () => {

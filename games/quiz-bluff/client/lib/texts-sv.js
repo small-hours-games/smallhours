@@ -2,6 +2,7 @@
 SH.addTexts('sv', {
   'Bluff Quiz': 'Bluff Quiz',
   '0 pts': '0 p',
+  'Rounds': 'Rundor',
   '{n} rounds': '{n} rundor',
   '{names} and {last}': '{names} och {last}',
   // Phone

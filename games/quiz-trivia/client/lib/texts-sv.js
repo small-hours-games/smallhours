@@ -95,6 +95,8 @@ SH.addTexts('sv', {
   'Nobody has points yet': 'Ingen har poäng än',
   // Before and between
   'Get ready': 'Gör dig redo',
+  'Questions': 'Frågor',
+  'About {n} min': 'Cirka {n} min',
   '{n} questions': '{n} frågor',
   'Right answers give points, and fast ones give more.': 'Rätt svar ger poäng, och snabba svar ger mer.',
   'Three right in a row starts a bonus.': 'Tre rätt i rad ger bonus.',
@@ -127,7 +129,7 @@ SH.addTexts('sv', {
   'Knew what nobody else knew: {n}': 'Kunde det ingen annan kunde: {n}',
   'Play again': 'Spela igen',
   'Back to lobby': 'Till lobbyn',
-  'The topic vote is open': 'Ämnesröstningen är öppen',
+  'The category vote is open': 'Kategoriröstningen är öppen',
   '{name} wants to play again': '{name} vill spela igen',
   '{n} want to play again': '{n} vill spela igen',
   // Music Quiz
@@ -135,7 +137,7 @@ SH.addTexts('sv', {
   'Tap to hear': 'Tryck och hör',
   'Muted': 'Ljud av',
   'Sound on': 'Ljud på',
-  'Tap button to hear on phone · TV playing': 'Tryck för att höra i mobilen · spelas på tv:n',
+  'Playing on the TV': 'Spelas på tv:n',
   'Phone muted · Playing on TV': 'Mobilen är tyst · spelas på tv:n',
   'Playing on TV & Phone': 'Spelas på tv:n och mobilen',
 });

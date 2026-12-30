@@ -1,36 +1,30 @@
 // Small Hours - Category vote message handlers
 
-import { fetchCategories, MAIN_CATEGORY_IDS } from '../../fetcher/cached-fetcher.js';
+import { getGame } from '../../games/registry.js';
 import { updateLobby } from '../auto-start.js';
 import { failStart } from './game.js';
 
 /**
- * Open the category vote (Quiz won the game vote): offer the main categories.
+ * Open the category vote: the game that won brings its own categories.
  *
  * @param {object} room
+ * @param {string} gameType
  * @param {object} ctx
  */
-export async function openCategoryVote(room, ctx) {
+export async function openCategoryVote(room, gameType, ctx) {
   // Nothing else may start while the categories load.
   room.startingGame = true;
   updateLobby(room, ctx);
-  let result;
+  let categories;
   try {
-    result = await fetchCategories();
+    categories = await getGame(gameType).categories();
+    if (!categories.length) throw new Error('No categories available');
   } catch (err) {
-    result = { ok: false, error: { message: err.message } };
-  }
-  room.startingGame = false;
-  if (!result.ok) {
-    failStart(room, 'category vote', result.error.message, ctx);
+    failStart(room, 'category vote', err.message, ctx);
     return;
   }
-  // Only the main categories, in display order (music has its own Music Quiz game)
-  room.availableCategories = MAIN_CATEGORY_IDS
-    .map(id => result.categories.find(c => c.id === id))
-    .filter(Boolean);
-  room.categoryVotes.clear();
-  room.votingActive = !room.game;
+  room.startingGame = false;
+  room.openCategories(gameType, categories);
   updateLobby(room, ctx);
 }
 

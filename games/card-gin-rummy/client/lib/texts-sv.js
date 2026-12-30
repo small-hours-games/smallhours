@@ -1,5 +1,14 @@
 // The Swedish texts of this game (public/js/i18n.js). Texts shared by the card games are in public/js/lang-sv.js.
 SH.addTexts('sv', {
+  // The settings in the lobby
+  'First to': 'Först till',
+  'Quick##cards': 'Snabbt',
+  'Normal': 'Normal',
+  'Long##cards': 'Långt',
+  'Goes on by itself': 'Går vidare själv',
+  '{n} sec between hands': '{n} sek mellan givarna',
+  'No time limit': 'Ingen tidsgräns',
+  // The game
   'Take card': 'Ta kort',
   'Deck': 'Kortlek',
   'Take {card}': 'Ta {card}',
@@ -50,7 +59,6 @@ SH.addTexts('sv', {
   'No limit': 'Ingen gräns',
   'Tap for next hand': 'Tryck för nästa giv',
   '{n} sec': '{n} sek',
-  'Between hands': 'Mellan givarna',
   'Time limit between hands': 'Tidsgräns mellan givarna',
   'Knocked': 'Knackade',
   '{n} hand won': '{n} vunnen giv',

@@ -6,11 +6,16 @@
   const DANCE_REPORT_MS = 500;
   const CHECK_MS = 100;
   const PAD_TAP_ENERGY = 0.35;
+  const FREEZE_POINTS = 5;        // as in rules.js
+  const PRAISE_MS = 2500;
+  const FACES = { ready: '📱', dance: '🕺', freeze: '🧊', caught: '🙈' };
 
   const fz = {
     meter: null,
     phase: null,
     listening: false,
+    heard: false,       // the motion sensor answers, so nobody needs the pad
+    praiseUntil: 0,     // held still: said while the next dance begins
     timer: null,
     lastReport: 0,
     padEnergy: 0,
@@ -35,6 +40,7 @@
       a = { x: g.x - fz.grav.x, y: g.y - fz.grav.y, z: g.z - fz.grav.z };
     }
     if (!a || a.x == null) return;
+    if (!fz.heard) { fz.heard = true; paint(); }
     fz.meter.push(a.x, a.y, a.z, t());
   }
 
@@ -64,6 +70,7 @@
       send({ type: 'GAME_ACTION', action: { type: 'dance', energy: Math.round(energy() * 100) / 100 } });
     }
     if (fz.phase === 'freeze' && !fz.caught && fz.meter.moved(now)) caughtMe();
+    if (fz.praiseUntil && now > fz.praiseUntil) { fz.praiseUntil = 0; paint(); }
     const time = $('fzTime');
     if (time) time.textContent = fz.endsAt ? `${Math.max(0, Math.ceil((fz.endsAt - now) / 1000))} s` : '—';
     const fill = $('fzMeter');
@@ -93,11 +100,13 @@
     $('fzRound').textContent = msg.round ? tr('Round {n}', { n: `${msg.round}/${msg.rounds}` }) : 'Freeze!';
     $('fzScore').textContent = tr('{n} pts', { n: msg.scores?.[state.playerId] ?? 0 });
     if (msg.phase === 'ready') { word.textContent = tr('Get ready'); sub.textContent = tr('Hold your phone. Dance when the music plays, freeze when it stops!'); }
-    else if (msg.phase === 'dance') { word.textContent = tr('DANCE!'); sub.textContent = tr('Move! The more you move, the more points.'); }
+    else if (msg.phase === 'dance') { word.textContent = tr('DANCE!'); sub.textContent = fz.praiseUntil ? tr('You held still: +{n} points', { n: FREEZE_POINTS }) : tr('Move! The more you move, the more points.'); }
     else if (msg.phase === 'freeze') {
       word.textContent = fz.caught ? tr('Caught!') : tr('FREEZE!');
-      sub.textContent = fz.caught ? tr('You moved. Next round!') : tr('Hold perfectly still…');
+      sub.textContent = fz.caught ? tr('You moved: no points this time. Wait for the music.') : tr('Hold perfectly still…');
     } else { word.textContent = tr('Game over'); sub.textContent = ''; }
+    $('fzFace').textContent = fz.heard ? FACES[sec.dataset.phase] || '' : '';
+    $('fzPadText').textContent = !fz.heard ? tr('No motion sensor? Tap here to dance. Don\'t touch it during a freeze!') : sec.dataset.phase === 'freeze' ? tr('Don\'t touch the screen') : '';
   }
 
   function render(msg) {
@@ -113,6 +122,7 @@
         try { navigator.vibrate?.(200); } catch {}
       } else {
         fz.meter.stopFreeze();
+        fz.praiseUntil = prev === 'freeze' && msg.phase === 'dance' && !fz.caught ? t() + PRAISE_MS : 0;
         fz.caught = false;
       }
     }
@@ -135,7 +145,8 @@
       fz.timer = null;
       motion.stop();
       window.removeEventListener('devicemotion', onMotion);
-      fz.listening = false;
+      fz.listening = fz.heard = false;
+      fz.praiseUntil = 0;
       fz.meter = null;
       fz.phase = null;
       fz.msg = null;

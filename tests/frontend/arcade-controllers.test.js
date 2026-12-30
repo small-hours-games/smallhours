@@ -309,12 +309,6 @@ describe('Tennis 1:1 gyro + accelerometer controller', () => {
     expect(h.dcSent.filter(m => m.type === 'skip')).toHaveLength(1);
   });
 
-  it('marks the usual choices in the lobby when nobody chose', () => {
-    const { registered } = setupTennisPhone(), html = registered.lobbyOptions({}), on = [...html.matchAll(/setGameOption\(\{ (\w+): '(\w+)' \}\)" aria-pressed="true"/g)].map(m => m.slice(1).join(' '));
-    expect(on).toEqual(['place surprise', 'level normal', 'length normal']);
-    expect(registered.lobbyOptions({ place: 'city', level: 'hard', length: 'short' }).match(/aria-pressed="true"/g)).toHaveLength(3);
-  });
-
   it('passes a point of the TV on to the server', () => {
     const h = start();
     h.registered.onRtcSignal({ signal: { tnPoint: { winnerId: 'p1', serial: 4 } } });
@@ -894,19 +888,6 @@ describe('Runner controller: arrows, a big jump button, and raising the phone', 
     for (const part of ['>2900<', '>12<']) expect(line.els.rnResult.innerHTML).toContain(part);
   });
 
-  it('offers the race length in the lobby', () => {
-    const h = runnerPhone();
-    const pressed = html => [...html.matchAll(/setGameOption\(\{ length: '(\w+)' \}\)" aria-pressed="true"/g)].map(m => m[1]);
-    const long = h.plugin.lobbyOptions({ length: 'long' });
-    expect(pressed(long)).toEqual(['long']);
-    expect(long.match(/aria-pressed="true"/g)).toHaveLength(1);
-    expect(long).toContain('Marathon');
-    expect(long).toContain('Race length');
-    expect(pressed(h.plugin.lobbyOptions({}))).toEqual(['normal']);
-    expect(pressed(h.plugin.lobbyOptions({ length: 'toString' }))).toEqual(['normal']);
-    expect(pressed(h.plugin.lobbyOptions())).toEqual(['normal']);
-  });
-
   it('forgets the race on reset', () => {
     const h = runnerPhone();
     h.play();
@@ -1012,5 +993,20 @@ describe('Tilt-Ball auto-zero neutral grip', () => {
     expect(wsSent.filter(m => m.signal?.tbTilt).map(m => m.signal.tbTilt.x)).toEqual([1]);
     // Tilts go to the TV only; a game action would send the whole state to every phone.
     expect(wsSent.some(m => m.type === 'GAME_ACTION')).toBe(false);
+
+    // The TV says that this ball fell off: the phone says so until the next round, and a late word about an old round is nothing.
+    const title = els.tbTitle = makeEl('tbTitle'), boost = els.tbBoostBtn = makeEl('tbBoostBtn');
+    const round = (n, phase = 'playing') => registered.render({ phase, round: n, maxRounds: 3, scores: { p1: 0 }, lastRoundWinner: phase === 'playing' ? null : 'bot_1' });
+    registered.onRtcSignal({ signal: { tbOut: { round: 1 } } });
+    expect(title.textContent).toBe('You fell off!');
+    expect(boost).toMatchObject({ disabled: true, textContent: 'Out this round' });
+    round(1);                                                          // the same round again: still out
+    expect(title.textContent).toBe('You fell off!');
+    round(1, 'round_over');
+    expect(title.textContent).toBe('Bot won!');
+    round(2);
+    registered.onRtcSignal({ signal: { tbOut: { round: 1 } } });
+    expect(title.textContent).toBe('Tilt to knock rivals off!');
+    expect(boost.disabled).toBe(false);
   });
 });

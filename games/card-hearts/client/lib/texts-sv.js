@@ -1,5 +1,11 @@
 // The Swedish texts of this game (public/js/i18n.js). Texts shared by the card games are in public/js/lang-sv.js.
 SH.addTexts('sv', {
+  // The settings in the lobby
+  'The game ends at': 'Spelet slutar vid',
+  'Quick##cards': 'Snabbt',
+  'Teams: the 1st and 3rd to join against the 2nd and 4th.': 'Lag: 1:a och 3:e som går med möter 2:a och 4:e.',
+  'A full game': 'Ett helt spel',
+  // The game
   'Yellow##team': 'Gul',
   'Blue##team': 'Blå',
   '{n} bad point': '{n} straffpoäng',
@@ -37,10 +43,8 @@ SH.addTexts('sv', {
   'Took Q♠': 'Tog Q♠',
   'Partner': 'Partner',
   'We · They': 'Vi · De',
+  'We +{a} · They +{b}': 'Vi +{a} · De +{b}',
   '{name} took the queen!': '{name} tog damen!',
-  'Short: to 50': 'Kort: till 50',
-  'Full: to 100': 'Hel: till 100',
-  'Teams: the 1st and 3rd to join against the 2nd and 4th.': 'Lag: 1:a och 3:e som går med möter 2:a och 4:e.',
   'Yellow team': 'Gula laget',
   'Blue team': 'Blå laget',
   '+{n} this deal': '+{n} den här given',

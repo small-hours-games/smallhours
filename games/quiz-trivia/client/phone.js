@@ -422,7 +422,7 @@
     show('quizAgain', again);
     toggle($('quizBack'), 'is-main', !again);
     const wants = Object.entries(state.gameSuggestions || {}).filter(([id, game]) => id !== me && game === state.gameType).map(([id]) => id);
-    text('quizEndVotes', !again ? '' : state.votingActive ? tr('The topic vote is open')
+    text('quizEndVotes', !again ? '' : state.votingActive ? tr('The category vote is open')
       : wants.length === 1 ? tr('{name} wants to play again', { name: nameOf(wants[0]) })
       : wants.length ? tr('{n} want to play again', { n: wants.length }) : '');
   }
@@ -441,7 +441,7 @@
     const game = state.gameType, mine = (state.gameSuggestions || {})[state.playerId];
     leave();
     if (game && mine !== game) send({ type: 'SUGGEST_GAME', gameType: game });
-    if (state.votingActive) showSection('categorySection');   // the others are already choosing a topic
+    if (state.votingActive) showSection('categorySection');   // the others are already choosing categories
   }
 
   // ---- Music Quiz: the clip plays on every phone (and the TV); one mute button per phone ---
@@ -507,7 +507,7 @@
     text('musicBtnLabel', label);
     if ($('musicBtnIcon').className !== 'fa-solid ' + icon) $('musicBtnIcon').className = 'fa-solid ' + icon;
     if (quiz.msg?.phase !== 'reveal') {
-      text('quizSongNote', blocked ? tr('Tap button to hear on phone · TV playing') : muted ? tr('Phone muted · Playing on TV') : tr('Playing on TV & Phone'));
+      text('quizSongNote', blocked ? tr('Playing on the TV') : muted ? tr('Phone muted · Playing on TV') : tr('Playing on TV & Phone'));
     }
   }
 

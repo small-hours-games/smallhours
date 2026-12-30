@@ -19,6 +19,8 @@
 .bq-fact[data-gap="truth"] .bq-gap { color: #34d399; border-color: #34d399; }
 .bq-sub { margin: 0; text-align: center; color: #b9c5e2; font-size: 1rem; line-height: 1.35; overflow-wrap: anywhere; }
 
+.bq-phone[data-phase="reveal"] .bq-sub { padding: 10px 0; color: #fff; font-size: 1.35rem; font-weight: 800; }   /* Look at the TV */
+
 .bq-form { display: grid; gap: 8px; }
 .bq-input { width: 100%; min-height: 68px; padding: 0 16px; border-radius: 18px; border: 2px solid #4a5f99; background: #0f1d3f; color: #fff; font: 600 1.35rem/1.2 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; }
 .bq-input::placeholder { color: #a9b6d3; }
@@ -65,7 +67,7 @@
 .bq-person i { flex: 0 0 auto; width: 32px; height: 32px; font-size: 1.5rem; line-height: 32px; font-style: normal; }
 .bq-person i svg { width: 100%; height: 100%; }
 .bq-person span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bq-person em { font-style: normal; font-size: 0.8rem; color: #a9b6d3; }
+.bq-person em { font-style: normal; font-size: 0.8125rem; color: #a9b6d3; }
 .bq-person[data-done="true"] em { color: #34d399; font-size: 1.1rem; }
 
 @keyframes bqIn { from { opacity: 0; transform: translateY(8px); } }

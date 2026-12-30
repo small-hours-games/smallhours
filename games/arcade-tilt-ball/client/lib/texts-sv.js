@@ -8,6 +8,11 @@ SH.addTexts('sv', {
   'pts': 'p',
   'You won the round!': 'Du vann rundan!',
   '{name} won!': '{name} vann!',
+  'Out this round': 'Ute den här rundan',
+  'You fell off!': 'Du föll av!',
+  'You are back in the next round': 'Du är med igen i nästa runda',
+  'The next round starts in a moment': 'Nästa runda börjar strax',
+  'Look at the TV': 'Titta på tv:n',
   'Tilt to knock rivals off!': 'Luta och knuffa ner de andra!',
   '{name} wins Round {n}!': '{name} vinner runda {n}!',
   'Draw!##tie': 'Oavgjort!',
@@ -15,6 +20,10 @@ SH.addTexts('sv', {
   'Final Results': 'Slutresultat',
   '{name} wins Tilt-Ball Arena!': '{name} vinner Tilt-Ball Arena!',
   'Centre again': 'Centrera igen',
-  '⚡ DASH BOOST': '⚡ TURBO',
   'Next Round': 'Nästa runda',
+
+  // The setting in the lobby
+  'Rounds': 'Rundor',
+  '{n} rounds': '{n} rundor',
+  '1 round': '1 runda',
 });

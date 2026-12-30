@@ -105,7 +105,8 @@ export function buildCustomQuizDefinition(spec) {
         warmQuizNarration(selected, { language: config.language }).catch(() => {});
       }
       return {
-        config: { ...config, questions: selected, questionDuration: spec.phases.question },
+        // Its length is the author's: a phone cannot send another.
+        config: { ...config, questions: selected, questionCount: selected.length, questionDuration: spec.phases.question },
         trackIds: selected.map(q => q.id),
       };
     },

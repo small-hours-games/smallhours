@@ -140,7 +140,7 @@ export function handleSuggestGame(ws, meta, room, msg, ctx) {
 
 /**
  * Handle SET_GAME_OPTIONS message — someone who voted for the leading game picks its
- * options (AI seats, decks, …). The countdown runs again, so the others can see them.
+ * options (AI seats, decks, …). A countdown gets at least 10 more seconds, so the others can see them.
  *
  * @param {import('ws')} ws
  * @param {object} meta
@@ -153,13 +153,13 @@ export function handleSetGameOptions(ws, meta, room, msg, ctx) {
     ctx.send(ws, { type: 'ERROR', message: 'Not joined yet' });
     return;
   }
-  const restart = !room.game && !room.startingGame && room.setGameOptions(meta.playerId, msg.gameType, msg.config);
+  const changed = !room.game && !room.startingGame && room.setGameOptions(meta.playerId, msg.gameType, msg.config);
   // Refused (the lead just changed hands): the phone gets the current options back.
-  updateLobby(room, ctx, { restart });
+  updateLobby(room, ctx, { changed });
 }
 
 /**
- * Handle START_NOW message — a lone player skips the countdown.
+ * Handle START_NOW message — a lone player starts the game they voted for.
  */
 export function handleStartNow(ws, meta, room, _msg, ctx) {
   if (!meta.playerId) {

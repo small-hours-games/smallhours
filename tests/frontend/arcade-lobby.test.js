@@ -13,7 +13,10 @@ function tvLobby(state, games = publicGames()) {
     classList: { toggle(name, on) { on ? elements[id].classes.add(name) : elements[id].classes.delete(name); } },
   };
   const context = { state, escapeHtml, SH_GAMES: games, performance, document: { getElementById: el } };
+  runInNewContext(read('js/game-api.js'), context);
   runInNewContext(read('js/games.js'), context);
+  runInNewContext(readFileSync(new URL('../../games/arcade-tennis/client/lib/options.js', import.meta.url), 'utf8'), context);
+  context.SH.fetchFigures = () => {};
   const source = read('host.html');
   const slice = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
   runInNewContext(slice('    // Write a list only when it changed', '    // Live tallies:'), context);
@@ -68,11 +71,56 @@ describe('Arcade lobby on the TV', () => {
     const topics = [{ id: 9, name: 'General Knowledge' }, { id: 23, name: 'History' }];
     const { elements, context } = tvLobby({ players: [], lobby: { votingActive: true, availableCategories: topics, voteTallies: { 23: 3 } } });
     context.renderHostVotes();
-    expect(elements.voteTitle.textContent).toBe('Pick a quiz topic');
+    expect(elements.voteTitle.textContent).toBe('Pick your categories');
     expect(elements.hostVotes.className).toBe('is-topics');
     expect(elements.hostVotes.innerHTML.match(/data-game="category"/g)).toHaveLength(2);
     expect(elements.hostVotes.innerHTML.match(/is-selected/g)).toHaveLength(1);
     expect(elements.voteCount.textContent).toBe('3 votes');
+  });
+
+  describe('the leading game\'s settings beside the headline', () => {
+    const show = (lobby, count = 2, setup) => {
+      const { elements, context } = tvLobby({
+        players: Array.from({ length: count }, (_, i) => player(i)),
+        lobby: { leadingGame: 'tennis', gameSuggestions: { p0: 'tennis' }, gameOptions: { place: 'city', level: 'hard', length: 'short' }, vote: { voted: 1, total: count }, ...lobby },
+      });
+      setup?.(context);
+      context.renderHostVotes();
+      clearInterval(context.state.startTicker);
+      return { hidden: elements.voteSettings.hidden, html: elements.voteSettings.innerHTML, hint: elements.voteHint.textContent };
+    };
+
+    it('says what is chosen, for this number of players', () => {
+      expect(show({}, 1)).toMatchObject({ hidden: false, html: '<b>Tennis</b> City · Hard · 1 game' });
+      expect(show({}).html).toBe('<b>Tennis</b> City · 1 game');   // the level is the computer's
+      // An empty seat does not count.
+      expect(show({}, 2, c => { c.state.players[1].connected = false; }).html).toContain('Hard');
+    });
+
+    it('leaves the name to the countdown', () => {
+      const setup = c => { c.setInterval = () => 0; c.document.getElementById('voteTitle').querySelector = () => ({}); };
+      expect(show({ countdown: { mode: 'all', secondsLeft: 9 } }, 2, setup).html).toBe('City · 1 game');
+    });
+
+    it('stays away without a leader or settings, in a pot room and during the topic vote', () => {
+      for (const lobby of [{ leadingGame: null }, { leadingGame: 'quiz' }, { pot: { gameType: 'tennis', minPlayers: 4 } }, { votingActive: true, availableCategories: [] }]) {
+        if (lobby.leadingGame === 'quiz') expect(show(lobby, 2, c => { c.shOptionGroups = () => []; })).toMatchObject({ hidden: true, html: '' });
+        else expect(show(lobby)).toMatchObject({ hidden: true, html: '' });
+      }
+    });
+
+    it('never lets a label become HTML', () => {
+      const bad = c => c.SH.gameOptions('tennis', () => [{ key: 'a', title: 'A', value: 1, choices: [{ value: 1, label: '<img src=x>' }] }]);
+      expect(show({}, 2, bad).html).toBe('<b>Tennis</b> &lt;img src=x&gt;');
+    });
+
+    it('tells somebody alone to press Start, because nothing counts down', () => {
+      expect(show({ gameSuggestions: {}, leadingGame: null, vote: { voted: 0, total: 1 } }, 1).hint).toBe('Pick one on your phone, then press Start there.');
+      expect(show({}, 1).hint).toBe('Press Start on your phone when you are ready.');
+      expect(show({ leadingGame: 'quiz' }, 1).hint).toBe('Next you pick a category on your phone.');
+      expect(show({ votingActive: true, availableCategories: [] }, 1).hint).toBe('Pick one on your phone, then press Start there.');
+      expect(show({}).hint).toBe('Vote on your phone. The game starts when everyone has voted.');
+    });
   });
 
   it('offers free seats in a small room and shows every player in a full one', () => {
@@ -118,7 +166,7 @@ describe('The same lobby on the phones', () => {
     const source = read('player.html');
     const slice = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
     runInNewContext(slice('    function connectedCount(', '    function renderLobby('), context);
-    runInNewContext(slice('    function renderVoteList(', '    function suggestGame('), context);
+    runInNewContext(slice('    function renderVoteList(', '    // Write a list only when it changed'), context);
     runInNewContext(slice('    // Write a list only when it changed', '    // --- Quiz category vote ---'), context);
     return { elements, context };
   }

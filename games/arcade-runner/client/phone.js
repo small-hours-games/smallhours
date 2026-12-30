@@ -586,23 +586,10 @@
     paint();
   }
 
-  // ---- The lobby ---------------------------------------------------------------------------
-
-  const LENGTHS = [['short', trKey('Sprint##runner'), '1500 m · 50 s'], ['normal', trKey('Classic##runner'), '2400 m · 80 s'], ['long', trKey('Marathon'), '3600 m · 2 min']];
-
-  function lobbyOptions(config) {
-    const asked = config && config.length;
-    const chosen = LENGTHS.some(o => o[0] === asked) ? asked : 'normal';
-    const button = ([id, name, more]) => `<button onclick="setGameOption({ length: '${id}' })" aria-pressed="${chosen === id}" class="px-1 py-2 min-h-[48px] rounded-xl border-2 text-xs font-extrabold transition ${
-      chosen === id ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}"><span class="block text-sm">${tr(name)}</span><span class="block font-semibold text-slate-600 leading-tight">${more}</span></button>`;
-    return `<div class="mt-3 mb-1 text-xs font-extrabold text-slate-700">${tr('Race length')}</div><div class="grid grid-cols-3 gap-2">${LENGTHS.map(button).join('')}</div>`;
-  }
-
   SH.registerGame('runner', {
     section: 'runnerSection',
     ownEnding: true,
     render,
-    lobbyOptions,
     onEnter() { fit(); },
     redraw() { fit(); paint(); },
     onRtcSignal(msg) {

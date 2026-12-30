@@ -1,9 +1,13 @@
 // Small Hours - Auto start
 // Nobody hosts a room: a vote means "I'm ready". Once every connected player has voted the
-// winner starts after a short countdown; once more than half have, after a long one, so an
-// idle phone can't hold up the room. One timer per room, rechecked on every lobby change.
+// winner starts after a short countdown, or a longer one when the game has settings to choose;
+// once more than half have voted, after the longest, so an idle phone can't hold up the room.
+// Somebody alone gets no countdown: they press Start. One timer per room, rechecked on every
+// lobby change.
 
 export const ALL_VOTED_MS = 5_000;
+export const SETUP_MS = 15_000;          // all voted, for a game with settings (hasOptions in its manifest)
+export const AFTER_CHANGE_MS = 10_000;   // a changed setting never leaves less than this
 export const MAJORITY_MS = 30_000;
 
 /**
@@ -28,9 +32,10 @@ export function createAutoStart({ start, isOpen }) {
 
   /**
    * Start, keep, restart or cancel the countdown to match the votes.
-   * `restart`: someone changed their vote or the options, so the full time runs again.
+   * `restart`: someone changed their vote, so the full time runs again.
+   * `changed`: someone changed a setting, so the others get time to see it.
    */
-  function check(room, { restart = false } = {}) {
+  function check(room, { restart = false, changed = false } = {}) {
     if (room.game || room.startingGame) return cancel(room);
     if (room.votingActive && !room.topicsStillWanted()) room.closeCategoryVote();
     const { voted, total, stage } = room.voteStatus();
@@ -39,16 +44,19 @@ export function createAutoStart({ start, isOpen }) {
     // Real money is in a pot: it waits for everyone who paid.
     else if (!room.pot && voted * 2 > total) mode = 'majority';
     if (!mode || (room.pot && !room.potCanStart())) return cancel(room);
+    if (!room.pot && total === 1) return cancel(room);   // alone: Start, in their own time
 
     room.drawTie();
     const current = room.autoStart;
-    if (current && !restart && current.mode === mode && current.stage === stage) return;
+    const same = current && !restart && current.mode === mode && current.stage === stage;
+    const remaining = current ? Math.max(0, current.endsAt - Date.now()) : 0;
+    if (same && !(changed && remaining < AFTER_CHANGE_MS)) return;
 
-    let ms = mode === 'all' ? ALL_VOTED_MS : MAJORITY_MS;
+    let ms = same ? AFTER_CHANGE_MS
+      : mode === 'majority' ? MAJORITY_MS
+        : stage === 'game' && room.leadingGameHasOptions() ? SETUP_MS : ALL_VOTED_MS;
     // The last vote may only bring the start closer.
-    if (current && !restart && mode === 'all' && current.stage === stage) {
-      ms = Math.min(ms, Math.max(0, current.endsAt - Date.now()));
-    }
+    if (current && !same && !restart && mode === 'all' && current.stage === stage) ms = Math.min(ms, remaining);
     cancel(room);
     room.autoStart = { mode, stage, endsAt: Date.now() + ms };
     const timer = setTimeout(() => fire(room), ms);
@@ -56,9 +64,10 @@ export function createAutoStart({ start, isOpen }) {
     timers.set(room.code, timer);
   }
 
-  /** Alone in the room: skip the countdown. */
+  /** Alone in the room, with a vote in: start. */
   function startNow(room) {
-    if (!room.autoStart || room.voteStatus().total !== 1) return false;
+    const { voted, total } = room.voteStatus();
+    if (room.pot || room.game || room.startingGame || total !== 1 || voted !== 1) return false;
     fire(room);
     return true;
   }

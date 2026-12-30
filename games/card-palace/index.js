@@ -14,6 +14,7 @@ export default function defineGame(sdk) {
     id: 'card-palace',
     aliases: ['shithead', 'palace'],
     category: 'card',
+    hasOptions: true,
     order: 3,
     label: 'Palace',
     icon: '👑',

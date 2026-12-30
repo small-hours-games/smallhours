@@ -147,3 +147,13 @@ describe('Blackjack rules', () => {
     expect(viewFor(g, 'p1').nextReadyTotal).toBe(2);
   });
 });
+
+describe('the length chosen in the lobby', () => {
+  const length = config => blackjack.setup({ players: ['p1', 'p2'], config }).maxRounds;
+
+  it('takes a valid choice, and the usual length after nonsense', () => {
+    expect(length({ rounds: 10 })).toBe(10);
+    expect(length({})).toBe(5);
+    for (const bad of [1e9, -1, 2.5, '10', 'x', null, {}, [10]]) expect(length({ rounds: bad })).toBe(5);
+  });
+});

@@ -343,3 +343,16 @@ describe('Palace: swap unconfirm & forfeit', () => {
     expect(shithead.endIf(afterF2).winner).toBe('cy');
   });
 });
+
+describe('Palace setup: the decks chosen in the lobby', () => {
+  const decks = (players, config) => shithead.setup({ players: Array.from({ length: players }, (_, i) => 'p' + i), config }).deckCount;
+
+  it('uses the choice, and never too few cards for the players', () => {
+    expect([1, 2, 4].map(n => decks(2, { decks: n }))).toEqual([1, 2, 4]);
+    expect(decks(6, { decks: 1 })).toBe(2);
+  });
+
+  it('ignores nonsense', () => {
+    for (const bad of [99, 1e9, -1, 0.5, '2', 'x', null, {}, [2]]) expect(decks(3, { decks: bad })).toBe(1);
+  });
+});

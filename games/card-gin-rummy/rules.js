@@ -336,9 +336,11 @@ function setup({ players, config = {} }) {
     throw new Error('Gin Rummy requires exactly 2 players');
   }
   const [p1, p2] = players;
-  const targetScore = config.targetScore || 100;
-  const bigGinBonus = config.bigGinBonus || 31;
-  const handTimeLimitSec = [10, 20].includes(Number(config.handTimeLimitSec)) ? Number(config.handTimeLimitSec) : 0;
+  // A phone can send anything: what makes no sense gives the usual game.
+  const sensible = (n, most, usual) => (Number.isInteger(n) && n > 0 && n <= most ? n : usual);
+  const targetScore = sensible(config.targetScore, 500, 100);
+  const bigGinBonus = sensible(config.bigGinBonus, 100, 31);
+  const handTimeLimitSec = [10, 20].includes(config.handTimeLimitSec) ? config.handTimeLimitSec : 0;
 
   const initialState = {
     phase: 'first_turn',

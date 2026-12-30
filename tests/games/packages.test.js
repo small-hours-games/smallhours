@@ -43,6 +43,13 @@ const state = async () => JSON.parse(await readFile(join(store, 'state.json'), '
 const live = () => registry.getGame(ID);
 const about = async (gp, id = ID) => (await gp.list({ refresh: true })).games.find(g => g.id === id);
 
+/** The game as it comes with the server: always 1.0.0 here, whatever version it has in the repo by now. */
+async function bundle() {
+  await cp(join(process.cwd(), 'games', ID), join(bundledDir, ID), { recursive: true });
+  const info = join(bundledDir, ID, 'game.json');
+  await writeFile(info, JSON.stringify({ ...JSON.parse(await readFile(info, 'utf8')), version: '1.0.0' }));
+}
+
 beforeAll(async () => {
   await mkdir(join(process.cwd(), 'tmp'), { recursive: true });
   root = await mkdtemp(join(process.cwd(), 'tmp', 'sh-packages-'));
@@ -50,7 +57,8 @@ beforeAll(async () => {
   workDir = join(root, 'work');
   await mkdir(join(root, 'copies'));
   setGameStore(join(root, 'copies'));
-  for (const name of [ID, 'card-hilow', '_sdk']) await cp(join(process.cwd(), 'games', name), join(bundledDir, name), { recursive: true });
+  for (const name of ['card-hilow', '_sdk']) await cp(join(process.cwd(), 'games', name), join(bundledDir, name), { recursive: true });
+  await bundle();
   process.env.GAMES_DIR = bundledDir;
   registry = await import('../../src/games/registry.js');
   packages = await import('../../src/games/packages.js');
@@ -202,7 +210,7 @@ describe('installing', () => {
       await restart();
       expect(live()).toMatchObject({ version: '1.1.0' });
     } finally {
-      await cp(join(process.cwd(), 'games', ID), join(bundledDir, ID), { recursive: true });
+      await bundle();
     }
   });
 

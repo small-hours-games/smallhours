@@ -10,6 +10,7 @@ SH.addTexts('sv', {
   'to turn on the steering': 'för att slå på styrningen',
   'Ready!': 'Redo!',
   'Waiting for the others': 'Väntar på de andra',
+  'Waiting for the TV': 'Väntar på tv:n',
   'Previous car': 'Förra bilen',
   'Next car': 'Nästa bil',
   'Your car': 'Din bil',
@@ -37,6 +38,8 @@ SH.addTexts('sv', {
   'Sunny Coast': 'Solkusten',
   'Snowy Peak': 'Snötoppen',
   'Surprise': 'Överraskning',
+  'Map##racing': 'Bana',
+  'Laps': 'Varv',
   '1 lap': '1 varv',
   '{n} laps': '{n} varv',
 
