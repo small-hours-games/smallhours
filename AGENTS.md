@@ -51,6 +51,7 @@ Before editing, inspect `git status` and the relevant diff. Preserve existing un
 | `public/js/phone-ruler.js` | `SH.phoneRuler`: measures a phone's motion sensors from the phone itself (readings a second, how late and weak the angle is next to the gyro, a gyro that stops at its limit). Used by the Phone Check in Sensor Lab, whose recordings `src/transport/phone-check-routes.js` saves in `data/phone-checks/` (no names); the motion games do not use it yet |
 | `public/js/get-ready.js` | The "get ready" step before motion games (Ping Pong, Tennis, Tilt-Ball): `SH.getReady` on the phone (still for a second in the reading position gives straight ahead and the normal angle; asks for the hand; ends by itself), `SH.waitForReady` on the TV (who is ready, 15 s limit). Styles in `public/css/get-ready.css` |
 | `src/fetcher/` | Trivia, disk caches, Gemini TTS narration, Deezer/music playlists |
+| `src/dev-look.js` | The DEV tag, stripe, tab icon and title on every page of the test server (`BUILD_CHANNEL=dev`); production pages go out unchanged. Used by the game server and the website |
 | `src/notifications/discord.js` | Room-created webhook |
 | `src/pot/` | Pot rooms (play for money): payout math, encrypted Swish-number store (SQLite), room rules |
 | `web/` | The website, its own image `smallhours-web` with its own version: `site.js` (its addresses), `server.js`, `shared.js` (the files it takes from `public/`), `deploy/` (compose file). `npm start` shows it together with the games |

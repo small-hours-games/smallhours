@@ -9,7 +9,7 @@ FROM node:22-alpine
 WORKDIR /app
 COPY web/package*.json ./web/
 RUN npm ci --omit=dev --prefix web && echo '{"type":"module"}' > package.json
-COPY src/version.js ./src/
+COPY src/version.js src/dev-look.js ./src/
 COPY --from=pack /shared ./public
 COPY web ./web
 RUN date -u +%Y-%m-%dT%H:%M:%SZ > web/.build-time

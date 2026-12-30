@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { getBuildInfo } from '../src/version.js';
+import { devLook, isDevChannel, sendPage } from '../src/dev-look.js';
 import { SHARED } from './shared.js';
 import { swedishHome } from './swedish.js';
 
@@ -25,14 +26,15 @@ const fresh = res => res.setHeader('Cache-Control', 'no-cache');
 
 export function siteRouter() {
   const site = express.Router();
-  const page = file => (_req, res) => { fresh(res); res.sendFile(path.join(PAGES, file), { cacheControl: false }); };
+  const page = file => (_req, res) => { fresh(res); sendPage(res, path.join(PAGES, file), { options: { cacheControl: false } }); };
 
   site.get('/', page('index.html'));
   site.get('/privacy', page('privacy.html'));   // Google Play links to it, and the TV app reads it
   site.get('/sv', async (_req, res) => {
     const html = await fs.promises.readFile(path.join(PAGES, 'index.html'), 'utf8');
     fresh(res);
-    res.type('html').send(swedishHome(html));
+    const page = swedishHome(html);
+    res.type('html').send(isDevChannel() ? devLook(page) : page);
   });
 
   // Dev stays out of the search results altogether.
