@@ -1,5 +1,6 @@
 // The Swedish facts. Same shape as facts.js. Not every English fact is here: the ones about
-// English words ("a parliament of owls") mean nothing in Swedish.
+// English words ("a parliament of owls") mean nothing in Swedish. Keep the order of facts.js:
+// stats.js pairs the two lists, so that a fact counts as one question in both languages.
 const f = (text, truth, fakes, also = []) => ({ text, truth, fakes, also });
 
 export const FACTS_SV = [
