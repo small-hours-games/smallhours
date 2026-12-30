@@ -695,7 +695,7 @@
     return look;
   }
 
-  const FAR = 31;       // metres from the camera to where the simple car will do
+  const FAR = [31, 17]; // metres from the camera to where the simple car will do; the second for the small pictures of 3 or 4 players, half as high
   const FINE = [12, 8]; // a picture without a player: up to here the nearest car is the one made with Sculta; the second for the small pictures of 3 or 4 players
 
   /**
@@ -704,16 +704,16 @@
    * somebody drives past the camera.
    */
   function eachView(v, bodies) {
-    const eye = v.camera.position, best = FINE[v.area && v.area[2] * v.area[3] < 0.3 ? 1 : 0], away = b => Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z);
+    const eye = v.camera.position, small = v.area && v.area[2] * v.area[3] < 0.3 ? 1 : 0, best = FINE[small], plain = FAR[small], away = b => Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z);
     const own = v.car && bodies[v.car.index];
-    let first = own?.look && away(own) <= FAR ? own : null, least = best;
+    let first = own?.look && away(own) <= plain ? own : null, least = best;
     if (!first) for (const b of bodies) { const d = away(b); if (b.look && d <= least) { least = d; first = b; } }
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i], look = b.look;
       if (!look) continue;
       const far = away(b), levels = look.levels, last = levels.length - 1;
-      const l = levels[far > FAR ? last : b === first ? 0 : Math.max(0, last - 1)], head = look.driver ? l.head : 0;
-      const open = look.view ? look.view(far) : 0, apart = open > 0 && far <= FAR && l.panes > 0;
+      const l = levels[far > plain ? last : b === first ? 0 : Math.max(0, last - 1)], head = look.driver ? l.head : 0;
+      const open = look.view ? look.view(far) : 0, apart = open > 0 && far <= plain && l.panes > 0;
       look.body.geometry.setDrawRange(l.from, l.size - head - (apart ? l.panes : 0));
       if (apart) look.windows.geometry.setDrawRange(l.from + l.size - l.head - l.panes, l.panes);
       look.open.value = apart ? open : 0;
