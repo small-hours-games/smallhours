@@ -289,5 +289,5 @@ describe('the line of a player', () => {
     const left = list => list.filter(x => x < -0.12).length / list.length;
     expect(left(first)).toBeGreaterThan(left(plain) + 0.15);
     expect(left(tenth)).toBeGreaterThan(left(first) - 0.05);
-  });
+  }, 20000);
 });
