@@ -5,7 +5,9 @@ const window = {};
 const lib = new URL('./client/lib/', import.meta.url);
 for (const f of readdirSync(lib).sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
 const R = window.SH_PONG_RACKET, { createHand, createStance, BLADE_UP } = window.SH_PONG_HAND;
-const { aim, takes } = JSON.parse(readFileSync(new URL('../../tests/frontend/fixtures/ping-pong-strokes/right-android.json', import.meta.url)));
+const recording = name => JSON.parse(readFileSync(new URL(`../../tests/frontend/fixtures/ping-pong-strokes/${name}.json`, import.meta.url)));
+const HARD = recording('right-android'), SOFT = recording('right-android-soft');
+const angle = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.reduce((n, v, i) => n + v * b[i], 0))));
 
 /** How high a point is on the TV, as tv.js places its camera for one player. */
 function onScreen([, y, z]) {
@@ -14,7 +16,7 @@ function onScreen([, y, z]) {
 }
 
 /** Every recorded stroke, drawn. far: how far away the ball is. */
-function drawn(left, far, see) {
+function drawn(left, far, see, { aim, takes } = HARD) {
   const mirror = left ? -1 : 1;
   for (const set of new Set(takes.map(t => t.set))) {
     const r = R.createRacket({ left }), hand = createHand(), stance = createStance();
@@ -30,7 +32,7 @@ function drawn(left, far, see) {
         const now = e[1] / 1000, hit = o(e[2], e[3], e[4], now), dt = was === null ? 1 / 60 : Math.max(0.001, Math.min(0.05, now - was));
         was = now;
         if (hit) stance.struck(hit.side);
-        hand.move(dt, r, hand.home);
+        hand.move(dt, r, hand.home, 9, far < 1);
         stance.step(dt, r, hand, 0.2, far);
         const up = R.turn(stance.q, [0, BLADE_UP, 0]);
         see({ handle: stance.at, blade: stance.at.map((v, i) => v + up[i]), hand, dt, q: stance.q, held: r });
@@ -40,11 +42,31 @@ function drawn(left, far, see) {
 }
 
 describe('the racket as it is drawn', () => {
-  it('never hangs upside down, in any real stroke, with either hand', () => {
+  // The camera looks down from behind the player, so a level tip that points back at it would be seen below the handle.
+  it('never looks upside down when it is not, in any real stroke, with either hand', () => {
     for (const left of [false, true]) for (const far of [0.3, 9]) {
-      let least = 9;
-      drawn(left, far, s => { least = Math.min(least, onScreen(s.blade) - onScreen(s.handle)); });
-      expect(least).toBeGreaterThan(0);
+      let level = 9, back = 9;
+      drawn(left, far, s => {
+        const tip = R.turn(s.held.q, [0, 1, 0]), up = onScreen(s.blade) - onScreen(s.handle);
+        if (tip[1] >= 0) level = Math.min(level, up);
+        if (tip[2] > 0.6) back = Math.min(back, up);
+      });
+      expect(level).toBeGreaterThan(0);
+      expect(back).toBeGreaterThan(0);
+    }
+  });
+
+  it('is drawn as the phone is held, but for a tip that points back at the camera', () => {
+    for (const left of [false, true]) for (const tape of [HARD, SOFT]) {
+      let worst = 0, all = 0, moved = 0;
+      drawn(left, 9, s => {
+        const tip = R.turn(s.held.q, [0, 1, 0]), off = angle(s.q, s.held.q) * 180 / Math.PI;
+        all += 1;
+        if (off > 5) moved += 1;
+        if (tip[2] < 0.15 || tip[1] > 0.75) worst = Math.max(worst, off);
+      }, tape);
+      expect(worst).toBeLessThan(5);
+      expect(moved / all).toBeLessThan(0.27);
     }
   });
 
@@ -54,7 +76,7 @@ describe('the racket as it is drawn', () => {
 
   // Before, a swing threw the blade 20 to 60 cm away from the ball it hit; the drawn blade is 14 cm in radius.
   it.each(['right-android', 'right-android-soft'])('is at the ball when a real stroke hits it, and does not jump: %s', name => {
-    const tape = JSON.parse(readFileSync(new URL(`../../tests/frontend/fixtures/ping-pong-strokes/${name}.json`, import.meta.url)));
+    const tape = recording(name);
     const off = { fh: [], bh: [] };
     let jump = 0;
     for (const set of new Set(tape.takes.map(t => t.set))) {
@@ -100,13 +122,81 @@ describe('the racket as it is drawn', () => {
       expect(Math.abs(stance.q.reduce((a, v, i) => a + v * r.q[i], 0))).toBeGreaterThan(0.995);
     }
     let was = null, held = null, jump = 0;
-    const angle = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.reduce((n, v, i) => n + v * b[i], 0))));
     drawn(false, 9, s => {
       if (was && s.dt < 0.03) jump = Math.max(jump, angle(was, s.q) - angle(held, s.held.q));
       was = s.q;
       held = s.held.q;
     });
-    expect(jump).toBeLessThan(0.6);
+    expect(jump).toBeLessThan(0.3);
+  });
+});
+
+describe('the arm that carries it', () => {
+  /** Turns a phone from the ready pose, step by step: [how far out to the hand's own side, how steep, seconds]. */
+  function carried(left, ...steps) {
+    const r = R.createRacket({ left }), hand = createHand(), places = [], m = left ? 1 : -1;
+    hand.setLeft(left);
+    let t = 0, yaw = 0, pitch = 40, was = null, jump = 0;
+    const go = (to, up, seconds) => {
+      const [a, b] = [yaw, pitch], n = Math.round(seconds * 60);
+      for (let i = 1; i <= n; i++) {
+        const k = Math.min(1, i / 12);                         // turned within 0.2 s, then held
+        t += 1 / 60;
+        yaw = a + (to - a) * k; pitch = b + (up - b) * k;
+        r.orient({ alpha: (360 + yaw * m) % 360, beta: pitch, gamma: 0 }, t);
+        hand.move(1 / 60, r, hand.home, 9, false);
+        if (was) jump = Math.max(jump, Math.hypot(...hand.blade.map((v, k2) => v - was[k2])) * 60);
+        was = hand.blade.slice();
+      }
+      places.push(hand.blade.slice());
+    };
+    go(0, 40, 1.5); r.aim();
+    for (const s of steps) go(...s);
+    return { places, jump, home: hand.home };
+  }
+
+  it('keeps a held pose where it is, and is at home again in the ready pose', () => {
+    const { places: [ready, turned, held, back], jump, home } = carried(false, [60, 40, 0.3], [60, 40, 4], [0, 40, 0.3]);
+    expect(turned[0] - ready[0]).toBeGreaterThan(0.3);
+    held.forEach((v, i) => expect(v).toBeCloseTo(turned[i], 3));
+    back.forEach((v, i) => expect(v).toBeCloseTo(ready[i], 3));
+    [home.x, home.y, home.z].forEach((v, i) => expect(ready[i]).toBeCloseTo(v, 2));
+    expect(jump).toBeLessThan(6);
+  });
+
+  it('goes the way the phone points, and mirrored in the left hand', () => {
+    const steps = [[60, 40, 1], [-60, 40, 1], [0, 80, 1], [0, -20, 1]], [ready, out, across, up, down] = carried(false, ...steps).places;
+    expect(out[0]).toBeGreaterThan(ready[0] + 0.3);
+    expect(across[0]).toBeLessThan(ready[0] - 0.2);
+    expect(up[1]).toBeGreaterThan(ready[1] + 0.1);
+    expect(down[1]).toBeLessThan(ready[1] - 0.15);
+    carried(true, ...steps).places.forEach((p, i) => {
+      const q = [ready, out, across, up, down][i];
+      expect(p[0]).toBeCloseTo(-q[0], 2); expect(p[1]).toBeCloseTo(q[1], 3); expect(p[2]).toBeCloseTo(q[2], 3);
+    });
+  });
+
+  it('comes to a ball that is near without a jump, however the phone is held', () => {
+    const r = R.createRacket(), hand = createHand(), ball = { x: -0.3, y: 1, z: 1.62 };
+    r.orient({ alpha: 0, beta: 40, gamma: 0 }, 0); r.aim();
+    for (let i = 1; i < 9; i++) r.orient({ alpha: 290, beta: 10, gamma: 0 }, i / 60);
+    let was = null, jump = 0;
+    for (let i = 0; i < 240; i++) {
+      const near = i > 80 && i < 130;
+      hand.move(1 / 60, r, near ? ball : hand.home, 2.7, near);
+      if (was) jump = Math.max(jump, Math.hypot(...hand.blade.map((v, k) => v - was[k])) * 60);
+      was = hand.blade.slice();
+      if (i === 129) expect(Math.hypot(was[0] - ball.x, was[1] - ball.y, was[2] - ball.z)).toBeLessThan(0.13);
+    }
+    expect(jump).toBeLessThan(8);
+  });
+
+  it('stays within reach of a player in every real stroke', () => {
+    for (const tape of [HARD, SOFT]) drawn(false, 9, ({ blade, handle }) => {
+      expect(Math.abs(blade[0] - 0.2)).toBeLessThan(0.75);
+      expect(handle[1]).toBeGreaterThan(0.5);
+      expect(handle[2]).toBeLessThan(2.25);
+    }, tape);
   });
 });
 

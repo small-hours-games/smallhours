@@ -14,7 +14,7 @@
   // stroke it mostly feels the pull towards the body.
   const ARM = 0.45, ARM_SIDE = 0.2;
   const PUSH_SHARE = 0.4;        // of a straight push, which turns nothing
-  const PUSH_FADE_S = 0.2, PLACE_FADE_S = 0.16, REACH = 0.5;
+  const PUSH_FADE_S = 0.2, PLACE_FADE_S = 0.16, REACH = 0.5;   // r.p is only this push: where the arm is, 3-hand.js works out from the pose
   const SPAN_S = 0.024;          // speed is measured over at least this long: events arrive unevenly
   // What a movement looks like is judged over its last stretch in metres, not in seconds: a soft
   // stroke has the same shape as a hard one.
@@ -108,9 +108,22 @@
     // led the way, and how much of it turned the way a forehand turns.
     let path = 0, ahead = 0, screen = 0, round = 0, height = 0, shape = 0;
     let best = null, last = null, swinging = false, turning = 0, mostTurning = 0, turnedAt = -9, upside = 0;
-    const r = { q: [0, 0, 0, 1], v: [0, 0, 0], p: [0, 0, 0], hasPose: false };
+    let gyro = 0, gyroWas = 0;                                 // the last two, whatever their unit
+    const r = { q: [0, 0, 0, 1], v: [0, 0, 0], p: [0, 0, 0], w: [0, 0, 0], hasPose: false };
 
     function pose() { r.q = mul(about([0, 1, 0], -zero), room); }
+
+    /**
+     * r.w: how the phone turns now, for the TV to go on from. The last two poses tell how it turned between them, some
+     * 8 ms ago; whether the gyro has gone up or down since tells the rest. Only its size: see move() about the axes.
+     */
+    function turnRate(before, now) {
+      if (!before || poses.length < 2) { r.w = [0, 0, 0]; return; }
+      const dt = now - before.now;
+      if (dt < 0.004) return;                                  // two events at once: the last answer still stands
+      const mean = (gyro + gyroWas) / 2, k = mean > 0 && now - turnedAt < 0.05 ? clamp(gyro / mean, 0.3, 1.8) : 1;
+      r.w = spinOf(before.q, r.q, dt).map(v => v * k);
+    }
 
     /** Linear acceleration in the phone's own frame, or null when there is nothing to use. */
     function pushOf(e, dt) {
@@ -200,6 +213,7 @@
         const before = poses[poses.length - 1];
         if (before && now - before.now > 0.25) poses = [];
         poses.push({ q: r.q, now });
+        turnRate(before, now);
         if (poses.length < 2) { r.v = [0, 0, 0]; return null; }
         while (poses.length > 2 && now - poses[1].now >= SPAN_S) poses.shift();
         const span = now - poses[0].now, dt = now - before.now;
@@ -207,7 +221,7 @@
         const w = spinOf(poses[0].q, r.q, span), swing = cross(w, turn(r.q, blade));
         r.v = swing.map((v, i) => v + push[i] * PUSH_SHARE);
         const home = Math.exp(-dt / PLACE_FADE_S);
-        r.p = r.p.map((p, i) => clamp((p + r.v[i] * dt) * home, -REACH, REACH));
+        r.p = r.p.map((p, i) => clamp((p + push[i] * PUSH_SHARE * dt) * home, -REACH, REACH));
         return stroke(now, dt, swing, w);
       },
       /** Returns true when the phone is lifted gently with a quiet wrist, as for the toss of a serve. */
@@ -216,7 +230,7 @@
         lastMove = now;
         // Only how fast it turns, about any axis: phones do not agree on the names of the axes.
         const g = e.rotationRate, rate = g ? Math.hypot(g.alpha || 0, g.beta || 0, g.gamma || 0) : 0;
-        if (rate > 0) { turning = rate; turnedAt = now; mostTurning = Math.max(mostTurning, rate); }
+        if (rate > 0) { gyroWas = gyro; gyro = rate; turning = rate; turnedAt = now; mostTurning = Math.max(mostTurning, rate); }
         const a = pushOf(e, dt);
         if (!a || !r.hasPose) return false;
         still = len(a) < 1.5 ? still + dt : 0;
@@ -251,35 +265,40 @@
   }
 
   /**
-   * The TV's side: poses arrive some 60 times a second, late and unevenly. at(now) gives the pose
-   * for this frame, turned on a little in the direction the wrist is already turning.
+   * The TV's side: poses arrive some 60 times a second, late and unevenly. at(now) gives the pose for this frame:
+   * the last one, turned on as fast as the phone was turning, for as long as it is old. How old is told by the
+   * phone's own clock and not by when the pose arrived: one that was held up on the way is older, and is turned further.
    */
   function createFollower() {
+    // What a message at least needs on its way, and how long a lost line is guessed on.
+    const AHEAD_S = 0.008, MOST_S = 0.05, WINDOW_S = 1, SILENT_S = 0.5;
+    // Takes the last tremble out of a hand at rest, and hides nothing of a stroke.
+    const CALM = 40, QUICK = 60;
     let a = null, b = null, shown = null, place = [0, 0, 0], from = 0;
-    const AHEAD_S = 0.02, MOST_S = 0.05;
+    // Our clock minus the phone's: the least seen in this second and in the one before. The quickest message tells it best.
+    let gap = Infinity, gapBefore = Infinity, since = 0;
     return {
-      /** t: the phone's own clock in seconds; now: ours. */
+      /** t: the phone's own clock in seconds; now: ours. w: how it turns, radians a second in the room. */
       push(s, now) {
-        // Overtaken on the way. A phone that reloaded starts its clock again: then the old one falls silent.
-        if (b && s.t <= b.t) { if (now - b.now < 0.5) return; b = null; }
+        // After a silence the clocks may have moved apart: a phone that slept or was loaded again starts anew.
+        if (b && now - b.now >= SILENT_S) { gap = gapBefore = Infinity; if (s.t <= b.t) b = null; }
+        if (b && s.t <= b.t) return;                           // overtaken on the way
+        if (now - since > WINDOW_S) { gapBefore = gap; gap = Infinity; since = now; }
+        gap = Math.min(gap, now - s.t);
         a = b;
-        b = { q: s.q, p: s.p, v: s.v || [0, 0, 0], t: s.t, now };
+        b = { q: s.q, p: s.p, v: s.v || [0, 0, 0], w: s.w, t: s.t, now };
+        const dt = a ? b.t - a.t : 0;
+        if (!b.w) b.w = dt > 0.004 && dt < 0.08 ? spinOf(a.q, b.q, dt) : [0, 0, 0];
       },
-      fresh: now => !!b && now - b.now < 0.5,
+      fresh: now => !!b && now - b.now < SILENT_S,
       latest: () => b,
       at(now) {
         if (!b) return null;
-        const dt = clamp(now - from, 0, 0.1);
+        const dt = clamp(now - from, 0, 0.1), rate = len(b.w);
         from = now;
-        let q = b.q;
-        const gap = a ? b.t - a.t : 0;
-        if (gap > 0.004 && gap < 0.08) {
-          const step = mul(b.q, inv(a.q)), s = step[3] < 0 ? -1 : 1, half = Math.acos(clamp(step[3] * s, -1, 1)), sin = Math.sin(half);
-          const ahead = Math.min(MOST_S, now - b.now + AHEAD_S);
-          if (sin > 1e-4) q = mul(about([step[0] * s / sin, step[1] * s / sin, step[2] * s / sin], Math.min(2 * half / gap * ahead, 0.9)), b.q);
-        }
-        // Takes the last tremble out of a hand at rest, and hides nothing of a stroke.
-        shown = shown ? mix(shown, q, 1 - Math.exp(-dt * 55)) : q;
+        const age = clamp(now - Math.min(gap, gapBefore) - b.t + AHEAD_S, 0, MOST_S);
+        const q = rate > 0.01 ? mul(about(b.w.map(v => v / rate), rate * age), b.q) : b.q;
+        shown = shown ? mix(shown, q, 1 - Math.exp(-dt * (CALM + QUICK * rate))) : q;
         place = place.map((p, i) => p + (b.p[i] - p) * (1 - Math.exp(-dt * 40)));
         return { q: shown, p: place, v: b.v };
       },
