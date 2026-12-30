@@ -24,6 +24,9 @@ describe('what the TV writes', () => {
   });
   it('writes times without 60 seconds in them', () => {
     expect(clockTime(59.96)).toBe('1:00.0');
+    expect(clockTime(59.97)).toBe('1:00.0');
+    expect(clockTime(119.97)).toBe('2:00.0');
+    expect(clockTime(65.3)).toBe('1:05.3');
     expect(clockTime(63.24)).toBe('1:03.2');
   });
   it('lists the cars by place, with the gap to the first and no time for those still driving', () => {
