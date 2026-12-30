@@ -72,7 +72,7 @@ function buildTablesSnapshot(manager) {
 
   for (const [code, room] of manager.rooms) {
     const conns = manager.wsControls?.getRoomConnections?.(code) || { hosts: [], observers: [] };
-    const gameEntry = room.game && room.gameType ? getGame(room.gameType) : null;
+    const gameEntry = room.game?.definition || null;
     const gameState = room.game?.state || null;
     const status = room.game ? 'in_game' : room.votingActive ? 'voting' : 'lobby';
 

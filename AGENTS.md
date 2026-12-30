@@ -96,6 +96,10 @@ export default {
 - The TV owns the room's life: 20 s after its last TV/host socket closes (`tvLeft` in `ws-adapter.js`) the room closes and every phone goes to the front page. A refresh or a short Wi-Fi drop fits in that time. Pot rooms, and rooms that never had a TV, stay open. Home on the remote: the page sends `TV_HIDDEN`, and the server closes its socket (4005) after 60 s; the server counts because Android freezes a hidden app.
 - Preserve reconnect, disconnect grace, identity reclaim, and timer cancellation behavior when changing lifecycle code.
 
+## Game versions
+
+Each game has its own version in `games/<folder>/game.json`, with the `sdk` and `platform` (server) versions it needs; `src/games/manifest.js` refuses a misfit before its code runs. `swapGame(folder)` in `src/games/registry.js` puts one game's new version live without a restart: `src/games/loader.js` copies it (with `_sdk`) to a new folder, because Node never reloads a path, loads it in a worker first, and then replaces that one catalog entry. Anything wrong keeps the old version. A running game keeps the version it started with, so code that serves a running game reads `room.game.definition`, never `getGame(room.gameType)`. Games may keep module-level state only if two versions can run side by side. Changes in `src/`, `public/` and the injected SDK still need a restart.
+
 ## Adding or changing a game
 
 See `games/README.md` and `games/AGENTS.md`.

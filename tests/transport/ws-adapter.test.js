@@ -1202,3 +1202,41 @@ describe('ws-adapter - the last TV leaving closes the room', () => {
     expect(isOpen(none)).toBe(true);
   });
 });
+
+// -----------------------------------------------------------------------
+// A new version of a game while a room plays the old one
+// -----------------------------------------------------------------------
+import { registerDynamicGame, unregisterDynamicGame } from '../../src/games/registry.js';
+
+describe('ws-adapter - a game that changes while it is played', () => {
+  let env;
+  afterEach(() => { unregisterDynamicGame('changing'); vi.useRealTimers(); env.manager.destroy(); });
+
+  const version = (extra) => ({
+    id: 'changing', label: 'Changing', min: 1, max: 4, hasUi: true, roundCountdown: false,
+    setup: ({ players }) => ({ phase: 'first', players, moves: [] }),
+    actions: {
+      timerExpired: s => ({ state: { ...s, phase: 'second' }, events: [] }),
+      move: (s, { playerId, by }) => ({ state: { ...s, moves: [...s.moves, [playerId, by]] }, events: [] }),
+    },
+    view: s => s, endIf: () => null, ...extra,
+  });
+  const bot = by => (s, id) => (s.moves.length < 2 ? { type: 'move', by } : null);
+
+  it('keeps its own timers and AI, also when the game is gone from the catalog', async () => {
+    vi.useFakeTimers();
+    env = makeEnv();
+    registerDynamicGame(version({ phases: { first: 5000 }, ai: { default: 1, max: 1, choose: bot('old'), delay: () => 1000 } }));
+    const ws = connectPlayer(env, 'Alice');
+    await startByVote(env, [ws], 'changing');
+    await vi.waitFor(() => expect(env.room.game).not.toBeNull());
+
+    registerDynamicGame(version({ phases: {}, ai: { default: 1, max: 1, choose: bot('new') } }));
+    await vi.advanceTimersByTimeAsync(1500);
+    unregisterDynamicGame('changing');
+    await vi.advanceTimersByTimeAsync(4000);
+
+    expect(env.room.game.state.moves).toEqual([['bot_1', 'old'], ['bot_1', 'old']]);
+    expect(env.room.game.state.phase).toBe('second');
+  });
+});
