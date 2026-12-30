@@ -92,7 +92,7 @@ import { fetchQuestions } from '../../src/fetcher/cached-fetcher.js';
 // -----------------------------------------------------------------------
 // Test helpers
 // -----------------------------------------------------------------------
-function makeEnv() {
+function makeEnv(options) {
   // Reset the WSS listener registry each time
   wssListeners = {};
 
@@ -100,7 +100,7 @@ function makeEnv() {
   const room = manager.createRoom();
   const fakeServer = {}; // adapter just passes this to new WebSocketServer({ server })
 
-  const { wss, broadcastToRoom, sendToPlayer } = setupWebSocket(fakeServer, manager);
+  const { wss, broadcastToRoom, sendToPlayer } = setupWebSocket(fakeServer, manager, options);
 
   return { manager, room, wss: fakeWss, broadcastToRoom, sendToPlayer };
 }
@@ -1200,5 +1200,83 @@ describe('ws-adapter - the last TV leaving closes the room', () => {
     connectPlayer(none, 'Bo');
     await vi.advanceTimersByTimeAsync(60_000);
     expect(isOpen(none)).toBe(true);
+  });
+});
+
+// -----------------------------------------------------------------------
+// A new version of a game while a room plays the old one
+// -----------------------------------------------------------------------
+import { registerDynamicGame, unregisterDynamicGame } from '../../src/games/registry.js';
+
+describe('ws-adapter - a game that changes while it is played', () => {
+  let env;
+  afterEach(() => { unregisterDynamicGame('changing'); vi.useRealTimers(); env.manager.destroy(); });
+
+  const version = (extra) => ({
+    id: 'changing', label: 'Changing', min: 1, max: 4, hasUi: true, roundCountdown: false,
+    setup: ({ players }) => ({ phase: 'first', players, moves: [] }),
+    actions: {
+      timerExpired: s => ({ state: { ...s, phase: 'second' }, events: [] }),
+      move: (s, { playerId, by }) => ({ state: { ...s, moves: [...s.moves, [playerId, by]] }, events: [] }),
+    },
+    view: s => s, endIf: () => null, ...extra,
+  });
+  const bot = by => (s, id) => (s.moves.length < 2 ? { type: 'move', by } : null);
+
+  it('keeps its own timers and AI, also when the game is gone from the catalog', async () => {
+    vi.useFakeTimers();
+    env = makeEnv();
+    registerDynamicGame(version({ phases: { first: 5000 }, ai: { default: 1, max: 1, choose: bot('old'), delay: () => 1000 } }));
+    const ws = connectPlayer(env, 'Alice');
+    await startByVote(env, [ws], 'changing');
+    await vi.waitFor(() => expect(env.room.game).not.toBeNull());
+
+    registerDynamicGame(version({ phases: {}, ai: { default: 1, max: 1, choose: bot('new') } }));
+    await vi.advanceTimersByTimeAsync(1500);
+    unregisterDynamicGame('changing');
+    await vi.advanceTimersByTimeAsync(4000);
+
+    expect(env.room.game.state.moves).toEqual([['bot_1', 'old'], ['bot_1', 'old']]);
+    expect(env.room.game.state.phase).toBe('second');
+  });
+
+  it('starts again on the new version when a developer asks for it on the TV, and never otherwise', async () => {
+    vi.useFakeTimers();
+    for (const live of [false, true]) {
+      env = makeEnv({ live });
+      registerDynamicGame(version({ marker: 'old' }));
+      const ws = connectPlayer(env, 'Alice');
+      const tv = makeFakeWs(env.room.code, 'host');
+      fakeWss.emit('connection', tv, makeFakeReq(`/ws/host/${env.room.code}`));
+      await startByVote(env, [ws], 'changing', { size: 3 });
+      await vi.waitFor(() => expect(env.room.game).not.toBeNull());
+      registerDynamicGame(version({ marker: 'new' }));
+      ws.emit('message', JSON.stringify({ type: 'DEV_RESTART_GAME' }));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(env.room.game.definition.marker).toBe('old');
+      tv.emit('message', JSON.stringify({ type: 'DEV_RESTART_GAME' }));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(env.room.game.definition.marker).toBe(live ? 'new' : 'old');
+      expect(env.room.gameConfig).toMatchObject({ size: 3 });
+      if (!live) env.manager.destroy();
+    }
+  });
+
+  it('tells a page its version when it joins, when the catalog changes and before a game starts', async () => {
+    vi.useFakeTimers();
+    env = makeEnv();
+    const ws = connectPlayer(env, 'Alice');
+    const screens = () => ws._sent.filter(m => m.type === 'SCREENS');
+    expect(screens()).toEqual([{ type: 'SCREENS', page: expect.stringMatching(/^[0-9a-f]{12}$/), game: null }]);
+
+    registerDynamicGame(version({}));
+    expect(screens()).toHaveLength(2);
+    expect(screens()[1].page).not.toBe(screens()[0].page);
+
+    await startByVote(env, [ws], 'shithead', { bots: 1 });
+    await vi.waitFor(() => expect(env.room.game).not.toBeNull());
+    const types = ws._sent.map(m => m.type);
+    expect(types.lastIndexOf('SCREENS')).toBeLessThan(types.indexOf('MINI_GAME_STARTING'));
+    expect(screens().at(-1).game).toEqual({ id: env.room.game.id, releases: { 'card-palace': expect.stringMatching(/^\d+\.\d+\.\d+-[0-9a-f]{10}$/) } });
   });
 });
