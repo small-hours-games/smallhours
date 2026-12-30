@@ -28,6 +28,37 @@ describe('the card game template', () => {
     expect(isOver(game)?.winner).toBeTruthy();
   });
 
+  it('shuffles the pile into a new deck when the deck is empty', () => {
+    const game = createTestGame(template, ['a', 'b']);
+    const top = { id: '5h', suit: 'h', rank: 5 };
+    game.state = {
+      ...game.state,
+      turn: 'a',
+      hands: { a: [{ id: '2c', suit: 'c', rank: 2 }], b: [{ id: '3d', suit: 'd', rank: 3 }] },
+      pile: [{ id: '7h', suit: 'h', rank: 7 }, { id: '8h', suit: 'h', rank: 8 }, { id: '9h', suit: 'h', rank: 9 }, top],
+      deck: [],
+    };
+    const { state } = act(game, 'draw', 'a').game;
+    expect(state.hands.a).toHaveLength(2);
+    expect(state.pile).toEqual([top]);
+    expect(state.deck).toHaveLength(2);
+    expect(state.turn).toBe('b');
+    const ids = [...state.hands.a, ...state.hands.b, ...state.pile, ...state.deck].map(c => c.id);
+    expect(ids.sort()).toEqual(['2c', '3d', '5h', '7h', '8h', '9h']);
+  });
+
+  it('just passes the turn when neither the deck nor the pile has a spare card', () => {
+    const game = createTestGame(template, ['a', 'b']);
+    const hands = { a: [{ id: '2c', suit: 'c', rank: 2 }], b: [{ id: '3d', suit: 'd', rank: 3 }] };
+    const pile = [{ id: '5h', suit: 'h', rank: 5 }];
+    game.state = { ...game.state, turn: 'a', hands, pile, deck: [] };
+    const { state } = act(game, 'draw', 'a').game;
+    expect(state.hands).toEqual(hands);
+    expect(state.pile).toEqual(pile);
+    expect(state.deck).toEqual([]);
+    expect(state.turn).toBe('b');
+  });
+
   it('shows a player only their own hand', () => {
     const game = createTestGame(template, ['a', 'b']);
     expect(viewFor(game, 'a').myHand).toEqual(game.state.hands.a);
