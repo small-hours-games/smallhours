@@ -1,4 +1,5 @@
 import rules from './rules.js';
+import stats from './stats.js';
 
 // Bluff Quiz: write a false answer to an odd fact, then find the true one. Hidden until
 // it has been tried with real people on dev.smallhours.se.
@@ -22,6 +23,7 @@ export default function defineGame() {
     music: true,
     roundCountdown: false,
     hasOptions: true,
+    stats,
   };
 }
 Object.assign(defineGame, defineGame());
