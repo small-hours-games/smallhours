@@ -59,7 +59,7 @@ export default ({ blue = false } = {}) => c => {
   c.layer('flame', () => {
     const o = { bone: 'flame', melt: 0.02, rigid: true };
     c.limb({ ...o, points: [[0, 0.44, -0.02, 0.085], [0, 0.36, -0.02, 0.095], [0, 0.22, -0.02, 0.050], [0, 0.11, -0.02, 0.006]], paint: fire });
-    c.mark(light, (x, y, z) => Math.hypot(x, z + 0.02) > 1 ? 1 : 0.32 - y + 0.03 * Math.sin(Math.atan2(x, z + 0.02) * 5));
+    c.mark(light, (x, y, z) => 0.32 - y + 0.03 * Math.sin(Math.atan2(x, z + 0.02) * 5));
   });
   face(c, { ...F, eye: [0.043, 0.036], round: 0.010, tilt: 9, wide: 0.066, curve: 0.030, line: 0.0105, light, core, glint: 0.36 });
 };
