@@ -203,7 +203,9 @@ export function isUserAllowed(claims) {
   const allowedEmails = (process.env.OIDC_ALLOWED_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   if (!allowedSubs.length && !allowedEmails.length) return true;
   if (allowedSubs.includes(claims.sub)) return true;
-  if (claims.email && allowedEmails.includes(String(claims.email).toLowerCase())) return true;
+  // Some providers omit email_verified or send it as a string; only an explicit false is rejected.
+  const emailUnverified = String(claims.email_verified).toLowerCase() === 'false';
+  if (claims.email && !emailUnverified && allowedEmails.includes(String(claims.email).toLowerCase())) return true;
   return false;
 }
 
