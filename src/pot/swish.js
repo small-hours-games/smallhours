@@ -103,7 +103,7 @@ export function createSwishClient(env = process.env, { request } = {}) {
         try { detail = JSON.parse(res.body).map(e => `${e.errorCode} ${e.errorMessage}`).join('; '); } catch { /* not JSON */ }
         throw new Error(`Swish refused the payment request (${res.status}${detail ? `: ${detail}` : ''})`);
       }
-      const token = res.headers.paymentrequesttoken || res.headers.PaymentRequestToken;
+      const token = res.headers.paymentrequesttoken;
       if (!token) throw new Error('Swish gave no payment token');
       return { id, token: String(token), callbackIdentifier };
     },
