@@ -2,6 +2,13 @@
 # Robust launcher: detach the node server into its own session so it survives
 # parent/process-group signals. Logs to /tmp/sh-server.log.
 cd /opt/data/small-hours || exit 1
+# SIGTERM lets the server tell the rooms it is restarting. It exits within 5 seconds,
+# so wait up to 6 and only then force it.
+pkill -f "node src/server.js" 2>/dev/null
+for _ in {1..12}; do
+  pgrep -f "node src/server.js" >/dev/null || break
+  sleep 0.5
+done
 pkill -9 -f "node src/server.js" 2>/dev/null
 sleep 1
 setsid bash -c 'cd /opt/data/small-hours && exec npm start' > /tmp/sh-server.log 2>&1 < /dev/null &

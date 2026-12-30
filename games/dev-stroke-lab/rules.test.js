@@ -28,6 +28,18 @@ describe('stroke lab', () => {
     expect(game.view(s).counts.a.sets).toEqual({ bh: 1, fh: 1 });
   });
 
+  it('counts a set done again from nothing, and keeps the old strokes until the first new one', () => {
+    let s = act(act(start(), 'take', take(0)), 'take', take(1));
+    s = act(s, 'now', { set: 'fh', running: true });
+    expect(game.view(s).counts.a.now.n).toBe(0);
+    expect(game.view(s).counts.a.sets.fh).toBe(0);
+    expect(s.people.a.takes).toHaveLength(2);
+    s = act(s, 'take', take(0));
+    expect(game.view(s).counts.a.now.n).toBe(1);
+    expect(game.view(s).counts.a.sets.fh).toBe(1);
+    expect(s.people.a.takes).toHaveLength(1);
+  });
+
   it('refuses nonsense and has a limit', () => {
     let s = start();
     expect(act(s, 'take', take(0, { rows: 'x' }))).toBe(s);
@@ -36,14 +48,16 @@ describe('stroke lab', () => {
     s = act(s, 'take', take(0, { rows: [...Array(900).fill(['o', NaN, 'x', 1e12]), 5] }));
     expect(s.people.a.takes[0].rows).toHaveLength(700);
     expect(s.people.a.takes[0].rows[0]).toEqual(['o', 0, 0, 1e7]);
-    for (let i = 1; i < 200; i++) s = act(s, 'take', take(i));
-    expect(s.people.a.takes).toHaveLength(90);
+    for (let i = 1; i < 250; i++) s = act(s, 'take', take(i));
+    expect(s.people.a.takes).toHaveLength(140);
   });
 
   it('asks for sets the rules can store', () => {
     const window = {};
     new Function('window', readFileSync(new URL('./client/lib/sets.js', import.meta.url), 'utf8'))(window);
     for (const { id, strokes } of window.SH_STROKE_SETS) for (const kind of [id, ...strokes]) expect(kind).toMatch(/^[a-z-]{1,20}$/);
-    expect(window.SH_STROKE_SETS.flatMap(s => s.strokes).length).toBeLessThan(90);
+    expect(window.SH_STROKE_SETS.flatMap(s => s.strokes).length).toBeLessThan(140);
+    for (const { cues, strokes } of window.SH_STROKE_SETS) if (cues) expect(cues).toHaveLength(strokes.length);
+    expect(window.SH_STROKE_SETS.filter(s => s.last)).toHaveLength(1);
   });
 });

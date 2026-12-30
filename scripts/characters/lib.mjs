@@ -189,7 +189,7 @@ export class Sculpt {
     // Too many: the fingers give theirs back and stay as they were sculpted
     if (this.bones.length > 32 && this.bones.some(b => b.n.startsWith('fingers'))) {
       this.bones = this.bones.filter(b => !b.n.startsWith('fingers'));
-      for (const l of this.layers) for (const o of l.ops) for (const j of o.joints) j[1] = j[1].replace('fingers', 'hand');
+      for (const l of this.layers) for (const o of l.ops) for (const j of o.joints || []) j[1] = j[1].replace('fingers', 'hand');
     }
     return this;
   }

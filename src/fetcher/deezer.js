@@ -40,6 +40,9 @@ export async function fetchPlaylistTracks(playlistId) {
   }
   try {
     const response = await fetch(`https://api.deezer.com/playlist/${encodeURIComponent(playlistId)}`);
+    if (!response.ok) {
+      return { ok: false, error: { code: 'DEEZER_ERROR', message: `Deezer returned ${response.status}` } };
+    }
     const data = await response.json();
     if (data.error) {
       const known = ERROR_CODES[data.error.code];

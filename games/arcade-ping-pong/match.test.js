@@ -13,8 +13,8 @@ const { createPractice } = window.SH_PONG_PRACTICE;
  * The owner's recorded strokes, read by the racket: { v, q, side, speed, kind, delay }. delay is how
  * long after the hardest turning the stroke came out, so a test can let that moment meet the ball.
  */
-function recorded(left = false) {
-  const tape = JSON.parse(readFileSync(new URL('../../tests/frontend/fixtures/ping-pong-strokes/right-android.json', import.meta.url), 'utf8'));
+function recorded(left = false, name = 'right-android') {
+  const tape = JSON.parse(readFileSync(new URL(`../../tests/frontend/fixtures/ping-pong-strokes/${name}.json`, import.meta.url), 'utf8'));
   const flip = (a, b, g) => (left ? { alpha: (360 - a) % 360, beta: b, gamma: -g } : { alpha: a, beta: b, gamma: g }), m = left ? -1 : 1;
   const out = [], sets = Map.groupBy(tape.takes, t => t.set);
   for (const takes of sets.values()) {
@@ -37,7 +37,7 @@ function recorded(left = false) {
   }
   return out;
 }
-const REAL = recorded();
+const REAL = recorded(), SOFT = recorded(false, 'right-android-soft');
 const strokesOf = (side, list = REAL) => list.filter(s => s.side === side && s.kind.startsWith(side));
 
 function seeded(seed) {
@@ -45,6 +45,8 @@ function seeded(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 const pose = live => ({ q: UPRIGHT, p: [0, 0, 0], v: [0, 0, 0], live });
+/** A phone that is being swung: the match need not wait for one that is still. */
+const STILL = pose(true), swung = { ...pose(true), v: [0, 0, -4] };
 const STROKE = { v: [0, 2, -5], q: UPRIGHT, speed: 5.4 };
 
 /** Plays until `until(match, events)` or `seconds` have passed. act(match) may swing. */
@@ -84,6 +86,7 @@ describe('a point', () => {
     m.stroke(0, { ...STROKE, speed: 3 });
     expect(m.phase).toBe('serve');
     m.stroke(0, STROKE);
+    run(m, 0.12);                    // the racket first comes to the ball
     expect(m.phase).toBe('rally');
   });
 
@@ -96,6 +99,7 @@ describe('a point', () => {
     m.stroke(0, { ...STROKE, speed: 2 });
     expect(m.phase).toBe('toss');
     m.stroke(0, { ...STROKE, speed: 2.6 });
+    run(m, 0.12);
     expect(m.phase).toBe('rally');
   });
 
@@ -108,7 +112,7 @@ describe('a point', () => {
         m.lift(0);
         run(m, wait);
         m.stroke(0, st);
-        const hit = of(run(m, 0.1), 'hit')[0];
+        const hit = of(run(m, 0.15), 'hit')[0];
         expect(hit).toMatchObject({ by: 0, kind: 'serve', wing: st.side });
       }
     }
@@ -251,6 +255,18 @@ describe('a point', () => {
     }
   });
 
+  it('goes on after two frames at the same moment, wherever the ball is', () => {
+    for (let zero = 0; zero < 150; zero += 3) {
+      const m = createMatch({ bots: [false, true], random: seeded(4) });
+      m.serve(zero % 2);
+      for (let i = 0; i < 200; i++) {
+        if (m.phase === 'serve' && m.server === 0 && i === 40) m.stroke(0, STROKE);
+        m.step(i === zero ? 0 : 1 / 60, [swung, STILL]);
+        for (const e of m.ends) expect([...e.hand.blade, e.hand.reach(), m.ball.x].every(Number.isFinite)).toBe(true);
+      }
+    }
+  });
+
   it('is not won by swinging far too early', () => {
     const m = createMatch({ random: seeded(9) });
     m.serve(0);
@@ -264,8 +280,8 @@ describe('a point', () => {
 
 describe('a match', () => {
   /** A person whose swings are off by up to `late` seconds; null only holds the racket out. */
-  function whole(seed, late) {
-    const random = seeded(seed), m = createMatch({ bots: [false, true], random }), score = [0, 0];
+  function whole(seed, late, level) {
+    const random = seeded(seed), m = createMatch({ bots: [false, true], random, level }), score = [0, 0];
     let planned = null, forMeet = null;
     m.serve(0);
     for (let i = 0; i < 60 * 60 * 20; i++) {
@@ -273,7 +289,7 @@ describe('a match', () => {
       const g = m.phase === 'rally' && m.ball.vz > 0 && m.meeting();
       if (g && g.at !== forMeet && late !== null) { forMeet = g.at; planned = g.at + (random() - 0.5) * 2 * late; }
       if (planned !== null && m.clock >= planned) { planned = null; m.stroke(0, { v: [(random() - 0.5) * 4, random() * 4 - 1, -5], q: UPRIGHT, speed: 3 + random() * 5 }); }
-      for (const e of m.step(1 / 60, [pose(true), pose(true)])) {
+      for (const e of m.step(1 / 60, [late === null ? STILL : swung, STILL])) {
         if (e.type === 'point') score[e.winner] += 1;
         if (e.type === 'ready') {
           const [a, b] = score;
@@ -291,6 +307,8 @@ describe('a match', () => {
     for (const g of [...good, ...still]) { expect(g).not.toBeNull(); expect(g.minutes).toBeLessThan(12); }
     expect(good.filter(g => g.score[0] > g.score[1]).length).toBeGreaterThan(8);
     expect(still.filter(g => g.score[0] > g.score[1]).length).toBeLessThan(3);
+    const easy = [1, 2, 3, 4, 5, 6, 7, 8].map(s => whole(s * 7919, null, 'easy'));
+    expect(easy.filter(g => g.score[0] > g.score[1]).length).toBeLessThan(2);
   });
 
   /** Real strokes of one side against the AI, the hardest turning up to `late` seconds off. */
@@ -304,7 +322,7 @@ describe('a match', () => {
       const g = m.phase === 'rally' && m.ball.vz > 0 && m.meeting();
       if (g && g.at !== forMeet) { forMeet = g.at; const st = any(); next = { st, at: g.at + st.delay + (random() - 0.5) * 2 * late }; }
       if (next && m.clock >= next.at) { m.stroke(0, next.st); next = null; }
-      for (const e of m.step(1 / 60, [pose(true), pose(true)])) {
+      for (const e of m.step(1 / 60, [swung, STILL])) {
         if (e.type === 'early') early += 1;
         if (e.type === 'point') score[e.winner] += 1;
         if (e.type === 'ready') {
@@ -341,10 +359,10 @@ describe('a match', () => {
   });
 
   /** A person with real strokes, `sd` seconds off (normal scatter), against one rival. */
-  function meets(name, level, seed, sd) {
+  function meets(name, level, seed, sd, list = REAL) {
     const random = seeded(seed), swing = mixed(seed + 7), m = createMatch({ bots: [false, true], random, level, rivals: [null, name] });
     const score = [0, 0], seen = { score, mine: 0, balls: 0, fastest: 0, gap: 0, stretched: 0, hits: 0, kinds: {}, slips: 0, minutes: 0 };
-    const any = side => { const pool = strokesOf(side); return pool[Math.floor(swing() * pool.length)]; };
+    const any = side => { const pool = strokesOf(side, list); return pool[Math.floor(swing() * pool.length)]; };
     let next = null, forMeet = null, was = null;
     m.serve(0);
     for (let i = 0; i < 60 * 60 * 15; i++) {
@@ -357,7 +375,7 @@ describe('a match', () => {
         next = { st, at: g.at + st.delay + Math.sqrt(-2 * Math.log(1 - swing())) * Math.cos(2 * Math.PI * swing()) * sd };
       }
       if (next && m.clock >= next.at) { m.stroke(0, next.st); next = null; }
-      const events = m.step(1 / 60, [pose(true), pose(true)]), h = m.ends[1].hand;
+      const events = m.step(1 / 60, [swung, STILL]), h = m.ends[1].hand;
       if (was) seen.fastest = Math.max(seen.fastest, Math.hypot(...h.at.map((v, k) => v - was[k])) * 60);
       was = h.at.slice();
       for (const e of events) {
@@ -403,6 +421,33 @@ describe('a match', () => {
     expect(share.normal).toBeLessThan(0.6);
     expect(share.hard).toBeGreaterThan(0.3);
     expect(share.hard).toBeLessThan(0.45);
+  }, 20000);
+
+  it('is won by soft strokes too, a little less often', () => {
+    for (const [level, least, most] of [['easy', 0.44, 0.64], ['normal', 0.4, 0.6], ['hard', 0.2, 0.4]]) {
+      let mine = 0, all = 0;
+      for (const name of NAMES) for (let s = 1; s <= 4; s++) {
+        const g = meets(name, level, s * 7919, [0.055, 0.075][s % 2], SOFT);
+        expect(g).not.toBeNull();
+        mine += g.score[0]; all += g.score[0] + g.score[1];
+      }
+      expect(mine / all).toBeGreaterThan(least);
+      expect(mine / all).toBeLessThan(most);
+    }
+  }, 20000);
+
+  it('is won by good timing: mostly when it is exact, about every other point when it is poor', () => {
+    const share = sd => {
+      let mine = 0, all = 0;
+      for (const name of NAMES) for (let s = 1; s <= 3; s++) { const g = meets(name, 'normal', s * 6007, sd); mine += g.score[0]; all += g.score[0] + g.score[1]; }
+      return mine / all;
+    };
+    const exact = share(0.02), usual = share(0.045), poor = share(0.07);
+    expect(exact).toBeGreaterThan(0.72);
+    expect(usual).toBeGreaterThan(0.5);
+    expect(usual).toBeLessThan(0.68);
+    expect(poor).toBeGreaterThan(0.38);
+    expect(poor).toBeLessThan(0.58);
   }, 20000);
 
   it('has rivals that run to the ball, strike it with the racket and play each in their own way', () => {

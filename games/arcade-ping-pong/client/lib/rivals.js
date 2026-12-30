@@ -29,7 +29,7 @@
     },
     {
       id: 'byte', name: 'Prof. Byte', avatar: '\u{1F9E0}', style: 'wall', about: trKey('Gets everything back'),
-      pace: [2.9, 3.7], top: 0.1, chop: 0.4, spin: 0.5, wide: 0.4, away: 0.15, attack: 0.15, slip: 0.045, tire: 0.008, haste: 0.7, feet: 2.5, read: 0.17, calm: 1.5, serve: [2.2, 3.8], cut: 0.4, echo: 0,
+      pace: [2.9, 3.7], top: 0.1, chop: 0.4, spin: 0.5, wide: 0.4, away: 0.15, attack: 0.15, slip: 0.075, tire: 0.009, haste: 0.7, feet: 2.5, read: 0.17, calm: 1.5, serve: [2.2, 3.8], cut: 0.4, echo: 0,
       lines: { hello: ['Patience wins, my friend.', 'Shall we?'], point: [trKey('Patience.'), trKey('Quite so.')], lost: [trKey('Most irregular.'), trKey('Well struck!')], rally: [trKey('Splendid rally!')], win: ['Class dismissed.'], loss: ['Top marks to you.'] },
     },
     {
@@ -39,17 +39,18 @@
     },
     {
       id: 'echo', name: 'Echo', avatar: '\u{1F6F0}\u{FE0F}', style: 'copycat', about: trKey('Plays your own shots back'),
-      pace: [3.1, 4.4], top: 0.3, chop: 0.2, spin: 0.6, wide: 0.5, away: 0.3, attack: 0.6, slip: 0.05, tire: 0.007, haste: 0.7, feet: 2.2, read: 0.24, calm: 1.2, serve: [2.5, 5], cut: 0.5, echo: 0.75,
+      pace: [3.1, 4.4], top: 0.3, chop: 0.2, spin: 0.6, wide: 0.5, away: 0.3, attack: 0.6, slip: 0.04, tire: 0.005, haste: 0.7, feet: 2.2, read: 0.24, calm: 1.2, serve: [2.5, 5], cut: 0.5, echo: 0.75,
       lines: { hello: ['Hello\u2026 hello\u2026', 'Your serve\u2026 serve\u2026'], point: [trKey('Point\u2026 point\u2026')], lost: [trKey('Missed\u2026 missed\u2026')], rally: [trKey('Again\u2026 again\u2026')], win: ['Won\u2026 won\u2026'], loss: ['Well played\u2026 played\u2026'] },
     },
   ].map(r => Object.freeze({ ...r, avatarOf: r.name }));
 
   // slip, pace, feet, away, wide: times the rival's own. read: seconds more. lead: how much it eases off when
   // ahead and pulls itself together when behind. safe: a person's badly timed hit is played safely.
+  // gravity: how fast the ball falls, m/s² (left out: the usual, about half of what is real).
   const LEVELS = {
-    easy: { slip: 0.44, pace: 0.88, feet: 0.93, away: 0.2, wide: 0.8, read: 0.08, lead: 0.1, safe: true },
-    normal: { slip: 0.42, pace: 1, feet: 1, away: 1, wide: 1, read: 0, lead: 0.05, safe: false },
-    hard: { slip: 0.26, pace: 1.1, feet: 1.15, away: 1.4, wide: 1.15, read: -0.03, lead: 0.04, safe: false },
+    easy: { slip: 0.29, pace: 0.88, feet: 1.2, away: 0.2, wide: 0.8, read: 0.07, lead: 0.1, safe: true },
+    normal: { slip: 0.24, pace: 1, feet: 1.12, away: 1, wide: 1, read: 0, lead: 0.05, safe: false },
+    hard: { slip: 0.14, pace: 1.11, feet: 1.3, away: 1.4, wide: 1.15, read: -0.03, lead: 0.04, safe: false, gravity: 6.8 },
   };
   const levelOf = name => (Object.hasOwn(LEVELS, name || '') ? LEVELS[name] : LEVELS.normal);
 
@@ -83,10 +84,10 @@
 
     const why = {
       own: r.slip * (shot.kind === 'smash' ? 1.3 : 0.7 + shot.force * 0.6),
-      pace: Math.max(0, seen.pace - 4) * 0.05 * r.haste,
+      pace: Math.max(0, seen.pace - 4) * 0.04 * r.haste,
       reach: seen.wide * 1.1,
-      spin: Math.max(0, Math.abs(seen.spin) - 0.25) * 0.1,
-      tired: r.tire * seen.rally,
+      spin: Math.max(0, Math.abs(seen.spin) - 0.25) * 0.06,
+      tired: r.tire * seen.rally * 1.5,
     };
     const sum = Object.values(why).reduce((a, b) => a + b, 0), risk = clamp(sum * level.slip * (1 + clamp(seen.lead, -5, 7) * level.lead), 0.012, 0.65);
     const plan = { at: meet.at + (random() - 0.5) * 0.05, how: 'good', cause: null, shot, go: seen.now + Math.max(0.1, r.read + level.read + (random() - 0.5) * 0.08) };
