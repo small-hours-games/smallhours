@@ -95,15 +95,16 @@
     pad.dataset.side = st.over || !st.aimed ? 'both' : set.side;
     el('stGo').hidden = !open || st.over;
     el('stAgain').hidden = !open || !st.felt;
+    el('stEnd').hidden = !open || st.over || st.at <= SETS.findIndex(s => s.last);
     el('stCount').hidden = !run;
     if (run) text('stCount', String(run.set.strokes.length - run.n));
     if (st.denied) { text('stStep', ''); text('stTitle', 'No motion sensor'); text('stHow', 'This phone sends no motion, so it can\u2019t record strokes. Try another one.'); return; }
     if (!st.aimed) { text('stStep', ''); text('stTitle', 'Get ready'); text('stHow', ''); return; }
-    const last = st.felt && st.felt.set.id !== 'none' ? `${st.felt.set.title}: ${st.felt.felt} of ${st.felt.set.strokes.length} strokes felt. ` : '';
+    const last = st.felt && st.felt.set.id !== 'none' && !st.felt.set.cues ? `${st.felt.set.title}: ${st.felt.felt} of ${st.felt.set.strokes.length} strokes felt. ` : '';
     if (st.over) { text('stStep', 'All done'); text('stTitle', 'Thank you!'); text('stHow', 'Keep the game open on the TV until the recording has been fetched.'); return; }
     text('stStep', `${last}${st.at + 1} of ${SETS.length}`);
-    text('stTitle', set.title);
-    text('stHow', run && run.n ? '' : `${set.how}${set.id === 'none' || set.id === 'serve' ? '' : '. Hit on the high tone'}`);
+    text('stTitle', run && set.cues ? set.cues[run.n] : set.title);
+    text('stHow', run && run.n ? '' : `${set.how}${set.id === 'none' || set.id === 'serve' || set.cues ? '' : '. Hit on the high tone'}`);
   }
 
   function bind() {
@@ -111,6 +112,7 @@
     bound = true;
     el('stPad').addEventListener('contextmenu', e => e.preventDefault());
     el('stGo').addEventListener('click', () => start(st.at));
+    el('stEnd').addEventListener('click', () => { if (st.run) return; st.over = true; act('done'); show(); });
     el('stAgain').addEventListener('click', () => { st.over = false; start(SETS.indexOf(st.felt.set)); });
   }
 

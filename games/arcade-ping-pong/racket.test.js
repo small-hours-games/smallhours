@@ -250,6 +250,52 @@ describe('the racket on the TV', () => {
     expect(follow(0.012)).toBeLessThan(0.05);
   });
 
+  // Before: 4.1 degrees and 10.2 for the worst tenth with an even line, 6.5 and 14.8 with an uneven one.
+  it.each([['an even line', 0, 0, 3, 9], ['an uneven line', 0.012, 0, 4.5, 12], ['an uneven line that loses every tenth', 0.012, 0.1, 5, 14]])('is where the hand is in real strokes, over %s', (_, jitter, loss, half, most) => {
+    let seed = 5;
+    const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const deg = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(R.mul(a, R.inv(b))[3]))) * 180 / Math.PI, sorted = l => l.sort((a, b) => a - b);
+    const off = [], past = [];
+    for (const name of ['right-android', 'right-android-soft']) {
+      const { aim, takes } = JSON.parse(readFileSync(new URL(`../../tests/frontend/fixtures/ping-pong-strokes/${name}.json`, import.meta.url)));
+      for (const set of new Set(takes.map(t => t.set))) {
+        const r = R.createRacket(), f = R.createFollower(), poses = [];
+        for (let i = 0; i < 8; i++) r.orient(aim, i / 60 - 10);
+        r.aim();
+        for (const [type, ms, a, b, c, gx, gy, gz, ra, rb, rc] of takes.filter(t => t.set === set).flatMap(t => t.rows)) {
+          if (type === 'o') { r.orient({ alpha: a, beta: b, gamma: c }, ms / 1000); poses.push({ t: ms / 1000, q: r.q, p: r.p, v: r.v, w: r.w, speed: Math.hypot(...r.v) }); }
+          else r.move({ acceleration: { x: a, y: b, z: c }, accelerationIncludingGravity: { x: gx, y: gy, z: gz }, rotationRate: { alpha: ra, beta: rb, gamma: rc } }, ms / 1000);
+        }
+        // The phone's clock is some other one than the TV's.
+        const inbox = poses.filter(() => random() >= loss).map(p => ({ ...p, t: p.t + 777, at: p.t + 0.008 + random() * jitter })).sort((a, b) => a.at - b.at);
+        let j = 1, fast = -9;
+        for (let now = poses[0].t + 0.004; now < poses.at(-1).t; now += 1 / 60) {
+          while (inbox.length && inbox[0].at <= now) { const m = inbox.shift(); f.push(m, m.at); }
+          while (poses[j].t < now) j += 1;
+          const a = poses[j - 1], b = poses[j], shown = f.at(now);
+          if (!shown || now < poses[0].t + 0.3 || b.t - a.t > 0.06) continue;
+          const e = deg(shown.q, R.mix(a.q, b.q, (now - a.t) / (b.t - a.t)));
+          if (b.speed > 6) fast = now;
+          if (b.speed > 4) off.push(e); else if (now - fast < 0.15) past.push(e);
+        }
+      }
+    }
+    sorted(off); sorted(past);
+    expect(off.length).toBeGreaterThan(1000);
+    expect(off[off.length >> 1]).toBeLessThan(half);
+    expect(off[Math.floor(off.length * 0.9)]).toBeLessThan(most);
+    expect(past[Math.floor(past.length * 0.9)]).toBeLessThan(7.5);   // a swing that ends does not shoot past
+  });
+
+  it('knows how old a pose is from the clock of the phone, not from when it came', () => {
+    const f = R.createFollower(), w = [0, 0, 10], q = t => R.about([0, 0, 1], t * 10);
+    const turned = s => 2 * Math.atan2(s.q[2], s.q[3]);
+    for (let i = 0; i < 60; i++) { f.push({ q: q(i / 60), p: [0, 0, 0], w, t: 50 + i / 60 }, i / 60 + 0.01); f.at(i / 60 + 0.01); }
+    f.push({ q: q(1), p: [0, 0, 0], w, t: 51 }, 1.035);         // held up on the way for 25 ms more
+    const late = turned(f.at(1.035)) + Math.PI * 4;
+    expect(Math.abs((10.33 - late + Math.PI) % (Math.PI * 2) - Math.PI)).toBeLessThan(0.08);
+  });
+
   it('ignores a pose that was overtaken on the way', () => {
     const f = R.createFollower();
     f.push({ q: [0, 0, 0, 1], p: [0, 0, 0], t: 2 }, 0);
@@ -262,6 +308,11 @@ describe('the racket on the TV', () => {
     f.push({ q: [0, 0, 0, 1], p: [0, 0, 0], t: 300 }, 0);
     f.push({ q: [1, 0, 0, 0], p: [0, 0, 0], t: 1 }, 1);
     expect(f.latest().t).toBe(1);
+    // and goes by the new clock at once
+    f.push({ q: [1, 0, 0, 0], p: [0, 0, 0], w: [10, 0, 0], t: 1.1 }, 1.1);
+    f.at(1.09);
+    const { q } = f.at(1.1);
+    expect(2 * Math.acos(Math.min(1, Math.abs(q[0])))).toBeLessThan(0.12);
   });
 });
 
