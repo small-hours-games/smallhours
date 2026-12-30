@@ -27,6 +27,12 @@ var SH = {
       });
     }
   },
+  // The address of a file in the game's client/ folder: SH.gameFile('arcade-racing', 'sounds/').
+  // It names the version this page was made with, so an update cannot mix old code and new files.
+  gameFile: function (id, path) {
+    var release = typeof SH_RELEASES !== 'undefined' && SH_RELEASES[id];
+    return '/games/' + id + '/' + (release ? release + '/' : '') + path;
+  },
   aliasGame: function (id, baseId) { if (SH_PLUGINS[baseId]) SH_PLUGINS[id] = SH_PLUGINS[baseId]; },
   game: function (id) {
     if (SH_PLUGINS[id]) return SH_PLUGINS[id];

@@ -2,7 +2,7 @@
 // race is built. Without it, or when it is damaged or late, get() gives null and everything is drawn as before.
 (function () {
   'use strict';
-  const FILE = '/games/arcade-racing/models/racing.bin', WAIT_MS = 5000;
+  const FILE = window.SH?.gameFile?.('arcade-racing', 'models/racing.bin') || '/games/arcade-racing/models/racing.bin', WAIT_MS = 5000;
   // ?models=old on the TV page shows the race without them, to compare.
   const off = /[?&]models=old\b/.test(window.location?.search || '');
   // What a corner is made of; the same list as in scripts/models/build.mjs.

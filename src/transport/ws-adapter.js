@@ -10,7 +10,9 @@ import * as voteHandlers from './handlers/vote.js';
 import { handleSetRoomSettings } from './handlers/settings.js';
 import { getHostView } from './host-view.js';
 import { nextBotAction } from '../engine/bots/index.js';
-import { getGame } from '../games/registry.js';
+import { addSwapGuard, addVersionUser, onCatalogChanged, releaseOf } from '../games/registry.js';
+import { pageVersion } from '../games/client.js';
+import { LIVE_GAMES } from '../games/paths.js';
 import { createAutoStart, updateLobby } from './auto-start.js';
 import { parseUserAgent } from './device-info.js';
 
@@ -35,7 +37,7 @@ const BOT_FAST_DELAY_MS = 450;      // every person is out; bots finish the game
  * @param {import('../session/manager.js').RoomManager} manager - room manager instance
  * @returns {{ wss: WebSocketServer, broadcastToRoom: Function, sendToPlayer: Function }}
  */
-export function setupWebSocket(server, manager) {
+export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
   // Limit frame size to 1MB to prevent message-size DoS (ws default ~100MB).
   const wss = new WebSocketServer({ server, maxPayload: 1_048_576 });
 
@@ -127,7 +129,7 @@ export function setupWebSocket(server, manager) {
 
     if (!room.game) return;
 
-    const durations = room.game.state?.phaseDurations || getGame(gameType)?.phases;
+    const durations = room.game.state?.phaseDurations || room.game.definition?.phases;
     if (!durations) return;
 
     const phase = room.game.state.phase;
@@ -229,7 +231,7 @@ export function setupWebSocket(server, manager) {
 
   function startRoundCountdown(room, gameType, round = 1) {
     if (!room.game || room.game.state?.phase === 'countdown') return false;
-    if (getGame(gameType)?.roundCountdown === false) return false;
+    if (room.game.definition?.roundCountdown === false) return false;
     cancelRoundCountdown(room.code);
     cancelBotTurn(room.code);
     cancelPhaseTimer(room.code);
@@ -258,7 +260,7 @@ export function setupWebSocket(server, manager) {
     if (!room.game || !room.bots?.length) return;
     const gameType = room.gameType;
     const botIds = room.bots.map(b => b.playerId);
-    if (!nextBotAction(gameType, room.game.state, botIds)) return;
+    if (!nextBotAction(room.game.definition, room.game.state, botIds)) return;
 
     const gameId = room.game.id;
     // Swaps are quick; once every person is out (Palace), the bots finish fast.
@@ -268,12 +270,12 @@ export function setupWebSocket(server, manager) {
     const state = room.game.state;
     const delay = state.phase === 'swap' ? BOT_SWAP_DELAY_MS
       : !humansLeft ? BOT_FAST_DELAY_MS
-      : getGame(gameType)?.ai?.delay?.(state) ?? BOT_MOVE_DELAY_MS;
+      : room.game.definition?.ai?.delay?.(state) ?? BOT_MOVE_DELAY_MS;
 
     const timer = setTimeout(() => {
       botTimers.delete(room.code);
       if (!room.game || room.game.id !== gameId || manager.getRoom(room.code) !== room) return;
-      const action = nextBotAction(gameType, room.game.state, botIds);
+      const action = nextBotAction(room.game.definition, room.game.state, botIds);
       if (!action) return;
       try {
         const before = room.game.state;
@@ -337,6 +339,9 @@ export function setupWebSocket(server, manager) {
     for (const wait of tvGoneTimers.values()) clearTimeout(wait.timer);
     tvGoneTimers.clear();
     autoStart.stop();
+    stopListening();
+    removeGuard();
+    removeUser();
   });
 
   // --- Connection handling ---
@@ -399,6 +404,7 @@ export function setupWebSocket(server, manager) {
     if (role === 'host') {
       tvIsBack(code);
       send(ws, { type: 'DISPLAY_OK', roomCode: code, state: room.getState() });
+      sendScreens(room, ws);
     }
     send(ws, { type: 'LOBBY_UPDATE', state: room.getState() });
 
@@ -458,6 +464,23 @@ export function setupWebSocket(server, manager) {
     });
   });
 
+  /** Development only: the same game from the start, on the version that is live now. */
+  function restartGame(room) {
+    if (!room.game || room.startingGame || room.pot) return;
+    const { gameType, gameConfig } = room;
+    stopRoomGame(room);
+    gameHandlers.startGameInRoom(room, gameType, gameConfig, ctx);
+  }
+
+  /** Tell one screen, or the whole room, which page it should have (public/js/page-version.js). */
+  function sendScreens(room, ws = null) {
+    const releases = Object.fromEntries((room.game ? room.screens || [] : []).map(g => [g.id, releaseOf(g)]));
+    // Somebody who gave up sits in the lobby and needs no game.
+    const out = ws && room.surrendered?.has(socketMeta.get(ws)?.playerId);
+    const msg = { type: 'SCREENS', page: pageVersion(), game: room.game && !out ? { id: room.game.id, releases } : null };
+    if (ws) send(ws, msg); else broadcastToRoom(room.code, msg);
+  }
+
   // --- Context object passed to all handlers ---
 
   function makeCtx() {
@@ -480,6 +503,7 @@ export function setupWebSocket(server, manager) {
       getPlayerNames,
       checkChatRateLimit,
       autoStart,
+      sendScreens,
     };
   }
   const ctx = makeCtx();
@@ -513,6 +537,9 @@ export function setupWebSocket(server, manager) {
       case 'PING':
         // Phones check their line with this and time the round trip; answer at once.
         send(ws, { type: 'PONG', t: typeof msg.t === 'number' ? msg.t : null });
+        break;
+      case 'DEV_RESTART_GAME':
+        if (live && meta.role === 'host') restartGame(room);
         break;
       case 'JOIN_LOBBY':
         lobbyHandlers.handleJoinLobby(ws, meta, room, msg, ctx);
@@ -829,6 +856,22 @@ export function setupWebSocket(server, manager) {
     }
     return sent;
   }
+
+  // A game was replaced, added, shown or hidden. Rooms that play go on with what they have; the
+  // others show the change at once, and every page hears whether it is out of date.
+  const stopListening = onCatalogChanged(() => {
+    for (const room of manager.rooms.values()) {
+      if (!room.game && !room.startingGame) updateLobby(room, ctx);
+      sendScreens(room);
+    }
+  });
+  const removeUser = addVersionUser(() => [...manager.rooms.values()].flatMap(room => (room.game ? room.screens || [] : [])));
+  // Money is in a pot before its game starts, so that game must stay playable there.
+  const removeGuard = addSwapGuard((next, current) => {
+    if (!current.potEligible || next.potEligible) return null;
+    const pot = [...manager.rooms.values()].find(room => room.pot?.gameType === current.id);
+    return pot ? `pot room ${pot.code} plays it, and the new version cannot be played in a pot` : null;
+  });
 
   const wsControls = { getRoomConnections, kickPlayer, closeRoom, closeAllRooms, broadcastLobby, broadcastHosts };
   manager.wsControls = wsControls;

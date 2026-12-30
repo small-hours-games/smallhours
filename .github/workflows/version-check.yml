@@ -2,6 +2,7 @@ name: Version bump
 
 # The website (web/) and the games each have their own version. A change to main must raise the
 # version of the part it changes, so each deploy is identifiable. See AGENTS.md > Versioning.
+# A changed game (or one that imports a changed games/_sdk) also raises the version in its game.json.
 on:
   pull_request:
     branches: [main]
@@ -35,3 +36,11 @@ jobs:
           web='^(web/|\.github/workflows/web\.yml$)'
           if echo "$files" | grep -qE "$web"; then check website web/package.json; fi
           if echo "$files" | grep -qvE "$web"; then check games package.json; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The version of each changed game is higher than on main
+        if: ${{ !cancelled() }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node scripts/game-package.mjs check "origin/$BASE_REF"
