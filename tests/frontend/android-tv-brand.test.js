@@ -111,7 +111,7 @@ describe('Android TV Night-Navy rebrand & art generation', () => {
 
     const pkg = JSON.parse(readRepoFile('package.json'));
     const [major, minor] = pkg.version.split('.').map(Number);
-    expect(major).toBeGreaterThanOrEqual(2);
-    expect(minor).toBeGreaterThanOrEqual(38);
+    // At least 2.38; a new major version starts again at a low minor.
+    expect(major > 2 || (major === 2 && minor >= 38)).toBe(true);
   });
 });

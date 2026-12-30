@@ -59,10 +59,14 @@ export async function loadCustomGames(dir = DEFAULT_CUSTOM_GAMES_DIR) {
     try {
       const raw = JSON.parse(await fs.readFile(path.join(dir, entry.name), 'utf8'));
       const check = validateCustomGameSpec(raw);
-      if (!check.ok) continue;
+      if (!check.ok) {
+        console.error(`[games] skipping custom game ${entry.name}: ${check.error}`);
+        continue;
+      }
       specs.push({ ...check.spec, enabled: raw.enabled !== false, updatedAt: raw.updatedAt || null });
-    } catch {
-      /* ignore corrupt file */
+    } catch (err) {
+      // One bad file must not hide the other games, but say which one and why.
+      console.error(`[games] skipping custom game ${entry.name}:`, err.message);
     }
   }
   return specs;
