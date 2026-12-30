@@ -1225,4 +1225,97 @@ document.getElementById('voiceTestBtn')?.addEventListener('click', async e => {
   }
 });
 
-Promise.all([loadMe(), loadKeys(), loadGames(), loadLobbyMusic(), loadGameMusic(), loadLobbyIdle(), loadVoice(), hasServerSection ? loadServer() : null]).catch(() => {});
+// --- Game versions ---
+/** The other versions a game can switch to, newest first: { version, hint, install }. */
+function versionChoices(g) {
+  const here = new Set([...g.installed, g.bundled].filter(Boolean));
+  const all = new Map(g.available.filter(v => !v.misfit && !here.has(v.version)).map(v => [v.version, { version: v.version, hint: 'download', install: true }]));
+  for (const version of here) all.set(version, { version, hint: version === g.bundled ? 'came with the server' : 'installed', install: false });
+  all.delete(g.active);
+  const order = [...new Set([...g.available.map(v => v.version), ...g.installed, g.bundled])];
+  return order.filter(v => all.has(v)).map(v => all.get(v));
+}
+
+function gameVersionCard(g) {
+  const choices = versionChoices(g);
+  const newest = g.available[0];
+  const notes = [
+    ...g.problems.map(p => `${p.version} does not work: ${p.error}`),
+    ...(newest?.misfit && newest.version !== g.active ? [`${newest.version} ${newest.misfit}`] : []),
+  ];
+  const small = 'shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold disabled:opacity-40';
+  return `
+    <div class="rounded-xl p-3 space-y-2 border bg-slate-800/80 ${g.newer && !g.pinned ? 'border-sky-500/50' : 'border-slate-700'}">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-sm font-semibold truncate text-white">${esc(g.icon || '🎮')} ${esc(g.label)}</div>
+          <div class="text-[11px] text-slate-400 truncate">${g.active ? `Runs ${esc(g.active)}` : 'Not installed'}${g.pinned ? ' · pinned' : ''}${g.inMemory > 1 ? ` · ${g.inMemory} versions in memory` : ''}</div>
+        </div>
+        ${g.newer ? `<button data-gv="install" data-id="${esc(g.id)}" data-version="${esc(g.newer)}" class="${small} bg-sky-600 hover:bg-sky-500 text-white">Install ${esc(g.newer)}</button>` : ''}
+      </div>
+      ${choices.length || g.pinned ? `<div class="flex items-center gap-2">
+        ${choices.length ? `<select data-gv-choice aria-label="Another version of ${esc(g.label)}" class="min-w-0 flex-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100">
+          ${choices.map(c => `<option value="${esc(c.version)}" data-install="${c.install ? '1' : ''}">${esc(c.version)} (${c.hint})</option>`).join('')}
+        </select>
+        <button data-gv="use" data-id="${esc(g.id)}" title="Switch to this version and stay on it" class="${small} bg-slate-700 hover:bg-slate-600 text-slate-100">Use</button>` : ''}
+        ${g.pinned
+          ? `<button data-gv="unpin" data-id="${esc(g.id)}" title="Go back to the newest version" class="${small} bg-amber-900/60 hover:bg-amber-800 text-amber-200">Unpin</button>`
+          : g.active && (g.installed.includes(g.active) || g.bundled === g.active)
+            ? `<button data-gv="pin" data-id="${esc(g.id)}" data-version="${esc(g.active)}" title="Stay on ${esc(g.active)}, also when a newer version comes" class="${small} bg-slate-700 hover:bg-slate-600 text-slate-100">Pin</button>` : ''}
+      </div>` : ''}
+      ${notes.map(n => `<div class="text-[11px] text-amber-300 break-words">${esc(n)}</div>`).join('')}
+    </div>`;
+}
+
+function setGameVersionsNote(text, bad = false) {
+  const note = document.getElementById('gameVersionsNote');
+  note.textContent = text;
+  note.className = `text-xs mt-1 ${bad ? 'text-rose-300' : 'text-slate-400'}`;
+}
+
+async function loadGameVersions(refresh = false, message = '') {
+  const list = document.getElementById('gameVersionsList');
+  if (!list) return;
+  const st = await api(`/admin/api/game-versions${refresh ? '?refresh=1' : ''}`);
+  list.innerHTML = st.games.map(gameVersionCard).join('');
+  const how = st.auto ? 'New versions install by themselves, except for pinned games.' : 'New versions wait for a click here.';
+  setGameVersionsNote([message, how, st.error ? `Cannot read the list of new versions: ${st.error}.` : `Checked ${new Date(st.checkedAt).toLocaleTimeString()}.`].filter(Boolean).join(' '));
+}
+
+async function changeGameVersion(btn) {
+  const { gv, id } = btn.dataset;
+  const picked = gv === 'use' ? btn.parentElement.querySelector('[data-gv-choice]').selectedOptions[0] : null;
+  const version = picked ? picked.value : btn.dataset.version;
+  const url = `/admin/api/game-versions/${encodeURIComponent(id)}`;
+  const body = JSON.stringify({ version });
+  const list = document.getElementById('gameVersionsList');
+  list.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  setGameVersionsNote('Working…');
+  try {
+    let result;
+    if (gv === 'unpin') result = await api(`${url}/pin`, { method: 'DELETE' });
+    else {
+      if (gv === 'install' || picked?.dataset.install) result = await api(`${url}/install`, { method: 'POST', body });
+      // "Use" is a choice to stay there, also for a version that had to be downloaded first.
+      if (gv === 'pin' || gv === 'use') result = await api(`${url}/pin`, { method: 'PUT', body });
+    }
+    await loadGameVersions(false, `${id} now runs ${result.version}.`);
+    loadGames();
+  } catch (err) {
+    await loadGameVersions().catch(() => {});
+    setGameVersionsNote(`${id} was not changed: ${err.message}`, true);
+  }
+}
+
+document.getElementById('gameVersionsList')?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-gv]');
+  if (btn) changeGameVersion(btn);
+});
+document.getElementById('gameVersionsCheckBtn')?.addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  await loadGameVersions(true).catch(err => setGameVersionsNote(err.message, true));
+  btn.disabled = false;
+});
+
+Promise.all([loadMe(), loadKeys(), loadGames(), loadLobbyMusic(), loadGameMusic(), loadLobbyIdle(), loadVoice(), loadGameVersions(), hasServerSection ? loadServer() : null]).catch(() => {});
