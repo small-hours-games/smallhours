@@ -27,3 +27,8 @@ export function resolveGamesDirs({ env = process.env, cwd = process.cwd() } = {}
     .map(p => (path.isAbsolute(p) ? p : path.resolve(cwd, p)));
   return dirs.length > 0 ? [...new Set(dirs)] : [DEFAULT_GAMES_DIR];
 }
+
+/** Where released games are installed (packages.js). GAMES_DATA_DIR moves it, for tests and local trials. */
+export function resolvePackagesDir({ env = process.env } = {}) {
+  return path.resolve(String(env.GAMES_DATA_DIR || '').trim() || path.join(REPO_ROOT, 'data', 'games'));
+}

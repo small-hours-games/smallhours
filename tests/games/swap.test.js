@@ -150,7 +150,7 @@ describe('swapping one game', () => {
   it('asks the guards first', async () => {
     const off = registry.addSwapGuard(next => (next.version === '2.0.0' ? 'not now' : null));
     await write('party-b', { word: 'late', version: '2.0.0' });
-    expect(await registry.swapGame(join(games, 'party-b'))).toEqual({ ok: false, error: 'not now' });
+    expect(await registry.swapGame(join(games, 'party-b'))).toEqual({ ok: false, busy: true, error: 'not now' });
     off();
     expect((await registry.swapGame(join(games, 'party-b'))).ok).toBe(true);
   });

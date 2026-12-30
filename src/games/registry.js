@@ -9,7 +9,8 @@ import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { loadCustomGames, buildCustomGameDefinition } from './custom-store.js';
 import { isGameVisibleInLobby, isGameDefaultHidden, getVisibilityOverride } from './visibility.js';
-import { DEFAULT_GAMES_DIR, LIVE_GAMES, resolveGamesDirs } from './paths.js';
+import { DEFAULT_GAMES_DIR, LIVE_GAMES, resolveGamesDirs, resolvePackagesDir } from './paths.js';
+import { loadInstalled } from './installed.js';
 import { platformSdk } from './sdk.js';
 import { BUILD_INFO } from '../version.js';
 import { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem, readGameInfo } from './manifest.js';
@@ -76,6 +77,9 @@ export async function loadGames(dir = resolveGamesDirs(), { sdk = platformSdk, c
 const GAMES = new Map();
 const ALIAS_TO_ID = new Map();
 const BUILTIN_IDS = new Set();
+// id -> the copy that came with the server. It stays the fallback when a released version runs.
+const BUNDLED = new Map();
+let startProblems = [];
 let catalogVersion = 0;
 const catalogListeners = new Set();
 
@@ -105,17 +109,22 @@ function rebuildAliasMap() {
   }
 }
 
-export async function reloadGames(dir = resolveGamesDirs()) {
+export async function reloadGames(dir = resolveGamesDirs(), { packagesDir = resolvePackagesDir() } = {}) {
   // Read everything first: the catalog is then replaced in one go, never half empty.
-  const loaded = await loadGames(dir);
+  const bundled = await loadGames(dir);
+  // In live development the files being edited are what runs, not a release.
+  const installed = LIVE_GAMES ? { games: [], problems: [] } : await loadInstalled(bundled, packagesDir);
   const custom = await loadCustomGames();
   GAMES.clear();
   BUILTIN_IDS.clear();
-  for (const [id, game] of loaded) {
-    GAMES.set(id, game);
-    BUILTIN_IDS.add(id);
-    rememberVersion(game);
+  BUNDLED.clear();
+  startProblems = installed.problems;
+  // Installed last: rememberVersion makes the last one of a game the live one.
+  for (const game of [...bundled.values(), ...installed.games]) {
+    BUILTIN_IDS.add(game.id);
+    rememberVersion({ ...game, originDir: game.originDir || game.sourceDir });
   }
+  for (const id of bundled.keys()) BUNDLED.set(id, VERSIONS.get(id).get(bundled.get(id).build));
   rebuildAliasMap();
 
   for (const spec of custom) {
@@ -181,11 +190,26 @@ export function addVersionUser(user) {
 
 async function dropOldCopies(id) {
   const used = new Set([...versionUsers].flatMap(user => [...user()]));
-  const old = [...VERSIONS.get(id).values()].filter(g => g !== GAMES.get(id) && g.sourceDir !== g.originDir && !used.has(g));
+  const old = [...VERSIONS.get(id).values()].filter(g => g !== GAMES.get(id) && g !== BUNDLED.get(id) && g.sourceDir !== g.originDir && !used.has(g));
   for (const game of old.slice(0, -KEEP_OLD_COPIES)) {
     VERSIONS.get(id).delete(game.build);
     await removeCopy(game.sourceDir);
   }
+}
+
+/** The copy of a game that came with the server, whichever version runs now. */
+export function getBundledGame(id) {
+  return BUNDLED.get(id);
+}
+
+/** Installed versions that were passed over at startup: [{ id, version, error }]. */
+export function getStartProblems() {
+  return startProblems;
+}
+
+/** Every version of a game in memory. */
+export function loadedVersions(id) {
+  return [...(VERSIONS.get(resolveGameId(id))?.values() || [])];
 }
 
 /** How many versions of a game are in memory. */
@@ -216,10 +240,6 @@ function swapProblem(next, current) {
   // Saved links, pot rooms and the settings in /admin may use the old names.
   const dropped = current.aliases.find(alias => !next.aliases.includes(alias));
   if (dropped) return `the alias "${dropped}" is gone; keep it, because links and settings may use it`;
-  for (const guard of swapGuards) {
-    const reason = guard(next, current);
-    if (reason) return reason;
-  }
   return null;
 }
 
@@ -239,6 +259,11 @@ async function swapNow(sourceDir, { sdk = platformSdk } = {}) {
     if (current?.build === build) return { ok: true, changed: false, game: current };
     const problem = swapProblem(next, current);
     if (problem) throw new Error(problem);
+    for (const guard of current ? swapGuards : []) {
+      const reason = guard(next, current);
+      // Nothing wrong with the version itself: it may be tried again later.
+      if (reason) return { ok: false, busy: true, error: reason };
+    }
 
     // No await from here on: nobody sees the catalog without this game.
     used = !known;
@@ -260,7 +285,8 @@ async function swapNow(sourceDir, { sdk = platformSdk } = {}) {
 /**
  * Put the game in this folder live, in place of the version that runs now (or as a new game),
  * without touching any other. New games start on it; running ones keep theirs. When anything is
- * wrong with it the old version stays: { ok: false, error }. One swap at a time.
+ * wrong with it the old version stays: { ok: false, error }, with busy: true when only a guard said
+ * no. One swap at a time.
  */
 export function swapGame(sourceDir, options) {
   const run = swapQueue.then(() => swapNow(sourceDir, options)).catch(err => ({ ok: false, error: err.message }));

@@ -15,9 +15,10 @@ import { gameInfoProblem, inferCategoryFromFolder, manifestProblem, readGameInfo
 
 const LOAD_CHECK_MS = 10_000;
 
-const isGameFile = name => !name.startsWith('.') && name !== 'node_modules' && !name.endsWith('.test.js');
+export const isGameFile = name => !name.startsWith('.') && name !== 'node_modules' && !name.endsWith('.test.js');
 
-async function gameFiles(dir) {
+/** Every file of a game that belongs to it at run time, as sorted paths: tests are left out. */
+export async function gameFiles(dir) {
   const files = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (!isGameFile(entry.name)) continue;

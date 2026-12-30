@@ -13,6 +13,7 @@ import { warmQuestionExtras } from './fetcher/cached-question-images.js';
 import { LIVE_GAMES } from './games/paths.js';
 import { watchGames } from './games/live.js';
 import { defaultLobbyMusicStore } from './music/lobby-store.js';
+import { getGamePackages } from './games/packages.js';
 
 // Load .env if present (Node >=20.6 built-in; no dependency needed).
 // Populates process.env with keys like GEMINI_API_KEY, DOMAIN, DISCORD_WEBHOOK_URL.
@@ -76,6 +77,8 @@ prewarmCache()
   // Then fetch the rest of each topic, a few seconds between requests, and review what is new.
   .then(() => startQuestionHarvest(async () => warmQuestionExtras(await allCachedQuestions())));
 defaultLobbyMusicStore.cleanupStaleUploads().catch(() => {});
+// Released game versions install by themselves on the dev channel; elsewhere this does nothing.
+if (!LIVE_GAMES) getGamePackages().start();
 
 // Graceful shutdown
 function shutdown(signal) {
