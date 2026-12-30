@@ -1,4 +1,5 @@
 import rules from './rules.js';
+import stats from './stats.js';
 
 // Doodle Dash: draw the word before the AI's time runs out. The recogniser is trained
 // on the Quick, Draw! dataset (CC BY 4.0), see words.js and scripts/doodle-train.py.
@@ -6,6 +7,7 @@ import rules from './rules.js';
 export default function defineGame() {
   return {
     ...rules,
+    stats,
     id: 'doodle-dash',
     aliases: ['party-doodle-dash'],
     category: 'party',

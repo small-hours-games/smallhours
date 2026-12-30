@@ -1,10 +1,12 @@
 import rules from './rules.js';
+import stats from './stats.js';
 
 // Freeze (issue #163, the phone-motion pivot): dance while the music plays, freeze
 // when it stops. Hidden until it has been tried on real phones on dev.smallhours.se.
 export default function defineGame() {
   return {
     ...rules,
+    stats,
     id: 'freeze',
     aliases: ['arcade-freeze'],
     category: 'arcade',
