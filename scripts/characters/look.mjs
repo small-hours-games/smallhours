@@ -77,6 +77,5 @@ async function draw({ ids, how }) {
     const size = c.size.height, d = o.near ? 3.1 : o.small ? 24 : 6.7;
     cam.position.set(0, o.near ? o.y + 0.1 : 1.35, d); cam.lookAt(0, o.near ? o.y : size * 0.5 + 0.06, 0); cam.updateProjectionMatrix();
     R.setViewport(x, y, w, h); R.setScissor(x, y, w, h); R.clear(); R.render(scene, cam);
-    if (i === 0) window.info = { calls: R.info.render.calls, tris: c.triangles };
   });
 }
