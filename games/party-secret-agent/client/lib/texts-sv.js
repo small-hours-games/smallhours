@@ -38,6 +38,7 @@ SH.addTexts('sv', {
   'One clue out loud, then tap Done.': 'En ledtråd högt, tryck sedan på Klar.',
   'Talk it over. The vote starts soon.': 'Diskutera. Omröstningen börjar snart.',
   'Vote now': 'Rösta nu',
+  '{n} of {total} have voted': '{n} av {total} har röstat',
   'Point out the agent on your phone.': 'Peka ut agenten på mobilen.',
   '{name} was the agent!': '{name} var agenten!',
   'Can they guess the word?': 'Går det att gissa ordet?',
