@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 const DEFAULT_VISIBILITY_FILE = fileURLToPath(new URL('../../data/admin/lobby-visibility.json', import.meta.url));
 
 let overrides = loadSync(DEFAULT_VISIBILITY_FILE);
+let lastWrite = Promise.resolve();
 
 function loadSync(file) {
   try {
@@ -63,18 +64,26 @@ export async function setGameLobbyVisibility(id, visible, file = DEFAULT_VISIBIL
   const cleanId = String(id || '').trim();
   if (!cleanId) throw new Error('Game id required');
   const aliases = Array.isArray(aliasOpt) ? aliasOpt : (aliasOpt?.aliases || []);
-  for (const alias of aliases) {
-    if (alias && alias !== cleanId) delete overrides[alias];
-  }
-  if (visible === null || visible === undefined) {
-    delete overrides[cleanId];
-  } else {
-    overrides[cleanId] = Boolean(visible);
-  }
-  await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ overrides }, null, 2) + '\n');
-  await fsp.rename(tmp, file);
+  // One write at a time, so overlapping changes build on each other instead of getting lost.
+  const write = lastWrite.then(async () => {
+    const next = { ...overrides };
+    for (const alias of aliases) {
+      if (alias && alias !== cleanId) delete next[alias];
+    }
+    if (visible === null || visible === undefined) {
+      delete next[cleanId];
+    } else {
+      next[cleanId] = Boolean(visible);
+    }
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    await fsp.writeFile(tmp, JSON.stringify({ overrides: next }, null, 2) + '\n');
+    await fsp.rename(tmp, file);
+    // Only after the file is saved, so memory and disk stay in step if a write fails.
+    overrides = next;
+  });
+  lastWrite = write.catch(() => {});
+  await write;
   return getLobbyVisibilityOverrides();
 }
 

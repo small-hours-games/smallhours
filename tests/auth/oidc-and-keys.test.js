@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import express from 'express';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +19,7 @@ import {
   verifyApiKey,
   revokeApiKey,
 } from '../../src/auth/api-keys.js';
+import { setupApiV1Routes } from '../../src/transport/api-v1.js';
 
 describe('OIDC auth helpers', () => {
   const savedEnv = { ...process.env };
@@ -133,5 +135,39 @@ describe('API key store', () => {
 
     await revokeApiKey(record.id, keysFile);
     expect(await verifyApiKey(rawKey, keysFile)).toBeNull();
+  });
+
+  it('enforces key scopes on the v1 API routes', async () => {
+    const readOnly = (await createApiKey({ name: 'Reader', scopes: ['cards:read'] }, keysFile)).rawKey;
+    const standard = (await createApiKey({ name: 'Standard' }, keysFile)).rawKey;
+    const app = express();
+    const manager = { createRoom: () => ({ code: 'ABCD' }) };
+    setupApiV1Routes(app, manager, { keysFile, customGamesDir: path.join(tmpDir, 'custom') });
+    let server;
+    await new Promise(r => { server = app.listen(0, '127.0.0.1', r); });
+    const call = async (key, method, route) => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api/v1${route}`, {
+        method,
+        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ notify: false }),
+      });
+      return res.status;
+    };
+    try {
+      for (const [method, route] of [
+        ['POST', '/games'],
+        ['PUT', '/games/scope-test'],
+        ['DELETE', '/games/scope-test'],
+        ['POST', '/rooms'],
+        ['POST', '/rooms/ABCD/start'],
+        ['POST', '/rooms/ABCD/actions'],
+      ]) {
+        expect(await call(readOnly, method, route), `${method} ${route}`).toBe(403);
+      }
+      expect(await call(readOnly, 'POST', '/cards/deck')).toBe(200);
+      expect(await call(standard, 'POST', '/rooms')).toBe(201);
+    } finally {
+      await new Promise(r => server.close(r));
+    }
   });
 });

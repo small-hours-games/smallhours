@@ -64,6 +64,8 @@
     loading.step(trKey('Drawing the map'), 0);
     await new Promise(done => requestAnimationFrame(() => setTimeout(done, 0)));      // let the loading picture show first
     if (!last) return false;
+    await window.SH_RACE_MODELS?.load();
+    if (!last) return false;
     const track = createTrack(MAPS[last.map] || MAPS.test), ids = last.players;
     const bots = Array.from({ length: Math.max(0, CARS - ids.length) }, (_, i) => ({ id: 'cpu' + i, bot: true, skill: 0.95 - i * 0.025 }));
     // The computer's cars start in front: there is somebody to catch from the first corner.

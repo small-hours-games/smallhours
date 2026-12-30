@@ -1,0 +1,21 @@
+# Snowy Peak. Metres; z is up, the ground is at z = 0, the front looks to +x. "wall" and "body" are repainted by the map.
+# The ice palace by the lake: a gate, five towers with pointed roofs, light from within.
+_ice = (0.60,0.84,0.98)
+_deep = (0.38,0.66,0.94)
+_pale = (0.86,0.96,1.0)
+_glow = (0.80,0.97,1.0)
+rock = cyl(17, 5, segs=10, z0=-4.6) | flat() | mat("snow", color=(0.95,0.97,1.0))
+wall = extrude2d([(-9,-10.5), (9,-10.5), (9,10.5), (-9,10.5)], 0, 7) | mat("ice", color=_ice)
+teeth = union([box(1.0, 1.6, 1.3, at=(9.1 * 0.95, y, 7.5)) for y in [-8.2, -5.4, 5.4, 8.2]] + [box(1.6, 1.0, 1.3, at=(x, s * 10, 7.5)) for s in [-1,1] for x in [-5.5, 0, 5.5]]) | mat("pale", color=_pale)
+corner = cyl(2.5, 11, segs=8, z0=-0.5, at=[(s * 8.6, t * 10, 0) for s in [-1,1] for t in [-1,1]]) | flat() | mat("deep", color=_deep)
+rings = cyl(2.95, 0.7, segs=8, z0=10.2, at=[(s * 8.6, t * 10, 0) for s in [-1,1] for t in [-1,1]]) | flat() | mat("pale", color=_pale)
+tips = cone(2.9, 0.05, 7.5, segs=8, z0=10.9, at=[(s * 8.6, t * 10, 0) for s in [-1,1] for t in [-1,1]]) | flat() | mat("glow_tip", color=(0.62,0.80,1.0))
+keep = cyl(4.6, 17, segs=8, z0=4) | flat() | mat("ice", color=_ice)
+belt = cyl(5.3, 0.9, segs=8, z0=20.4) | flat() | mat("pale", color=_pale)
+spire = cone(5.2, 0.06, 13.5, segs=8, z0=21.3) | flat() | mat("glow_spire", color=(0.70,0.66,1.0))
+star = icosphere(0.9, subdiv=0, at=(0, 0, 35.2)) | mat("glow_star", color=(1.0,0.90,0.55))
+_a = [(-0.55,0), (0.55,0), (0.55,2.2), (0,3.1), (-0.55,2.2)]
+lights = union([extrude2d(_a, 0, 0.35, plane="yz") | move(4.05, 0, z) | rot(0, 0, a) for a in [-45, 0, 45] for z in [9.5, 15.2]] + [extrude2d(_a, 0, 0.35, plane="yz") | move(8.8 + 2.15, t * 10, 5) for t in [-1,1]] + [extrude2d(_a, 0, 0.3, plane="yz") | move(8.95, y, 2.6) for y in [-6, 6]]) | mat("glow_window", color=(1.0,0.90,0.62))
+porch = extrude2d([(-3.6,0), (3.6,0), (3.6,6.6), (0,10.4), (-3.6,6.6)], 8.5, 10.4, plane="yz") | mat("pale", color=_pale)
+gate = extrude2d([(-2.0,0), (2.0,0), (2.0,4.2), (1.2,5.8), (0,6.7), (-1.2,5.8), (-2.0,4.2)], 10.3, 10.6, plane="yz") | mat("glow_gate", color=(0.45,0.72,1.0))
+steps = union([box(1.6, 6.4 + i, 0.5, at=(11.0 + i * 1.1, 0, 0.35 - i * 0.4)) for i in range(3)]) | mat("pale", color=_pale)

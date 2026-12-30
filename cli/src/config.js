@@ -24,8 +24,10 @@ export async function readConfig(file = configPath()) {
   try {
     const data = JSON.parse(await fs.readFile(file, 'utf8'));
     return { current: data.current || null, servers: data.servers || {} };
-  } catch {
-    return { current: null, servers: {} };
+  } catch (err) {
+    if (err.code === 'ENOENT') return { current: null, servers: {} };
+    // Never include a parse error's own message: it can quote the file, and so a saved key.
+    throw new Error(`cannot read ${file} (${err.code || 'not a valid JSON config'}). Fix or move the file, then try again.`);
   }
 }
 

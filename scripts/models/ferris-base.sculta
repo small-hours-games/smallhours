@@ -1,0 +1,9 @@
+# The Ferris wheel's legs and platform; the hub is 14 m up, the wheel turns around y (along the road).
+_white = (1.0,1.0,0.98)
+legs = union([tube([(sx * 5.4, sy * 2.4, 0), (0, sy * 1.5, 14)], r=0.34) for sx in [-1, 1] for sy in [-1, 1]]) | smooth(50) | mat("white", color=_white)
+ties = union([box(5.6, 0.24, 0.3, at=(0, sy * 1.95, 7)) for sy in [-1, 1]]) | mat("coral", color=(1.0,0.36,0.30))
+hub = cyl(0.8, 4.0, segs=12, axis=y, at=(0, 0, 14)) | smooth(40) | mat("gold", color=(1.0,0.80,0.18))
+platform = box(13, 8, 0.6, at=(0, 0, 0.1)) | mat("plank", color=(0.86,0.63,0.40))
+booth = box(2.6, 2.4, 2.6, at=(5.2, 0, 1.7)) | mat("teal", color=(0.10,0.74,0.78))
+window = box(0.2, 1.6, 1.0, at=(6.5, 0, 2.0)) | mat("pane", color=(0.16,0.30,0.50))
+hat = cone(2.2, 0.0, 1.5, segs=8, z0=3.0) | flat() | move(5.2, 0, 0) | mat("coral", color=(1.0,0.36,0.30))

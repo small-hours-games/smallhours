@@ -1,0 +1,12 @@
+# Midnight City. Metres; z is up, the front looks to +x. What is called "glow" shines in the night.
+# The Moonlight Tower at the end of the boulevard: 92 m, a glowing crown and a crescent on top. It looks to +x.
+_blue = (0.36,0.36,0.78)
+def _sq(w, c) = [(-w,-w+c), (-w+c,-w), (w-c,-w), (w,-w+c), (w,w-c), (w-c,w), (-w+c,w), (-w,w-c)]
+body = union([extrude2d(_sq(11, 2.4), -1, 34), extrude2d(_sq(9, 2.0), 33.9, 52), extrude2d(_sq(7, 1.6), 51.9, 66)]) | mat("blue", color=_blue)
+def _strips(w, z0, z1, n, d) = union([box(0.5, 0.75, z1 - z0, at=(w, -d + 2 * d * i / (n - 1), (z0 + z1) / 2)) | rot(0, 0, a) for i in range(n) for a in [0, 90, -90]])
+strips = union([_strips(11, 9, 31.5, 4, 6.0), _strips(9, 36, 50, 4, 4.8)]) | mat("glow_window", color=(1.0,0.80,0.48))
+strips2 = _strips(7, 54, 64.5, 3, 3.4) | mat("glow_blue", color=(0.42,0.82,1.0))
+bands = union([extrude2d(_sq(w + 0.35, c), z, z + 0.7) for w, c, z in [(11, 2.4, 33.4), (9, 2.0, 51.4)]]) | mat("glow_rose", color=(1.0,0.42,0.62))
+crown = loft([(66, _sq(7.4, 1.7)), (68, _sq(7.4, 1.7)), (74, _sq(3.4, 0.8)), (79, _sq(1.2, 0.3))]) | flat() | mat("glow_crown", color=(0.62,0.50,1.0))
+spire = cone(0.7, 0.12, 6, segs=5, z0=78.8) | mat("glow_gold", color=(1.0,0.82,0.26))
+moon = cyl(4.6, 1.2, segs=20, axis=x) | cut(cyl(3.8, 3, segs=18, axis=x), at=[(0, 2.1, 1.8)]) | move(0, 0, 88.2) | mat("glow_gold", color=(1.0,0.82,0.26))

@@ -3,6 +3,7 @@
 
 import { setupSwishRoutes } from './swish-routes.js';
 import { setupPotRoutes } from './pot-routes.js';
+import { setupPhoneCheckRoutes } from './phone-check-routes.js';
 import { cooldown, clientIp } from './rate-limit.js';
 import { fileURLToPath, pathToFileURL } from 'url';
 import path from 'path';
@@ -162,6 +163,7 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
   setupAdminRoutes(app, manager, { lobbyMusicStore, gameMusicManager });
   setupSwishRoutes(app, manager);
   setupPotRoutes(app, manager);
+  setupPhoneCheckRoutes(app, manager);
   setupApiV1Routes(app, manager);
 
   app.get('/api/games', (_req, res) => {

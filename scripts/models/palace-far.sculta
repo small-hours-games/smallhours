@@ -1,0 +1,8 @@
+# Snowy Peak. Metres; z is up, the ground is at z = 0, the front looks to +x. "wall" and "body" are repainted by the map.
+wall = box(18, 21, 11, at=(0, 0, 1.5)) | mat("ice", color=(0.60,0.84,0.98))
+corner = cyl(2.5, 11, segs=5, z0=0, at=[(s * 8.6, t * 10, 0) for s in [-1,1] for t in [-1,1]]) | flat() | mat("deep", color=(0.38,0.66,0.94))
+tips = cone(2.9, 0.05, 7.5, segs=5, z0=10.9, at=[(s * 8.6, t * 10, 0) for s in [-1,1] for t in [-1,1]]) | flat() | mat("glow_tip", color=(0.62,0.80,1.0))
+keep = cyl(4.6, 17, segs=6, z0=4) | flat() | mat("ice", color=(0.60,0.84,0.98))
+spire = cone(5.2, 0.06, 13.5, segs=6, z0=21.3) | flat() | mat("glow_spire", color=(0.70,0.66,1.0))
+gate = box(0.4, 4, 5.6, at=(9.2, 0, 2.8)) | mat("glow_gate", color=(0.45,0.72,1.0))
+lights = box(0.5, 1.2, 2.8, at=[(4.4, 0, 11), (4.4, 0, 16.5)]) | mat("glow_window", color=(1.0,0.90,0.62))

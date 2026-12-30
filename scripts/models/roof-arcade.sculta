@@ -1,0 +1,9 @@
+# Midnight City. Metres; z is up, the front looks to +x. What is called "glow" shines in the night.
+# An arcade stick
+base = extrude2d([(-2.0,0), (2.4,0), (2.4,0.7), (-2.0,1.6)], -3.0, 3.0, plane="xz") | mat("violet", color=(0.52,0.42,0.98))
+trim = extrude2d([(2.35,0.05), (2.5,0.05), (2.5,0.65), (2.35,0.65)], -3.0, 3.0, plane="xz") | mat("glow_trim", color=(1.0,0.42,0.62))
+stick = cyl(0.24, 3.0, segs=7) | rot(14, 0, 0) | move(0, 1.0, 2.6) | mat("chrome", color=(0.85,0.88,1.0))
+collar = cyl(0.8, 0.3, segs=10) | rot(0, 11, 0) | move(0, 1.35, 1.25) | mat("dark", color=(0.14,0.12,0.30))
+ball = icosphere(1.05, subdiv=1, at=(0, 0.6, 4.6)) | smooth(80) | mat("glow_ball", color=(1.0,0.30,0.36))
+buttons = union([cyl(0.55, 0.45, segs=9) | rot(0, 11, 0) | move(p[0], p[1], p[2]) for p in [(0.7, -0.6, 1.1), (-0.6, -1.0, 1.4)]]) | mat("glow_yellow", color=(1.0,0.82,0.20))
+button = cyl(0.55, 0.45, segs=9) | rot(0, 11, 0) | move(0.6, -2.0, 1.1) | mat("glow_blue", color=(0.30,0.78,1.0))

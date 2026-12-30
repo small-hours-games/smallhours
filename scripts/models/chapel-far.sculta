@@ -1,0 +1,7 @@
+# Sunny Coast. Metres; z is up, the ground is at z = 0, the front looks to +x. "wall" and "roof" are repainted by the map.
+_white = (1.0,1.0,0.98)
+_blue = (0.12,0.42,0.86)
+terrace = box(13, 12, 5, at=(0.6, 0, -2.2)) | mat("stone", color=(0.93,0.90,0.86))
+nave = box(8.8, 5.4, 5.6, at=(-0.2, 0, 2.8)) | add(box(4.2, 8.4, 4.0, at=(-1.4, 0, 2.0))) | add(cyl(2.4, 1.7, segs=8, z0=5.2) | move(-1.4, 0, 0)) | add(box(0.8, 3.0, 4.4, at=(4.1, 0, 6.9))) | mat("white", color=_white)
+dome = revolve([(0,6.9), (2.5,6.9), (1.9,8.8), (0,9.75)], segs=8) | smooth(80) | move(-1.4, 0, 0) | mat("blue", color=_blue)
+door = box(0.3, 1.6, 2.6, at=(4.2, 0, 1.4)) | mat("blue", color=_blue)

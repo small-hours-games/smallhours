@@ -80,6 +80,7 @@
     const areas = windows(people.length);
     const views = people.map((car, i) => ({ car, area: areas[i], camera: new THREE.PerspectiveCamera(60, 1, 0.3, 520), h: car.h, dist: 6, shake: 0, fov: 60, look: 0, at: null, hidden: race.cars.map(() => false) }));
 
+    for (const v of views) v.camera.userData.small = v.area[2] * v.area[3] < 0.3;
     const view = { setCar, fx, THREE, scene, renderer, camera: views[0].camera, views, bodies, areas };
     view.governor = S.createFrameGovernor(resize);
     function resize() {

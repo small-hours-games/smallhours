@@ -1,0 +1,9 @@
+# Turns around y; the middle is at 0. Twelve gondolas hang at 10.4 m (ferris-gondola).
+_white = (1.0,1.0,0.98)
+def _p(i, r) = (r * cos(2*pi*i/12), r * sin(2*pi*i/12))
+def _spoke(i, y) = box(10.2, 0.16, 0.2, at=(5.3, y, 0)) | rot(0, i * 30, 0)
+rims = union([torus(10.4, 0.22, segs=24, rings=3) | rot(90, 0, 0) | move(0, y, 0) for y in [-1.05, 1.05]]) | mat("coral", color=(1.0,0.36,0.30))
+inner = union([torus(5.6, 0.16, segs=12, rings=3) | rot(90, 0, 0) | move(0, y, 0) for y in [-1.05, 1.05]]) | mat("gold", color=(1.0,0.80,0.18))
+spokes = union([_spoke(i, y) for i in range(12) for y in [-1.05, 1.05]]) | mat("white", color=_white)
+axles = union([box(0.16, 2.1, 0.16, at=(_p(i, 10.4)[0], 0, _p(i, 10.4)[1])) for i in range(12)]) | mat("white", color=_white)
+star = union([extrude2d([(-0.7, 0.9), (0, 3.2), (0.7, 0.9)], y - 0.1, y + 0.1, plane="xz") | rot(0, i * 60, 0) for i in range(6) for y in [-1.2, 1.2]]) | mat("glow_star", color=(1.0,0.84,0.22))

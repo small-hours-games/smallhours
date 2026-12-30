@@ -10,6 +10,7 @@
     "build": "find src games public/js web -name node_modules -prune -o -name '*.js' -exec node --check {} +",
     "lint": "find src games public/js web -name node_modules -prune -o -name '*.js' -exec node --check {} +",
     "characters": "node scripts/characters/build.mjs",
+    "models": "node scripts/models/build.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },

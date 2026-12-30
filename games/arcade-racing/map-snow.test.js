@@ -76,7 +76,7 @@ describe('Snowy Peak', () => {
 });
 
 describe('Snowy Peak: what stands beside the road', () => {
-  const { BOARDS, poles, fx, road } = window.SH_RACE_SCENES.snow, { lamps, strings } = poles(track.length);
+  const { BOARDS, poles, fx, road, STANDS, SIGHTS, createLand } = window.SH_RACE_SCENES.snow, { lamps, strings } = poles(track.length);
 
   it('keeps every lamp and light pole out of the last metres before a sign', () => {
     const all = [...lamps, ...strings.flatMap(s => [[s, 1], [s, -1]])];
@@ -87,8 +87,57 @@ describe('Snowy Peak: what stands beside the road', () => {
     }
   });
 
+  it('keeps the sights off the road, clear of each other and out of the way of the signs', () => {
+    const land = createLand(track), L = track.length, W = land.wall, all = [];
+    const put = (name, s, side, off, room) => { const p = track.place((s + L) % L, side * (W + off)); all.push({ name: `${name} at ${(s / L).toFixed(3)}`, s, side, off, x: p.x, z: p.z, room }); };
+    for (const s of STANDS) put('stand', s, -1, 3.9, 3.4);
+    for (const [s, side] of SIGHTS.stalls) put('stall', s, side, 6, 2.5);
+    for (const [f, side] of SIGHTS.igloos) { put('igloo', f * L, side, 13, 4.7); for (let k = 0; k < 4; k++) put('penguin', f * L - 7 + k * 3.4, side, 4, 1); }
+    for (const [f, side] of SIGHTS.groomers) put('groomer', f * L, side, 7.5, 4.4);
+    for (const [f, side, off] of SIGHTS.huts) put('hut', f * L, side, off, 6);
+    for (const [f, side, off] of SIGHTS.jumps) put('jump', f * L, side, off, 20);
+    all.push({ name: 'palace', x: SIGHTS.palace[0], z: SIGHTS.palace[1], room: 17 });
+    for (const a of all) {
+      for (const p of S) if (Math.hypot(p.x - a.x, p.z - a.z) < W + a.room - 0.4) throw new Error(`${a.name} on the road`);
+      for (const b of all) if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < a.room + b.room && !/^(stand|penguin)/.test(a.name + b.name)) throw new Error(`${a.name} in ${b.name}`);
+      // A driver reads a sign from the last twenty metres before it
+      for (const [f, side] of BOARDS) if (a.side === side && a.off < 9) { const before = f * L - a.s; expect(before > -5 && before < 20, `${a.name} in front of the sign at ${f}`).toBe(false); }
+    }
+  });
+
   it('has a snowy road and snow for the effects', () => {
     expect(road.snow).toBeGreaterThan(0.4);
     expect(fx.spray).toBe('snow');
+  });
+});
+
+describe('Snowy Peak: what is drawn', () => {
+  it('draws everything once, plain far away and in full close by, one half of a block at a time', async () => {
+    const THREE = await import(new URL('../../public/vendor/three/three.module.min.js', import.meta.url));
+    const b = window.SH_RACE_SCENES.snow.createBuilder(THREE);
+    // Each thing is a triangle at its own height: 10 + n plain, 20 + n in full, 30 + n only close by, 1 always there.
+    const flat = y => b.tri([0, y, 0], [1, y, 0], [0, y, 1], 0xffffff);
+    b.frame(0, 0, 0); flat(1);
+    [0, 5, 100, 104].forEach((x, n) => { b.frame(x, 0, 0); b.both(() => flat(b.far ? 10 + n : 20 + n)); });
+    b.frame(103, 0, 0); b.near(() => flat(30));
+    const g = b.geometry(true), { parts, boxes } = g.userData, at = g.attributes.position;
+    const seen = k => { const [from, n] = parts[k], out = []; for (let i = from; i < from + n; i += 3) out.push(Math.round(at.getY(g.index.array[i]))); return out.sort((p, q) => p - q); };
+    expect(seen('none')).toEqual([1, 10, 11, 12, 13]);
+    expect(seen('both')).toEqual([1, 20, 21, 22, 23, 30]);
+    expect(seen('A')).toEqual([1, 12, 13, 20, 21]);
+    expect(seen('B')).toEqual([1, 10, 11, 22, 23, 30]);
+    expect(boxes[0].max.x).toBeLessThan(10);
+    expect(boxes[1].min.x).toBeGreaterThan(90);
+  });
+
+  it('works for a block with nothing, or only one thing, that is there twice', async () => {
+    const THREE = await import(new URL('../../public/vendor/three/three.module.min.js', import.meta.url));
+    for (const things of [0, 1]) {
+      const b = window.SH_RACE_SCENES.snow.createBuilder(THREE), tri = () => b.tri([0, 0, 0], [1, 0, 0], [0, 0, 1], 0xffffff);
+      b.frame(0, 0, 0); tri(); if (things) b.both(tri);
+      const g = b.geometry(true), { parts, boxes } = g.userData, eye = new THREE.Vector3(), near = boxes.map(x => x.distanceToPoint(eye) < 12);
+      const [from, n] = parts[near[0] && near[1] ? 'both' : near[0] ? 'A' : near[1] ? 'B' : 'none'];
+      expect(n / 3).toBe(1 + things); expect(from + n).toBeLessThanOrEqual(g.index.count);
+    }
   });
 });

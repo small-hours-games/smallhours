@@ -4,6 +4,7 @@
   'use strict';
 
   var TESTS = [
+    { id: 'phone', name: 'Phone Check', icon: '📐' },
     { id: 'delay', name: 'Delay', icon: '⏱️' },
     { id: 'point', name: 'Point at the TV', icon: '🎯' },
     { id: 'shake', name: 'Shake', icon: '🫨' },
@@ -48,10 +49,47 @@
   function median(list) { return list.length ? sorted(list)[Math.floor(list.length / 2)] : null; }
   function high(list) { return list.length ? sorted(list)[Math.min(list.length - 1, Math.floor(list.length * 0.9))] : null; }
 
+  // The Phone Check: what to do, for how many seconds.
+  var CHECK = [
+    { id: 'still', s: 5, title: 'Hold still', how: 'Hold the phone as if you’re reading it' },
+    { id: 'slow', s: 10, title: 'Turn it slowly', how: 'Left, right, up and down' },
+    { id: 'soft', s: 12, title: 'Swing softly', how: 'Like a racket, about five times' },
+    { id: 'hard', s: 12, title: 'Swing hard', how: 'About five times. Hold on tight!' },
+  ];
+  var VERDICTS = {
+    good: 'Good to go: needs no correction', adjust: 'Playable: the games should correct for it',
+    slow: 'Too few readings for swings', none: 'No motion sensor',
+    stopped: 'The readings stopped halfway. Run it again, with this page open',
+  };
+  /** Did the readings stop for a while, or before the end? Then a result would leave out the swings that matter. ms. */
+  function cutShort(rows, end) {
+    var last = 0, most = 0;
+    rows.forEach(function (r) { most = Math.max(most, r[1] - last); last = Math.max(last, r[1]); });
+    return Math.max(most, end - last) > 1500;
+  }
+  /** The kind of phone and the browser. Nearly every browser also calls itself Chrome or Safari, so those come last. */
+  var BROWSERS = [['Edge', /Edg(A|iOS)?\//], ['Samsung Internet', /SamsungBrowser/], ['Opera', /OPR\/|OPT\//], ['Firefox', /FxiOS|Firefox/], ['Chrome', /CriOS|Chrome/], ['Safari', /Safari/]];
+  function phoneName(ua, app) {
+    var ios = /iPhone OS (\d+)|CPU OS (\d+)/.exec(ua), android = /Android (\d+)(; K\))?/.exec(ua);
+    var browser = BROWSERS.filter(function (b) { return b[1].test(ua); })[0];
+    // "Android 10; K" is what these browsers say on every phone, whatever it runs.
+    return (ios ? 'iPhone, iOS ' + (ios[1] || ios[2]) : android ? 'Android' + (android[2] ? '' : ' ' + android[1]) : 'computer') + ', ' + (browser ? browser[0] : 'browser') + (app ? ', installed app' : '');
+  }
+  function phoneSum(r) {
+    var parts = [VERDICTS[r.verdict] || r.verdict, r.angles + ' readings a second'];
+    if (!r.gyro) parts.push('no gyro');
+    else if (r.share == null) parts.push('swing more, to compare the sensors');
+    else parts.push('swings show ' + Math.round(r.share * 100) + '% of their speed, ' + Math.max(0, r.behind) + ' ms late');
+    if (r.topped) parts.push('gyro stops at ' + r.fastest + '°/s');
+    if (r.saved === false) parts.push('recording not saved');
+    return parts.join(' · ');
+  }
+
   /** One line for people about a finished test. */
   function sum(id, r) {
     if (!r) return '';
     if (r.error) return r.error;
+    if (id === 'phone') return phoneSum(r);
     if (id === 'delay') return r.median + ' ms there and back (slowest tenth ' + r.slow + ' ms), ' + r.lost + ' lost';
     if (id === 'point') return 'off by ' + r.miss + '% of the screen, blind ' + r.blind + '%, ' + r.seconds + ' s a target';
     if (id === 'shake') return r.count + ' of 10 counted, hardest ' + r.peak + ' m/s²';
@@ -61,7 +99,7 @@
     return '';
   }
 
-  var api = { TESTS: TESTS, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
+  var api = { TESTS: TESTS, CHECK: CHECK, cutShort: cutShort, phoneName: phoneName, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
   if (typeof SH !== 'undefined') SH.controlTests = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

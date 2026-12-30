@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 
 const window = {};
 for (const file of ['1-car', '2-track', '3-race', '5-map-city']) new Function('window', readFileSync(new URL(`./client/lib/${file}.js`, import.meta.url), 'utf8'))(window);
-const { createTrack, MAPS } = window.SH_RACE_TRACK, { plan, METRO, METRO_Y, ROOFED, LIGHT, BOARDS, behind, sheet } = window.SH_RACE_CITY;
+const { createTrack, MAPS } = window.SH_RACE_TRACK, { plan, METRO, METRO_Y, ROOFED, LIGHT, BOARDS, SHOWS, showAt, behind, sheet } = window.SH_RACE_CITY;
 const track = createTrack(MAPS.city), S = track.samples, WALL = S[0].half + track.kerb + track.grass;
 const metro = createTrack({ points: METRO, width: 5 });
 
@@ -40,6 +40,23 @@ describe('Midnight City', () => {
       const s = Math.sin(o.yaw), k = Math.cos(o.yaw), x = o.x + k * i * o.w / 2 + s * j * o.d / 2, z = o.z - s * i * o.w / 2 + k * j * o.d / 2;
       for (const p of S) if (p.y >= ROOFED && Math.hypot(p.x - x, p.z - z) < WALL + 0.5) throw new Error(`house ${o.n} on the road`);
       for (const p of metro.samples) if (Math.hypot(p.x - x, p.z - z) < 2.6) throw new Error(`house ${o.n} on the metro`);
+    }
+  });
+  it('keeps room for the grandstands, cinemas and diners: off the road and the metro, and no house in them', () => {
+    const houses = plan(track, metro.samples, SHOWS);
+    expect(houses.length).toBeGreaterThan(80);
+    for (const o of SHOWS) {
+      const [m, , name, w, d] = o, q = showAt(track, o), s = Math.sin(q.yaw), k = Math.cos(q.yaw);
+      expect(Math.abs(q.p.y), `${name} at ${m} m stands on flat ground`).toBeLessThan(0.3);
+      for (let i = -1; i <= 1; i += 0.25) for (let j = -1; j <= 1; j += 0.25) {
+        const x = q.x + k * i * w / 2 + s * j * d / 2, z = q.z - s * i * w / 2 + k * j * d / 2;
+        for (const p of S) if (p.y >= ROOFED && Math.hypot(p.x - x, p.z - z) < WALL + 0.2) throw new Error(`${name} at ${m} m on the road`);
+        for (const p of metro.samples) if (Math.hypot(p.x - x, p.z - z) < 2.6) throw new Error(`${name} at ${m} m on the metro`);
+        for (const h of houses) {
+          const a = Math.sin(h.yaw), b = Math.cos(h.yaw), dx = x - h.x, dz = z - h.z;
+          if (Math.abs(b * dx - a * dz) < h.w / 2 && Math.abs(a * dx + b * dz) < h.d / 2) throw new Error(`house ${h.n} in the ${name} at ${m} m`);
+        }
+      }
     }
   });
   it('has a verge of five metres, and the big boards stand behind the wall', () => {
