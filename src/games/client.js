@@ -4,7 +4,8 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getCatalogVersion, getGame, listGames, publicGames } from './registry.js';
+import { createHash } from 'node:crypto';
+import { gameBase, getCatalogVersion, getGame, listGames, publicGames, releaseOf } from './registry.js';
 import { isGameVisibleInLobby } from './visibility.js';
 import { publicPersonas } from '../engine/bots/personas.js';
 import { API_CARD_CLIENT_DIR, DEFAULT_GAMES_DIR } from './paths.js';
@@ -24,6 +25,22 @@ export function clientDirForGame(gameOrId) {
 
 const fragmentCache = new Map();
 
+function pageVersionOf(games) {
+  const parts = [ASSET_VERSION, publicGames(games), games.map(g => [g.id, releaseOf(g)])];
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 12);
+}
+
+let currentPage = null;
+
+/** What a page opened in the lobby now would have as SH_PAGE. A page with another one is out of date. */
+export function pageVersion() {
+  const version = getCatalogVersion();
+  if (currentPage?.version !== version) {
+    currentPage = { version, page: pageVersionOf(listGames().filter(g => isGameVisibleInLobby(g))) };
+  }
+  return currentPage.page;
+}
+
 function scriptsFor(gameOrId, screen) {
   const id = typeof gameOrId === 'string' ? gameOrId : gameOrId.id;
   const dir = clientDirForGame(gameOrId);
@@ -32,15 +49,25 @@ function scriptsFor(gameOrId, screen) {
   const lib = (screen === 'tv' ? ['lib', 'tv-lib'] : ['lib']).flatMap(folder => (existsSync(join(dir, folder))
     ? readdirSync(join(dir, folder)).filter(f => f.endsWith('.js')).sort().map(f => `${folder}/${f}`)
     : []));
-  return [...lib, `${screen}.js`].filter(f => existsSync(join(dir, f))).map(f => `/games/${id}/${f}`);
+  // A game with a release has it in its address; the rest are renewed with the server.
+  const release = typeof gameOrId === 'object' && releaseOf(gameOrId);
+  const [base, query] = release ? [gameBase(gameOrId), ''] : [`/games/${id}/`, `?v=${ASSET_VERSION}`];
+  return [...lib, `${screen}.js`].filter(f => existsSync(join(dir, f))).map(f => base + f + query);
 }
 
-function getPageFragments(screen) {
+/**
+ * `pinned`: the games a room is playing right now. A page opened in the middle of a game gets
+ * those versions, whatever the catalog offers by then.
+ */
+function getPageFragments(screen, pinned = []) {
   const version = getCatalogVersion();
+  const visible = listGames().filter(g => isGameVisibleInLobby(g));
+  const usual = pinned.every(p => visible.includes(p));
   const cached = fragmentCache.get(screen);
-  if (cached && cached.version === version) return cached;
+  if (usual && cached && cached.version === version) return cached;
 
-  const games = listGames().filter(g => isGameVisibleInLobby(g));
+  const games = visible.map(g => pinned.find(p => p.id === g.id) || g);
+  games.push(...pinned.filter(p => !games.includes(p)));
   const customAliases = games
     .filter(g => g.isCustom && (g.kind === 'card-rules' || g.kind === 'card-remote' || g.kind === 'quiz'))
     .map(g => ({ id: g.id, base: g.kind === 'quiz' ? 'quiz' : '_api-card' }));
@@ -54,18 +81,20 @@ function getPageFragments(screen) {
   );
   const dynamicAliases = [...customAliases, ...builtInAliases];
 
-  const catalog = '<script>var SH_GAMES = ' + JSON.stringify(publicGames()).replace(/</g, '\\u003c') + ';' +
+  const catalog = '<script>var SH_GAMES = ' + JSON.stringify(publicGames(games)).replace(/</g, '\\u003c') + ';' +
     'var SH_AI = ' + JSON.stringify(publicPersonas()).replace(/</g, '\\u003c') + ';' +
-    'var SH_DYNAMIC_ALIASES = ' + JSON.stringify(dynamicAliases).replace(/</g, '\\u003c') + ';</script>';
+    'var SH_DYNAMIC_ALIASES = ' + JSON.stringify(dynamicAliases).replace(/</g, '\\u003c') + ';' +
+    'var SH_RELEASES = ' + JSON.stringify(Object.fromEntries(games.filter(releaseOf).map(g => [g.id, releaseOf(g)]))) + ';' +
+    'var SH_PAGE = ' + JSON.stringify(pageVersionOf(games)) + ';</script>';
   const styles = games
     .filter(g => {
       const dir = clientDirForGame(g);
       return dir && existsSync(join(dir, 'style.css'));
     })
-    .map(g => `<link rel="stylesheet" href="/games/${g.id}/style.css?v=${ASSET_VERSION}">`).join('\n  ');
+    .map(g => `<link rel="stylesheet" href="${gameBase(g)}style.css${releaseOf(g) ? '' : `?v=${ASSET_VERSION}`}">`).join('\n  ');
   const apiCardScripts = scriptsFor('_api-card', screen);
   const scripts = [...new Set([...games.flatMap(g => scriptsFor(g, screen)), ...apiCardScripts])]
-    .map(src => `<script src="${src}?v=${ASSET_VERSION}"></script>`).join('\n  ');
+    .map(src => `<script src="${src}"></script>`).join('\n  ');
   const apiCardSection = screen === 'phone' && existsSync(join(API_CARD_CLIENT_DIR, 'phone.html'))
     ? [readFileSync(join(API_CARD_CLIENT_DIR, 'phone.html'), 'utf8')]
     : [];
@@ -83,13 +112,13 @@ function getPageFragments(screen) {
     : '';
 
   const entry = { version, catalog, styles, sections, scripts };
-  fragmentCache.set(screen, entry);
+  if (usual) fragmentCache.set(screen, entry);
   return entry;
 }
 
 /** Fill in the plugin markers of host.html ('tv') or player.html ('phone'). */
-export function renderGamePage(html, screen) {
-  const { catalog, styles, sections, scripts } = getPageFragments(screen);
+export function renderGamePage(html, screen, pinned) {
+  const { catalog, styles, sections, scripts } = getPageFragments(screen, pinned);
   return html
     .replace(/(<(?:script|link)\b[^>]*?\b(?:src|href)=")(\/(?:js|css)\/[^"?#]+)(")/g, (_, pre, url, post) => `${pre}${url}?v=${ASSET_VERSION}${post}`)
     .replace('<!-- game-catalog -->', () => catalog)

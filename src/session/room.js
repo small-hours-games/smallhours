@@ -4,7 +4,7 @@
 import { DEFAULT_SETTINGS } from './room-settings.js';
 import { createGame, processAction, getView, checkEnd } from '../engine/engine.js';
 import { AI_PERSONAS } from '../engine/bots/personas.js';
-import { getGame, listGames, resolveGameId } from '../games/registry.js';
+import { getGame, listGames, resolveGameId, screensOf } from '../games/registry.js';
 import { isGameVisibleInLobby } from '../games/visibility.js';
 import { randomBytes } from 'node:crypto';
 import { questionHistory } from '../fetcher/question-history.js';
@@ -114,6 +114,7 @@ export class Room {
     this.gameOptions = new Map();        // Map<gameType, config>: options picked by its voters
     this.autoStart = null;               // running countdown: { mode, stage, endsAt } (transport/auto-start.js)
     this.stateVersion = 0;
+    this.screens = [];                   // the versions whose screens the running game uses (screensOf)
     this.bots = [];                      // AI seats of the running game: [{ playerId, username, avatar }]
     this.startingGame = false;           // a game is being prepared; further starts are ignored
     this.pot = null;                     // pot rooms only: stake, payments and payouts (src/pot/pot-room.js)
@@ -483,6 +484,7 @@ export class Room {
     const entry = getGame(gameType);
     if (!entry) throw new Error(`Unknown game type: ${gameType}`);
     const canonicalType = entry.id;
+    const screens = screensOf(entry);   // before any await: rules and screens of the same moment
     const connectedCount = [...this.players.values()].filter(p => p.connected).length;
     const botCount = this.aiSeatCount(entry, connectedCount, config);
     if (connectedCount + botCount < entry.min) throw new Error(`${entry.label} requires at least ${entry.min} players`);
@@ -521,6 +523,7 @@ export class Room {
     this.lastActivity = Date.now();
     this.game = createGame(entry, { players: playerIds, config: gameConfig });
     this.gameType = gameType;
+    this.screens = screens;
     this.bots = bots;
     this.clearVotes();
     return this.game;
@@ -564,6 +567,7 @@ export class Room {
     this.stateVersion += 1;
     this.lastActivity = Date.now();
     this.game = null;
+    this.screens = [];
     this.bots = [];
     // Reset ready states
     for (const [, player] of this.players) {

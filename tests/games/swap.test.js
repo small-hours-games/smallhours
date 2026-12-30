@@ -7,7 +7,7 @@ import { createGame, getView, processAction } from '../../src/engine/engine.js';
 
 // A folder of its own for the games, so the repo's games are not touched. Inside the project:
 // the test runner cannot import modules from outside it.
-let root, games, registry;
+let root, games, registry, client;
 const file = (folder, name) => join(games, folder, name);
 const rules = word => `export const word = '${word}';\n`;
 const index = (id, extra = '') => `import { word } from './rules.js';
@@ -38,6 +38,7 @@ beforeAll(async () => {
   await write('party-b');
   process.env.GAMES_DIR = games;
   registry = await import('../../src/games/registry.js');
+  client = await import('../../src/games/client.js');
 });
 afterAll(async () => {
   delete process.env.GAMES_DIR;
@@ -76,7 +77,41 @@ describe('swapping one game', () => {
     expect(await readFile(join(now.sourceDir, 'client/tv.js'), 'utf8')).toBe('// two');
   });
 
+  it('gives a page opened in the middle of a game the version of that game', async () => {
+    const old = registry.getGame('party-a');
+    const page = pinned => client.renderGamePage('<!-- game-catalog --><!-- game-scripts -->', 'tv', pinned);
+    const before = client.pageVersion();
+    expect(page()).toContain(`var SH_PAGE = "${before}"`);
+    await write('party-a', { word: 'paged', version: '1.1.5' });
+    await registry.swapGame(join(games, 'party-a'));
+    const now = registry.getGame('party-a');
+
+    expect(client.pageVersion()).not.toBe(before);
+    expect(page()).toContain(registry.gameBase(now) + 'tv.js');
+    expect(page([old])).toContain(registry.gameBase(old) + 'tv.js');
+    expect(page([old])).not.toContain(registry.gameBase(now));
+    expect(page([old])).toContain(`"party-a":"${registry.releaseOf(old)}"`);
+    expect(page([old])).not.toContain(`var SH_PAGE = "${client.pageVersion()}"`);
+    expect(page([now])).toBe(page());
+    expect(registry.getGameRelease('old-party-a', registry.releaseOf(old))).toBe(old);
+    expect(registry.getGameRelease('party-a', '9.9.9-' + old.build)).toBeUndefined();
+  });
+
+  it('keeps the files of an old version while a room plays it, and only a few others', async () => {
+    const playing = registry.getGame('party-a');
+    const off = registry.addVersionUser(() => [playing]);
+    for (let i = 0; i < 6; i++) {
+      await write('party-a', { word: 'w' + i, version: `1.1.${10 + i}` });
+      expect((await registry.swapGame(join(games, 'party-a'))).ok).toBe(true);
+    }
+    expect(existsSync(join(playing.sourceDir, 'client/tv.js'))).toBe(true);
+    expect(await copies()).toBeLessThanOrEqual(5);   // the live one, the one played, three more
+    off();
+  });
+
   it('goes back to a version it already has without loading it again', async () => {
+    await write('party-a', { word: 'two', version: '1.1.0' });
+    await registry.swapGame(join(games, 'party-a'));
     const two = registry.getGame('party-a');
     await write('party-a', { word: 'three', version: '1.2.0' });
     await registry.swapGame(join(games, 'party-a'));

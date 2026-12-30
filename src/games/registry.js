@@ -73,6 +73,20 @@ const GAMES = new Map();
 const ALIAS_TO_ID = new Map();
 const BUILTIN_IDS = new Set();
 let catalogVersion = 0;
+const catalogListeners = new Set();
+
+function catalogChanged() {
+  catalogVersion += 1;
+  for (const listener of catalogListeners) {
+    try { listener(); } catch (err) { console.error('[games] after a catalog change:', err); }
+  }
+}
+
+/** listener() runs when a game was added, removed, replaced, shown or hidden. Returns its own remover. */
+export function onCatalogChanged(listener) {
+  catalogListeners.add(listener);
+  return () => catalogListeners.delete(listener);
+}
 
 function rebuildAliasMap() {
   ALIAS_TO_ID.clear();
@@ -105,7 +119,7 @@ export async function reloadGames(dir = resolveGamesDirs()) {
       GAMES.set(spec.id, { ...buildCustomGameDefinition(spec), isCustom: true });
     }
   }
-  catalogVersion += 1;
+  catalogChanged();
   return GAMES;
 }
 
@@ -127,6 +141,47 @@ function rememberVersion(game) {
 /** One loaded version of a game, also after it was replaced: a room may still be playing it. */
 export function getGameBuild(id, build) {
   return VERSIONS.get(resolveGameId(id))?.get(build);
+}
+
+/** Version and files in one name, "1.2.0-3f9ab0c1d2": the same name is always the same game. */
+export function releaseOf(game) {
+  return game?.build ? `${game.version}-${game.build}` : null;
+}
+
+/** The address of a game's client files. */
+export function gameBase(game) {
+  const release = releaseOf(game);
+  return `/games/${game.id}/${release ? release + '/' : ''}`;
+}
+
+/** The game behind an address from gameBase, also when a newer one is live; undefined when it is not loaded. */
+export function getGameRelease(id, release) {
+  const game = getGameBuild(id, String(release).slice(-10));
+  return game && releaseOf(game) === release ? game : undefined;
+}
+
+/** The games whose screens this one draws with, in loading order: those it borrows from (`screensFrom`), then itself. */
+export function screensOf(game) {
+  return [...(game.screensFrom || []).map(getGame), game].filter(g => g?.build);
+}
+
+// Who still plays an old version. Its files stay on disk as long as somebody does.
+const versionUsers = new Set();
+const KEEP_OLD_COPIES = 3;
+
+/** user() lists the games in use, so their files are kept. Returns its own remover. */
+export function addVersionUser(user) {
+  versionUsers.add(user);
+  return () => versionUsers.delete(user);
+}
+
+async function dropOldCopies(id) {
+  const used = new Set([...versionUsers].flatMap(user => [...user()]));
+  const old = [...VERSIONS.get(id).values()].filter(g => g !== GAMES.get(id) && g.sourceDir !== g.originDir && !used.has(g));
+  for (const game of old.slice(0, -KEEP_OLD_COPIES)) {
+    VERSIONS.get(id).delete(game.build);
+    await removeCopy(game.sourceDir);
+  }
 }
 
 /** How many versions of a game are in memory. */
@@ -186,10 +241,11 @@ async function swapNow(sourceDir, { sdk = platformSdk } = {}) {
     rememberVersion(next);
     BUILTIN_IDS.add(next.id);
     rebuildAliasMap();
-    catalogVersion += 1;
+    catalogChanged();
     for (const listener of swapListeners) {
       try { listener(next, current); } catch (err) { console.error('[games] after a swap:', err); }
     }
+    await dropOldCopies(next.id).catch(err => console.error('[games] could not delete old copies:', err.message));
     console.log(`[games] ${next.id} ${current ? `${current.version} (${current.build}) -> ` : ''}${next.version} (${build})`);
     return { ok: true, changed: true, game: next, previous: current };
   } finally {
@@ -215,7 +271,7 @@ export function getCatalogVersion() {
 }
 
 export function bumpCatalogVersion() {
-  catalogVersion += 1;
+  catalogChanged();
   return catalogVersion;
 }
 
@@ -235,14 +291,14 @@ export function isBuiltInGame(id) {
 export function registerDynamicGame(game) {
   if (!game || !game.id || BUILTIN_IDS.has(game.id) || ALIAS_TO_ID.has(game.id)) return false;
   GAMES.set(game.id, { ...game, isCustom: true });
-  catalogVersion += 1;
+  catalogChanged();
   return true;
 }
 
 export function unregisterDynamicGame(id) {
   if (BUILTIN_IDS.has(id)) return false;
   const deleted = GAMES.delete(id);
-  if (deleted) catalogVersion += 1;
+  if (deleted) catalogChanged();
   return deleted;
 }
 
@@ -285,8 +341,8 @@ export function publicGames(games = listGames()) {
     ...(g.taglineSv ? { taglineSv: g.taglineSv } : {}),
     ...(g.about ? { about: g.about } : {}),
     ...(g.aboutSv ? { aboutSv: g.aboutSv } : {}),
-    // The version in the address: a TV or phone that kept an older picture asks for the new one.
-    ...(g.hasLobbyTile ? { tile: `/games/${g.id}/tile.svg?v=${BUILD_INFO.version}` } : {}),
+    // The release in the address: a TV or phone that kept an older picture asks for the new one.
+    ...(g.hasLobbyTile ? { tile: `${gameBase(g)}tile.svg` } : {}),
     ...(g.soloBlurb ? { soloBlurb: g.soloBlurb } : {}),
     ...(g.ai ? { aiMax: g.ai.max } : {}),
     ...(g.robots ? { robots: true } : {}),   // the TV fills the empty places itself; nothing to choose in the lobby
