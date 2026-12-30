@@ -10,7 +10,7 @@
     if (!set) return `<div>${who}<div class="st-tv-title">Get ready</div><div class="st-tv-how">Hold your phone as if you\u2019re reading it</div></div>`;
     const have = me.now.running ? me.sets[set.id] || 0 : 0;
     const dots = set.strokes.map((_, i) => `<i class="${i < have ? 'is-on' : ''}"></i>`).join('');
-    return `<div>${who}<div class="st-tv-title">${set.title}</div><div class="st-tv-how">${me.now.running ? set.how : 'Press Start on the phone'}</div><div class="st-tv-dots">${dots}</div></div>`;
+    return `<div>${who}<div class="st-tv-title">${me.now.running && set.cues ? set.cues[have % set.cues.length] : set.title}</div><div class="st-tv-how">${me.now.running ? set.how : 'Press Start on the phone'}</div><div class="st-tv-dots">${dots}</div></div>`;
   }
 
   SH.registerGame('stroke-lab', {

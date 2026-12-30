@@ -48,14 +48,16 @@ describe('stroke lab', () => {
     s = act(s, 'take', take(0, { rows: [...Array(900).fill(['o', NaN, 'x', 1e12]), 5] }));
     expect(s.people.a.takes[0].rows).toHaveLength(700);
     expect(s.people.a.takes[0].rows[0]).toEqual(['o', 0, 0, 1e7]);
-    for (let i = 1; i < 200; i++) s = act(s, 'take', take(i));
-    expect(s.people.a.takes).toHaveLength(90);
+    for (let i = 1; i < 250; i++) s = act(s, 'take', take(i));
+    expect(s.people.a.takes).toHaveLength(140);
   });
 
   it('asks for sets the rules can store', () => {
     const window = {};
     new Function('window', readFileSync(new URL('./client/lib/sets.js', import.meta.url), 'utf8'))(window);
     for (const { id, strokes } of window.SH_STROKE_SETS) for (const kind of [id, ...strokes]) expect(kind).toMatch(/^[a-z-]{1,20}$/);
-    expect(window.SH_STROKE_SETS.flatMap(s => s.strokes).length).toBeLessThan(90);
+    expect(window.SH_STROKE_SETS.flatMap(s => s.strokes).length).toBeLessThan(140);
+    for (const { cues, strokes } of window.SH_STROKE_SETS) if (cues) expect(cues).toHaveLength(strokes.length);
+    expect(window.SH_STROKE_SETS.filter(s => s.last)).toHaveLength(1);
   });
 });

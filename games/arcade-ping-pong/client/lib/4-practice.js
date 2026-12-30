@@ -6,19 +6,19 @@
   'use strict';
 
   const { turn, faceOf } = window.SH_PONG_RACKET;
-  const { TABLE, R, fly, bounce, overTable, aimAt, shotFrom, tapUp } = window.SH_PONG_BALL;
+  const { TABLE, R, HOLD, clamp, fly, bounce, overTable, aimAt, shotFrom, tapUp, chase } = window.SH_PONG_BALL;
   const { createHand, BLADE_R, HOME } = window.SH_PONG_HAND;
   const HIT_FROM = 1.22, HIT_TO = 2.0;  // the ball can be struck between these
-  const BEST_Z = 1.5;
+  const BEST_Z = 1.5, BACK_Z = 1.85;    // where the racket waits for it, and how far back it follows a late one
   const EARLY_S = 0.1;              // a swing this much too early is still going through when the ball comes
   const HELP = 0.7;
   const FLAT = 0.88;                // held flatter than this (28 degrees) the ball jumps on it; in reading it is steeper
   const WIDE = 0.32;                // how far to the side the balls come
   const TAKEOVER_S = 0.15;          // the real swing may come this soon after a wind-up that touched the ball
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-  function createPractice() {
-    const ball = { x: 0, y: -1, z: 0, vx: 0, vy: 0, vz: 0, spin: 0 };
+  /** gravity: that of the match it warms up for; left out it is the usual one. */
+  function createPractice({ gravity } = {}) {
+    const ball = { x: 0, y: -1, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, g: gravity };
     let wait = 0.8, early = null, last = null, clock = 0, forehand = false;
     const hand = createHand();
     const s = { ball, phase: 'wait', hand, lesson: null, learned: false }, done = { fh: false, bh: false };
@@ -48,7 +48,13 @@
       const follow = s.phase === 'jump' || (s.phase === 'feed' && ball.vz > 0);
       const x = follow ? clamp(ball.x, -0.95, 0.95) : hand.home.x;
       const y = s.phase === 'feed' && ball.z > 0.7 ? clamp(ball.y, 0.86, 1.35) : HOME.y;
-      const z = s.phase === 'jump' ? clamp(ball.z, 1.5, 1.95) : HOME.z;
+      const z = s.phase === 'jump' ? clamp(ball.z, 1.5, 1.95) : s.phase === 'feed' ? BEST_Z + HOLD : HOME.z;
+      if (s.phase === 'feed' && ball.vz > 0) {
+        // As in the match: the racket goes out to a ball that a swing waits for, and stays with a late one.
+        const at = { ...ball };
+        fly(at, early ? 1 / 240 : dt);
+        if (at.z > (early ? HIT_FROM : BEST_Z + HOLD) && at.z < HIT_TO) { chase(hand, dt, pose, at.x, at.y, Math.min(at.z, BACK_Z), 9); return; }
+      }
       hand.move(dt, pose, { x, y, z }, 0, follow);
     }
 
@@ -87,7 +93,7 @@
           fly(ball, h);
           if (early && clock - early.at > EARLY_S) early = null;
           const real = s.phase === 'away' && early && early.at - last.at < TAKEOVER_S && early.st.speed > last.speed * 1.35;
-          const reach = real || (s.phase === 'jump' ? ball.y > hand.blade[1] - 0.3 : s.phase === 'feed' && ball.vz > 0 && ball.z > HIT_FROM && ball.z < HIT_TO);
+          const reach = real || (s.phase === 'jump' ? ball.y > hand.blade[1] - 0.3 : s.phase === 'feed' && ball.vz > 0 && ball.z > HIT_FROM && ball.z > hand.blade[2] - HOLD && ball.z < HIT_TO);
           if (early && reach) { out.push(hit(early.st)); continue; }
           if (s.phase === 'jump' && ball.vy < 0) {
             const n = faceOf(pose.q).n, up = n[1] < 0 ? -1 : 1, dx = ball.x - hand.blade[0], dz = ball.z - hand.blade[2];

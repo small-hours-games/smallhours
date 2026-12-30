@@ -38,7 +38,7 @@
   const link = SH.phoneLink({ onState() {}, onMessage: fromTv });
 
   function sendPose(now) {
-    const r = pp.racket, pose = { type: 'racket', q: short(r.q), p: short(r.p), v: short(r.v), t: Math.round(now * 1000) / 1000, a: pp.aimed ? 1 : 0 };
+    const r = pp.racket, pose = { type: 'racket', q: short(r.q), p: short(r.p), v: short(r.v), w: short(r.w), t: Math.round(now * 1000) / 1000, a: pp.aimed ? 1 : 0 };
     if (link.isOpen()) link.stream(pose);
     else if (now * 1000 - pp.wsPoseAt > WS_POSE_MS) { pp.wsPoseAt = now * 1000; send({ type: 'RTC_SIGNAL', signal: { ppIn: pose } }); }
   }
