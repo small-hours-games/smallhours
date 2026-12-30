@@ -1,6 +1,6 @@
 // A real game, packed, served by a small stand-in for GitHub's releases, and installed.
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { join } from 'node:path';
@@ -349,5 +349,13 @@ describe('settings and routes', () => {
       await new Promise(resolve => web.close(resolve));
       if (saved === undefined) delete process.env.ADMIN_SESSION_SECRET; else process.env.ADMIN_SESSION_SECRET = saved;
     }
+  });
+});
+
+describe('the server images', () => {
+  // npm run dev watches the game folders and leaves released versions alone, so nothing would ever install.
+  it.each(['Dockerfile', 'Dockerfile.dev'])('%s does not start in live editing', file => {
+    const start = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8').match(/^CMD .*$/m)[0];
+    expect(start).toBe('CMD ["node", "src/server.js"]');
   });
 });
