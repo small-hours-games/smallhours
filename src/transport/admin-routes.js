@@ -303,6 +303,7 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
     const builtIn = listGames().filter(g => !g.isCustom).map(g => ({
       id: g.id,
       label: g.label,
+      version: g.version,
       icon: g.icon,
       category: g.category || 'party',
       folder: g.folder || g.id,

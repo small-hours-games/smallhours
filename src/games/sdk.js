@@ -14,7 +14,7 @@ import { createQuizEngine, quizEngine, PHASE_DURATIONS, seededShuffle, easierFir
 
 export function createPlatformSdk(overrides = {}) {
   return Object.freeze({
-    version: '1',
+    version: '1.0.0', // raise the minor when something is added, the major when something breaks
     cards: Object.freeze({
       SUITS,
       createDeck,

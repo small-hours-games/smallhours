@@ -4,7 +4,7 @@ Every folder here is one game. The server finds them at startup, so adding a gam
 
 ## Add a card game
 
-1. Copy `_template/` to `games/<id>/`, and set `id` in `index.js` to that same name. Rename the screen's ids and functions (`ex...`) so they do not clash with another game.
+1. Copy `_template/` to `games/<id>/`, and set `id` in `index.js` and `game.json` to that same name. Rename the screen's ids and functions (`ex...`) so they do not clash with another game.
 2. Change the rules in `rules.js`, and keep its test passing.
 3. Change the screens in `client/`. The TV is the shared table `SH.cardTable` (guide at the top of `public/js/card-table.js`), the phone the shared card phone (guide at the top of `public/css/card-phone.css`); cards and gestures come from `public/js/table-cards.js`.
 4. Start the server. The game is in the lobby.
@@ -15,6 +15,7 @@ Set `hidden: true` while a game has no screens.
 
 | File | What it does |
 | --- | --- |
+| `game.json` | `id`, `version` (raise it when the game changes), and what it needs: `sdk` (`src/games/sdk.js`) and `platform` (the server's version, for page helpers in `public/`). A game that does not fit is skipped before its code runs |
 | `index.js` | The manifest: name, players, and the options below |
 | `rules.js` | `setup`, `actions`, `view`, `endIf`. Use `src/cards/deck.js` for cards |
 | `bot.js` | Optional AI: `(state, botId) -> action or null` |

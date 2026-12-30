@@ -13,51 +13,9 @@ import { isGameVisibleInLobby, isGameDefaultHidden, getVisibilityOverride } from
 import { DEFAULT_GAMES_DIR, resolveGamesDirs } from './paths.js';
 import { platformSdk } from './sdk.js';
 import { BUILD_INFO } from '../version.js';
+import { CATEGORY_PREFIXES, gameInfoProblem, inferCategoryFromFolder, manifestProblem, readGameInfo } from './manifest.js';
 
-export const CATEGORY_PREFIXES = new Set([
-  'card',
-  'quiz',
-  'arcade',
-  'motion',
-  'board',
-  'party',
-  'word',
-  'dev',
-]);
-
-export function inferCategoryFromFolder(folder = '') {
-  const idx = String(folder).indexOf('-');
-  if (idx <= 0) return 'party';
-  const prefix = folder.slice(0, idx);
-  return CATEGORY_PREFIXES.has(prefix) ? prefix : 'party';
-}
-
-function folderMatchesManifest(game, folder) {
-  if (!folder) return true;
-  if (game.id === folder) return true;
-  const idx = folder.indexOf('-');
-  if (idx > 0) {
-    const prefix = folder.slice(0, idx);
-    const rest = folder.slice(idx + 1);
-    if (CATEGORY_PREFIXES.has(prefix) && rest === game.id) return true;
-  }
-  if (Array.isArray(game.aliases) && game.aliases.includes(folder)) return true;
-  return false;
-}
-
-/** Why a manifest cannot be used, or null when it is fine. */
-export function manifestProblem(game, folder) {
-  if (!game || typeof game !== 'object') return 'index.js has no default export';
-  if (!game.id || typeof game.id !== 'string') return 'id is missing';
-  if (!folderMatchesManifest(game, folder)) return `id "${game.id}" does not match the folder`;
-  for (const fn of ['setup', 'view', 'endIf']) {
-    if (typeof game[fn] !== 'function') return `${fn}() is missing`;
-  }
-  if (!game.actions || typeof game.actions !== 'object') return 'actions are missing';
-  if (!game.label) return 'label is missing';
-  if (!Number.isInteger(game.min) || !Number.isInteger(game.max) || game.min > game.max) return 'min/max players are invalid';
-  return null;
-}
+export { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem };
 
 /**
  * Load every game from one or more directories.
@@ -91,10 +49,17 @@ export async function loadGames(dir = resolveGamesDirs(), { sdk = platformSdk } 
       if (games.has(entry.name) || seenAliases.has(entry.name)) continue;
       const sourceDir = join(baseDir, entry.name);
       try {
+        const info = readGameInfo(sourceDir);
+        const misfit = gameInfoProblem(info, { sdk: sdk.version, platform: BUILD_INFO.version });
+        if (misfit) {
+          console.error(`[games] skipping ${entry.name}: ${misfit}`);
+          continue;
+        }
         const mod = await import(pathToFileURL(join(sourceDir, 'index.js')).href);
         const exported = mod.default;
         const rawGame = typeof exported === 'function' ? await exported(sdk) : exported;
-        const problem = manifestProblem(rawGame, entry.name);
+        const problem = manifestProblem(rawGame, entry.name)
+          || (info.id !== undefined && info.id !== rawGame.id ? `game.json says id "${info.id}", index.js says "${rawGame.id}"` : null);
         if (problem) {
           console.error(`[games] skipping ${entry.name}: ${problem}`);
           continue;
@@ -110,6 +75,7 @@ export async function loadGames(dir = resolveGamesDirs(), { sdk = platformSdk } 
         const hasClientFiles = existsSync(join(sourceDir, 'client', 'tv.js')) || existsSync(join(sourceDir, 'client', 'phone.js'));
         const game = {
           ...rawGame,
+          version: info.version,
           aliases,
           category,
           folder: entry.name,
