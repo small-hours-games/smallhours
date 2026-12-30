@@ -1,6 +1,7 @@
 // Tests for Shithead card game — focused on rank-2 special card behavior
 import { describe, it, expect } from 'vitest';
 import shithead from './rules.js';
+import { choosePalaceAction } from './bot.js';
 
 // --- Helper: build a minimal play-phase state ---
 
@@ -263,6 +264,37 @@ describe('Palace: move events', () => {
     });
     const { state: next } = shithead.actions.pickUpPile(state, { playerId: 'alice' });
     expect(next.lastEvent).toMatchObject({ seq: 5, kind: 'pickup', by: 'alice', count: 2 });
+  });
+});
+
+describe('Palace: bot random rank pick', () => {
+  // Every rank the bot plays from this hand on an empty pile, over a range of eventSeq values.
+  function ranksPlayed(botId, ranks, fromSeq, toSeq) {
+    const hand = ranks.map((rank, i) => ({ id: 'c' + i, suit: 'h', rank }));
+    const played = new Set();
+    for (let eventSeq = fromSeq; eventSeq <= toSeq; eventSeq++) {
+      const state = makeState({
+        players: [botId, 'bob'],
+        hands: { [botId]: hand, bob: [{ id: 'c20', suit: 'c', rank: 9 }] },
+        faceUp: { [botId]: [], bob: [] },
+        faceDown: { [botId]: [], bob: [] },
+        eventSeq,
+      });
+      const action = choosePalaceAction(state, botId);
+      expect(action.type).toBe('playCards');
+      for (const id of action.cardIds) played.add(hand.find(c => c.id === id).rank);
+    }
+    return [...played].sort((a, b) => a - b);
+  }
+
+  it('the stalemate breaker can pick every legal rank', () => {
+    // bot_1 is calculating: without the breaker it would only ever play the 5.
+    expect(ranksPlayed('bot_1', [9, 5, 6], 251, 1000)).toEqual([5, 6, 9]);
+  });
+
+  it('a chaotic bot can pick every legal rank', () => {
+    // bot_2 is chaotic; up to 250 the stalemate breaker stays out of it.
+    expect(ranksPlayed('bot_2', [4, 5, 6, 8, 9], 1, 250)).toEqual([4, 5, 6, 8, 9]);
   });
 });
 

@@ -114,6 +114,7 @@ describe('where it is used', () => {
   it('is on the TV page before anything else can be seen, and goes when a start fails', () => {
     const html = read('public/host.html');
     const body = html.slice(html.indexOf('<body'));
+    expect(body).toContain('SH.loadingCover.show');
     expect(body.indexOf('SH.loadingCover.show')).toBeLessThan(body.indexOf('<header'));
     expect(html).toContain('if (msg.startFailed) uncover();');
     expect(read('public/tv.html')).toContain('card-loader.js');

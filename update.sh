@@ -18,4 +18,5 @@ docker compose pull
 docker compose run --rm --no-deps game node scripts/seed-questions.js
 docker compose up -d
 sleep 5
-curl -fsS "http://127.0.0.1:${PORT:-3000}/health" && echo
+# Check inside the container: it gets PORT from .env, this shell does not.
+docker compose exec -T game sh -c 'wget -qO- "http://127.0.0.1:${PORT:-3000}/health"' && echo

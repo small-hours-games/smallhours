@@ -18,30 +18,31 @@
   var LATE = 250;     // ms; a first sound that loads later than this is left out
   var TRIES = 3;      // per file
   var tried = {}, last = {};
+  var pending = {};   // name -> promise, while its file is on the way
 
   function sounds() { return typeof audio === 'undefined' ? null : audio; }
 
   function fetchOne(a, name) {
     var key = 'quiz:' + name;
-    if (a.buffers[key] || tried[name] === 'busy' || tried[name] >= TRIES) return Promise.resolve();
-    var count = (tried[name] || 0) + 1;
-    tried[name] = 'busy';
-    return fetch('/quiz/sounds/' + name + '.wav')
+    if (a.buffers[key] || pending[name] || tried[name] >= TRIES) return;
+    tried[name] = (tried[name] || 0) + 1;
+    pending[name] = fetch('/quiz/sounds/' + name + '.wav')
       .then(function(res) { if (res.ok === false) throw new Error('no file'); return res.arrayBuffer(); })
       .then(function(buf) { return a.ctx.decodeAudioData(buf); })
       .then(function(decoded) { a.buffers[key] = decoded; })
-      .catch(function() { tried[name] = count; });
+      .catch(function() { /* the next request tries again */ })
+      .then(function() { delete pending[name]; });
   }
 
   function load() {
     try {
       var a = sounds();
-      if (!a) return Promise.resolve();
+      if (!a) return;
       if (!a.ctx) a.init();     // first: init fetches every name in CARD_SOUNDS, and these are not cards
       Object.keys(SOUNDS).forEach(function(name) { CARD_SOUNDS['quiz:' + name] = SOUNDS[name]; });
       BIG.forEach(function(key) { if (CARD_SOUND_BIG.indexOf(key) < 0) CARD_SOUND_BIG.push(key); });
-      return Promise.all(Object.keys(SOUNDS).map(function(name) { return fetchOne(a, name); }));
-    } catch (e) { return Promise.resolve(); }    // no Web Audio
+      Object.keys(SOUNDS).forEach(function(name) { fetchOne(a, name); });
+    } catch (e) { /* no Web Audio */ }
   }
 
   function play(name) {
@@ -52,7 +53,10 @@
       if (now - last[name] < SOUNDS[name][2]) return;
       last[name] = now;
       if (a.buffers[key]) { a.play(key); return; }
-      load().then(function() { if (Date.now() - now < LATE && a.buffers[key]) a.play(key); }).catch(function() {});
+      load();
+      if (!pending[name]) return;
+      // Only its own file: a slow one must not hold up another sound.
+      pending[name].then(function() { if (Date.now() - now < LATE && a.buffers[key]) a.play(key); }).catch(function() {});
     } catch (e) { /* a sound never stops the game */ }
   }
 

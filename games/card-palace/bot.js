@@ -64,15 +64,18 @@ function choosePlay(state, botId, style) {
   const cheapest = [...ranks].sort((a, b) => keepValue(a) - keepValue(b) || a - b)[0];
 
   // Break rare deterministic stalemate cycles if a game drags on without finishing.
-  if ((state.eventSeq || 0) > 250 && (ranks.length > 1 || ofRank(ranks[0]).length > 1) && tableRoll(state, botId, 3) === 0) {
-    const pick = ofRank(ranks[tableRoll(state, botId, ranks.length)]);
+  // One roll decides both whether and which: two rolls share a hash, so some ranks would never come up.
+  const stallRoll = tableRoll(state, botId, 3 * ranks.length);
+  if ((state.eventSeq || 0) > 250 && (ranks.length > 1 || ofRank(ranks[0]).length > 1) && stallRoll % 3 === 0) {
+    const pick = ofRank(ranks[Math.floor(stallRoll / 3)]);
     const count = tableRoll(state, botId + ':n', 2) === 0 ? 1 : pick.length;
     return { type: 'playCards', cardIds: pick.slice(0, count) };
   }
 
-  if (style === 'chaotic' && ranks.length > 1 && tableRoll(state, botId, 10) < 4) {
+  const glitchRoll = tableRoll(state, botId, 10 * ranks.length);
+  if (style === 'chaotic' && ranks.length > 1 && glitchRoll % 10 < 4) {
     // Glitch: now and then it plays any legal rank at all, specials included.
-    return { type: 'playCards', cardIds: ofRank(ranks[tableRoll(state, botId, ranks.length)]) };
+    return { type: 'playCards', cardIds: ofRank(ranks[Math.floor(glitchRoll / 10)]) };
   }
   if (style === 'aggressive') {
     // Turbo: burns a pile worth burning, otherwise dumps its biggest set, cheap before dear.

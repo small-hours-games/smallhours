@@ -110,6 +110,23 @@ describe('the racket as it is drawn', () => {
   });
 });
 
+describe('the side a computer plays', () => {
+  it('is chosen once for each ball, also when the ball comes back while the last stroke is still held', () => {
+    const stance = createStance({ bot: true }), hand = createHand();
+    const pose = { q: window.SH_PONG_MATCH.UPRIGHT, p: [0, 0, 0], v: [0, 0, 0] };
+    const steps = (n, x) => { for (let i = 0; i < n; i++) stance.step(1 / 60, pose, hand, x, 9); };
+    steps(10, 0.2);
+    expect(stance.side).toBe('fh');
+    stance.struck('fh');
+    steps(20, -0.6);                                           // 0.33 s: the forehand is still held
+    expect(stance.side).toBe('fh');
+    steps(40, -0.6);                                           // 1 s: the hold is over
+    expect(stance.side).toBe('bh');
+    steps(10, 0.2);                                            // the same ball: the side stands
+    expect(stance.side).toBe('bh');
+  });
+});
+
 describe('where a player stands', () => {
   const { createMatch, UPRIGHT } = window.SH_PONG_MATCH;
   it('has the forehand side open: the own serve and most balls come there, with either hand', () => {
