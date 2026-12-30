@@ -10,6 +10,8 @@ import { setupWebSocket } from './transport/ws-adapter.js';
 import { prewarmCache, allCachedQuestions } from './fetcher/cached-fetcher.js';
 import { startQuestionHarvest } from './fetcher/question-harvest.js';
 import { warmQuestionExtras } from './fetcher/cached-question-images.js';
+import { LIVE_GAMES } from './games/paths.js';
+import { watchGames } from './games/live.js';
 import { defaultLobbyMusicStore } from './music/lobby-store.js';
 
 // Load .env if present (Node >=20.6 built-in; no dependency needed).
@@ -41,6 +43,7 @@ const onListening = () => {
   started = true;
   console.log(`Small Hours server listening on port ${PORT}`);
   console.log(`  Local:   http://localhost:${PORT}`);
+  if (LIVE_GAMES) watchGames();
   console.log(`  Health:  http://localhost:${PORT}/health`);
 };
 // ws repeats HTTP server errors on wss, where an unhandled one would throw before

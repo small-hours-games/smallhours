@@ -4,11 +4,12 @@
 // and plain manifest objects, category-prefixed folders (e.g. `card-palace/`),
 // and backward-compatible ID `aliases` (e.g. `aliases: ['shithead']`).
 
+import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { loadCustomGames, buildCustomGameDefinition } from './custom-store.js';
 import { isGameVisibleInLobby, isGameDefaultHidden, getVisibilityOverride } from './visibility.js';
-import { DEFAULT_GAMES_DIR, resolveGamesDirs } from './paths.js';
+import { DEFAULT_GAMES_DIR, LIVE_GAMES, resolveGamesDirs } from './paths.js';
 import { platformSdk } from './sdk.js';
 import { BUILD_INFO } from '../version.js';
 import { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem, readGameInfo } from './manifest.js';
@@ -21,7 +22,7 @@ export { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem };
  * `dir` may be a single directory path or an array of directory paths.
  * Returns a Map of canonical game.id -> manifest.
  */
-export async function loadGames(dir = resolveGamesDirs(), { sdk = platformSdk } = {}) {
+export async function loadGames(dir = resolveGamesDirs(), { sdk = platformSdk, copy = LIVE_GAMES } = {}) {
   const dirs = Array.isArray(dir) ? dir : [dir || DEFAULT_GAMES_DIR];
   const games = new Map();
   const seenAliases = new Map();
@@ -48,13 +49,16 @@ export async function loadGames(dir = resolveGamesDirs(), { sdk = platformSdk } 
       if (games.has(entry.name) || seenAliases.has(entry.name)) continue;
       const sourceDir = join(baseDir, entry.name);
       try {
-        const game = await importGame(sourceDir, sdk);
+        // With files that are being edited, a copy keeps the screens of this version as they are now.
+        const from = copy && existsSync(join(sourceDir, 'index.js')) ? (await copyGame(sourceDir)).dir : sourceDir;
+        const game = await importGame(from, sdk);
+        game.originDir = sourceDir;
         const { id, aliases } = game;
         if (games.has(id) || seenAliases.has(id)) {
           console.error(`[games] skipping ${entry.name}: duplicate id "${id}"`);
           continue;
         }
-        game.build = await buildOf(sourceDir);
+        game.build = await buildOf(from);
         games.set(game.id, game);
         for (const alias of aliases) {
           if (!games.has(alias) && !seenAliases.has(alias)) {
@@ -110,7 +114,7 @@ export async function reloadGames(dir = resolveGamesDirs()) {
   for (const [id, game] of loaded) {
     GAMES.set(id, game);
     BUILTIN_IDS.add(id);
-    rememberVersion({ ...game, originDir: game.sourceDir });
+    rememberVersion(game);
   }
   rebuildAliasMap();
 

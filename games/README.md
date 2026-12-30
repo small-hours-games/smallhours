@@ -7,7 +7,7 @@ Every folder here is one game. The server finds them at startup, so adding a gam
 1. Copy `_template/` to `games/<id>/`, and set `id` in `index.js` and `game.json` to that same name. Rename the screen's ids and functions (`ex...`) so they do not clash with another game.
 2. Change the rules in `rules.js`, and keep its test passing.
 3. Change the screens in `client/`. The TV is the shared table `SH.cardTable` (guide at the top of `public/js/card-table.js`), the phone the shared card phone (guide at the top of `public/css/card-phone.css`); cards and gestures come from `public/js/table-cards.js`.
-4. Start the server. The game is in the lobby.
+4. Run `npm run dev`. The game is in the lobby, and every file you save in its folder goes live within a second or two: the rooms stay open, idle screens fetch it by themselves, and "Restart game" on the TV page (or R) starts a running game again on the new version. A file with a mistake is named in the terminal and the last good version stays.
 
 Set `hidden: true` while a game has no screens.
 

@@ -12,6 +12,7 @@ import { getHostView } from './host-view.js';
 import { nextBotAction } from '../engine/bots/index.js';
 import { addSwapGuard, addVersionUser, onCatalogChanged, releaseOf } from '../games/registry.js';
 import { pageVersion } from '../games/client.js';
+import { LIVE_GAMES } from '../games/paths.js';
 import { createAutoStart, updateLobby } from './auto-start.js';
 import { parseUserAgent } from './device-info.js';
 
@@ -36,7 +37,7 @@ const BOT_FAST_DELAY_MS = 450;      // every person is out; bots finish the game
  * @param {import('../session/manager.js').RoomManager} manager - room manager instance
  * @returns {{ wss: WebSocketServer, broadcastToRoom: Function, sendToPlayer: Function }}
  */
-export function setupWebSocket(server, manager) {
+export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
   // Limit frame size to 1MB to prevent message-size DoS (ws default ~100MB).
   const wss = new WebSocketServer({ server, maxPayload: 1_048_576 });
 
@@ -463,6 +464,14 @@ export function setupWebSocket(server, manager) {
     });
   });
 
+  /** Development only: the same game from the start, on the version that is live now. */
+  function restartGame(room) {
+    if (!room.game || room.startingGame || room.pot) return;
+    const { gameType, gameConfig } = room;
+    stopRoomGame(room);
+    gameHandlers.startGameInRoom(room, gameType, gameConfig, ctx);
+  }
+
   /** Tell one screen, or the whole room, which page it should have (public/js/page-version.js). */
   function sendScreens(room, ws = null) {
     const releases = Object.fromEntries((room.game ? room.screens || [] : []).map(g => [g.id, releaseOf(g)]));
@@ -528,6 +537,9 @@ export function setupWebSocket(server, manager) {
       case 'PING':
         // Phones check their line with this and time the round trip; answer at once.
         send(ws, { type: 'PONG', t: typeof msg.t === 'number' ? msg.t : null });
+        break;
+      case 'DEV_RESTART_GAME':
+        if (live && meta.role === 'host') restartGame(room);
         break;
       case 'JOIN_LOBBY':
         lobbyHandlers.handleJoinLobby(ws, meta, room, msg, ctx);

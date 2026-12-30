@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { gameBase, getCatalogVersion, getGame, listGames, publicGames, releaseOf } from './registry.js';
 import { isGameVisibleInLobby } from './visibility.js';
 import { publicPersonas } from '../engine/bots/personas.js';
-import { API_CARD_CLIENT_DIR, DEFAULT_GAMES_DIR } from './paths.js';
+import { API_CARD_CLIENT_DIR, DEFAULT_GAMES_DIR, LIVE_GAMES } from './paths.js';
 import { BUILD_INFO } from '../version.js';
 
 export const GAMES_DIR = DEFAULT_GAMES_DIR;
@@ -94,7 +94,8 @@ function getPageFragments(screen, pinned = []) {
     .map(g => `<link rel="stylesheet" href="${gameBase(g)}style.css${releaseOf(g) ? '' : `?v=${ASSET_VERSION}`}">`).join('\n  ');
   const apiCardScripts = scriptsFor('_api-card', screen);
   const scripts = [...new Set([...games.flatMap(g => scriptsFor(g, screen)), ...apiCardScripts])]
-    .map(src => `<script src="${src}"></script>`).join('\n  ');
+    .map(src => `<script src="${src}"></script>`).join('\n  ')
+    + (LIVE_GAMES && screen === 'tv' ? '\n  <script src="/js/live-dev.js"></script>' : '');
   const apiCardSection = screen === 'phone' && existsSync(join(API_CARD_CLIENT_DIR, 'phone.html'))
     ? [readFileSync(join(API_CARD_CLIENT_DIR, 'phone.html'), 'utf8')]
     : [];

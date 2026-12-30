@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setGameStore, checkLoads } from '../../src/games/loader.js';
 import { createGame, getView, processAction } from '../../src/engine/engine.js';
@@ -160,6 +160,28 @@ describe('swapping one game', () => {
     const both = await Promise.all([registry.swapGame(join(games, 'party-c')), registry.swapGame(join(games, 'party-c'))]);
     expect(both.map(r => r.changed)).toEqual([true, false]);
     expect(registry.isBuiltInGame('party-c')).toBe(true);
+  });
+
+  it('notices a saved file, and only swaps the game it belongs to', async () => {
+    const { watchGames } = await import('../../src/games/live.js');
+    const swapped = [];
+    const watcher = watchGames({ dirs: [games], pollMs: 20, swap: async folder => { swapped.push(folder); return registry.swapGame(folder); } });
+    try {
+      await watcher.ready;
+      const other = registry.getGame('party-b');
+      await write('party-a', { word: 'saved', version: '3.0.0' });
+      await expect.poll(() => registry.getGame('party-a').label, { timeout: 4000 }).toBe('saved');
+      // As many editors save: a new file is renamed over the old one. Twice, because fs.watch would miss the second.
+      for (const word of ['renamed', 'again']) {
+        await writeFile(file('party-a', 'rules.tmp'), rules(word));
+        await rename(file('party-a', 'rules.tmp'), file('party-a', 'rules.js'));
+        await expect.poll(() => registry.getGame('party-a').label, { timeout: 4000 }).toBe(word);
+      }
+      expect(registry.getGame('party-b')).toBe(other);
+      expect(new Set(swapped)).toEqual(new Set([join(games, 'party-a')]));
+    } finally {
+      watcher.stop();
+    }
   });
 
   it('stops a game that never finishes loading', async () => {

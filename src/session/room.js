@@ -523,6 +523,7 @@ export class Room {
     this.lastActivity = Date.now();
     this.game = createGame(entry, { players: playerIds, config: gameConfig });
     this.gameType = gameType;
+    this.gameConfig = config;
     this.screens = screens;
     this.bots = bots;
     this.clearVotes();

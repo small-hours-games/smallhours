@@ -92,7 +92,7 @@ import { fetchQuestions } from '../../src/fetcher/cached-fetcher.js';
 // -----------------------------------------------------------------------
 // Test helpers
 // -----------------------------------------------------------------------
-function makeEnv() {
+function makeEnv(options) {
   // Reset the WSS listener registry each time
   wssListeners = {};
 
@@ -100,7 +100,7 @@ function makeEnv() {
   const room = manager.createRoom();
   const fakeServer = {}; // adapter just passes this to new WebSocketServer({ server })
 
-  const { wss, broadcastToRoom, sendToPlayer } = setupWebSocket(fakeServer, manager);
+  const { wss, broadcastToRoom, sendToPlayer } = setupWebSocket(fakeServer, manager, options);
 
   return { manager, room, wss: fakeWss, broadcastToRoom, sendToPlayer };
 }
@@ -1238,6 +1238,28 @@ describe('ws-adapter - a game that changes while it is played', () => {
 
     expect(env.room.game.state.moves).toEqual([['bot_1', 'old'], ['bot_1', 'old']]);
     expect(env.room.game.state.phase).toBe('second');
+  });
+
+  it('starts again on the new version when a developer asks for it on the TV, and never otherwise', async () => {
+    vi.useFakeTimers();
+    for (const live of [false, true]) {
+      env = makeEnv({ live });
+      registerDynamicGame(version({ marker: 'old' }));
+      const ws = connectPlayer(env, 'Alice');
+      const tv = makeFakeWs(env.room.code, 'host');
+      fakeWss.emit('connection', tv, makeFakeReq(`/ws/host/${env.room.code}`));
+      await startByVote(env, [ws], 'changing', { size: 3 });
+      await vi.waitFor(() => expect(env.room.game).not.toBeNull());
+      registerDynamicGame(version({ marker: 'new' }));
+      ws.emit('message', JSON.stringify({ type: 'DEV_RESTART_GAME' }));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(env.room.game.definition.marker).toBe('old');
+      tv.emit('message', JSON.stringify({ type: 'DEV_RESTART_GAME' }));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(env.room.game.definition.marker).toBe(live ? 'new' : 'old');
+      expect(env.room.gameConfig).toMatchObject({ size: 3 });
+      if (!live) env.manager.destroy();
+    }
   });
 
   it('tells a page its version when it joins, when the catalog changes and before a game starts', async () => {

@@ -17,7 +17,7 @@ Small Hours Games is a real-time multiplayer party game platform. A shared TV or
 ```bash
 npm install                    # install dependencies if needed
 npm start                      # server on port 3001, or PORT from environment
-npm run dev                    # server with Node watch mode
+npm run dev                    # development: a saved game goes live by itself, a change in src/ restarts
 npm test                       # all tests, single run
 npx vitest run tests/engine/quiz.test.js  # one test file
 npm run test:watch             # interactive test watch mode
