@@ -499,7 +499,7 @@
   function prepare(box) {
     rival = last.players.some(isBot) ? rivals.pick(last.rival) : null;
     byId = {};
-    ends = last.players.slice(0, 2).map((id, i) => byId[id] = { id, i, name: nameOf(id), bot: isBot(id), touch: false, online: true, away: false, timing: null, cut: null, aimed: isBot(id), follow: createFollower(), play: createPractice(), stance: createStance({ bot: isBot(id), half: !last.players.slice(0, 2).some(isBot) }), mood: 'ready', sayUntil: 0, look: 0, punch: 0, body: 0, serves: started() ? 2 : 0, waits: Infinity, swung: null, advice: '' });
+    ends = last.players.slice(0, 2).map((id, i) => byId[id] = { id, i, name: nameOf(id), bot: isBot(id), touch: false, online: true, away: false, timing: null, cut: null, aimed: isBot(id), follow: createFollower(), play: createPractice({ gravity: rivals.levelOf(last.level).gravity }), stance: createStance({ bot: isBot(id), half: !last.players.slice(0, 2).some(isBot) }), mood: 'ready', sayUntil: 0, look: 0, punch: 0, body: 0, serves: started() ? 2 : 0, waits: Infinity, swung: null, advice: '' });
     people = ends.filter(e => !e.bot);
     match = createMatch({ bots: ends.map(e => e.bot), level: last.level, rivals: ends.map(e => (e.bot ? rival : null)) });
     stage = createStage(box, {
