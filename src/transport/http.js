@@ -10,7 +10,7 @@ import path from 'path';
 import fs from 'fs';
 import express from 'express';
 import { notifyRoomCreated } from '../notifications/discord.js';
-import { gameStories, getGame, getGameRelease, publicGames } from '../games/registry.js';
+import { gameStories, getGame, getGameRelease, isRelease, publicGames } from '../games/registry.js';
 import { clientDirForGame, renderGamePage } from '../games/client.js';
 import { API_CARD_CLIENT_DIR } from '../games/paths.js';
 import { BUILD_INFO } from '../version.js';
@@ -154,7 +154,7 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
   app.use('/games/_api-card', express.static(API_CARD_CLIENT_DIR, { index: false, ...staticAssetHeaders }));
   // /games/<id>/<version>-<build>/...: those files and no others, so a browser may keep them.
   app.use('/games/:gameId/:release', (req, res, next) => {
-    if (!/^\d+\.\d+\.\d+\S*-[0-9a-f]{10}$/.test(req.params.release)) return next();
+    if (!isRelease(req.params.release)) return next();
     const pinned = getGameRelease(req.params.gameId, req.params.release);
     // Not loaded (the server restarted since): the current files are the best there is.
     const game = pinned || getGame(req.params.gameId);

@@ -13,7 +13,7 @@ import { DEFAULT_GAMES_DIR, LIVE_GAMES, resolveGamesDirs, resolvePackagesDir } f
 import { loadInstalled } from './installed.js';
 import { platformSdk } from './sdk.js';
 import { BUILD_INFO } from '../version.js';
-import { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem, readGameInfo } from './manifest.js';
+import { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem, parseVersion, readGameInfo } from './manifest.js';
 import { buildOf, checkLoads, copyGame, importGame, removeCopy } from './loader.js';
 
 export { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem };
@@ -159,6 +159,11 @@ export function getGameBuild(id, build) {
 /** Version and files in one name, "1.2.0-3f9ab0c1d2": the same name is always the same game. */
 export function releaseOf(game) {
   return game?.build ? `${game.version}-${game.build}` : null;
+}
+
+/** Whether an address part looks like a releaseOf name. It comes from anybody, so: short, and no pattern that can run slow. */
+export function isRelease(text) {
+  return text.length <= 100 && /^-[0-9a-f]{10}$/.test(text.slice(-11)) && parseVersion(text.slice(0, -11)) !== null;
 }
 
 /** The address of a game's client files. */

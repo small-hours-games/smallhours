@@ -51,3 +51,14 @@ describe('game.json', () => {
     expect(defaultSdk.version).toBe(platformSdk.version);
   });
 });
+
+describe('the version in an address', () => {
+  it('knows a release name, and answers at once on a long made-up one', async () => {
+    const { isRelease } = await import('../../src/games/registry.js');
+    for (const good of ['1.0.0-3f9ab0c1d2', '1.4.0-dev.12-3f9ab0c1d2']) expect(isRelease(good)).toBe(true);
+    for (const bad of ['', 'lib', '1.0.0', 'x-3f9ab0c1d2', '1.0.0-3F9AB0C1D2', `9.9.9${'0'.repeat(200)}-3f9ab0c1d2`]) expect(isRelease(bad)).toBe(false);
+    const start = performance.now();
+    for (let i = 0; i < 1000; i++) isRelease(`9.9.9${'0'.repeat(15_000)}`);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});
