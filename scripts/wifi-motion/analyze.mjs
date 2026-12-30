@@ -15,7 +15,7 @@ for (const s of steps) {
   byStep[s] = pts.filter(p => p.t - t0 >= SKIP).map(p => ({ t: p.t - t0, v: p.v }));
 }
 const sd = a => { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); };
-const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+const med = a => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
 const wins = (pts, W) => { const out = []; if (!pts.length) return out; const end = pts.at(-1).t; for (let t = pts[0].t; t + W <= end; t += 0.5) { const v = pts.filter(p => p.t >= t && p.t < t + W).map(p => p.v); if (v.length > 3) out.push(sd(v)); } return out; };
 const step = (name, n) => steps.find(s => s === name + n);
 console.log(`steps: ${steps.join(', ')} (first ${SKIP} s of each skipped)`);

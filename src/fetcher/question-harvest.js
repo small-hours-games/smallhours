@@ -42,7 +42,8 @@ async function writeJson(path, value) {
   await rename(`${path}.tmp`, path);
 }
 
-async function mergeInto(path, questions) {
+/** Add the questions a bucket does not have yet, keeping all it has. Returns how many were added. */
+export async function mergeInto(path, questions) {
   const existing = (await readJson(path)) || [];
   const byId = new Map(existing.map(q => [q.id, q]));
   for (const q of questions) if (!byId.has(q.id)) byId.set(q.id, q);

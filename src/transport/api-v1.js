@@ -22,6 +22,11 @@ import {
 import { notifyRoomCreated } from '../notifications/discord.js';
 import { BUILD_INFO } from '../version.js';
 
+// The webhook secret signs requests to an external game service, so reads never return it.
+function withoutSecret({ webhookSecret, ...spec }) {
+  return spec;
+}
+
 export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serverUpdater = getServerUpdater() } = {}) {
   const router = express.Router();
   router.use(requireApiKey(keysFile));
@@ -61,7 +66,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
       hidden: Boolean(g.hidden),
       isCustom: Boolean(g.isCustom),
     }));
-    res.json({ games, customSpecs: custom });
+    res.json({ games, customSpecs: custom.map(withoutSecret) });
   });
 
   router.post('/games', requireScope('games:write'), async (req, res) => {
@@ -75,7 +80,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
 
   router.get('/games/:id', async (req, res) => {
     const spec = await getCustomGameSpec(req.params.id, customGamesDir);
-    if (spec) return res.json({ game: spec });
+    if (spec) return res.json({ game: withoutSecret(spec) });
     const builtIn = getGame(req.params.id);
     if (builtIn) {
       return res.json({
