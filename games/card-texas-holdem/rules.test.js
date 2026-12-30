@@ -185,3 +185,13 @@ describe("Texas Hold'em rules", () => {
     for (const id of ['p2', 'p3']) for (const card of hands[id]) expect(seen).not.toContain('"' + card.id + '"');
   });
 });
+
+describe('the length chosen in the lobby', () => {
+  const length = config => holdem.setup({ players: ['p1', 'p2'], config }).maxHands;
+
+  it('takes a valid choice, and the usual length after nonsense', () => {
+    expect(length({ hands: 20 })).toBe(20);
+    expect(length({})).toBe(10);
+    for (const bad of [1e9, -1, 2.5, '20', 'x', null, {}, [20]]) expect(length({ hands: bad })).toBe(10);
+  });
+});

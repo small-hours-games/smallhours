@@ -44,6 +44,7 @@ if (typeof SH !== 'undefined') SH.addTexts('sv', {
   'Centre again': 'Centrera igen',
   'You': 'Du',
   'Computer': 'Datorn',
+  'Place##tennis': 'Plats',
   'Rival': 'Motståndare',
   'Look at the TV': 'Titta på tv:n',
   'Swipe to swing': 'Svep för att slå',

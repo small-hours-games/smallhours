@@ -25,11 +25,14 @@ const EASY_POOL_SIZE = 50;
 // Extra questions enriched per game so reviewed-out ones can be replaced without a second round trip.
 const SPARE_QUESTIONS = 4;
 
+/** The lobby offers 5, 10 and 15, and an API start may ask for up to 50. Anything else a phone sends becomes the usual 10. */
+const questionsWanted = n => (Number.isInteger(n) && n >= 1 && n <= 50 ? n : 10);
+
 const quiz = {
   ...quizEngine,
 
   async prepare(config, { usedQuestionIds }) {
-    const amount = config.questionCount || 10;
+    const amount = questionsWanted(config.questionCount);
 
     // Party game: easy questions first. The mixed bucket is the fallback when they run out.
     let result = await fetchQuestions(config.categoryId, EASY_POOL_SIZE, { difficulty: 'easy' });
@@ -74,7 +77,7 @@ const quiz = {
     }
     warmQuizNarration(enriched, { language }).catch(() => {});
     return {
-      config: { ...config, questions: enriched },
+      config: { ...config, questions: enriched, questionCount: enriched.length },
       trackIds: enriched.map(q => q.id),
     };
   },

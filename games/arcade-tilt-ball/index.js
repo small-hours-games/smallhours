@@ -19,6 +19,7 @@ export default function defineGame() {
     aboutSv: 'Luta mobilen för att rulla din kula och knuffa ut de andra från en krympande arena.',
     soloBlurb: 'Solo vs AI • Knock the bots off the shrinking arena!',
     music: true,
+    hasOptions: true,   // client/lib/options.js
     roundCountdown: false,
     // TV physics steers bot_N marbles at 60 FPS; engine bot hook stays idle.
     ai: { default: 3, max: 5, choose: () => null },

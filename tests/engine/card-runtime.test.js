@@ -88,6 +88,61 @@ describe('Declarative Card Game Runtime', () => {
     });
   });
 
+  describe('passing with allowPass false', () => {
+    const threeC = { id: '3c', suit: 'c', rank: 3 };
+    const nineH = { id: '9h', suit: 'h', rank: 9 };
+    const fiveH = { id: '5h', suit: 'h', rank: 5 };
+    const sixD = { id: '6d', suit: 'd', rank: 6 };
+
+    function noPassGame({ reshuffle = false, hand = [threeC], drawPile = [], pile = [fiveH] } = {}) {
+      const { spec } = validateCardSpec({
+        id: 'no-pass-test',
+        label: 'No Pass Test',
+        aiMax: 2,
+        deal: { hand: 3 },
+        rules: { playMatch: 'suitOrRank', allowPass: false, reshuffleDiscardWhenEmpty: reshuffle },
+      });
+      const def = buildCardGameDefinition(spec);
+      const game = createTestGame(def, ['p1', 'p2']);
+      return {
+        def,
+        game: {
+          ...game,
+          state: {
+            ...game.state,
+            hands: { ...game.state.hands, p1: hand },
+            drawPile,
+            pile,
+            activeSuit: 'h',
+            pileReset: false,
+          },
+        },
+      };
+    }
+
+    it.each([
+      ['reshuffling is off', false],
+      ['the discard pile has only one card', true],
+    ])('lets a stuck player pass when %s', (_label, reshuffle) => {
+      const { def, game } = noPassGame({ reshuffle });
+      expect(def.ai.chooseMove(game.state, 'p1')).toEqual({ type: 'passTurn' });
+      const res = act(game, 'passTurn', 'p1');
+      expect(res.events).toEqual([{ type: 'pass', playerId: 'p1' }]);
+      expect(viewFor(res.game, 'p2').isMyTurn).toBe(true);
+    });
+
+    it.each([
+      ['draw a card', { drawPile: [sixD] }],
+      ['draw after a reshuffle', { reshuffle: true, pile: [sixD, fiveH] }],
+      ['play a card', { hand: [threeC, nineH] }],
+    ])('rejects a pass while the player can %s', (_label, setup) => {
+      const { game } = noPassGame(setup);
+      const res = act(game, 'passTurn', 'p1');
+      expect(res.events).toEqual([{ type: 'error', message: 'Passing is not allowed' }]);
+      expect(viewFor(res.game, 'p1').isMyTurn).toBe(true);
+    });
+  });
+
   it('draws from deck when requested and exposes legal AI moves', () => {
     const { spec } = validateCardSpec({
       id: 'draw-test',

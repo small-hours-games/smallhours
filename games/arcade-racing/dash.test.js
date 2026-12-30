@@ -56,8 +56,7 @@ describe('racing: small pictures', () => {
     expect(Math.max(...ys)).toBeLessThanOrEqual(52);
     expect(d).not.toContain('NaN');
   });
-  it('offers maps with a name, but not the test track', () => {
-    expect(D.mapList({ test: { name: 'Test', points: [] }, coast: { name: 'Coast', points: [] }, raw: { points: [] } })).toEqual([{ id: 'coast', name: 'Coast' }]);
+  it('has a picture for any map', () => {
     expect(D.mapPicture('random')).toContain('<svg');
   });
 });

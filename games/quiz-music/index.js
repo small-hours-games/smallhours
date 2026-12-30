@@ -21,6 +21,7 @@ export default function defineGame(sdk) {
     about: 'Hear a short clip from a song and pick the right answer on your phone.',
     aboutSv: 'Hör ett kort klipp ur en låt och välj rätt svar på mobilen.',
     phases: PHASE_DURATIONS,
+    hasOptions: true,
     privateKeys: ['hasAnswered', 'selectedAnswer', 'eliminatedAnswers'],
   };
 }

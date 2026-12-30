@@ -647,6 +647,18 @@ describe('prepare: questions the quality review turned down are swapped for spar
     expect(config.questions.every(q => q.review.ok)).toBe(true);
   });
 
+  it('deals the number the lobby chose, and 10 when it is missing or nonsense', async () => {
+    setup(() => null);
+    const more = Array.from({ length: 20 }, (_, i) => ({ ...bank[0], id: `m${i}` }));
+    configureRules({ fetchQuestions: async () => ({ ok: true, questions: more }) });
+    const dealt = async questionCount => {
+      const { config } = await quiz.prepare({ questionCount }, { usedQuestionIds: new Set() });
+      return createGame(quiz, { players: ['p1'], config }).state.questions.length;
+    };
+    for (const n of [5, 10, 15]) expect(await dealt(n)).toBe(n);
+    for (const odd of [undefined, null, 0, -5, 1e9, 7.5, '15', [15], {}]) expect(await dealt(odd)).toBe(10);
+  });
+
   it('starts anyway with unreviewed questions (no Gemini, offline)', async () => {
     setup(() => null);
     const { config } = await quiz.prepare({ questionCount: 10 }, { usedQuestionIds: new Set() });

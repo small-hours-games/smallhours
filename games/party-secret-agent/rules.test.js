@@ -29,6 +29,12 @@ describe('secret agent', () => {
     }
   });
 
+  it('takes the number of rounds from the lobby, and 3 when it is nonsense', () => {
+    const rounds = value => createTestGame(manifest, IDS, { rounds: value }).state;
+    for (const n of [2, 3, 5]) expect(rounds(n)).toMatchObject({ rounds: n, schedule: { length: n } });
+    for (const odd of [undefined, null, 0, -3, 1e9, 2.5, '5', [], {}]) expect(rounds(odd).rounds).toBe(3);
+  });
+
   it('gives the word to everyone but the agent', () => {
     const g = start();
     const { agent, word, topic } = secret(g);

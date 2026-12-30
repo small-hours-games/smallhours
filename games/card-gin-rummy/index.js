@@ -8,6 +8,7 @@ export default function defineGame(sdk) {
     id: 'card-gin-rummy',
     aliases: ['gin-rummy'],
     category: 'card',
+    hasOptions: true,
     roundUnit: 'Hand',
     order: 4,
     label: 'Gin Rummy',

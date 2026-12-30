@@ -330,6 +330,11 @@ export class Room {
     return winnerOf(mostVoted(this.countedGameVotes()), this.tiePick.game);
   }
 
+  /** Does the game that is about to start have settings its voters may want time for? */
+  leadingGameHasOptions() {
+    return Boolean(getGame(this.resolveWinningGame())?.hasOptions);
+  }
+
   /** Like resolveWinningGame, for the quiz topic. Without any votes: the first topic. */
   resolveWinningCategory() {
     const votes = this.countedCategoryVotes();

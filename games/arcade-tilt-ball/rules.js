@@ -9,7 +9,7 @@ function clamp(v, min, max) {
 export default {
   setup({ players, config = {} }) {
     const ids = players.map(p => (typeof p === 'string' ? p : (p.id ?? p.playerId)));
-    const maxRounds = Math.max(1, Math.min(7, Number(config.maxRounds) || 3));
+    const maxRounds = Number.isInteger(config.maxRounds) && config.maxRounds >= 1 && config.maxRounds <= 7 ? config.maxRounds : 3;
     const scores = {};
     const tilts = {};
     for (const id of ids) {

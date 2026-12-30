@@ -18,6 +18,12 @@ describe('bluff quiz', () => {
     expect(manifest.hidden).toBe(true);
   });
 
+  it('takes the number of rounds from the lobby, and 5 when it is nonsense', () => {
+    const rounds = value => createTestGame(manifest, ['a', 'b'], { rounds: value }).state.rounds;
+    expect([3, 5, 8].map(rounds)).toEqual([3, 5, 8]);
+    expect([undefined, null, 0, -3, 1e9, 2.5, '8', [], {}].map(rounds)).toEqual(Array(9).fill(5));
+  });
+
   it('has facts with one gap, and fakes that are neither true nor doubled', () => {
     expect(FACTS.length).toBeGreaterThanOrEqual(50);
     expect(new Set(FACTS.map(f => f.text)).size).toBe(FACTS.length);

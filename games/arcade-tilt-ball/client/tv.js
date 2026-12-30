@@ -119,6 +119,7 @@
       if (Math.hypot(m.x - CX, m.y - CY) > sim.arenaR + MARBLE_R * 0.35) {
         m.alive = false;
         sim.elimOrder.push(m.id);
+        if (!m.id.startsWith('bot_')) send({ type: 'RTC_SIGNAL', toPlayerId: m.id, signal: { tbOut: { round: sim.round } } });
         spawnSparks(m.x, m.y, m.color, 18);
         audio.play('draw');
       }

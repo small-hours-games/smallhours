@@ -21,6 +21,7 @@ export default function defineGame() {
     aboutSv: 'Hitta på ett falskt svar om ett udda faktum och hitta sedan det sanna bland allas lögner.',
     music: true,
     roundCountdown: false,
+    hasOptions: true,
   };
 }
 Object.assign(defineGame, defineGame());

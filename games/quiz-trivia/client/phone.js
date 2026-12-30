@@ -507,7 +507,7 @@
     text('musicBtnLabel', label);
     if ($('musicBtnIcon').className !== 'fa-solid ' + icon) $('musicBtnIcon').className = 'fa-solid ' + icon;
     if (quiz.msg?.phase !== 'reveal') {
-      text('quizSongNote', blocked ? tr('Tap button to hear on phone · TV playing') : muted ? tr('Phone muted · Playing on TV') : tr('Playing on TV & Phone'));
+      text('quizSongNote', blocked ? tr('Playing on the TV') : muted ? tr('Phone muted · Playing on TV') : tr('Playing on TV & Phone'));
     }
   }
 

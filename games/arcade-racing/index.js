@@ -19,6 +19,7 @@ export default function defineGame() {
     about: 'Hold your phone like a steering wheel, drift through corners and race up to three friends.',
     aboutSv: 'Håll mobilen som en ratt, sladda genom kurvorna och kör ikapp med upp till tre vänner.',
     music: false, // the engines are the music for now
+    hasOptions: true,   // client/lib/options.js
     roundCountdown: false,
   };
 }

@@ -19,6 +19,7 @@ export default function defineGame() {
     aboutSv: 'Väj, hoppa, glid och flyg genom staden, från midnatt till soluppgång.',
     soloBlurb: 'Solo vs AI • Race the robots through the city from midnight to sunrise',
     music: true,
+    hasOptions: true,   // client/lib/options.js
     roundCountdown: false,
     // The TV runs the race, so only the TV may say how it stands and how it ended.
     hostActions: ['raceProgress', 'reportRaceEnd'],

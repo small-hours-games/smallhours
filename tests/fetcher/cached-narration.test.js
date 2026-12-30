@@ -3,7 +3,7 @@ vi.mock('node:fs/promises', () => ({ access: vi.fn(), mkdir: vi.fn(), writeFile:
 vi.mock('../../src/fetcher/gemini-tts.js', () => ({ synthesizeSpeech: vi.fn() }));
 import { access, writeFile } from 'node:fs/promises';
 import { synthesizeSpeech } from '../../src/fetcher/gemini-tts.js';
-import { getNarration, warmQuizNarration, getVoiceStatus, testVoice, hostComments } from '../../src/fetcher/cached-narration.js';
+import { getNarration, warmQuizNarration, getVoiceStatus, testVoice, hostComments, synthesizeFallbackSpeech } from '../../src/fetcher/cached-narration.js';
 beforeEach(() => {
   vi.clearAllMocks();
   access.mockRejectedValue(new Error('missing'));
@@ -55,6 +55,29 @@ describe('Cached host narration', () => {
       expect(result).toMatchObject({ ok: true, cached: false });
       expect(result.fallback).toBeUndefined();
       expect(writeFile.mock.calls[0][0]).toMatch(/\.wav$/);
+    });
+
+    describe('when the service stalls', () => {
+      afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+      it('sends an abort signal with the request', async () => {
+        const fetchStub = vi.fn(async () => ({ ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1, 2]).buffer }));
+        vi.stubGlobal('fetch', fetchStub);
+        expect((await synthesizeFallbackSpeech('Hello')).ok).toBe(true);
+        expect(fetchStub.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+      });
+
+      it('returns FALLBACK_NETWORK_ERROR when the request is aborted', async () => {
+        const controller = new AbortController();
+        const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+        vi.stubGlobal('fetch', vi.fn((url, { signal }) => new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason));
+        })));
+        const speech = synthesizeFallbackSpeech('Hello');
+        controller.abort();
+        expect(await speech).toMatchObject({ ok: false, error: { code: 'FALLBACK_NETWORK_ERROR' } });
+        expect(timeout).toHaveBeenCalledWith(10_000);
+      });
     });
 
     it('reuses a stored fallback clip while the quota is out', async () => {

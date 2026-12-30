@@ -1,5 +1,8 @@
 // The Swedish texts of this game (public/js/i18n.js). Texts shared by the card games are in public/js/lang-sv.js.
 SH.addTexts('sv', {
+  // The settings in the lobby
+  'Decks': 'Kortlekar',
+  // The game
   '{name} burned the pile!': '{name} brände högen!',
   'Empty pile: play anything': 'Tom hög: lägg vad du vill',
   'A 2 reset the pile: play anything': 'En 2:a nollställde högen: lägg vad du vill',

@@ -120,6 +120,22 @@ describe('Music Quiz', () => {
     expect(questions.map(q => q.question)).toEqual(Array.from({ length: 10 }, (_, i) => (i % 2 ? "What's the song called?" : 'Who is the artist?')));
   });
 
+  it('deals the number the lobby chose, and 10 when it is nonsense or the room is a pot', async () => {
+    const start = async (config, pot = false) => {
+      const chosen = new Room('MANY');
+      const id = chosen.addPlayer('Alice').playerId;
+      chosen.suggestGame(id, 'music-quiz');
+      if (pot) chosen.pot = { entries: new Map([[id, { paid: true }]]) };
+      chosen.setGameOptions(id, 'music-quiz', config);
+      const { questions } = (await chosen.startGame('music-quiz', { ...chosen.gameOptions.get('music-quiz') })).state;
+      expect(new Set(questions.map(q => q.id)).size).toBe(questions.length);
+      return questions.length;
+    };
+    for (const n of [5, 10, 15]) expect(await start({ questionCount: n })).toBe(n);
+    for (const odd of [0, -5, 1e9, 7.5, '15', null]) expect(await start({ questionCount: odd })).toBe(10);
+    expect(await start({ questionCount: 5 }, true)).toBe(10);
+  });
+
   it('wrong options come from the same genre as the song', async () => {
     await room.startGame('music-quiz', {});
     for (const q of room.game.state.questions) {

@@ -12,6 +12,7 @@ export default function defineGame(sdk) {
     id: 'card-hearts',
     aliases: ['hearts'],
     category: 'card',
+    hasOptions: true,
     order: 6,
     label: 'Hearts',
     icon: '♥️',

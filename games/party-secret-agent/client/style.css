@@ -3,11 +3,15 @@
 .sa-pills { display: flex; gap: 6px; }
 .sa-title { font: 600 1.9rem/1.1 'Fredoka', system-ui, sans-serif; text-align: center; color: #fff; margin: 10px 0 0; overflow-wrap: anywhere; }
 .sa-sub { text-align: center; color: #b9c5e2; font-size: 1rem; margin: 0; }
+.sa-phone[data-mine="true"] .sa-title { color: #facc15; }
+#saTime { font-size: 1.1rem; color: #facc15; }
+.sa-note { margin: 14px 0 0; text-align: center; font-size: 1.05rem; font-weight: 700; color: #dce3f2; }
 .sa-card {
   width: 100%; min-height: 190px; border-radius: 24px; border: 2px solid #34467a; background: #13234a; color: #fff;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
+.sa-phone[data-phase="vote"] .sa-card { min-height: 112px; gap: 4px; padding: 10px; }   /* room for the names */
 .sa-card[hidden] { display: none; }
 .sa-card.sa-open { background: #1b2e5c; border-color: #facc15; }
 .sa-topic { font-weight: 700; color: #b9c5e2; }
@@ -17,7 +21,10 @@
 .sa-main { width: 100%; background: #facc15; color: #0b1530; }
 .sa-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .sa-choices .tc-btn { overflow-wrap: anywhere; }
-.sa-gain { text-align: center; font: 600 4rem/1.2 'Fredoka', system-ui, sans-serif; color: #facc15; margin: 12px 0 0; }
+.sa-choices.sa-many { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sa-many .tc-btn { padding: 8px 3px; font-size: 14px; }
+.sa-choices .tc-btn.tc-active { background: #facc15; box-shadow: inset 0 0 0 3px #fff; color: #0b1530; }
+.sa-gain { text-align: center; font: 600 3.4rem/1.2 'Fredoka', system-ui, sans-serif; color: #facc15; margin: 12px 0 0; }
 
 .sa-tv { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px 28px; color: #fff; text-align: center; }
 .sa-tv-top { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 1.5rem; color: #b9c5e2; }

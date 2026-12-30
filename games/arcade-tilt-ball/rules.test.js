@@ -12,6 +12,11 @@ describe('tilt-ball', () => {
     expect(s1.tilts.p1).toEqual({ x: 1, y: -1, boost: 1 });
   });
 
+  it('takes one to seven rounds from the lobby, or three', () => {
+    const rounds = n => rules.setup({ players: ['p1', 'p2'], config: { maxRounds: n } }).maxRounds;
+    expect([1, 5, 7, undefined, 0, -2, 2.5, 1e9, '5', null, [5]].map(rounds)).toEqual([1, 5, 7, 3, 3, 3, 3, 3, 3, 3, 3]);
+  });
+
   it('scores rounds, advances, and ends after maxRounds', () => {
     let s = rules.setup({ players: ['p1', 'p2'], config: { maxRounds: 2 } });
     s = rules.actions.finishRound(s, { round: 1, winnerId: 'p1', elimOrder: ['p2'] }).state;

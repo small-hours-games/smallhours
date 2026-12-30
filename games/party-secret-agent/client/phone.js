@@ -14,30 +14,41 @@
       case 'peek': return [tr('Look at your word'), tr('Hold the card, and keep it to yourself. One of you is the agent.')];
       case 'clue': return mine
         ? [tr('Your turn!'), tr('Say one clue out loud. Not too easy, or the agent will work it out.')]
-        : [tr('{name} gives a clue', { name: name(msg.speaker) }), tr('Listen closely. Does it fit the word?')];
+        : [tr('{name} gives a clue', { name: name(msg.speaker) }), msg.order?.[msg.turn + 1] === state.playerId ? tr('You are next. Think of a clue.') : tr('Listen closely. Does it fit the word?')];
       case 'talk': return [tr('Talk it over'), tr('Who sounded unsure? You vote in a moment.')];
       case 'vote': return [tr('Who is the agent?'), msg.myVote ? tr('You can still change your mind.') : tr('Tap the one you suspect.')];
       case 'guess': return agent
         ? [tr('You were caught!'), tr('Guess the word for 2 points.')]
         : [tr('{name} was the agent', { name: name(msg.agent) }), tr('One last chance to guess the word…')];
       case 'reveal': return [tr('The word was {word}', { word: msg.word }), msg.agent === state.playerId
-        ? (msg.caught ? tr('They caught you.') : tr('You got away with it!'))
-        : tr(msg.caught ? '{name} was the agent.' : '{name} was the agent and got away!', { name: name(msg.agent) })];
+        ? (!msg.caught ? tr('You got away with it!') : msg.guess === msg.word ? tr('They caught you, but you guessed the word.') : tr('They caught you.'))
+        : tr(!msg.caught ? '{name} was the agent and got away!' : msg.guess === msg.word ? '{name} was caught, but guessed the word!' : '{name} was the agent.', { name: name(msg.agent) })];
       default: return [tr('Game Over'), ''];
     }
   }
 
   function buttons(items, chosen, action, label) {
-    return `<div class="sa-choices" role="group" aria-label="${label}">` + items.map(([value, title]) =>
+    return `<div class="sa-choices${items.length > 6 ? ' sa-many' : ''}" role="group" aria-label="${label}">` + items.map(([value, title]) =>
       `<button type="button" class="tc-btn tc-btn-lg${value === chosen ? ' tc-active' : ''}" aria-pressed="${value === chosen}" data-${action}="${escapeHtml(value)}">${escapeHtml(title)}</button>`).join('') + '</div>';
+  }
+
+  /** My points this round, and what they were for. */
+  function gain(msg) {
+    const me = state.playerId, n = msg.gained?.[me] ?? 0;
+    if (!n) return `<p class="sa-note">${tr('No points this round')}</p>`;
+    const spotted = msg.votes?.[me] === msg.agent;
+    const why = msg.agent === me ? '' : !msg.caught ? tr('You voted for the agent.')
+      : spotted ? tr('The agent was caught, and you voted for them.') : tr('The agent was caught.');
+    return `<p class="sa-gain">${tr('+{n} pts', { n })}</p>` + (why ? `<p class="sa-note">${why}</p>` : '');
   }
 
   function body(msg) {
     const plays = msg.myRole !== 'watcher';
     if (msg.phase === 'clue' && msg.speaker === state.playerId) return '<button type="button" class="tc-btn tc-btn-lg sa-main" data-done="1">' + tr('Done, next player') + '</button>';
-    if (msg.phase === 'vote' && plays) return buttons(msg.players.filter(id => id !== state.playerId).map(id => [id, name(id)]), msg.myVote, 'vote', tr('Players'));
+    if (msg.phase === 'vote' && plays) return buttons(msg.players.filter(id => id !== state.playerId).map(id => [id, name(id)]), msg.myVote, 'vote', tr('Players')) +
+      (msg.myVote ? `<p class="sa-note">${tr('{n} of {total} have voted', { n: msg.voted.length, total: msg.players.length })}</p>` : '');
     if (msg.phase === 'guess' && msg.agent === state.playerId) return buttons(msg.choices.map(w => [w, w]), sa.sent, 'guess', tr('Words'));
-    if (msg.phase === 'reveal' && plays) return `<p class="sa-gain">+${msg.gained?.[state.playerId] ?? 0}</p>`;
+    if (msg.phase === 'reveal' && plays) return gain(msg);
     return '';
   }
 
@@ -59,6 +70,7 @@
     if (!msg) return;
     const [title, sub] = text(msg);
     $('secretAgentSection').dataset.phase = msg.phase;
+    $('secretAgentSection').dataset.mine = String((msg.phase === 'clue' && msg.speaker === state.playerId) || (msg.phase === 'guess' && msg.agent === state.playerId));
     $('saRound').textContent = tr('Round {n}', { n: `${msg.round}/${msg.rounds}` });
     $('saScore').textContent = tr('{n} pts', { n: msg.scores?.[state.playerId] ?? 0 });
     $('saTitle').textContent = title;
@@ -121,11 +133,6 @@
     reset() {
       clearInterval(sa.timer);
       Object.assign(sa, { msg: null, endsAt: null, timer: null, open: false, sent: null });
-    },
-    lobbyOptions(config) {
-      return '<div class="grid grid-cols-3 gap-2">' + [2, 3, 5].map(n =>
-        `<button onclick="setGameOption({ rounds: ${n} })" aria-pressed="${(config.rounds || 3) === n}" class="p-2.5 rounded-xl border-2 text-xs font-extrabold transition ${
-          (config.rounds || 3) === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${tr('{n} rounds', { n })}</button>`).join('') + '</div>';
     },
   });
 })();

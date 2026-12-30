@@ -32,7 +32,13 @@
   box-shadow: 0 0 18px rgba(56, 189, 248, 0.75);
   pointer-events: none;
 }
-.tb-pad-hint { font-size: 0.8rem; color: #94a3b8; text-align: center; }
+.tb-phone .tc-topbar { font-size: 15px; }
+.tb-phone .tc-pill { font-size: 14px; }
+.tb-title { font-size: 1.6rem; font-weight: 800; line-height: 1.15; text-align: center; text-wrap: balance; color: #fff; overflow-wrap: anywhere; }
+.tb-pad-hint { min-height: 2.6em; font-size: 1rem; font-weight: 600; line-height: 1.3; color: #dce3f2; text-align: center; text-wrap: balance; }
+.tb-link { font-size: 13px; color: var(--night-muted, #a9b6d3); }
+.tb-is-out .tb-title { color: #fda4af; }
+.tb-is-out .tb-pad { opacity: 0.35; }
 
 .tb-bottom { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
 .tb-boost-btn { background: linear-gradient(135deg, #facc15, #ea580c); color: #0f172a; font-weight: 900; min-height: 52px; }

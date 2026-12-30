@@ -2,12 +2,14 @@
 // Pre-warm the question cache by fetching 50 questions per category from OpenTrivia DB.
 // Skips categories that already have a cache file on disk.
 // Usage: node scripts/seed-questions.js [--force]
-//   --force: re-fetch even if cache file exists
+//   --force: fetch every category and merge new questions into the existing cache files
 
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fetchQuestions, clearCache } from '../src/fetcher/cached-fetcher.js';
+import { fetchQuestions, stableId } from '../src/fetcher/cached-fetcher.js';
+import { fetchQuestions as fetchFromApi } from '../src/fetcher/opentrivia.js';
+import { mergeInto } from '../src/fetcher/question-harvest.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CACHE_DIR = resolve(__dirname, '../data/questions');
@@ -48,6 +50,16 @@ async function cacheExists(categoryId) {
   }
 }
 
+/** Fetch past the cache and add what is new; a failed fetch leaves the bucket as it was. */
+async function fetchAndMerge(categoryId) {
+  const result = await fetchFromApi(categoryId, AMOUNT);
+  if (!result.ok) return result;
+  const questions = result.questions.map(q => ({ ...q, id: stableId(q) }));
+  await mkdir(CACHE_DIR, { recursive: true });
+  const added = await mergeInto(join(CACHE_DIR, `${categoryId ?? 'any'}.json`), questions);
+  return { ok: true, questions, added };
+}
+
 async function main() {
   console.log(`Seeding question cache (${CATEGORIES.length} categories, ${AMOUNT} questions each)`);
   if (force) console.log('--force: re-fetching all categories');
@@ -65,19 +77,15 @@ async function main() {
       continue;
     }
 
-    if (force && cat.id !== undefined) {
-      await clearCache(cat.id);
-    }
-
     // Rate limit delay (skip before first request)
     if (requested > 0) {
       await sleep(DELAY_MS);
     }
     requested++;
 
-    const result = await fetchQuestions(cat.id, AMOUNT);
+    const result = force ? await fetchAndMerge(cat.id) : await fetchQuestions(cat.id, AMOUNT);
     if (result.ok) {
-      console.log(`  done: ${label} — ${result.questions.length} questions`);
+      console.log(`  done: ${label} — ${result.questions.length} questions${force ? `, ${result.added} new` : ''}`);
       fetched++;
     } else {
       console.warn(`  FAIL: ${label} — ${result.error.code}: ${result.error.message}`);

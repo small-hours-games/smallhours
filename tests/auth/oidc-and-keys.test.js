@@ -50,6 +50,16 @@ describe('OIDC auth helpers', () => {
     expect(isUserAllowed({ sub: 'u2', email: 'anyone@example.com' })).toBe(true);
   });
 
+  it('rejects an allowlisted email that the provider marks as unverified', () => {
+    process.env.OIDC_ALLOWED_EMAILS = 'admin@example.com';
+    delete process.env.OIDC_ALLOWED_SUBS;
+    const claims = { sub: 'u1', email: 'admin@example.com' };
+    expect(isUserAllowed({ ...claims, email_verified: false })).toBe(false);
+    expect(isUserAllowed({ ...claims, email_verified: 'false' })).toBe(false);
+    expect(isUserAllowed({ ...claims, email_verified: true })).toBe(true);
+    expect(isUserAllowed(claims)).toBe(true);
+  });
+
   it('signs and verifies admin session cookies and rejects tampering', () => {
     const cookies = [];
     const req = { headers: { host: 'localhost:3001' }, secure: false };

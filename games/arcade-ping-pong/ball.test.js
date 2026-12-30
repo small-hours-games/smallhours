@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'fs';
 // What the owner's recorded strokes do to the ball, and where the racket is when it is struck.
 const window = {};
 const lib = new URL('./client/lib/', import.meta.url);
-for (const f of readdirSync(lib).sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
+for (const f of readdirSync(lib).filter(n => n !== 'options.js').sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
 const { createRacket, turn } = window.SH_PONG_RACKET, B = window.SH_PONG_BALL, T = B.TABLE;
 const { createMatch, UPRIGHT } = window.SH_PONG_MATCH;
 

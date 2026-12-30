@@ -1,5 +1,12 @@
 // The Swedish texts of this game (public/js/i18n.js). Texts shared by the card games are in public/js/lang-sv.js.
 SH.addTexts('sv', {
+  // The settings in the lobby
+  'Hands##holdem': 'Givar',
+  '{n} hands##holdem': '{n} givar',
+  'Quick##cards': 'Snabbt',
+  'Normal': 'Normal',
+  'Long##cards': 'Långt',
+  // The game
   'You left the table': 'Du har lämnat bordet',
   'You are out of chips. Enjoy the show!': 'Dina marker är slut. Njut av resten!',
   'Show': 'Visa',

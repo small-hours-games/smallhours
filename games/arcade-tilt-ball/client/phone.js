@@ -12,6 +12,10 @@
 
   const tb = {
     active: false,
+    out: false,             // fell off in this round: the TV says so
+    round: 0,
+    hint: '',
+    msg: null,
     phase: 'playing',
     listening: false,
     calibrated: false,
@@ -101,12 +105,12 @@
       const remaining = Math.max(0, tb.boostCooldownUntil - now);
       const cooling = remaining > 0;
       const pct = cooling ? Math.max(0, Math.min(100, ((BOOST_COOLDOWN_MS - remaining) / BOOST_COOLDOWN_MS) * 100)) : 100;
-      boostBtn.disabled = tb.phase !== 'playing' || cooling;
-      boostBtn.classList.toggle('tb-cooling', cooling);
-      boostBtn.style.setProperty('--cooldown-pct', `${pct.toFixed(1)}%`);
-      boostBtn.textContent = cooling
+      boostBtn.disabled = tb.phase !== 'playing' || cooling || tb.out;
+      boostBtn.classList.toggle('tb-cooling', cooling || tb.out);
+      boostBtn.style.setProperty('--cooldown-pct', `${tb.out ? 0 : pct.toFixed(1)}%`);
+      boostBtn.textContent = tb.out ? tr('Out this round') : cooling
         ? '⏳ ' + tr('Recharging ({s}s)', { s: (remaining / 1000).toFixed(1) })
-        : '⚡ ' + tr('DASH BOOST');
+        : tr('DASH BOOST');
     }
   }
 
@@ -244,6 +248,14 @@
       send({ type: 'GAME_ACTION', action: { type: 'finishRound', ...msg.signal.tbRoundEnd } });
       return;
     }
+    if (msg.signal.tbOut) {
+      if (tb.phase !== 'playing' || msg.signal.tbOut.round !== tb.round) return;
+      tb.out = true;
+      if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
+      showWords();
+      updatePadVisual();
+      return;
+    }
     if (msg.signal.tbNextRound) {
       send({ type: 'GAME_ACTION', action: { type: 'nextRound' } });
       return;
@@ -259,8 +271,8 @@
     onReady: attachGyro,
     onState(s) {
       ready.motion(s);
-      const hint = document.getElementById('tbPadHint');
-      if (hint) hint.textContent = { on: tr('Tilt your phone or drag the pad to steer'), touch: tr('Touch the screen once to steer by tilting'), denied: tr('Motion is blocked: drag the pad to steer') }[s];
+      tb.hint = { on: tr('Tilt your phone or drag the pad to steer'), touch: tr('Touch the screen once to steer by tilting'), denied: tr('Motion is blocked: drag the pad to steer') }[s];
+      showWords();
     },
   });
 
@@ -286,7 +298,7 @@
 
   window.tbBoost = function tbBoost() {
     const now = Date.now();
-    if (tb.phase !== 'playing' || now < tb.boostCooldownUntil) return;
+    if (tb.phase !== 'playing' || tb.out || now < tb.boostCooldownUntil) return;
     tb.boostUntil = now + 350;
     tb.boostCooldownUntil = now + BOOST_COOLDOWN_MS;
     if (navigator.vibrate) navigator.vibrate(25);
@@ -298,7 +310,31 @@
     send({ type: 'GAME_ACTION', action: { type: 'nextRound' } });
   };
 
+  /** What is going on, in big words, and under the pad what to do about it. */
+  function showWords() {
+    const msg = tb.msg;
+    if (!msg) return;
+    const last = msg.round >= msg.maxRounds;
+    let title = tr('Tilt to knock rivals off!'), hint = tb.hint;
+    if (msg.phase === 'finished') { title = tr('Game Over!'); hint = ''; }
+    else if (msg.phase === 'round_over') {
+      title = msg.lastRoundWinner === state.playerId ? '🏆 ' + tr('You won the round!') : msg.lastRoundWinner ? tr('{name} won!', { name: tcName(msg.lastRoundWinner, msg) }) : tr('Draw!##tie');
+      hint = tr('The next round starts in a moment');
+    } else if (tb.out) { title = tr('You fell off!'); hint = last ? tr('Look at the TV') : tr('You are back in the next round'); }
+    for (const [id, words] of [['tbTitle', title], ['tbPadHint', hint]]) {
+      const e = document.getElementById(id);
+      if (e && e.textContent !== words) e.textContent = words;
+    }
+    const playing = msg.phase === 'playing' && !tb.out, section = document.getElementById('tiltBallSection');
+    section?.classList.toggle('tc-my-turn-glow', playing);
+    section?.classList.toggle('tb-is-out', msg.phase === 'playing' && tb.out);
+    tcSetStatus('tb', tr('Round {n}', { n: `${msg.round}/${msg.maxRounds}` }), playing);
+  }
+
   function renderTiltBallState(msg) {
+    if (msg.phase !== 'playing' || msg.round !== tb.round) tb.out = false;
+    tb.round = msg.round;
+    tb.msg = msg;
     tb.active = msg.phase !== 'finished';
     tb.phase = msg.phase;
     attachPadListeners();
@@ -306,20 +342,13 @@
 
     if (tb.active) { ready.start(); motion.start(); } else ready.stop();
 
-    document.getElementById('tbRoundPill').textContent = 'R' + msg.round + '/' + msg.maxRounds;
     document.getElementById('tbScorePill').textContent = tcNum(msg.scores?.[state.playerId] || 0) + ' ' + tr('pts');
     const nextBtn = document.getElementById('tbNextBtn');
     const boostBtn = document.getElementById('tbBoostBtn');
     if (nextBtn) nextBtn.hidden = msg.phase !== 'round_over';
     if (boostBtn) boostBtn.hidden = msg.phase !== 'playing';
 
-    const statusText = msg.phase === 'finished'
-      ? tr('Game Over!')
-      : msg.phase === 'round_over'
-        ? (msg.lastRoundWinner === state.playerId ? '🏆 ' + tr('You won the round!') : tr('{name} won!', { name: tcName(msg.lastRoundWinner, msg) }))
-        : tr('Tilt to knock rivals off!');
-    tcSetStatus('tb', statusText, msg.phase === 'playing');
-    document.getElementById('tiltBallSection')?.classList.toggle('tc-my-turn-glow', msg.phase === 'playing');
+    showWords();
     updatePadVisual();
   }
 
@@ -327,9 +356,11 @@
     section: 'tiltBallSection',
     render: renderTiltBallState,
     onRtcSignal: handleRtcSignal,
-    redraw: updatePadVisual,
+    redraw() { showWords(); updatePadVisual(); },
     reset() {
-      tb.active = false;
+      tb.active = tb.out = false;
+      tb.round = 0;
+      tb.msg = null;
       tb.listening = false;
       tb.calibrated = false;
       tb.dragging = false;
@@ -345,7 +376,7 @@
       clearTimeout(tb.trailing);
       tb.trailing = null;
       stopRtc();
-      document.getElementById('tiltBallSection')?.classList.remove('tc-my-turn-glow');
+      document.getElementById('tiltBallSection')?.classList.remove('tc-my-turn-glow', 'tb-is-out');
     },
   });
 })();
