@@ -71,7 +71,10 @@
 
   function tick() {
     const el = $('saTime');
-    if (el) el.textContent = sa.endsAt ? `${Math.max(0, Math.ceil((sa.endsAt - performance.now()) / 1000))} s` : '—';
+    if (!el) return;
+    const left = sa.endsAt ? Math.max(0, Math.ceil((sa.endsAt - performance.now()) / 1000)) : null;
+    el.textContent = left === null ? '—' : `${left} s`;
+    el.classList.toggle('sa-late', left !== null && left <= 5);
   }
 
   function look(open) {
