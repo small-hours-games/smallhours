@@ -23,6 +23,7 @@ export default function defineGame() {
     aboutSv: 'Rita ordet på mobilen på 20 sekunder. Ju snabbare AI:n förstår, desto mer poäng får du.',
     music: true,
     roundCountdown: false,
+    hasOptions: true,
   };
 }
 Object.assign(defineGame, defineGame());

@@ -264,7 +264,8 @@ function advanceToNextRound(state) {
 
 export default {
   setup({ players, config = {} }) {
-    const maxRounds = Math.max(1, Number(config.rounds) || DEFAULT_ROUNDS);
+    // A phone can send anything: what makes no sense gives the usual length.
+    const maxRounds = Number.isInteger(config.rounds) && config.rounds > 0 && config.rounds <= 20 ? config.rounds : DEFAULT_ROUNDS;
     const shoe = createDeck({ decks: 4, aceHigh: false });
     const seats = Object.fromEntries(
       players.map(id => [

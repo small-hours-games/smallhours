@@ -53,12 +53,25 @@ describe('What the bar says', () => {
     const s = lobby(people(false, true, true), { gameSuggestions: { p1: 'quiz', p2: 'quiz' }, leadingGame: 'quiz', countdown: { mode: 'majority', secondsLeft: 30 } });
     expect(words(s)).toMatchObject({ counting: true, title: 'Quiz starts in', note: 'You can still vote: tap a game.' });
     expect(words({ ...s, playerId: 'p1' }).note).toBe('Still time for Anna to vote.');
+    expect(words({ ...s, playerId: 'p1', gameSuggestions: { p1: 'tennis', p2: 'quiz' } }).kicker).toBe('2 of 3 voted · You voted for Tennis.');
   });
 
   it('has the Ready button in a pot room, and no settings there', () => {
     const s = lobby(people(false, false), { pot: { gameType: 'quiz', status: 'collecting', players: { p0: { paid: true }, p1: { paid: true } } } });
     expect(words(s)).toMatchObject({ ready: true, title: '0 of 2 ready', start: '' });
     expect(page().lobbyGroups(s)).toEqual([]);
+  });
+
+  it('says that more must pay in when everyone in a small pot is ready', () => {
+    const s = lobby(people(true, true), { pot: { gameType: 'quiz', status: 'collecting', minPlayers: 4, players: { p0: { paid: true }, p1: { paid: true } } } });
+    expect(words(s).note).toBe('At least 4 players must have paid in.');
+  });
+
+  it('leads back to the topics from the list of games, and says why another game waits', () => {
+    const s = lobby(people(false, false), { votingActive: true, browsing: true, gameSuggestions: { p0: 'quiz', p1: 'quiz' }, leadingGame: 'quiz' });
+    expect(words(s)).toMatchObject({ topics: true, title: 'The quiz topics are open' });
+    expect(words({ ...s, gameSuggestions: { p0: 'tennis', p1: 'quiz' } }).note).toBe('You voted for Tennis. It needs more votes than the quiz.');
+    expect(words({ ...s, browsing: false }).topics).toBe(false);
   });
 
   it('never lets a name become HTML', () => {
@@ -92,9 +105,16 @@ describe('The settings', () => {
 
   it('are summed up on one line, with the AI opponents of a lone player', () => {
     const p = page();
-    expect(p.shOptionSummary(p.shOptionGroups(p.shGame('tennis'), { place: 'city', level: 'hard', length: 'short' }, 1))).toBe('City · Hard · Short');
-    expect(p.shOptionSummary(p.shOptionGroups(p.shGame('tennis'), { place: 'city', level: 'hard', length: 'short' }, 2))).toBe('City · Short');
-    expect(p.shOptionSummary(p.shOptionGroups(p.shGame('card-palace'), { bots: 3 }, 1))).toContain('3 AI opponents');
+    expect(p.shOptionSummary(p.shOptionGroups(p.shGame('tennis'), { place: 'city', level: 'hard', length: 'short' }, 1))).toBe('City · Hard · 1 game');
+    expect(p.shOptionSummary(p.shOptionGroups(p.shGame('tennis'), { place: 'city', level: 'hard', length: 'short' }, 2))).toBe('City · 1 game');
+    expect(p.shOptionSummary(p.shOptionGroups(p.shGame('card-palace'), { bots: 3 }, 1))).toContain('3 AI');
+  });
+
+  it('offer only the AI opponents the server will seat', () => {
+    const p = page(), seats = id => p.shOptionGroups(p.shGame(id), {}, 1).find(o => o.key === 'bots')?.choices.map(c => c.value);
+    expect(seats('card-palace')).toEqual([1, 2, 3, 4]);
+    expect(p.shOptionGroups({ type: 'x', min: 4, aiMax: 3 }, {}, 1)).toEqual([]);   // Hearts: always three
+    expect(p.shOptionGroups({ type: 'x', min: 3, aiMax: 3 }, { bots: 1 }, 1)[0]).toMatchObject({ value: 2 });
   });
 
   it('can be read but not pressed by those who voted for something else', () => {

@@ -117,11 +117,6 @@
           <button type="button" class="app-hint-close" onclick="dismissAppHint()" aria-label="Hide this tip">✕</button>
         </div>
         <h2 class="phone-lobby-title" id="voteTitle">Pick the next game</h2>
-        <button id="categoryReturn" onclick="showSection('categorySection')" class="hidden w-full p-2.5 rounded-xl bg-white border-2 border-sky-400 text-sky-800 text-xs font-extrabold items-center justify-between shadow-sm">
-          <span><i class="fa-solid fa-list-check"></i> Quiz category vote is open &mdash; Tap to choose</span>
-          <i class="fa-solid fa-chevron-right text-xs"></i>
-        </button>
-
         <div id="potPanel" class="pot-panel" hidden></div>
 
         <div id="voteList" class="phone-lobby"></div>
@@ -173,7 +168,7 @@
   <!-- What happens next, always in view, and the leading game's settings (js/phone-lobby.js) -->
   <div class="setup-sheet" id="setupSheet" hidden>
     <div class="setup-backdrop" onclick="closeSetup()"></div>
-    <div class="setup-panel" role="dialog" aria-labelledby="setupTitle"></div>
+    <div class="setup-panel" role="dialog" tabindex="-1" aria-labelledby="setupTitle"></div>
   </div>
   <div class="lobby-bar" id="lobbyBar" hidden></div>
 
@@ -841,7 +836,6 @@
           state.gameType = msg.gameType;
           SH.game(msg.gameType)?.onEnter?.();
           showSection(getGameSectionId(msg.gameType));
-          showToast(tr('Game starting!'), 'success');
           break;
 
         case 'ROUND_COUNTDOWN':
@@ -1050,6 +1044,7 @@
         el.offsetHeight; // force reflow
         el.style.animation = 'fadeIn 0.3s ease';
       }
+      if (id === 'categorySection') window.scrollTo(0, 0);   // the list of games was scrolled, the topics start at the top
       renderLobbyBar();
       syncSurrenderBtn();
     }
@@ -1103,9 +1098,6 @@
       renderVoteList();
       renderLobbyPlayers();
       renderCategoryVote();
-      const back = document.getElementById('categoryReturn');
-      back.classList.toggle('hidden', !state.votingActive);
-      back.classList.toggle('flex', !!state.votingActive);
       renderLobbyBar();
     }
 

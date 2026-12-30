@@ -3,6 +3,13 @@ import { validateQuizSpec, buildCustomQuizDefinition } from '../../src/games/qui
 import { createGame, processAction, getView } from '../../src/engine/engine.js';
 
 describe('Custom quizzes made through the API', () => {
+  it('keep the length their author gave them, whatever a phone sends', async () => {
+    const questions = Array.from({ length: 6 }, (_, i) => ({ question: 'Q' + i, correctAnswer: 'Yes', incorrectAnswers: ['A', 'B', 'C'] }));
+    const definition = buildCustomQuizDefinition(validateQuizSpec({ id: 'long-quiz', label: 'Long', tts: false, questions }).spec);
+    const { config } = await definition.prepare({ questionCount: 1 });
+    expect(createGame(definition, { players: ['p1'], config }).state.questions).toHaveLength(6);
+  });
+
   it('play with their own questions, picture and time limit', async () => {
     const { spec } = validateQuizSpec({
       id: 'pub-quiz', label: 'Pub Quiz', tts: false, phases: { question: 30000 },

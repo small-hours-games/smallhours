@@ -5,6 +5,7 @@ import { publicGames, listGames } from '../../src/games/registry.js';
 import { resetVisibilityCacheForTest } from '../../src/games/visibility.js';
 const read = file => readFileSync(new URL('../../public/' + file, import.meta.url), 'utf8');
 function loadCatalog(context) {
+  runInNewContext(read('js/game-api.js'), context);
   context.SH_GAMES = publicGames();
   runInNewContext(read('js/games.js'), context);
 }

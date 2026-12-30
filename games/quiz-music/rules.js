@@ -49,11 +49,14 @@ export function buildMixedQuestions(genres, amount, usedIds, rng = Math.random, 
   return questions;
 }
 
+/** The lobby offers 5, 10 and 15, and an API start may ask for up to 50. Anything else a phone sends becomes the usual 10. */
+const questionsWanted = n => (Number.isInteger(n) && n >= 1 && n <= 50 ? n : 10);
+
 const musicQuiz = {
   ...quizEngine,
 
   async prepare(config, { usedQuestionIds }) {
-    const amount = config.questionCount || 10;
+    const amount = questionsWanted(config.questionCount);
     const { language = 'en' } = config;
 
     // Fresh tracks every game: Deezer preview URLs expire after ~30 minutes
@@ -101,7 +104,7 @@ const musicQuiz = {
     warmQuizNarration(selected, { language }).catch(() => {});
 
     return {
-      config: { ...config, questions: selected, questionDuration: PHASE_DURATIONS.question },
+      config: { ...config, questions: selected, questionCount: selected.length, questionDuration: PHASE_DURATIONS.question },
       trackIds: selected.map(q => q.id),
     };
   },

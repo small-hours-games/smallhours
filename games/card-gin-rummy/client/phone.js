@@ -24,7 +24,7 @@
 
     function grTarget(msg) { return tcNum(msg.targetScore) || 100; }
     function grPoints(cards) { return (cards || []).reduce((s, c) => s + Math.min(10, tcNum(c.rank)), 0); }
-    function grPointWord(n) { return n + (n === 1 ? ' point' : ' points'); }
+    function grPointWord(n) { return tcPointWord(n); }
     function grIsDiscard(msg) { return !!msg.isMyTurn && msg.phase === 'drawing' && msg.turnPhase === 'discard'; }
     function grIsDraw(msg) { return !!msg.isMyTurn && (msg.phase === 'drawing' || msg.phase === 'first_turn_draw') && msg.turnPhase === 'draw'; }
     function grTargetReached(msg) { return Object.values(msg.cumulative || {}).some(n => tcNum(n) >= grTarget(msg)); }
@@ -363,10 +363,6 @@
       });
     }
 
-    function setGrHandTimer(sec) {
-      setGameOption({ handTimeLimitSec: sec });
-    }
-
     function grRedraw() {
       if (state.grLastMsg) renderGinRummyState(state.grLastMsg);
     }
@@ -385,19 +381,6 @@
         clearTimeout(state.grTick);
         delete tcArrivals.gr;   // a new game deals: nothing in it is a card I just took
         Object.assign(state, { grSelectedCard: null, grLog: [], grSeenSeq: null, grLastMsg: null, grPrevPhase: null, grHandNo: null, grPrevStock: null, grNextAt: null, grCountUntil: 0 });
-      },
-      lobbyOptions(config) {
-        const cur = config.handTimeLimitSec || 0;
-        const opts = [
-          { sec: 0, label: tr('No limit'), sub: tr('Tap for next hand') },
-          { sec: 20, label: tr('{n} sec', { n: 20 }), sub: tr('Between hands') },
-          { sec: 10, label: tr('{n} sec', { n: 10 }), sub: tr('Between hands') },
-        ];
-        return '<div class="text-[11px] font-bold text-slate-600 mb-1">' + tr('Time limit between hands') + '</div><div class="grid grid-cols-3 gap-2">' + opts.map(o =>
-          '<button onclick="setGrHandTimer(' + o.sec + ')" class="p-2 rounded-xl border-2 text-xs font-extrabold transition ' +
-          (cur === o.sec ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700') + '">' +
-          o.label + '<br><span class="font-normal text-[10px] opacity-75">' + o.sub + '</span></button>'
-        ).join('') + '</div>';
       },
     });
     if (SH.aliasGame) SH.aliasGame('card-gin-rummy', 'gin-rummy');

@@ -17,6 +17,11 @@ describe('freeze', () => {
     expect(manifest.music).toBe(true);
   });
 
+  it('takes the number of rounds from the lobby, or six', () => {
+    const rounds = n => manifest.setup({ players: ['a'], config: { rounds: n } }).rounds;
+    expect([4, 6, 10, undefined, 0, -1, 2.5, 1e9, '4', null, [4]].map(rounds)).toEqual([4, 6, 10, 6, 6, 6, 6, 6, 6, 6, 6]);
+  });
+
   it('runs ready -> dance -> freeze per round, with each round its own length', () => {
     let g = start();
     expect(g.state.phase).toBe('ready');

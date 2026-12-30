@@ -13,6 +13,7 @@
 //   value    what is chosen now: config[key], or the game's default when that is missing or wrong
 //   note     a few words under the label; picture: HTML of a drawing; both optional
 //   short    words for the one-line summary on the bar and the TV, when the label alone says too little there
+// A group may have a note too: a line under its choices.
 // Leave out a group that has no meaning for this number of players. The game's setup gets
 // config[key] and must check it: a phone can send anything. AI opponents are added by the page.
 //

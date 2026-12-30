@@ -15,7 +15,8 @@ describe('auto start', () => {
   afterEach(() => { auto.stop(); vi.useRealTimers(); });
 
   const join = n => Array.from({ length: n }, (_, i) => room.addPlayer('P' + i).playerId);
-  const vote = (id, game = 'quiz', opts) => { room.suggestGame(id, game); auto.check(room, opts); };
+  // Sjuan has no settings to wait for.
+  const vote = (id, game = 'card-sjuan', opts) => { room.suggestGame(id, game); auto.check(room, opts); };
   const left = () => room.getState().countdown?.secondsLeft ?? null;
 
   it('starts 5 seconds after everyone has voted, once', () => {
@@ -62,10 +63,10 @@ describe('auto start', () => {
 
   it('runs again after a changed vote and stops when a vote is taken back', () => {
     const [a, b] = join(2);
-    vote(a); vote(b);
+    vote(a, 'tennis'); vote(b, 'tennis');
     vi.advanceTimersByTime(4000);
     vote(b, 'shithead', { restart: true });
-    expect(left()).toBe(5);
+    expect(left()).toBe(15);
     vote(b, null);
     expect(left()).toBeNull();
     vi.advanceTimersByTime(MAJORITY_MS);
@@ -150,7 +151,7 @@ describe('auto start', () => {
 
   it('leaves the topic vote when the players switch to a game without topics', () => {
     const [a, b] = join(2);
-    vote(a); vote(b);
+    vote(a, 'quiz'); vote(b, 'quiz');
     room.votingActive = true;
     room.availableCategories = [{ id: 9, name: 'General' }];
     auto.check(room);

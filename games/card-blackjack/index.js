@@ -7,6 +7,7 @@ export default function defineGame(sdk) {
     id: 'card-blackjack',
     aliases: ['blackjack'],
     category: 'card',
+    hasOptions: true,
     order: 6,
     label: 'Blackjack',
     icon: '🃏',

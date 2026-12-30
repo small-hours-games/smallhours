@@ -50,6 +50,26 @@ describe('tempo', () => {
   });
 });
 
+describe('a quiz of 5, 10 or 15 questions', () => {
+  /** The question each full standings come before, and the ones that count double. */
+  function played(n, config) {
+    let s = tick(start(['a', 'b'], n, config));
+    const standings = [], double = [];
+    while (s.phase !== 'finished') {
+      if (s.phase === 'question' && quiz.view(s, 'a').finalQuestion) double.push(s.currentQuestion + 1);
+      if (s.phase === 'between') standings.push(s.currentQuestion + 1);
+      s = tick(s);
+    }
+    return { standings, double, last: s.currentQuestion + 1 };
+  }
+
+  it('has halftime in the middle (not in the short one), and the standings before a double last question', () => {
+    expect(played(5)).toEqual({ standings: [5], double: [5], last: 5 });
+    expect(played(10)).toEqual({ standings: [6, 10], double: [10], last: 10 });
+    expect(played(15)).toEqual({ standings: [9, 15], double: [15], last: 15 });
+  });
+});
+
 describe('streaks and the last question', () => {
   it('gives 100, 200, then 300 from the third right answer in a row', () => {
     expect([1, 2, 3, 4, 5, 9].map(streakBonus)).toEqual([0, 0, 100, 200, 300, 300]);

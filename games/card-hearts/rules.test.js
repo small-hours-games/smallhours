@@ -197,3 +197,12 @@ describe('Hearts AI', () => {
     expect(at('bot_1')).toBe('9d');
   });
 });
+
+describe('the target chosen in the lobby', () => {
+  const target = config => hearts.setup({ players: P, config }).target;
+
+  it('takes a valid choice, and the usual target after nonsense', () => {
+    expect(target({ target: 100 })).toBe(100);
+    for (const bad of [undefined, 1e9, -1, '100', 'x', null, {}, [100]]) expect(target({ target: bad })).toBe(50);
+  });
+});

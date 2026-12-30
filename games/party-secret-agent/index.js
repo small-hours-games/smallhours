@@ -21,6 +21,7 @@ export default function defineGame() {
     aboutSv: 'Alla utom en får det hemliga ordet. Ge ledtrådar och rösta sedan på den som bluffar.',
     music: true,
     roundCountdown: false,
+    hasOptions: true,
   };
 }
 Object.assign(defineGame, defineGame());

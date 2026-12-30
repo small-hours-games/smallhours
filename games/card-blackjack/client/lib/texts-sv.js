@@ -1,5 +1,12 @@
 // The Swedish texts of this game (public/js/i18n.js). Texts shared by the card games are in public/js/lang-sv.js.
 SH.addTexts('sv', {
+  // The settings in the lobby
+  'Rounds##blackjack': 'Rundor',
+  '{n} rounds##blackjack': '{n} rundor',
+  'Quick##cards': 'Snabbt',
+  'Normal': 'Normal',
+  'Long##cards': 'Långt',
+  // The game
   'Your chips': 'Dina marker',
   'Double': 'Dubbla',
   'twice the bet, one card': 'dubbel insats, ett kort',

@@ -21,6 +21,7 @@ export default function defineGame() {
     about: 'Dance with your phone while the music plays, then hold still when it stops.',
     aboutSv: 'Dansa med mobilen medan musiken spelar och stå still när den tystnar.',
     music: true,
+    hasOptions: true,   // client/lib/options.js
     roundCountdown: false,
   };
 }

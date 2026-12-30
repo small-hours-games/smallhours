@@ -5,7 +5,7 @@
   'use strict';
 
   const { createWheel, createCalibration, pageTurn, pedals, RANGE } = window.SH_RACE_WHEEL;
-  const { createGarage, mapPicture, mapList, wheelSvg, lightsSvg, REVS } = window.SH_RACE_DASH;
+  const { createGarage, wheelSvg, lightsSvg, REVS } = window.SH_RACE_DASH;
   const cars = window.SH_RACE_CARS?.LIST || [];
   const LINK_MS = 11, WS_MS = 45;              // the server takes 30 messages a second from a phone
   const SWAP_KEY = 'sh-race-swap', RANGE_KEY = 'sh-race-range', CAR_KEY = 'sh-race-car';
@@ -272,8 +272,8 @@
     const pad = el('rcPad');
     if (!pad) return;
     const over = rc.game.phase === 'finished';
-    // Still waiting for somebody: the cars stay on the table. Only when the TV says it listens.
-    const step = over ? 'over' : rc.cal ? 'aim' : choosing() && rc.info.pick ? 'wait' : 'drive';
+    // Still waiting for somebody, or for the first word from the TV: the cars stay on the table.
+    const step = over ? 'over' : rc.cal ? 'aim' : choosing() && (rc.info.pick || !rc.info.type) ? 'wait' : 'drive';
     if (pad.dataset.step !== step) { pad.dataset.step = step; menu(false); }
     pad.dataset.car = choosing() && step !== 'drive' ? 'pick' : over && garage.car ? 'show' : '';
     showCar();
@@ -289,7 +289,7 @@
       const [title, hint] = STEPS[rc.cal.step] || STEPS.centre;
       text('rcTitle', tr(title)); text('rcHint', tr(hint));
     }
-    else if (step === 'wait') { text('rcTitle', tr('Ready!')); text('rcHint', tr('Waiting for the others')); }
+    else if (step === 'wait') { text('rcTitle', tr('Ready!')); text('rcHint', rc.info.type ? tr('Waiting for the others') : tr('Waiting for the TV')); }
     else { const say = rc.shout || rc.info.call || ''; text('rcTitle', say); text('rcHint', say ? '' : rc.motion === 'denied' ? tr('Slide here to steer') : rc.flipped ? tr('Turn on rotation lock on your phone') : rc.info.lap > 1 ? '' : tr('Brake into a corner to drift')); }
     text('rcPlace', rc.info.place ? `${rc.info.place}/${rc.info.of}` : '');
     text('rcLap', rc.info.lap ? `${rc.info.lap}/${rc.info.laps}` : '');
@@ -347,15 +347,6 @@
       if (sig.rcResult) send({ type: 'GAME_ACTION', action: { type: 'reportRace', ...sig.rcResult } });
       else if (sig.rcOut) fromTv(sig.rcOut);
       else link.signal(sig);
-    },
-    lobbyOptions(config) {
-      const laps = config.laps || 3, maps = mapList(window.SH_RACE_TRACK.MAPS), map = maps.some(m => m.id === config.map) || config.map === 'random' ? config.map : 'coast';
-      const button = (patch, on, body, cls) => `<button onclick="setGameOption(${patch})" aria-pressed="${on}" class="${cls} rounded-xl border-2 text-xs font-extrabold transition ${
-        on ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700'}">${body}</button>`;
-      const pictures = [...maps, { id: 'random', name: trKey('Surprise') }].map(m =>
-        button(`{ map: '${m.id}' }`, map === m.id, `${mapPicture(m.id, window.SH_RACE_TRACK.MAPS[m.id])}<span class="block pt-1">${tr(m.name)}</span>`, 'p-1.5')).join('');
-      return `<div class="grid grid-cols-2 gap-2">${pictures}</div><div class="grid grid-cols-3 gap-2 mt-2">${
-        [1, 3, 5].map(n => button(`{ laps: ${n} }`, laps === n, n > 1 ? tr('{n} laps', { n }) : tr('1 lap'), 'p-2.5 min-h-[44px]')).join('')}</div>`;
     },
     reset() {
       if (rc.raf !== null) cancelAnimationFrame(rc.raf);

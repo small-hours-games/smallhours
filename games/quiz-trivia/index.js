@@ -23,6 +23,7 @@ export default function defineGame(sdk) {
     aboutSv: 'Rösta på ett ämne, svara på mobilen och hör en programledare läsa frågorna högt.',
     music: true,
     phases: PHASE_DURATIONS,
+    hasOptions: true,
     privateKeys: ['hasAnswered', 'selectedAnswer', 'eliminatedAnswers'],
   };
 }

@@ -15,6 +15,7 @@ export default function defineGame(sdk) {
     id: 'card-texas-holdem',
     aliases: ['texas-holdem'],
     category: 'card',
+    hasOptions: true,
     order: 7,
     label: "Texas Hold'em",
     icon: '🤠',

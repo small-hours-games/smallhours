@@ -25,7 +25,8 @@ function lobbyLeader(s) {
   return type ? shGame(type) : null;
 }
 
-/** Plain text, not HTML: { kicker, title, note, counting, start, ready }. start: the big button's words, or ''. */
+/** Plain text, not HTML: { kicker, title, note, counting, start, ready }. start: the big button's words, or ''.
+    topics: a button to the topic vote. s.browsing: that vote is open, but this phone looks at the games. */
 function lobbyBarWords(s) {
   const { voted, total } = s.vote || { voted: 0, total: 0 };
   const me = s.players.find(p => p.playerId === s.playerId);
@@ -33,21 +34,29 @@ function lobbyBarWords(s) {
   const leader = lobbyLeader(s);
   const topic = s.votingActive && (s.availableCategories || []).find(c => c.id === s.leadingCategory);
   const pick = topic ? tr(shCategoryLabel(topic.name)) : s.votingActive ? tr('The quiz') : leader ? leader.label : '';
-  const out = { kicker: '', title: '', note: '', counting: false, start: '', ready: false };
+  const out = { kicker: '', title: '', note: '', counting: false, start: '', ready: false, topics: false };
   const potReady = !!s.pot && !s.votingActive;
 
   if (s.starting) return { ...out, title: tr('Starting…'), note: tr('Getting everything ready.') };
   if (potReady) out.ready = true;
+  const other = mine && leader && !s.pot && shGame(mine).type !== leader.type ? tr('You voted for {mine}.', { mine: shGame(mine).label }) : '';
+  if (s.votingActive && s.browsing) out.topics = true;
 
   if (s.countdown) {
     const { mode, tie } = s.countdown;
     out.counting = true;
     out.kicker = tie ? tr('A tie, drawn at random') : tr(potReady ? '{n} of {total} ready' : '{n} of {total} voted', { n: voted, total });
+    if (other && mode === 'majority') out.kicker += ' · ' + other;
     out.title = tr('{game} starts in', { game: pick });
     out.note = mode === 'majority' ? (me?.voted ? tr('Still time for {names} to vote.', { names: lobbyMissing(s) })
       : s.votingActive ? tr('You can still vote: tap a topic.') : tr('You can still vote: tap a game.'))
-      : potReady ? tr('Everyone has tapped Ready.') : tr('Everyone has voted.');
+      : other || (potReady ? tr('Everyone has tapped Ready.') : tr('Everyone has voted.'));
     return out;
+  }
+
+  if (out.topics) {
+    return { ...out, title: tr('The quiz topics are open'), kicker: tr('{n} of {total} voted', { n: voted, total }),
+      note: other ? other + ' ' + tr('It needs more votes than the quiz.') : s.pot ? tr('Tap a topic: your vote means you are ready.') : tr('Pick a topic, or vote for another game.') };
   }
 
   if (total === 1 && !s.pot) {   // alone: nobody to wait for, nothing counts down
@@ -61,7 +70,8 @@ function lobbyBarWords(s) {
     out.kicker = mine && shGame(mine).type !== leader.type ? tr('{game} leads. You voted for {mine}.', { game: leader.label, mine: shGame(mine).label })
       : tr('{game} leads', { game: leader.label });
   } else if (voted && !s.votingActive && !s.pot) out.kicker = tr('A tie so far');
-  out.note = me?.voted ? tr('Waiting for {names}.', { names: lobbyMissing(s) })
+  const missing = lobbyMissing(s);
+  out.note = me?.voted ? (missing ? tr('Waiting for {names}.', { names: missing }) : s.pot ? tr('At least {n} players must have paid in.', { n: s.pot.minPlayers }) : tr('The game starts when everyone is ready.'))
     : potReady ? tr('Tap Ready when you want to start.')
     : s.votingActive ? tr('Tap a topic: your vote means you are ready.') : tr('Tap a game: your vote means you are ready.');
   return out;
@@ -101,6 +111,7 @@ function lobbyBarHtml(s, open) {
       (summary ? '<small>' + escapeHtml(summary) + '</small>' : '') + '</span><i class="fa-solid fa-chevron-' + (open ? 'down' : 'up') + '" aria-hidden="true"></i></button>';
   }
   if (w.start) buttons += '<button type="button" class="bar-go" onclick="startNow()"><i class="fa-solid fa-play" aria-hidden="true"></i> ' + w.start + '</button>';
+  if (w.topics) buttons += '<button type="button" class="bar-go" onclick="showSection(\'categorySection\')">' + tr('Pick a topic') + '</button>';
   if (w.ready) buttons += '<button type="button" class="bar-go' + (me?.ready ? ' is-done' : '') + '" onclick="toggleReady()" aria-pressed="' + !!me?.ready + '">' + (me?.ready ? tr('✓ Ready (tap to undo)') : tr('Ready')) + '</button>';
   const face = leader && !s.starting ? '<span class="bar-icon" aria-hidden="true">' + escapeHtml(leader.icon) + '</span>' : '';
   return '<div class="bar-line">' + face + '<div class="bar-words" role="status">' +
@@ -122,6 +133,11 @@ function setupSheetHtml(s) {
     (may ? '<button type="button" class="setup-change" onclick="changeGame()"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> ' + tr('Change game') + '</button>' : '');
 }
 
+/** What lies behind the open sheet cannot be reached with the keyboard or a screen reader. */
+function setBehindInert(on) {
+  document.querySelectorAll('header, main').forEach(el => { el.inert = on; });
+}
+
 let setupGame = null;     // the game whose settings are open
 let setupWanted = null;   // just voted for: open its settings when the server has counted the vote
 
@@ -140,6 +156,7 @@ function renderLobbyBar() {
   const me = state.players?.find(p => p.playerId === state.playerId);
   const potBusy = state.pot && !(state.pot.status === 'collecting' && state.pot.players?.[state.playerId]?.paid);
   const show = !!me && !!state.vote && !potBusy && !state.gameType && (isSectionActive('lobbySection') || isSectionActive('categorySection'));
+  state.browsing = isSectionActive('lobbySection');
   document.body.classList.toggle('has-lobby-bar', show);
   bar.hidden = !show;
 
@@ -153,8 +170,8 @@ function renderLobbyBar() {
   if (!show) return;
   if (setupGame) barWrite(sheet.querySelector('.setup-panel'), setupSheetHtml(state));
   barWrite(bar, lobbyBarHtml(state, !!setupGame));
-  const height = bar.offsetHeight + 'px';
-  if (document.body.style.getPropertyValue('--bar-h') !== height) document.body.style.setProperty('--bar-h', height);
+  const height = bar.offsetHeight + 'px', root = document.documentElement;
+  if (root.style.getPropertyValue('--bar-h') !== height) root.style.setProperty('--bar-h', height);
 }
 
 function openSetup() {
@@ -164,16 +181,21 @@ function openSetup() {
   sheet.querySelector('.setup-panel').scrollTop = 0;
   sheet.hidden = false;
   document.body.classList.add('has-setup');
+  setBehindInert(true);
+  sheet.querySelector('.setup-panel').focus({ preventScroll: true });
   requestAnimationFrame(() => { if (setupGame) sheet.classList.add('is-open'); });
 }
 
 function closeSetup() {
   setupGame = null;
   const sheet = document.getElementById('setupSheet');
+  const inside = sheet.contains(document.activeElement);
+  setBehindInert(false);
   document.body.classList.remove('has-setup');
   sheet.classList.remove('is-open');
   sheet.hidden = true;
   renderLobbyBar();
+  if (inside) document.querySelector('#lobbyBar .bar-setup')?.focus({ preventScroll: true });
 }
 
 function toggleSetup() {

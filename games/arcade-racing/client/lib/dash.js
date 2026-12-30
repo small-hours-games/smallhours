@@ -59,8 +59,8 @@
   }
 
   const LOOKS = {
-    coast: { ground: '#8fd694', road: '#475569', line: '#fff', art: '<path d="M0 44C22 36 40 52 62 45S92 47 100 40V60H0Z" fill="#fde68a"/><path d="M0 50C22 42 40 57 62 50S92 52 100 46V60H0Z" fill="#38bdf8"/><circle cx="90" cy="9" r="6" fill="#facc15"/>' },
-    city: { ground: '#1e1b4b', road: '#fb7185', line: '#fff', art: '<path d="M0 60V40h9v-9h11v14h8V34h10v26M60 60V42h9V30h12v11h8v-7h11v26" fill="#3b2f7f"/><path d="M12 35h3M12 40h3M31 39h3M72 35h4M72 41h4M92 40h3" stroke="#facc15" stroke-width="2"/><circle cx="50" cy="8" r="4.5" fill="#fef3c7"/>' },
+    coast: { ground: '#8fd694', road: '#475569', line: '#fff', art: '<path d="M0 44C22 36 40 52 62 45S92 47 100 40V60H0Z" fill="#fde68a"/><path d="M0 50C22 42 40 57 62 50S92 52 100 46V60H0Z" fill="#38bdf8"/>', sky: '<circle cx="90" cy="9" r="6" fill="#facc15"/>' },
+    city: { ground: '#1e1b4b', road: '#fb7185', line: '#fff', art: '<path d="M0 60V40h9v-9h11v14h8V34h10v26M60 60V42h9V30h12v11h8v-7h11v26" fill="#3b2f7f"/><path d="M12 35h3M12 40h3M31 39h3M72 35h4M72 41h4M92 40h3" stroke="#facc15" stroke-width="2"/>', sky: '<circle cx="50" cy="8" r="4.5" fill="#fef3c7"/>' },
     snow: { ground: '#dbeafe', road: '#64748b', line: '#fff', art: '<path d="M0 60 20 26 34 46 54 14 78 48 88 34 100 50V60Z" fill="#a5b8ea"/><path d="M20 26l-7 12 6-2 4 3 4-3ZM54 14 43 32l7-3 5 4 5-4 5 1Z" fill="#fff"/>' },
     plain: { ground: '#cbd5e1', road: '#475569', line: '#fff', art: '' },
   };
@@ -68,16 +68,14 @@
   /** A small picture of a map, or of "any map" for 'random'. */
   function mapPicture(id, map) {
     if (pictures[id]) return pictures[id];
-    const open = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60" aria-hidden="true" style="display:block;width:100%;border-radius:8px">';
+    // The ground stretches to fill any box; the track keeps its shape in the middle.
+    const layers = (ground, front) => `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;width:100%"><svg viewBox="0 0 100 60" width="100%" height="100%" preserveAspectRatio="none">${ground}</svg><svg viewBox="0 0 100 60" width="100%" height="100%">${front}</svg></svg>`;
     if (id === 'random' || !map) {
-      return (pictures[id] = `${open}<rect width="100" height="60" fill="#13234a"/>${FAN.map((c, i) => `<rect x="39" y="11" width="22" height="33" rx="4" fill="${c}" stroke="#0b1530" stroke-width="2" transform="rotate(${i * 17 - 25.5} 50 62)"/>`).join('')}<text x="50" y="40" text-anchor="middle" font-family="Fredoka, system-ui, sans-serif" font-weight="700" font-size="30" fill="#fff" stroke="#0b1530" stroke-width="5" paint-order="stroke">?</text></svg>`);
+      return (pictures[id] = layers('<rect width="100" height="60" fill="#1c3266"/>', `${FAN.map((c, i) => `<rect x="39" y="11" width="22" height="33" rx="4" fill="${c}" stroke="#0b1530" stroke-width="2" transform="rotate(${i * 17 - 25.5} 50 62)"/>`).join('')}<text x="50" y="40" text-anchor="middle" font-family="Fredoka, system-ui, sans-serif" font-weight="700" font-size="30" fill="#fff" stroke="#0b1530" stroke-width="5" paint-order="stroke">?</text>`));
     }
     const look = LOOKS[id] || LOOKS.plain, { d, start } = mapPath(map.points, 100, 60, 8);
-    return (pictures[id] = `${open}<rect width="100" height="60" fill="${look.ground}"/>${look.art}<g fill="none" stroke-linejoin="round"><path d="${d}" stroke="#0b1530" stroke-width="7"/><path d="${d}" stroke="${look.road}" stroke-width="4.4"/><path d="${d}" stroke="${look.line}" stroke-width=".9" stroke-dasharray="2.4 2.4"/></g><circle cx="${start[0]}" cy="${start[1]}" r="3.6" fill="#facc15" stroke="#0b1530" stroke-width="1.6"/></svg>`);
+    return (pictures[id] = layers(`<rect width="100" height="60" fill="${look.ground}"/>${look.art}`, `${look.sky || ''}<g fill="none" stroke-linejoin="round"><path d="${d}" stroke="#0b1530" stroke-width="7"/><path d="${d}" stroke="${look.road}" stroke-width="4.4"/><path d="${d}" stroke="${look.line}" stroke-width=".9" stroke-dasharray="2.4 2.4"/></g><circle cx="${start[0]}" cy="${start[1]}" r="3.6" fill="#facc15" stroke="#0b1530" stroke-width="1.6"/>`));
   }
-
-  /** The maps people can choose: [{ id, name }]. */
-  const mapList = maps => Object.keys(maps || {}).filter(id => id !== 'test' && maps[id].name && maps[id].points).map(id => ({ id, name: maps[id].name }));
 
   const mark = FAN.map((c, i) => `<rect x="21" y="10" width="22" height="36" rx="5" fill="${c}" stroke="#0b1530" stroke-width="2.5" transform="rotate(${[-24, -8, 8, 24][i]} 32 62)"/>`).join('') + '<g transform="rotate(24 32 62)"><circle cx="31" cy="26" r="7" fill="#0b1530"/><circle cx="34.3" cy="23.2" r="5.9" fill="#facc15"/></g>';
   /** The steering wheel; the parts in the car's colour take it from currentColor. */
@@ -100,5 +98,5 @@
     return `<svg viewBox="0 0 200 200" fill="none" aria-hidden="true">${out}</svg>`;
   }
 
-  window.SH_RACE_DASH = { createGarage, mapPath, mapPicture, mapList, wheelSvg, lightsSvg, REVS };
+  window.SH_RACE_DASH = { createGarage, mapPath, mapPicture, wheelSvg, lightsSvg, REVS };
 })();

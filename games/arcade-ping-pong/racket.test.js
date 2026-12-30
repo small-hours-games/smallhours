@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'fs';
 const window = {};
 // In the order the pages load them: by name.
 const lib = new URL('./client/lib/', import.meta.url);
-for (const f of readdirSync(lib).sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
+for (const f of readdirSync(lib).filter(n => n !== 'options.js').sort()) new Function('window', readFileSync(new URL(f, lib), 'utf8'))(window);
 const R = window.SH_PONG_RACKET, B = window.SH_PONG_BALL;
 const near = (v, w, d = 2) => v.forEach((x, i) => expect(x).toBeCloseTo(w[i], d));
 

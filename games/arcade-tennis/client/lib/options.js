@@ -13,7 +13,7 @@
 
   const group = (key, title, list, config, start) => ({
     key, title, value: list.some(o => o[0] === config[key]) ? config[key] : start,
-    choices: list.map(([value, label, note, picture]) => ({ value, label: tr(label), note: tr(note), ...(picture ? { picture: picture() } : {}) })),
+    choices: list.map(([value, label, note, picture]) => ({ value, label: tr(label), note: tr(note), ...(key === 'length' ? { short: tr(note) } : {}), ...(picture ? { picture: picture() } : {}) })),
   });
 
   // Two people play each other: the level is the computer's.

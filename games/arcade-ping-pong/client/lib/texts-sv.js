@@ -128,6 +128,14 @@ if (typeof SH !== 'undefined') SH.addTexts('sv', {
   'Hall##pingpong': 'Hallen',
   'Rooftop##pingpong': 'Taket',
   'Beach##pingpong': 'Stranden',
+  'Place##pingpong': 'Plats',
+  'Any place': 'Var som helst',
+  'A big crowd': 'Stor publik',
+  'City at night': 'Stan på natten',
+  'At sunset': 'I solnedgången',
+  'Slow and kind': 'Lugnt och snällt',
+  'A fair fight': 'Jämn match',
+  'Fast balls': 'Snabba bollar',
 
   // The computer’s players
   'Does a bit of everything': 'Kan lite av allt',

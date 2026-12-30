@@ -50,13 +50,18 @@
 .invite-foot { margin-top: auto !important; padding: 0; color: var(--night-sun); font-size: calc(15 * var(--u)); font-weight: 700; }
 
 /* --- The vote --- */
-.lobby-stage { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: calc(12 * var(--u)); min-width: 0; min-height: 0; }
+.lobby-stage { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: calc(12 * var(--u)); min-width: 0; min-height: 0; }
 .vote-head { display: flex; align-items: center; gap: calc(16 * var(--u)); }
 .vote-head h2 { font-size: calc(30 * var(--u)); line-height: 1.2; white-space: nowrap; }
 .start-countdown {
-  display: inline-block; min-width: calc(52 * var(--u)); padding: 0 calc(8 * var(--u)); border-radius: calc(12 * var(--u));
-  background: var(--night-sun); color: var(--night); font-size: calc(36 * var(--u)); text-align: center; font-variant-numeric: tabular-nums;
+  display: inline-block; min-width: calc(52 * var(--u)); margin: calc(-6 * var(--u)) 0; padding: 0 calc(8 * var(--u)); border-radius: calc(12 * var(--u));
+  background: var(--night-sun); color: var(--night); font-size: calc(36 * var(--u)); line-height: 1.1; text-align: center; vertical-align: middle; font-variant-numeric: tabular-nums;
 }
+/* The leading game's settings and the hint share the height of the headline, so nothing moves when they come. */
+.vote-words { flex: 1; min-width: 0; }
+.vote-head #voteSettings { margin-top: calc(-6 * var(--u)); overflow: hidden; color: var(--night-sun); font-size: calc(20 * var(--u)); font-weight: 700; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
+#voteSettings b { margin-right: calc(6 * var(--u)); color: #fff; }
+#lobbyView #voteSettings:not([hidden]) + #voteHint { margin-bottom: calc(-6 * var(--u)); overflow: hidden; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
 .vote-head p { min-width: 0; color: var(--night-muted); font-size: calc(16 * var(--u)); font-weight: 600; }
 .lobby-count-pill {
   margin-left: auto; flex: none; padding: calc(5 * var(--u)) calc(14 * var(--u)); border-radius: 999px;
@@ -269,6 +274,8 @@
   .cabinet-games, #hostVotes.is-topics { grid-auto-rows: 84px; }
   .is-big .cabinet-games, #hostVotes.is-topics { grid-auto-rows: 170px; }
   .vote-head { flex-wrap: wrap; }
+  .vote-words { flex: 1 1 100%; order: 1; }
+  .vote-head #voteSettings, #lobbyView #voteSettings:not([hidden]) + #voteHint { margin: 0; white-space: normal; }
   .lobby-low { grid-template-columns: minmax(0, 1fr); }
   .host-screen #playerGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .host-screen #lobbyChatMount { min-height: 200px; }
@@ -336,7 +343,7 @@
 .phone-lobby.is-topics .tile-art { font-size: 38px; }
 .phone-screen :is(#voteList, #categoryList).phone-lobby.is-topics .lobby-game-name { font-size: 18px; }
 .phone-topic-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.phone-topic-head button { min-height: 40px; padding: 0 13px; border-radius: 12px; background: var(--night-raised); border: 1px solid var(--night-line-strong); color: #fff; font-size: 14px; font-weight: 700; }
+.phone-topic-head button { min-height: 44px; white-space: nowrap; padding: 0 13px; border-radius: 12px; background: var(--night-raised); border: 1px solid var(--night-line-strong); color: #fff; font-size: 14px; font-weight: 700; }
 
 .phone-players { padding: 10px 12px 12px; background: var(--night-panel); border: 1px solid var(--night-line); border-radius: 16px; }
 .phone-players h2 { color: #fff; font-size: 18px; }
@@ -351,6 +358,8 @@
 
 /* --- Phones: the bar with what happens next, fixed to the bottom, and the settings that slide up
    from behind it (js/phone-lobby.js). --bar-h is the bar's height, set by the script. --- */
+html:has(.has-lobby-bar) { scroll-padding-bottom: calc(var(--bar-h, 90px) + 14px); }
+.has-setup { overflow: hidden; }
 .phone-screen.has-lobby-bar { padding-bottom: calc(var(--bar-h, 90px) + 12px); }
 .lobby-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 160; max-width: 560px; margin: 0 auto; padding: 11px 14px calc(12px + env(safe-area-inset-bottom));
@@ -367,11 +376,12 @@
 .bar-count { flex: none; min-width: 58px; padding: 5px 8px; border-radius: 14px; background: var(--night-sun); color: var(--night); font-family: 'Fredoka', system-ui, sans-serif; font-size: 32px; font-weight: 700; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
 .bar-buttons { display: flex; gap: 9px; margin-top: 10px; }
 .bar-buttons button { min-height: 52px; border-radius: 15px; touch-action: manipulation; }
-.bar-setup { flex: 1.5 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 13px; background: var(--night-raised); border: 1px solid var(--night-line-strong); color: #fff; text-align: left; }
+.bar-go:only-child { flex: 1; }
+.bar-setup { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 13px; background: var(--night-raised); border: 1px solid var(--night-line-strong); color: #fff; text-align: left; }
 .bar-setup span { flex: 1; min-width: 0; }
 .bar-setup b { display: block; font-size: 15px; font-weight: 700; line-height: 1.2; }
 .bar-setup small { display: -webkit-box; overflow: hidden; color: #dce3f2; font-size: 13px; font-weight: 600; line-height: 1.25; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.bar-go { flex: 1 1 0; padding: 0 14px; border: 0; background: var(--night-sun); color: var(--night); font-family: 'Fredoka', system-ui, sans-serif; font-size: 19px; font-weight: 700; }
+.bar-go { flex: 0 1 auto; min-width: 104px; padding: 0 16px; white-space: nowrap; border: 0; background: var(--night-sun); color: var(--night); font-family: 'Fredoka', system-ui, sans-serif; font-size: 19px; font-weight: 700; }
 .bar-go.is-done { background: var(--night-raised); color: #fff; }
 .bar-buttons button:focus-visible, .opt-choice:focus-visible, .setup-change:focus-visible { outline: 3px solid var(--night-sun); outline-offset: 2px; }
 
@@ -386,7 +396,8 @@
 .setup-head { display: flex; align-items: center; gap: 12px; }
 .setup-head img { flex: none; width: 92px; height: 54px; border-radius: 12px; object-fit: cover; object-position: right center; }
 .setup-head-words { flex: 1; min-width: 0; }
-.setup-head h2 { font-size: 23px; line-height: 1.15; }
+.setup-panel:focus { outline: none; }
+.setup-head h2 { font-family: 'Fredoka', system-ui, sans-serif; font-weight: 700; font-size: 23px; line-height: 1.15; }
 .setup-head p { margin-top: 2px; color: var(--night-muted); font-size: 13px; font-weight: 600; line-height: 1.3; }
 .setup-head .avatar-sheet-close { width: 44px; height: 44px; }
 .setup-options { display: grid; gap: 13px; margin-top: 14px; }
@@ -399,12 +410,26 @@
 .opt-choice[aria-pressed="true"] { border-color: var(--night-sun); background: var(--night-sun); color: var(--night); }
 .opt-choice:disabled:not([aria-pressed="true"]) { opacity: 0.5; }
 .opt-label { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
-.opt-note { margin-top: 1px; color: var(--night-muted); font-size: 12.5px; font-weight: 600; }
+.opt-note { margin-top: 1px; color: var(--night-muted); font-size: 13px; font-weight: 600; }
+[data-key="bots"] .opt-note { font-size: 14px; letter-spacing: -0.22em; white-space: nowrap; }
 .opt-choice[aria-pressed="true"] .opt-note { color: #3b3410; }
+.opt-more { margin-top: 7px; color: #dce3f2; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
 .opt-choice.has-picture { padding: 6px 6px 8px; justify-content: flex-start; }
 .opt-picture { width: 100%; height: 58px; margin-bottom: 6px; border-radius: 9px; overflow: hidden; display: block; }
+.opt-choice[aria-pressed="true"] .opt-picture { box-shadow: 0 0 0 2px var(--night); }
 .opt-picture > * { display: block; width: 100%; height: 100%; }
 .setup-change { width: 100%; min-height: 46px; margin-top: 12px; border-radius: 14px; background: none; border: 1px solid var(--night-line-strong); color: #dce3f2; font-size: 15px; font-weight: 700; }
+@media (max-height: 640px) { .opt-picture { height: 38px; margin-bottom: 4px; } .setup-options { gap: 10px; } .setup-change { min-height: 44px; } }
+/* A phone on its side: the words and the buttons share one row, and pictures stand four in a row. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .lobby-bar:not([hidden]) { max-width: none; display: flex; align-items: center; gap: 14px; padding: 7px 14px calc(7px + env(safe-area-inset-bottom)); }
+  .bar-line, .bar-buttons { flex: 1; margin: 0; }
+  .bar-buttons button { min-height: 46px; }
+  .setup-panel { max-width: none; }
+  .opt-row:has(.has-picture) { --n: 4 !important; }
+  .setup-head img { display: none; }
+}
+@media (max-width: 340px) { .bar-go { font-size: 17px; } .bar-setup { gap: 7px; padding: 6px 9px; } .phone-screen :is(#voteList, #categoryList).phone-lobby.is-topics .lobby-game-option .lobby-game-name { font-size: 15.5px; } }
 @media (prefers-reduced-motion: reduce) { .setup-panel { transition: none; } }
 
 /* --- The simple board (the cogwheel, js/settings.js): every tile is one colour with words on it.

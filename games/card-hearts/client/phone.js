@@ -61,7 +61,9 @@
       if (msg.phase === 'pass') return tr('High spades and high hearts are good to lose');
       if (msg.phase === 'scoring') {
         const r = msg.result || { points: [0, 0] };
-        return r.moon ? tr('{name} shot the moon!', { name: htWho(r.moon, msg) }) : tr('Yellow +{a} · Blue +{b}', { a: r.points[0], b: r.points[1] });
+        if (r.moon) return tr('{name} shot the moon!', { name: htWho(r.moon, msg) });
+        const me = (msg.players || []).find(p => p.playerId === state.playerId);   // the same words as the score under the table
+        return me ? tr('We +{a} · They +{b}', { a: r.points[me.team], b: r.points[1 - me.team] }) : tr('Yellow +{a} · Blue +{b}', { a: r.points[0], b: r.points[1] });
       }
       if (msg.phase !== 'play') return '';
       const last = msg.lastTrick;
@@ -230,19 +232,9 @@
       if (state.htLastMsg) renderHeartsState(state.htLastMsg);
     }
 
-    /** How long a game is, and who plays with whom. */
-    function htLobbyOptions(config) {
-      const target = config.target === 100 ? 100 : 50;
-      const button = (n, word) => '<button onclick="setGameOption({ target: ' + n + ' })" aria-pressed="' + (target === n) + '" class="p-2.5 min-h-[44px] rounded-xl border-2 text-xs font-extrabold transition ' +
-        (target === n ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-sm' : 'bg-white/90 border-sky-200 text-slate-700') + '">' + word + '</button>';
-      return '<div class="grid grid-cols-2 gap-2">' + button(50, tr('Short: to 50')) + button(100, tr('Full: to 100')) + '</div>' +
-        '<p class="mt-2 text-xs font-semibold">' + tr('Teams: the 1st and 3rd to join against the 2nd and 4th.') + '</p>';
-    }
-
     SH.registerGame('hearts', {
       section: 'heartsSection',
       ownEnding: true,
-      lobbyOptions: htLobbyOptions,
       render(msg) {
         htLock.answered();
         const prev = state.htPrev;
