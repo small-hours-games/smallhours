@@ -1,5 +1,6 @@
 import rules, { configureRules } from './rules.js';
 import { chooseSjuanAction, configureBot } from './bot.js';
+import stats from './stats.js';
 
 export default function defineGame(sdk) {
   if (sdk?.cards) configureRules(sdk.cards);
@@ -25,5 +26,6 @@ export default function defineGame(sdk) {
     soloBlurb: 'Solo vs AI • Build from the sevens, beat the bots!',
     music: true,
     ai: { default: 2, max: 4, choose: chooseSjuanAction },
+    stats,
   };
 }
