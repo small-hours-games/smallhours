@@ -32,10 +32,8 @@ ping.stdout.on('data', d => {
   }
 });
 let last = null;
-const start = t0;
-const t0b = t0;
 const tick = setInterval(() => {
-  const sec = (Date.now() - start) / 1000;
+  const sec = (Date.now() - t0) / 1000;
   const s = segAt(sec);
   if (!s) { clearInterval(tick); clearInterval(samp); ping.kill(); process.stderr.write('\x07\nDONE. Thanks!\n'); chime('complete.oga'); return; }
   if (s !== last) { process.stderr.write(`\x07\n>>> ${say(s)}  now ${clock(sec)}, until ${clock(nextAt(sec))}\n`);
@@ -43,7 +41,7 @@ const tick = setInterval(() => {
     last = s; }
 }, 200);
 const samp = setInterval(() => {
-  const t = Date.now() - t0; const s = segAt((Date.now() - t0b) / 1000); if (!s) return;
+  const t = Date.now() - t0; const s = segAt(t / 1000); if (!s) return;
   const m = readFileSync('/proc/net/wireless', 'utf8').match(/wlan0:\s+\S+\s+\S+\s+(-?\d+)\./);
   if (m) console.log(`${t},${s},rssi,${m[1]},`);
   execFile('iw', ['dev', 'wlan0', 'station', 'dump'], { timeout: 300 }, (e, out) => {
