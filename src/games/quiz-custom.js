@@ -71,6 +71,7 @@ export function buildCustomQuizDefinition(spec) {
     ...quizRules,
     id: spec.id,
     kind: 'quiz',
+    screensFrom: ['quiz'],
     label: spec.label,
     title: spec.title,
     icon: spec.icon,

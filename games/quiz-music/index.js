@@ -7,6 +7,7 @@ export default function defineGame(sdk) {
     id: 'music-quiz',
     aliases: ['quiz-music'],
     category: 'quiz',
+    screensFrom: ['quiz'],   // client/ only registers the quiz's screens
     potEligible: true,
     order: 2,
     label: 'Music Quiz',

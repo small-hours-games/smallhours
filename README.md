@@ -265,7 +265,7 @@ Typography pairs **Fredoka** (display) with **Plus Jakarta Sans** (body). Core p
 
 ```bash
 npm install
-npm run dev     # Node watch mode on file changes
+npm run dev     # a saved game goes live by itself; a change in src/ restarts the server
 npm test        # Run full Vitest suite
 npm run lint    # Syntax check across src, games, public/js and web
 ```
