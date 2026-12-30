@@ -1,0 +1,14 @@
+{
+  "name": "smallhours-stats",
+  "version": "1.0.0",
+  "description": "Stores what happened in played games and answers questions about it. See docs/statistics.md.",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
