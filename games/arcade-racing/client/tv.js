@@ -57,7 +57,6 @@
     return e;
   }
   const put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
-  const time = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
   const PLACES = ['', trKey('1st place'), trKey('2nd place'), trKey('3rd place'), trKey('4th place'), trKey('5th place'), trKey('6th place'), trKey('7th place'), trKey('8th place')];
 
   async function init(THREE, box, loading) {
@@ -104,7 +103,7 @@
     if (!mine) return;
     if (e.type === 'wall' || e.type === 'land') { app.view.shake(car, e.power); tell(car.id, { type: 'hit', power: e.power }); }
     if (e.type === 'boost') { tell(car.id, { type: 'boost', tier: e.tier }); call(car, ['', trKey('Nice drift!'), trKey('Great drift!'), trKey('Super drift!')][e.tier], 0.9, '#67e8f9'); }
-    if (e.type === 'lap') call(car, e.lap === app.race.laps ? trKey('Last lap!') : trKey('Lap {time}'), 1.6, '#facc15', { time: time(e.time) });
+    if (e.type === 'lap') call(car, e.lap === app.race.laps ? trKey('Last lap!') : trKey('Lap {time}'), 1.6, '#facc15', { time: window.SH_RACE_HUD.clockTime(e.time) });
     if (e.type === 'finish') { call(car, PLACES[car.place], 999, '#facc15');}
     if (e.type === 'start' && e.quality) { const say = { perfect: trKey('Rocket start!'), good: trKey('Good start!'), early: trKey('Too early!') }[e.quality]; if (say) call(car, say, 1.1, e.quality === 'early' ? '#fb7185' : '#facc15'); }
     if (e.type === 'beam') { app.view.shake(car, 0.5); tell(car.id, { type: 'hit', power: 0.5 }); call(car, trKey('Beamed!'), 0.9, '#a78bfa'); }
