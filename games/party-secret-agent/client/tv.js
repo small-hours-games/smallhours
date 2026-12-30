@@ -17,7 +17,9 @@
       case 'peek': return [tr('Look at your phone'), tr('Everyone gets the same word, except the agent. Hold the card to look.')];
       case 'clue': return [tr('{name}, give a clue', { name: who(msg.speaker) }), tr('One clue out loud, then tap Done.')];
       case 'talk': return [tr('Who is the agent?'), tr('Talk it over. The vote starts soon.')];
-      case 'vote': return [tr('Vote now'), tr('Point out the agent on your phone.')];
+      case 'vote': return [tr('Vote now'), msg.voted.length
+        ? tr('{n} of {total} have voted', { n: msg.voted.length, total: msg.order.length })
+        : tr('Point out the agent on your phone.')];
       case 'guess': return [tr('{name} was the agent!', { name: who(msg.agent) }), tr('Can they guess the word?')];
       default: {
         const how = !msg.caught ? '{name} got away!' : msg.guess === msg.word ? '{name} was caught, but guessed the word!' : '{name} was caught!';
