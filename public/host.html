@@ -727,7 +727,7 @@
       setSwayHtml(grid, seats.join(''));
     }
 
-    // Live tallies: one arcade cabinet per game section, or the quiz topics once that vote opens.
+    // Live tallies: one arcade cabinet per game section, or the categories once that vote opens.
     // The phones draw the same ones (shCabinets and shTopics in js/games.js).
     function renderHostVotes() {
       const lobby = state.lobby || {};
@@ -739,24 +739,24 @@
       let total, drawn;
 
       if (lobby.votingActive) {
-        title.textContent = tr('Pick a quiz topic');
-        hint.textContent = alone ? tr('Pick one on your phone, then press Start there.') : tr('Vote on your phone. The quiz starts when everyone has voted.');
+        title.textContent = tr('Pick your categories');
+        hint.textContent = alone ? tr('Pick one on your phone, then press Start there.') : tr('Every category you pick is in the quiz, in equal parts.');
         const tallies = lobby.voteTallies || {};
         total = Object.values(tallies).reduce((s, n) => s + n, 0);
-        drawn = shTopics({ topics: lobby.availableCategories, tallies });
+        drawn = shTopics({ topics: lobby.availableCategories, tallies, shares: lobby.categoryShares });
       } else {
         title.textContent = lobby.pot ? tr('Tonight\'s pot game') : tr('Pick the next game');
         hint.textContent = lobby.pot
           ? tr('Pay in and tap Ready. It starts when everyone who paid is ready, at least {n}.', { n: lobby.pot.minPlayers })
           : !alone ? tr('Vote on your phone. The game starts when everyone has voted.')
           : !lobby.vote.voted ? tr('Pick one on your phone, then press Start there.')
-          : lobby.leadingGame && shGame(lobby.leadingGame).categoryVote ? tr('Next you pick a topic on your phone.')
+          : lobby.leadingGame && shGame(lobby.leadingGame).categoryVote ? tr('Next you pick a category on your phone.')
           : tr('Press Start on your phone when you are ready.');
         total = Object.keys(lobby.gameSuggestions || {}).length;
         drawn = shCabinets({ suggestions: lobby.gameSuggestions, players: state.players, leadingGame: lobby.leadingGame, only: lobby.pot && lobby.pot.gameType });
       }
-      list.className = drawn.className;
-      list.innerHTML = drawn.html;
+      if (lobby.votingActive) shDrawTopics(list, drawn);   // in place, or every update replays the entrance
+      else { list.className = drawn.className; list.innerHTML = drawn.html; }
       const vote = lobby.vote;
       document.getElementById('voteCount').textContent = vote && vote.total
         ? tr(lobby.pot && !lobby.votingActive ? '{n} of {total} ready' : '{n} of {total} voted', { n: vote.voted, total: vote.total })
@@ -766,11 +766,14 @@
     }
 
     // What the leading game is set to, beside the headline: "Tennis: City · Hard · Short".
+    // During the category vote: how the questions are shared, "80s Hits 5 · Rock Essentials 5".
     function renderVoteSettings(lobby) {
       const line = document.getElementById('voteSettings');
       const game = !lobby.pot && !lobby.votingActive && lobby.leadingGame ? shGame(lobby.leadingGame) : null;
       const summary = game ? shOptionSummary(shOptionGroups(game, lobby.gameOptions, (state.players || []).filter(p => p.connected !== false).length)) : '';
-      line.hidden = !summary;
+      const split = lobby.votingActive && !lobby.starting ? shCategorySplit(lobby.availableCategories, lobby.categoryShares) : '';
+      line.hidden = !summary && !split;
+      if (split) { line.textContent = split; return; }
       // The countdown's headline has the game's name already.
       line.innerHTML = summary ? (lobby.countdown && !lobby.starting ? '' : '<b>' + escapeHtml(game.label) + '</b> ') + escapeHtml(summary) : '';
     }
@@ -779,9 +782,9 @@
     function renderStartCountdown(lobby, title, hint) {
       if (state.startTicker) clearInterval(state.startTicker);
       state.startTicker = null;
-      const topic = lobby.votingActive && (lobby.availableCategories || []).find(c => c.id === lobby.leadingCategory);
+      const picked = lobby.votingActive ? (lobby.availableCategories || []).filter(c => (lobby.categoryShares || {})[c.id]) : [];
       const type = lobby.pot ? lobby.pot.gameType : lobby.leadingGame;
-      const name = topic ? tr(shCategoryLabel(topic.name)) : type ? shGame(type).label : tr('The game');
+      const name = picked.length === 1 ? tr(shCategoryLabel(picked[0].name)) : type ? shGame(type).label : tr('The game');
       if (lobby.starting) {
         title.textContent = tr('Starting…');
         hint.textContent = '';

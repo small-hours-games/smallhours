@@ -700,11 +700,40 @@ export function manifestProblem(rawGame, folder) {
   return null;
 }
 
+// --- Categories in the quiz games: every chosen one gets an equal part ---
+
+/**
+ * Split `amount` questions over the chosen categories, in equal parts. Give the ids with the
+ * most-voted first: the first ones get the questions left over, and when there are more
+ * categories than questions, the last ones get none.
+ * @returns {{id: number, count: number}[]}
+ */
+export function shareQuestions(ids, amount) {
+  const chosen = [...new Set(ids)].slice(0, amount);
+  return chosen.map((id, i) => ({ id, count: Math.floor(amount / chosen.length) + (i < amount % chosen.length ? 1 : 0) }));
+}
+
+/** The categories take turns: [{ id: 1, count: 3 }, { id: 2, count: 2 }] becomes [1, 2, 1, 2, 1]. */
+export function takeTurns(shares) {
+  const turns = [];
+  for (let round = 0; shares.some(s => s.count > round); round++) {
+    turns.push(...shares.filter(s => s.count > round).map(s => s.id));
+  }
+  return turns;
+}
+
+/** The categories a game starts with: `categories` from the vote, or one `categoryId` from an API start. */
+export function chosenCategories({ categories, categoryId } = {}) {
+  const ids = Array.isArray(categories) && categories.length ? categories : [categoryId];
+  return [...new Set(ids.filter(Number.isFinite))];
+}
+
 export const defaultSdk = Object.freeze({
-  version: '1.0.0', // raise the minor when something is added, the major when something breaks
+  version: '1.1.0', // raise the minor when something is added, the major when something breaks
   cards: Object.freeze({ SUITS, createDeck, shuffle, deal }),
   bots: Object.freeze({ AI_PERSONAS, personaFor }),
   content: Object.freeze({
+    quizCategories: async () => [],
     fetchQuestions: async () => ({ ok: false, error: { message: 'Not configured in standalone SDK' } }),
     warmQuizNarration: async () => {},
     enrichQuestionsWithImages: async questions => questions,

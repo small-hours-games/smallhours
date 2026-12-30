@@ -163,6 +163,18 @@ describe('auto start', () => {
     expect(room.getState()).toMatchObject({ leadingGame: 'shithead', vote: { voted: 2, total: 2 } });
   });
 
+  it('leaves the categories of one quiz when the players switch to the other quiz', () => {
+    const [a, b] = join(2);
+    vote(a, 'quiz'); vote(b, 'quiz');
+    room.openCategories('quiz', [{ id: 9, name: 'General' }]);
+    auto.check(room);
+    vote(a, 'music-quiz');
+    expect(room.votingActive).toBe(true);
+    vote(b, 'music-quiz');
+    expect(room.votingActive).toBe(false);
+    expect(room.getState()).toMatchObject({ leadingGame: 'music-quiz', vote: { voted: 2, total: 2 } });
+  });
+
   it('a pot room waits until at least 4 have paid and every one of them is ready', () => {
     const ids = join(6);
     room.pot = { gameType: 'quiz', status: 'collecting', entries: new Map(), stake: 20, bankPct: 5 };

@@ -149,7 +149,7 @@
     <div class="section" id="categorySection">
       <div class="device-screen bg-sky-100 border-4 border-white rounded-[2.5rem] p-3.5 flex flex-col gap-2.5">
         <div class="phone-topic-head">
-          <h2 class="phone-lobby-title">Pick a quiz topic</h2>
+          <h2 class="phone-lobby-title">Pick your categories</h2>
           <button type="button" onclick="showSection('lobbySection')"><i class="fa-solid fa-chevron-left"></i> Games</button>
         </div>
 
@@ -800,7 +800,6 @@
           state.players.forEach(p => { state.playerNames[p.playerId] = p.username; });
           state.gameSuggestions = lobbyState.gameSuggestions || {};
           state.leadingGame = lobbyState.leadingGame || null;
-          state.leadingCategory = lobbyState.leadingCategory ?? null;
           state.gameOptions = lobbyState.gameOptions || {};
           state.vote = lobbyState.vote || { voted: 0, total: 0 };
           state.starting = !!lobbyState.starting;
@@ -810,6 +809,7 @@
           state.votingActive = !!lobbyState.votingActive;
           state.availableCategories = lobbyState.availableCategories || [];
           state.voteTallies = lobbyState.voteTallies || {};
+          state.categoryShares = lobbyState.categoryShares || {};
           state.pot = lobbyState.pot || null;
           {
             const me = state.players.find(p => p.playerId === state.playerId);
@@ -1044,7 +1044,7 @@
         el.offsetHeight; // force reflow
         el.style.animation = 'fadeIn 0.3s ease';
       }
-      if (id === 'categorySection') window.scrollTo(0, 0);   // the list of games was scrolled, the topics start at the top
+      if (id === 'categorySection') window.scrollTo(0, 0);   // the list of games was scrolled, the categories start at the top
       renderLobbyBar();
       syncSurrenderBtn();
     }
@@ -1319,11 +1319,10 @@
     function renderCategoryVote() {
       if (!state.votingActive) return;
       const cats = state.availableCategories || [];
-      drawInto('categoryList', shTopics({
-        topics: cats, tallies: state.voteTallies,
+      shDrawTopics(document.getElementById('categoryList'), shTopics({
+        topics: cats, tallies: state.voteTallies, shares: state.categoryShares,
         vote: c => ({ mine: state.myCategory === c.id, attrs: 'onclick="voteCategory(' + Number(c.id) + ')"' }),
-      }));
-
+      }), 'phone-lobby');
     }
 
     function voteCategory(id) {

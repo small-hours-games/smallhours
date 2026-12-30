@@ -109,8 +109,10 @@ export class Room {
     this.usedQuestionIds = new Set();
     this.categoryVotes = new Map();      // Map<playerId, categoryId>
     this.availableCategories = [];       // [{id, name}]
+    this.categoryGame = null;            // the game whose categories are voted on
+    this.categoryDraw = new Map();       // Map<categoryId, number>: who goes first among equally many votes
     this.votingActive = false;
-    this.tiePick = {};                   // { game, category }: who won the draw while they are tied
+    this.tiePick = {};                   // { game }: who won the draw while they are tied
     this.gameOptions = new Map();        // Map<gameType, config>: options picked by its voters
     this.autoStart = null;               // running countdown: { mode, stage, endsAt } (transport/auto-start.js)
     this.stateVersion = 0;
@@ -305,24 +307,21 @@ export class Room {
     return !potStartBlocker(this, this.pot?.gameType);
   }
 
-  /** Draw winners at random where a vote is tied. A draw stands for as long as the tie does. */
+  /** Draw the game at random when the vote is tied. A draw stands for as long as the tie does. */
   drawTie() {
-    const draw = (kind, votes) => {
-      const tied = mostVoted(votes);
-      // Once Quiz has won and its topics are up, a tie with another game keeps Quiz.
-      if (tied.length === 1 && kind === 'game' && this.votingActive) this.tiePick.game = tied[0];
-      else if (tied.length < 2) delete this.tiePick[kind];
-      else if (!tied.includes(this.tiePick[kind])) this.tiePick[kind] = tied[Math.floor(Math.random() * tied.length)];
-    };
-    draw('game', this.countedGameVotes());
-    draw('category', this.countedCategoryVotes());
+    const tied = mostVoted(this.countedGameVotes());
+    // Once Quiz has won and its topics are up, a tie with another game keeps Quiz.
+    if (tied.length === 1 && this.votingActive) this.tiePick.game = tied[0];
+    else if (tied.length < 2) delete this.tiePick.game;
+    else if (!tied.includes(this.tiePick.game)) this.tiePick.game = tied[Math.floor(Math.random() * tied.length)];
   }
 
-  /** While topics are voted on, the players may still switch to a game that has no topics. */
+  /** While categories are voted on, the players may still switch to another game. */
   topicsStillWanted() {
     if (this.pot) return true;
     this.drawTie();
-    return Boolean(getGame(this.resolveWinningGame())?.categoryVote);
+    const winner = getGame(this.resolveWinningGame());
+    return Boolean(winner?.categoryVote) && (!this.categoryGame || winner.id === this.categoryGame);
   }
 
   /** The most-voted game, or null when nobody has voted or a tie is not drawn yet. */
@@ -335,11 +334,34 @@ export class Room {
     return Boolean(getGame(this.resolveWinningGame())?.hasOptions);
   }
 
-  /** Like resolveWinningGame, for the quiz topic. Without any votes: the first topic. */
-  resolveWinningCategory() {
-    const votes = this.countedCategoryVotes();
-    if (votes.size === 0) return this.availableCategories[0]?.id ?? null;
-    return winnerOf(mostVoted(votes), this.tiePick.category);
+  /** Open the vote on a game's categories: [{ id, name }]. */
+  openCategories(gameType, categories) {
+    this.categoryVotes.clear();
+    this.availableCategories = categories;
+    this.categoryGame = getGame(gameType)?.id ?? null;
+    this.categoryDraw = new Map(categories.map(c => [c.id, Math.random()]));
+    this.votingActive = !this.game;
+  }
+
+  /** Every category somebody chose, most votes first; the draw made at the opening settles a tie. */
+  chosenCategories() {
+    const tallies = this.categoryTallies();
+    const draw = id => this.categoryDraw.get(id) ?? 0;
+    return this.availableCategories.map(c => c.id).filter(id => tallies[id])
+      .sort((a, b) => tallies[b] - tallies[a] || draw(a) - draw(b));
+  }
+
+  categoryTallies() {
+    const tallies = {};
+    for (const id of this.countedCategoryVotes().values()) tallies[id] = (tallies[id] || 0) + 1;
+    return tallies;
+  }
+
+  /** How many questions each chosen category gets, for the screens: { [categoryId]: number }. */
+  categoryShares() {
+    const game = getGame(this.categoryGame);
+    const shares = game?.categoryShares?.(this.chosenCategories(), this.optionsFor(this.categoryGame)) || [];
+    return Object.fromEntries(shares.map(s => [s.id, s.count]));
   }
 
   /**
@@ -389,8 +411,9 @@ export class Room {
   closeCategoryVote() {
     this.categoryVotes.clear();
     this.availableCategories = [];
+    this.categoryGame = null;
+    this.categoryDraw.clear();
     this.votingActive = false;
-    delete this.tiePick.category;
   }
 
   /**
@@ -461,21 +484,17 @@ export class Room {
     };
     if (this.autoStart && !this.game) {
       const { mode, endsAt } = this.autoStart;
-      const tie = stage === 'category' ? this.tiePick.category : stage === 'game' ? this.tiePick.game : undefined;
+      const tie = stage === 'game' ? this.tiePick.game : undefined;
       // Seconds left, not a deadline: the screens' clocks differ.
       state.countdown = { mode, secondsLeft: Math.max(0, endsAt - Date.now()) / 1000, tie: tie !== undefined };
     }
     if (this.pot) state.pot = potPublicState(this);
 
     if (this.votingActive) {
-      const tallies = {};
-      for (const categoryId of this.countedCategoryVotes().values()) {
-        tallies[categoryId] = (tallies[categoryId] || 0) + 1;
-      }
       state.votingActive = true;
       state.availableCategories = this.availableCategories;
-      state.voteTallies = tallies;
-      if (this.categoryVotes.size) state.leadingCategory = this.resolveWinningCategory();
+      state.voteTallies = this.categoryTallies();
+      state.categoryShares = this.categoryShares();
     }
 
     return state;

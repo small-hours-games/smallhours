@@ -1,5 +1,5 @@
 // The phone's lobby bar and setup sheet.
-// The bar is fixed to the bottom of the lobby and the topic vote, so everyone always sees what
+// The bar is fixed to the bottom of the lobby and the category vote, so everyone always sees what
 // happens next: who the room waits for, which game leads, how long until it starts. The sheet
 // slides up from behind it with the leading game's settings; its voters change them, the others
 // read them. What a game offers comes from SH.gameOptions (js/game-api.js), drawn by
@@ -26,14 +26,17 @@ function lobbyLeader(s) {
 }
 
 /** Plain text, not HTML: { kicker, title, note, counting, start, ready }. start: the big button's words, or ''.
-    topics: a button to the topic vote. s.browsing: that vote is open, but this phone looks at the games. */
+    topics: a button to the category vote. s.browsing: that vote is open, but this phone looks at the games. */
 function lobbyBarWords(s) {
   const { voted, total } = s.vote || { voted: 0, total: 0 };
   const me = s.players.find(p => p.playerId === s.playerId);
   const mine = (s.gameSuggestions || {})[s.playerId];
   const leader = lobbyLeader(s);
-  const topic = s.votingActive && (s.availableCategories || []).find(c => c.id === s.leadingCategory);
-  const pick = topic ? tr(shCategoryLabel(topic.name)) : s.votingActive ? tr('The quiz') : leader ? leader.label : '';
+  // One category gives the game its name in the headline; several share it, so they are listed below.
+  const split = s.votingActive ? shCategorySplit(s.availableCategories, s.categoryShares) : '';
+  const only = s.votingActive ? (s.availableCategories || []).filter(c => (s.categoryShares || {})[c.id]) : [];
+  const pick = only.length === 1 ? tr(shCategoryLabel(only[0].name)) : leader ? leader.label : s.votingActive ? tr('The quiz') : '';
+  const mixed = only.length > 1 ? split : '';
   const out = { kicker: '', title: '', note: '', counting: false, start: '', ready: false, topics: false };
   const potReady = !!s.pot && !s.votingActive;
 
@@ -49,20 +52,20 @@ function lobbyBarWords(s) {
     if (other && mode === 'majority') out.kicker += ' · ' + other;
     out.title = tr('{game} starts in', { game: pick });
     out.note = mode === 'majority' ? (me?.voted ? tr('Still time for {names} to vote.', { names: lobbyMissing(s) })
-      : s.votingActive ? tr('You can still vote: tap a topic.') : tr('You can still vote: tap a game.'))
-      : other || (potReady ? tr('Everyone has tapped Ready.') : tr('Everyone has voted.'));
+      : s.votingActive ? tr('You can still vote: tap a category.') : tr('You can still vote: tap a game.'))
+      : other || mixed || (potReady ? tr('Everyone has tapped Ready.') : tr('Everyone has voted.'));
     return out;
   }
 
   if (out.topics) {
-    return { ...out, title: tr('The quiz topics are open'), kicker: tr('{n} of {total} voted', { n: voted, total }),
-      note: other ? other + ' ' + tr('It needs more votes than the quiz.') : s.pot ? tr('Tap a topic: your vote means you are ready.') : tr('Pick a topic, or vote for another game.') };
+    return { ...out, title: tr('The categories are open'), kicker: tr('{n} of {total} voted', { n: voted, total }),
+      note: other ? other + ' ' + tr('It needs more votes than the quiz.') : s.pot ? tr('Tap a category: your vote means you are ready.') : tr('Pick a category, or vote for another game.') };
   }
 
   if (total === 1 && !s.pot) {   // alone: nobody to wait for, nothing counts down
-    if (!me?.voted) return { ...out, title: s.votingActive ? tr('Pick a topic') : tr('Pick a game'), note: s.votingActive ? tr('Tap the one you want.') : tr('Tap a game to set it up.') };
+    if (!me?.voted) return { ...out, title: s.votingActive ? tr('Pick a category') : tr('Pick a game'), note: s.votingActive ? tr('Tap the one you want.') : tr('Tap a game to set it up.') };
     const topics = !s.votingActive && leader?.categoryVote;
-    return { ...out, title: pick, note: topics ? tr('Next you pick a topic.') : tr('Press Start when you are ready.'), start: topics ? tr('Pick a topic') : tr('Start') };
+    return { ...out, title: pick, note: topics ? tr('Next you pick a category.') : tr('Press Start when you are ready.'), start: topics ? tr('Pick a category') : tr('Start') };
   }
 
   out.title = tr(potReady ? '{n} of {total} ready' : '{n} of {total} voted', { n: voted, total });
@@ -73,7 +76,7 @@ function lobbyBarWords(s) {
   const missing = lobbyMissing(s);
   out.note = me?.voted ? (missing ? tr('Waiting for {names}.', { names: missing }) : s.pot ? tr('At least {n} players must have paid in.', { n: s.pot.minPlayers }) : tr('The game starts when everyone is ready.'))
     : potReady ? tr('Tap Ready when you want to start.')
-    : s.votingActive ? tr('Tap a topic: your vote means you are ready.') : tr('Tap a game: your vote means you are ready.');
+    : s.votingActive ? tr('Tap a category: your vote means you are ready.') : tr('Tap a game: your vote means you are ready.');
   return out;
 }
 
@@ -111,7 +114,7 @@ function lobbyBarHtml(s, open) {
       (summary ? '<small>' + escapeHtml(summary) + '</small>' : '') + '</span><i class="fa-solid fa-chevron-' + (open ? 'down' : 'up') + '" aria-hidden="true"></i></button>';
   }
   if (w.start) buttons += '<button type="button" class="bar-go" onclick="startNow()"><i class="fa-solid fa-play" aria-hidden="true"></i> ' + w.start + '</button>';
-  if (w.topics) buttons += '<button type="button" class="bar-go" onclick="showSection(\'categorySection\')">' + tr('Pick a topic') + '</button>';
+  if (w.topics) buttons += '<button type="button" class="bar-go" onclick="showSection(\'categorySection\')">' + tr('Pick a category') + '</button>';
   if (w.ready) buttons += '<button type="button" class="bar-go' + (me?.ready ? ' is-done' : '') + '" onclick="toggleReady()" aria-pressed="' + !!me?.ready + '">' + (me?.ready ? tr('✓ Ready (tap to undo)') : tr('Ready')) + '</button>';
   const face = leader && !s.starting ? '<span class="bar-icon" aria-hidden="true">' + escapeHtml(leader.icon) + '</span>' : '';
   return '<div class="bar-line">' + face + '<div class="bar-words" role="status">' +

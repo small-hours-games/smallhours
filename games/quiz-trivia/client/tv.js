@@ -348,7 +348,7 @@
       now.last = msg;
       if (msg.phase !== 'countdown') s.head({
         left: msg.totalQuestions ? tr(msg.phase === 'between' ? 'Next: question {n} of {total}' : 'Question {n} of {total}', { n: (msg.currentQuestion || 0) + 1, total: msg.totalQuestions }) : '',
-        right: msg.question?.category && !msg.question.media ? tr(msg.question.category) : '',
+        right: msg.question?.category && !msg.question.media ? tr(shCategoryLabel(msg.question.category)) : '',
         hot: msg.phase === 'between' ? (msg.currentQuestion < msg.totalQuestions - 1 ? tr('Halftime') : '') : msg.finalQuestion ? tr('Counts double') : '',
       });
     }

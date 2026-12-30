@@ -71,7 +71,7 @@ describe('Arcade lobby on the TV', () => {
     const topics = [{ id: 9, name: 'General Knowledge' }, { id: 23, name: 'History' }];
     const { elements, context } = tvLobby({ players: [], lobby: { votingActive: true, availableCategories: topics, voteTallies: { 23: 3 } } });
     context.renderHostVotes();
-    expect(elements.voteTitle.textContent).toBe('Pick a quiz topic');
+    expect(elements.voteTitle.textContent).toBe('Pick your categories');
     expect(elements.hostVotes.className).toBe('is-topics');
     expect(elements.hostVotes.innerHTML.match(/data-game="category"/g)).toHaveLength(2);
     expect(elements.hostVotes.innerHTML.match(/is-selected/g)).toHaveLength(1);
@@ -117,7 +117,7 @@ describe('Arcade lobby on the TV', () => {
     it('tells somebody alone to press Start, because nothing counts down', () => {
       expect(show({ gameSuggestions: {}, leadingGame: null, vote: { voted: 0, total: 1 } }, 1).hint).toBe('Pick one on your phone, then press Start there.');
       expect(show({}, 1).hint).toBe('Press Start on your phone when you are ready.');
-      expect(show({ leadingGame: 'quiz' }, 1).hint).toBe('Next you pick a topic on your phone.');
+      expect(show({ leadingGame: 'quiz' }, 1).hint).toBe('Next you pick a category on your phone.');
       expect(show({ votingActive: true, availableCategories: [] }, 1).hint).toBe('Pick one on your phone, then press Start there.');
       expect(show({}).hint).toBe('Vote on your phone. The game starts when everyone has voted.');
     });
