@@ -9,7 +9,7 @@ describe('the card game template', () => {
 
   it('can be played to a winner', () => {
     let game = createTestGame(template, ['a', 'b']);
-    // Deterministic deal so empty-deck stalemates cannot flake the test.
+    // Deterministic deal so a long random game cannot flake the test.
     game.state = {
       ...game.state,
       hands: {
@@ -26,6 +26,36 @@ describe('the card game template', () => {
       game = (card ? act(game, 'play', turn, { cardId: card.id }) : act(game, 'draw', turn)).game;
     }
     expect(isOver(game)?.winner).toBeTruthy();
+  });
+
+  it('refills an empty deck from the pile under the top card', () => {
+    const game = createTestGame(template, ['a', 'b']);
+    const top = { id: '5s', suit: 's', rank: 5 };
+    game.state = {
+      ...game.state,
+      hands: { a: [{ id: '1h', suit: 'h', rank: 1 }], b: [{ id: '2d', suit: 'd', rank: 2 }] },
+      pile: [{ id: '7c', suit: 'c', rank: 7 }, { id: '8c', suit: 'c', rank: 8 }, { id: '9s', suit: 's', rank: 9 }, top],
+      deck: [],
+    };
+    const { hands, deck, pile, turn } = act(game, 'draw', 'a').game.state;
+    expect(hands.a).toHaveLength(2);
+    expect(deck).toHaveLength(2);
+    expect(pile).toEqual([top]);
+    expect(turn).toBe('b');
+    const ids = [...hands.a, ...hands.b, ...deck, ...pile].map(c => c.id).sort();
+    expect(ids).toEqual(['1h', '2d', '5s', '7c', '8c', '9s']);
+  });
+
+  it('passes the turn when the deck is empty and the pile has only its top card', () => {
+    const game = createTestGame(template, ['a', 'b']);
+    const hands = { a: [{ id: '1h', suit: 'h', rank: 1 }], b: [{ id: '2d', suit: 'd', rank: 2 }] };
+    const pile = [{ id: '5s', suit: 's', rank: 5 }];
+    game.state = { ...game.state, hands, pile, deck: [] };
+    const after = act(game, 'draw', 'a').game.state;
+    expect(after.hands).toEqual(hands);
+    expect(after.pile).toEqual(pile);
+    expect(after.deck).toEqual([]);
+    expect(after.turn).toBe('b');
   });
 
   it('shows a player only their own hand', () => {

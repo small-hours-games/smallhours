@@ -117,7 +117,7 @@ function renderRoom(pot) {
 
   const actions = pot.status === 'settled'
     ? `<button data-newround="${esc(pot.code)}" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold">New round (everyone pays again)</button>`
-    : `<span class="text-xs text-slate-400">${paidCount} of ${pot.players.filter(p => p.connected).length} paid · at least ${pot.minPlayers} needed</span>`;
+    : `<span class="text-xs text-slate-400">${paidCount} of ${pot.players.filter(p => p.connected || p.paid).length} paid · at least ${pot.minPlayers} needed</span>`;
 
   return `
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">

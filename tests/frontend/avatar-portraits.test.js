@@ -11,11 +11,11 @@ const everyone = [...AVATAR_POOL, ...AI_PERSONAS.map(p => p.avatar)];
 afterEach(() => vi.useRealTimers());
 
 /** A page whose network answers when the test says so. on: the <svg>s in the document. */
-function page(ctx) {
+function page() {
   const asked = [], on = [];
   const context = {
     SH: {}, setTimeout, clearTimeout, Date, Promise,
-    document: { createElement: () => ({ getContext: () => ctx }), querySelectorAll: q => on.filter(el => q === `svg[data-avatar="${el.id}"]`) },
+    document: { createElement: () => ({ getContext: () => undefined }), querySelectorAll: q => on.filter(el => q === `svg[data-avatar="${el.id}"]`) },
     fetch: url => new Promise((done, no) => asked.push({ url, ok: () => done({ ok: true, blob: async () => url }), missing: () => done({ ok: false }), broken: no })),
     FileReader: class { readAsDataURL(b) { this.result = 'data:' + b; this.onload(); } },
     Image: class { set src(v) { this.url = v; queueMicrotask(() => this.onload()); } },

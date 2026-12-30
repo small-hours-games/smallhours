@@ -28,6 +28,18 @@ describe('stroke lab', () => {
     expect(game.view(s).counts.a.sets).toEqual({ bh: 1, fh: 1 });
   });
 
+  it('counts a set done again from nothing, and keeps the old strokes until the first new one', () => {
+    let s = act(act(start(), 'take', take(0)), 'take', take(1));
+    s = act(s, 'now', { set: 'fh', running: true });
+    expect(game.view(s).counts.a.now.n).toBe(0);
+    expect(game.view(s).counts.a.sets.fh).toBe(0);
+    expect(s.people.a.takes).toHaveLength(2);
+    s = act(s, 'take', take(0));
+    expect(game.view(s).counts.a.now.n).toBe(1);
+    expect(game.view(s).counts.a.sets.fh).toBe(1);
+    expect(s.people.a.takes).toHaveLength(1);
+  });
+
   it('refuses nonsense and has a limit', () => {
     let s = start();
     expect(act(s, 'take', take(0, { rows: 'x' }))).toBe(s);
