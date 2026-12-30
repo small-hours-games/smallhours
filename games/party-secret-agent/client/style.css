@@ -23,7 +23,7 @@
 .sa-tv-top { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 1.5rem; color: #b9c5e2; }
 .sa-tv-top b { color: #fff; }
 .sa-tv-time { font-size: 2.4rem; font-weight: 800; color: #facc15; min-width: 2ch; }
-.sa-tv-time.sa-late { color: #f87171; }
+.sa-tv-time.sa-late, #saTime.sa-late { color: #f87171; }
 .sa-tv-title { font: 600 3.9rem/1.05 'Fredoka', system-ui, sans-serif; margin: 0; overflow-wrap: anywhere; }
 .sa-tv-sub { font-size: 1.7rem; color: #b9c5e2; margin: 0; }
 .sa-tv-sub b { color: #facc15; font-size: 1.25em; }
