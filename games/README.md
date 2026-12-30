@@ -13,7 +13,7 @@ Set `hidden: true` while a game has no screens.
 
 ## Release a change to one game
 
-Raise `version` in its `game.json` and push. After a change in `_sdk/`, do so for every game that imports it: `node scripts/game-package.mjs changed origin/main` lists them. GitHub then publishes the game on its own, and `/admin` > Game Versions installs it without a restart (on dev it installs by itself). See "Game versions" in `AGENTS.md`.
+Raise `version` in its `game.json` and push. Leave `package.json` alone: without other changes the server is then not rebuilt or restarted. After a change in `_sdk/`, do so for every game that imports it: `node scripts/game-package.mjs changed origin/main` lists them. GitHub then publishes the game on its own, and `/admin` > Game Versions installs it without a restart (on dev it installs by itself). See "Game versions" in `AGENTS.md`.
 
 ## What is in a game folder
 
