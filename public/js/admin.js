@@ -1232,6 +1232,8 @@ function versionChoices(g) {
   const all = new Map(g.available.filter(v => !v.misfit && !here.has(v.version)).map(v => [v.version, { version: v.version, hint: 'download', install: true }]));
   for (const version of here) all.set(version, { version, hint: version === g.bundled ? 'came with the server' : 'installed', install: false });
   all.delete(g.active);
+  // The server says which released version is newer than the one that runs. Nothing newer: every choice is a step back.
+  if (all.has(g.newer)) all.get(g.newer).newest = true;
   const order = [...new Set([...g.available.map(v => v.version), ...g.installed, g.bundled])];
   return order.filter(v => all.has(v)).map(v => all.get(v));
 }
@@ -1255,9 +1257,9 @@ function gameVersionCard(g) {
       </div>
       ${choices.length || g.pinned ? `<div class="flex items-center gap-2">
         ${choices.length ? `<select data-gv-choice aria-label="Another version of ${esc(g.label)}" class="min-w-0 flex-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100">
-          ${choices.map(c => `<option value="${esc(c.version)}" data-install="${c.install ? '1' : ''}">${esc(c.version)} (${c.hint})</option>`).join('')}
+          ${choices.map(c => `<option value="${esc(c.version)}" data-install="${c.install ? '1' : ''}" data-newest="${c.newest ? '1' : ''}">${esc(c.version)} (${c.hint})</option>`).join('')}
         </select>
-        <button data-gv="use" data-id="${esc(g.id)}" title="Switch to this version and stay on it" class="${small} bg-slate-700 hover:bg-slate-600 text-slate-100">Use</button>` : ''}
+        <button data-gv="use" data-id="${esc(g.id)}" title="Switch to this version. An older one is pinned: the game stays on it until you unpin" class="${small} bg-slate-700 hover:bg-slate-600 text-slate-100">Use</button>` : ''}
         ${g.pinned
           ? `<button data-gv="unpin" data-id="${esc(g.id)}" title="Go back to the newest version" class="${small} bg-amber-900/60 hover:bg-amber-800 text-amber-200">Unpin</button>`
           : g.active && (g.installed.includes(g.active) || g.bundled === g.active)
@@ -1295,9 +1297,10 @@ async function changeGameVersion(btn) {
     let result;
     if (gv === 'unpin') result = await api(`${url}/pin`, { method: 'DELETE' });
     else {
-      if (gv === 'install' || picked?.dataset.install) result = await api(`${url}/install`, { method: 'POST', body });
-      // "Use" is a choice to stay there, also for a version that had to be downloaded first.
-      if (gv === 'pin' || gv === 'use') result = await api(`${url}/pin`, { method: 'PUT', body });
+      const newest = gv === 'install' || picked?.dataset.newest;
+      if (newest || picked?.dataset.install) result = await api(`${url}/install`, { method: 'POST', body });
+      // Going back to an older version is a choice to stay there. The newest one is not pinned, or the next would never come.
+      if (!newest) result = await api(`${url}/pin`, { method: 'PUT', body });
     }
     await loadGameVersions(false, `${id} now runs ${result.version}.`);
     loadGames();

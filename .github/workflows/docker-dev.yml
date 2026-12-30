@@ -3,10 +3,13 @@ name: Docker dev image
 on:
   push:
     branches: [main, dev]
-    # The website has its own image: web.yml
+    # The website has its own image (web.yml), and a changed game its own release (games.yml):
+    # /admin installs that without a restart. Keep in step with version-check.yml.
     paths-ignore:
       - web/**
       - .github/workflows/web.yml
+      - games/**
+      - .trail/**
   workflow_dispatch:
 
 permissions:
