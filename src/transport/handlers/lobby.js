@@ -66,6 +66,7 @@ export function handleJoinLobby(ws, meta, room, msg, ctx) {
   }
 
   send(ws, { type: 'JOIN_OK', playerId, avatar, reconnectToken, avatarPool: AVATAR_POOL });
+  ctx.sendScreens?.(room, ws);
   if (room.pot) {
     try {
       attachPotPlayer(room, playerId, msg.potKey);
