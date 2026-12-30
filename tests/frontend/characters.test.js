@@ -26,6 +26,21 @@ const figure = async (id, o) => (await SH.character.load(THREE, id)).create(o);
 const run = (c, pose, seconds) => { for (let t = 0; t < seconds; t += 1 / 60) c.animate({ dt: 1 / 60, ...pose }); };
 const numbers = c => Array.from(c.material.uniforms.uBones.value);
 
+describe('too many bones', () => {
+  it('gives the finger bones back to the hands, also when a shape is carved', () => {
+    const c = new Sculpt('test').skeleton(), paint = c.paint('#888888');
+    c.both(() => {
+      c.bone('fingers*', 'hand*', [0.5, 0.5, 0]);
+      c.blob({ at: [0.5, 0.5, 0], size: 0.05, paint, bone: 'fingers*' });
+    });
+    c.carve('blob', { at: [0.5, 0.5, 0.05], size: 0.02 });
+    expect(() => { for (let i = 0; i < 32; i++) c.bone('extra' + i, 'head', [0, 1, 0]); }).not.toThrow();
+    expect(c.bones.length).toBeGreaterThan(32);
+    expect(c.bones.filter(b => b.n.startsWith('fingers'))).toEqual([]);
+    expect(c.layers[0].ops.flatMap(o => (o.joints || []).map(j => j[1]))).toEqual(['handR', 'handL']);
+  });
+});
+
 describe('character files', () => {
   it.each(ids)('%s keeps to the budget of a TV and has the whole skeleton', async id => {
     const file = fs.readFileSync(new URL(id + '.bin', DIR)), head = await SH.character.unpack(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
