@@ -64,6 +64,20 @@ describe('fetchPlaylistTracks', () => {
     expect(await fetchPlaylistTracks(8)).toEqual({ ok: false, error: { code: 'DEEZER_ERROR', message: 'Deezer returned 502' } });
   });
 
+  it('passes an abort signal so a stalled request gives up', async () => {
+    const fn = stubFetch({ title: 'x', tracks: { data: [deezerTrack(1, 'a', 'b')] } });
+    await fetchPlaylistTracks(9);
+    expect(fn.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('reports a timeout as a network failure and caches nothing', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new DOMException('timed out', 'TimeoutError'))));
+    expect(await fetchPlaylistTracks(10)).toMatchObject({ ok: false, error: { code: 'NETWORK_ERROR' } });
+    const fn = stubFetch({ title: 'x', tracks: { data: [deezerTrack(1, 'a', 'b')] } });
+    expect((await fetchPlaylistTracks(10)).ok).toBe(true);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
   it('reports network failures', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
     expect(await fetchPlaylistTracks(7)).toEqual({ ok: false, error: { code: 'NETWORK_ERROR', message: 'offline' } });
