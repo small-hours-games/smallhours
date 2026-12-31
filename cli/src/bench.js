@@ -14,7 +14,7 @@ const LATE_MS = 21, FREEZE_MS = 100;
 function sampler() {
   if (window.top !== window || window.__shBench) return;
   const times = new Float32Array(60 * 60 * 5);
-  let n = 0, last = 0, on = false, startAt = 0, readyAt = 0, quiet = 0, games = 0, over = false;
+  let shown = null, n = 0, last = 0, on = false, startAt = 0, readyAt = 0, quiet = 0, games = 0, over = false;
   const step = now => {
     if (!on) return;
     if (last && n < times.length) times[n++] = now - last;
@@ -31,8 +31,10 @@ function sampler() {
   window.__shBench = {
     heard(text) {
       if (text.includes('"type":"MINI_GAME_STARTING"') && !startAt) { startAt = performance.now(); readyAt = quiet = 0; over = false; games += 1; begin(); }
+      if (shown && startAt && text.includes('"type":"GAME_STATE"')) { setTimeout(shown); shown = null; }   // after the page has drawn it
       if (text.includes('"sessionPoints"')) { over = true; startAt = 0; }
     },
+    onGame(fn) { shown = fn; },
     state: () => ({ games, over, started: startAt > 0, ready: readyAt > 0, loadMs: readyAt ? Math.round(readyAt - startAt) : null }),
     /** What was counted since the last call, and count on from here. */
     take(late, freeze) {
@@ -52,9 +54,21 @@ function sampler() {
 /** The "Restart game" button of a development server lies over the picture, which costs a TV frames. */
 const withoutButton = (file, text) => (file === '/js/live-dev.js' ? '' : text);
 
+/** Runs in the page: the loading cards stay until the first game is there, so nobody has to look at the lobby. */
+function straightToGame() {
+  const cover = window.SH?.loadingCover;
+  if (!cover) return;
+  const { show, hide } = cover;
+  let held = true;
+  cover.show = o => show(held ? { ...o, after: 0, limit: 150000 } : o);
+  cover.hide = () => { if (!held) hide(); };
+  window.__shBench?.onGame(() => { held = false; hide(); });
+}
+export const holdCover = (file, text) => (file === '/js/card-loader.js' ? `${text}\n;(${straightToGame})();` : text);
+
 /** The game keeps the resolution it starts with, instead of lowering it when frames come late. */
-export const holdResolution = (file, text) => (file === '/js/stage-3d.js'
-  ? `${text}\n;(function(){var S=window.SH&&SH.stage3d,make=S&&S.createFrameGovernor;if(make)S.createFrameGovernor=function(set,start){var g=make(set,start);return{pixels:g.pixels,tick:function(){}}}})();` : text);
+export const holdResolution = (file, text, pixels) => (file === '/js/stage-3d.js'
+  ? `${text}\n;(function(){var S=window.SH&&SH.stage3d,make=S&&S.createFrameGovernor;if(make)S.createFrameGovernor=function(set,start){var g=make(set,start);return{pixels:${pixels ? `function(){return ${Number(pixels)}}` : 'g.pixels'},tick:function(){}}}})();` : text);
 
 const fps = m => (m.seconds ? m.frames / m.seconds : 0);
 const mid = list => { const s = [...list].sort((a, b) => a - b); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
@@ -108,7 +122,7 @@ async function setUp({ root, game, flags, io }) {
     }
     const page = await openPage(base, io.WebSocket), errors = new Set();
     const web = await bridge(page, server.url, {
-      Socket: io.WebSocket, scripts: [sampler], edit: (file, text) => (flags.auto ? withoutButton(file, text) : holdResolution(file, withoutButton(file, text))),
+      Socket: io.WebSocket, scripts: [sampler], edit: (file, text) => { const page = holdCover(file, withoutButton(file, text)); return flags.auto ? page : holdResolution(file, page, flags.pixels); },
       onError: text => { const line = text.split('\n')[0]; if (!errors.has(line)) { errors.add(line); io.err(`Error on the TV page: ${line}`); } },
     });
     open.push(async () => web.close());
@@ -197,6 +211,10 @@ function phoneCount(flags, entry, full) {
 async function prepare(rest, flags, io) {
   const root = findCheckout(io.cwd()), game = gameHere(root, rest[0], io.cwd());
   if (!game) throw new Error('which game? For example: smallhours bench runner');
+  if (flags.pixels !== undefined) {
+    if (flags.auto) throw new Error('--pixels holds the resolution and --auto lets it go: use one of them.');
+    whole(flags.pixels, 0, 2e5, 9e6, '--pixels');
+  }
   const stop = new AbortController(), off = io.onStop(() => stop.abort());
   return { root, game, stop: stop.signal, off, options: readOptions(flags.set), pilot: await pilotFor(root, game) };
 }
@@ -232,7 +250,7 @@ export async function bench(rest, flags, io, table) {
       control = await oneRun(ctx, { ...base, entry: entryOf(ctx, { id: 'pingpong' }), phones: 1, options: { place: 'rooftop' }, pilot: PILOTS.pingpong });
       io.err(`control, Ping Pong: ${control.fps} fps, ${control.latePercent} % late`);
     }
-    const result = { format: 1, game: game.id, version: game.version, at: new Date().toISOString(), device: ctx.tv?.device || 'browser', settings: p.options || {}, phones, seconds, holdsResolution: !flags.auto, ...average(all), runs: all, ...(control ? { control } : {}), errors: [...ctx.errors] };
+    const result = { format: 1, game: game.id, version: game.version, at: new Date().toISOString(), device: ctx.tv?.device || 'browser', settings: p.options || {}, phones, seconds, holdsResolution: !flags.auto, ...(flags.pixels ? { pixels: Number(flags.pixels) } : {}), ...average(all), runs: all, ...(control ? { control } : {}), errors: [...ctx.errors] };
     if (typeof flags.save === 'string') await io.write(flags.save, JSON.stringify(result, null, 2) + '\n');
     if (flags.json) io.out(JSON.stringify(result, null, 2));
     else {
@@ -304,6 +322,8 @@ export function judge(rows) {
   const part = Math.max(1, Math.floor(r.length / 3)), at = (k, list) => mid(list.map(x => x[k]).filter(Number.isFinite));
   const first = r.slice(0, part), last = r.slice(-part);
   if (at('fps', first) - at('fps', last) > 3) out.push(`It got slower: ${at('fps', first)} fps at first, ${at('fps', last)} at the end.`);
+  const usual = at('fps', r);
+  if (usual < 55) out.push(`It is slow all the time: ${usual} fps in the middle, and a TV shows 60.`);
   for (const [k, what, least] of [['heapMB', 'Script memory', 15], ['appMB', 'App memory', 80]]) {
     const a = at(k, first), b = at(k, last);
     if (b - a > Math.max(least, a * 0.25)) out.push(`${what} grew from ${a} to ${b} MB.`);

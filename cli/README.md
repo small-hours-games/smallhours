@@ -36,7 +36,8 @@ smallhours tv                    # is the test TV on, and is somebody using it
 
 `bench` and `stress` need `adb` and a TV with the dev app (`--device` or `SMALLHOURS_TV`). The app only opens
 dev.smallhours.se, so its debugger answers every request, and the live connection, with your own server; nothing
-on the real site is used. They stop when somebody is using the TV. Compare a change like this:
+on the real site is used. The TV goes from the
+loading cards straight to the game. They stop when somebody is using the TV. Compare a change like this:
 
 ```bash
 smallhours bench runner --save before.json

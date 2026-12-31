@@ -9,7 +9,7 @@ import { rename } from '../../cli/src/gamedev.js';
 import { findCheckout, findFolder, gameHere } from '../../cli/src/checkout.js';
 import { createTv, readStatus } from '../../cli/src/tv.js';
 import { bridge, SITE } from '../../cli/src/bridge.js';
-import { holdResolution, judge, readOptions } from '../../cli/src/bench.js';
+import { holdCover, holdResolution, judge, readOptions } from '../../cli/src/bench.js';
 import { createReader } from '../../cli/src/phone.js';
 import { runPhones } from '../../cli/src/phones.js';
 import { COMPLETE } from '../../cli/src/completion.js';
@@ -136,10 +136,28 @@ describe('the bridge', () => {
     const g = window.SH.stage3d.createFrameGovernor(() => { changed = true; }, 2);
     g.tick(50);
     expect([g.pixels(), changed]).toEqual([98, false]);
+    new Function('window', 'SH', holdResolution('/js/stage-3d.js', '', '2073600'))(window, window.SH);
+    expect(window.SH.stage3d.createFrameGovernor(() => {}, 2).pixels()).toBe(2073600);
   });
 });
 
 describe('measurements', () => {
+  it('refuses a resolution that cannot be held, before anything starts', async () => {
+    await expect(main(['bench', 'runner', '--pixels', '2e6', '--auto'], io())).rejects.toThrow(/use one of them/);
+    await expect(main(['bench', 'runner', '--pixels', '12'], io())).rejects.toThrow(/--pixels must be/);
+  });
+
+  it('keeps the loading cards up until the first game, and then leaves them to the page', () => {
+    const did = [], window = { SH: { loadingCover: { show: o => did.push(o.limit), hide: () => did.push('hide') } }, __shBench: { onGame(fn) { this.go = fn; } } };
+    expect(holdCover('/js/other.js', 'x')).toBe('x');
+    new Function('window', holdCover('/js/card-loader.js', ''))(window);
+    const cover = window.SH.loadingCover;
+    cover.show({ limit: 15000 }); cover.hide();
+    expect(did).toEqual([150000]);
+    window.__shBench.go(); cover.show({ limit: 45000 }); cover.hide();
+    expect(did).toEqual([150000, 'hide', 45000, 'hide']);
+  });
+
   it('reads settings', () => {
     expect(readOptions('place=stadium, laps=3,fast=true')).toEqual({ place: 'stadium', laps: 3, fast: true });
     expect(() => readOptions('stadium')).toThrow(/key=value/);
@@ -150,6 +168,7 @@ describe('measurements', () => {
     expect(judge([row(30, 200), row(60, 50), row(60, 51), row(59.8, 50), row(60, 52)])).toEqual([]);
     expect(judge([row(60, 50), row(60, 50), row(57, 70), row(52, 95)])).toEqual([expect.stringMatching(/slower/), expect.stringMatching(/Script memory grew from 50 to 95/)]);
     expect(judge([row(60, 50), row(10, 500)])).toEqual([]);
+    expect(judge([row(18, 10), row(21, 10), row(28, 10), row(25, 11)])).toEqual([expect.stringMatching(/slow all the time: 25 fps/)]);
   });
 
   it('numbers real phones and never writes a name, and takes each reading once', () => {

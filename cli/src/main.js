@@ -74,6 +74,7 @@ const HELP = {
   --save <file>      keep the result (JSON)      --against <file>   compare with a kept result
   --min-fps <n>      exit code 1 when slower     --json             print everything
   --auto             let the game lower its resolution; without it the first one is held
+  --pixels <n>       a 3D game draws this many pixels, such as 2073600 for full HD
   --no-control       leave out the short Ping Pong run that shows whether the TV itself is slow
   --device <host>    another TV (or SMALLHOURS_TV)
   --force            also when somebody is using the TV
@@ -82,7 +83,7 @@ const HELP = {
 
   Plays the game again and again in one room on the test TV, with as many phones as it takes (at most ${MAX_PHONES}).
   Finds a game that gets slower, memory that grows, and a next game that does not start.
-  --auto, --device, --force, --json and --cdp work as in: smallhours help bench`,
+  --auto, --pixels, --device, --force, --json and --cdp work as in: smallhours help bench`,
   release: `smallhours release [game] [--dry-run] [--yes]
 
   Runs smallhours check, shows the commits, asks, and pushes them to the dev branch. GitHub tests and
