@@ -92,6 +92,8 @@
    *                           microphone, onOrient, onMotion, onState, live, save, done
    *     first: true,          before the others in the list
    *     sum(result),          one line for people
+   *     verdict(result),      'good', 'usable' or 'no': may a game build on this on this phone?
+   *     quick: true,          belongs in "Test my phone"; `run` then sees lab.quick and takes at most 20 s
    *     tvHtml(), tv(box, live) }   optional: its own picture on the TV. Without it the TV shows live.text and live.count
    */
   var OWN = {};

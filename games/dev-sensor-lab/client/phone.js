@@ -631,6 +631,7 @@
     const orStop = p => Promise.race([p, gone]);
     return {
       say, big, live, el,
+      quick: !!test.quick,
       get stopped() { return sl.test !== test; },
       phone: phoneName(),
       /** The next press on the big button. */

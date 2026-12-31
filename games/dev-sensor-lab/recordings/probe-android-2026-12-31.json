@@ -1,0 +1,197 @@
+{
+ "test": "probe",
+ "phone": "Android, Chrome, installed app",
+ "result": {
+  "motion": 60.1,
+  "screen": 60,
+  "fingers": 1,
+  "touch": 120.2,
+  "size": false,
+  "force": false,
+  "buzz": false,
+  "mic": true,
+  "high": 0,
+  "back": 24.1,
+  "front": 29.7,
+  "ar": true
+ },
+ "facts": {
+  "has": {
+   "motion": true,
+   "orientation": true,
+   "rawTouch": false,
+   "coalesced": true,
+   "predicted": true,
+   "vibrate": true,
+   "wakeLock": true,
+   "camera": true,
+   "barcode": true,
+   "face": false,
+   "videoFrames": true,
+   "trackProcessor": true,
+   "worklet": true,
+   "gpu": true,
+   "xr": true,
+   "offscreen": true,
+   "worker": true,
+   "fullscreen": true,
+   "lockTurn": true,
+   "speech": true,
+   "battery": true,
+   "ambientLight": false,
+   "posture": true,
+   "ar": true,
+   "permissionAsk": true,
+   "vibrated": true
+  },
+  "screen": {
+   "width": 412,
+   "height": 883,
+   "dpr": 3.5,
+   "cores": 8,
+   "memory": 8,
+   "touches": 5,
+   "rate": 60
+  },
+  "sensors": {
+   "deviceorientation": {
+    "rate": 51.7
+   },
+   "devicemotion": {
+    "rate": 60.1,
+    "says": 16,
+    "gravity": true,
+    "gyro": true
+   },
+   "Accelerometer": {
+    "there": true,
+    "rate": 59.5
+   },
+   "LinearAccelerationSensor": {
+    "there": true,
+    "rate": 56.6
+   },
+   "GravitySensor": {
+    "there": true,
+    "rate": 60
+   },
+   "Gyroscope": {
+    "there": true,
+    "rate": 55.3
+   },
+   "RelativeOrientationSensor": {
+    "there": true,
+    "rate": 56.6
+   },
+   "AbsoluteOrientationSensor": {
+    "there": true,
+    "rate": 60
+   },
+   "Magnetometer": {
+    "there": false
+   },
+   "AmbientLightSensor": {
+    "there": false
+   },
+   "deviceorientationabsolute": {
+    "rate": 54.2
+   },
+   "vibration": {
+    "calm": 0.25,
+    "shaken": 0.18
+   }
+  },
+  "touch": {
+   "events": 60.1,
+   "raw": 118.1,
+   "points": 120.2,
+   "size": {
+    "least": 0,
+    "most": 0,
+    "kinds": 1
+   },
+   "force": {
+    "least": 1,
+    "most": 1,
+    "kinds": 1
+   },
+   "most": 1
+  },
+  "sound": {
+   "sampleRate": 48000,
+   "base": 4,
+   "output": 4,
+   "echo": false,
+   "noise": false,
+   "gain": false,
+   "latency": 40,
+   "tones": [
+    {
+     "hz": 1000,
+     "quiet": -200,
+     "tone": -200,
+     "over": 0
+    },
+    {
+     "hz": 14000,
+     "quiet": -200,
+     "tone": -200,
+     "over": 0
+    },
+    {
+     "hz": 16000,
+     "quiet": -200,
+     "tone": -200,
+     "over": 0
+    },
+    {
+     "hz": 17000,
+     "quiet": -200,
+     "tone": -200,
+     "over": 0
+    },
+    {
+     "hz": 18000,
+     "quiet": -200,
+     "tone": -200,
+     "over": 0
+    },
+    {
+     "hz": 19000,
+     "quiet": -200,
+     "tone": -200,
+     "over": 0
+    },
+    {
+     "hz": 20000,
+     "quiet": -200,
+     "tone": -200,
+     "over": 0
+    }
+   ]
+  },
+  "camera": {
+   "back": {
+    "ms": 589,
+    "rate": 24.1,
+    "width": 480,
+    "height": 640,
+    "torch": false,
+    "zoom": 8,
+    "fastest": 30,
+    "exposure": true
+   },
+   "front": {
+    "ms": 636,
+    "rate": 29.7,
+    "width": 480,
+    "height": 640,
+    "torch": false,
+    "zoom": 8,
+    "fastest": 30,
+    "exposure": true
+   },
+   "count": 4
+  }
+ }
+}
