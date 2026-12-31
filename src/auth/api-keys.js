@@ -30,6 +30,15 @@ async function writeKeysFile(keys, file = DEFAULT_KEYS_FILE) {
   await fs.rename(tmp, file);
 }
 
+let queue = Promise.resolve();
+
+/** Runs read-change-write tasks one at a time, so no write is based on an outdated read. A failed task does not stop the next. */
+function inOrder(task) {
+  const run = queue.then(task);
+  queue = run.catch(() => {});
+  return run;
+}
+
 /**
  * Create a new API key. Returns { record, rawKey }; rawKey is only returned once.
  */
@@ -52,9 +61,11 @@ export async function createApiKey({ name, ownerSub, ownerEmail, scopes = DEFAUL
     lastUsedAt: null,
     revokedAt: null,
   };
-  const keys = await readKeysFile(file);
-  keys.push(record);
-  await writeKeysFile(keys, file);
+  await inOrder(async () => {
+    const keys = await readKeysFile(file);
+    keys.push(record);
+    await writeKeysFile(keys, file);
+  });
   const { keyHash: _omit, ...publicRecord } = record;
   return { record: publicRecord, rawKey };
 }
@@ -65,27 +76,31 @@ export async function listApiKeys(file = DEFAULT_KEYS_FILE) {
 }
 
 export async function revokeApiKey(id, file = DEFAULT_KEYS_FILE) {
-  const keys = await readKeysFile(file);
-  const target = keys.find(k => k.id === id);
-  if (!target) return null;
-  if (!target.revokedAt) {
-    target.revokedAt = new Date().toISOString();
-    await writeKeysFile(keys, file);
-  }
-  const { keyHash: _omit, ...rest } = target;
-  return rest;
+  return inOrder(async () => {
+    const keys = await readKeysFile(file);
+    const target = keys.find(k => k.id === id);
+    if (!target) return null;
+    if (!target.revokedAt) {
+      target.revokedAt = new Date().toISOString();
+      await writeKeysFile(keys, file);
+    }
+    const { keyHash: _omit, ...rest } = target;
+    return rest;
+  });
 }
 
 export async function verifyApiKey(rawKey, file = DEFAULT_KEYS_FILE) {
   if (!rawKey || typeof rawKey !== 'string' || !rawKey.startsWith('sh_live_')) return null;
-  const keys = await readKeysFile(file);
   const targetHash = hashKey(rawKey);
-  const match = keys.find(k => !k.revokedAt && k.keyHash === targetHash);
-  if (!match) return null;
-  match.lastUsedAt = new Date().toISOString();
-  await writeKeysFile(keys, file).catch(() => {});
-  const { keyHash: _omit, ...rest } = match;
-  return rest;
+  return inOrder(async () => {
+    const keys = await readKeysFile(file);
+    const match = keys.find(k => !k.revokedAt && k.keyHash === targetHash);
+    if (!match) return null;
+    match.lastUsedAt = new Date().toISOString();
+    await writeKeysFile(keys, file).catch(() => {});
+    const { keyHash: _omit, ...rest } = match;
+    return rest;
+  });
 }
 
 export function extractBearerKey(req) {
