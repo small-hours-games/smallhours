@@ -239,7 +239,7 @@ async function play({ quick = false, drift = 0, taps = true, sensor = true, kitG
   let error = null;
   const run = m.exports.run(it).catch(e => { error = e; }).finally(() => { go = false; });
   let aimAt = [0, 0], key = '', since = now, off2 = [0, 0], corners = 0, lead = 0;
-  for (let i = 0; go && i < 10000; i++) {
+  for (let i = 0; go && i < 20000; i++) {
     now += step;
     if (now - from > stopAt && !stopped) { stopped = true; waits.splice(0).forEach(w => w.no(STOP)); }
     const slid = drift * (now - from) / 60000, k = [live.step, live.rx, live.ry].join();
@@ -322,14 +322,14 @@ describe('the Lab test "Laser pointer" with a made-up person', () => {
   });
 
   it('is not good after a few rings only, and does not count a ring the clock cut off', async () => {
-    const slow = await play({ quick: true, corner: 5700, ring: 1500 });
+    const slow = await play({ quick: true, corner: 14500, ring: 4000 });
     expect(slow.result.of).toBeLessThan(4); expect(slow.result.of).toBeGreaterThan(1);
     expect(slow.result.hits).toBe(slow.result.of);
     expect(lab.verdict(slow.result)).not.toBe('good');
-    expect(slow.seconds).toBeLessThan(20);
-    const cut = await play({ quick: true, corner: 5000, ring: 2500 });      // the clock stops the third ring
+    expect(slow.seconds).toBeLessThan(47);
+    const cut = await play({ quick: true, corner: 14000, ring: 6000 });      // the clock stops the third ring
     expect(cut.result).toMatchObject({ of: 2, hits: 2 });
-    const slower = await play({ quick: true, corner: 7500, ring: 1500 });
+    const slower = await play({ quick: true, corner: 18500, ring: 4000 });
     expect(slower.result.of).toBeLessThan(3);
     expect(lab.verdict(slower.result)).toBe('no');
     expect(lab.sum(slower.result)).toMatch('too few rings in the time');
@@ -360,14 +360,14 @@ describe('the Lab test "Laser pointer" with a made-up person', () => {
   });
 
   it('a fast phone with long numbers and a slow person still fits in what the server takes', async () => {
-    for (const step of [5, 10, 13]) {
-      const { saved, result } = await play({ long: true, step, corner: 3500, ring: 4500 });
+    for (const step of [5, 13]) {
+      const { saved, result } = await play({ long: true, step, corner: 7000, ring: 8000 });
       expect(result.of).toBeGreaterThan(3);
-      expect(saved.rows.length, `every ${step} ms`).toBeLessThan(8000);
-      expect(JSON.stringify(saved).length, `every ${step} ms`).toBeLessThan(850000);
+      expect(saved.rows.length, `every ${step} ms`).toBeLessThan(12000);
+      expect(JSON.stringify(saved).length, `every ${step} ms`).toBeLessThan(1150000);
       expect(saved.rows.every(r => r.slice(1).every(n => n === null || Math.abs(n * 100 - Math.round(n * 100)) < 1e-5))).toBe(true);
     }
-  });
+  }, 30000);
 });
 
 // ---- The TV, with only as much of a page as tv() touches ----

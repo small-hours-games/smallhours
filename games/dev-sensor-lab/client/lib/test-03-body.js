@@ -7,14 +7,14 @@
   // hidden: nobody sees the phone, and cloth or a table may touch it, so a cover takes the touches.
   var PLAN = [
     { id: 'still', s: 3, title: 'Stand still', how: 'Phone flat on your chest, screen outwards', quick: 2 },
-    { id: 'steps', beats: [8, 550, 1400], title: 'Walk on the spot', how: 'One step on every beep', quick: true },
-    { id: 'jumps', beats: [3, 1900, 1400], title: 'Jump', how: 'One jump on every beep', quick: true },
-    { id: 'squats', beats: [3, 2200, 1400], title: 'Bend your knees', how: 'Down and up again on every beep' },
-    { id: 'turn', s: 5.5, title: 'Turn around once', how: 'One whole turn on the spot, then stop' },
-    { id: 'faceup', s: 4, title: 'Put the phone down', how: 'On a table, screen up. Let go of it', hidden: true, quick: 3.5 },
-    { id: 'facedown', s: 4, title: 'Turn it over', how: 'On the table, screen down. Let go of it', hidden: true },
-    { id: 'pickup', s: 2, title: 'Pick it up', how: 'Hold it as if you’re reading it', hidden: true, quick: 1.5 },
-    { id: 'pocket', s: 5, title: 'Into your pocket', how: 'Stand still, take it out at the next beep', hidden: true },
+    { id: 'steps', beats: [8, 600, 1200], title: 'Walk on the spot', how: 'Phone on your chest. One step on every beep, 8 steps', quick: true },
+    { id: 'jumps', beats: [3, 2500, 1200], title: 'Jump', how: 'Phone on your chest. One jump on every beep, 3 jumps', quick: true },
+    { id: 'squats', beats: [3, 3000, 1200], title: 'Bend your knees', how: 'Phone on your chest. Down and up again on every beep, 3 times' },
+    { id: 'turn', s: 8, title: 'Turn around once', how: 'Phone on your chest. One whole turn on the spot, then stop' },
+    { id: 'faceup', s: 5, title: 'Put the phone down', how: 'After the countdown: on a table, screen up. Let go of it until it beeps', hidden: true, quick: 5 },
+    { id: 'facedown', s: 5, title: 'Turn it over', how: 'After the countdown: on the table, screen down. Let go of it until it beeps', hidden: true },
+    { id: 'pickup', s: 4, title: 'Pick it up', how: 'Lay it on the table first. After the countdown: pick it up and hold it as if you’re reading', hidden: true, quick: 4 },
+    { id: 'pocket', s: 6, title: 'Into your pocket', how: 'Put it in your pocket during the countdown and stand still. Take it out at the next beep', hidden: true },
   ];
   // What each step should give, and how much later than the beep it may come (part of the time between two beeps).
   var FINDS = { steps: 'step', jumps: 'jump', squats: 'squat', turn: 'turn' };
@@ -25,6 +25,8 @@
   // pull and shake in m/s2. A hand at rest shakes 0.25. No feet land without a push over 16. Guesses until people did it.
   var LANDING = 16, MOVED = 0.5, LET_GO = 0.2, FLAT = 0.94, TURNED = 45, TREMBLE = 0.2, TILTED = 0.99;
   var ON_FEET = ['still', 'steps', 'jumps', 'squats', 'turn'];
+
+  var PICTURES = { still: '🧍', steps: '🚶', jumps: '🦘', squats: '🏋️', turn: '🔄', faceup: '📱', facedown: '🙃', pickup: '🤳', pocket: '👖' };
 
   function planFor(quick) {
     return PLAN.filter(function (p) { return !quick || p.quick; }).map(function (p) {
@@ -210,22 +212,30 @@
     } });
     var val = function (o, k) { return o && o[k] != null ? o[k] : null; };
 
-    lab.say('Make some room and put the sound on: the phone beeps when to move. Hold it flat on your chest with both hands, screen outwards. The movements are saved as numbers, without your name.', 'Start');
+    lab.say('The phone feels how you move. You start every step yourself, and it beeps when to move, so put the sound on. The movements are saved as numbers, without your name.', 'Start');
     await lab.go();
     var audio = lab.audio();
     try {
-      lab.onOrient(function (e) { rows.push(['o', at(e.timeStamp), e.alpha, e.beta, e.gamma]); body.orient(e); });
+      lab.onOrient(function (e) { if (one) rows.push(['o', at(e.timeStamp), e.alpha, e.beta, e.gamma]); body.orient(e); });
       lab.onMotion(function (e) {
         var a = e.acceleration, g = e.accelerationIncludingGravity, w = e.rotationRate;
-        rows.push(['m', at(e.timeStamp), val(a, 'x'), val(a, 'y'), val(a, 'z'), val(g, 'x'), val(g, 'y'), val(g, 'z'), val(w, 'alpha'), val(w, 'beta'), val(w, 'gamma')]);
+        if (one) rows.push(['m', at(e.timeStamp), val(a, 'x'), val(a, 'y'), val(a, 'z'), val(g, 'x'), val(g, 'y'), val(g, 'z'), val(w, 'alpha'), val(w, 'beta'), val(w, 'gamma')]);
         body.move(e);
       });
       lab.say('Waiting for the motion sensor …');
       for (var i = 0; i < 30 && !body.state().ready; i++) await lab.wait(100);
       if (!body.state().ready) { lab.done({ error: 'no motion sensor' }); return; }
 
-      for (var n = 0; n < plan.length; n++) heading = await step(plan[n], n);
-      beep(audio, 1320, 0.5);
+      var full = !lab.quick, said = '';
+      for (var n = 0; n < plan.length || full;) {
+        var p = plan[n], pocket = p && p.id === 'pocket';
+        if (!await lab.ready(p ? { n: n + 1, of: plan.length, picture: PICTURES[p.id], title: p.title, how: p.how, last: said, again: n > 0, count: pocket ? 6 : ON_FEET.indexOf(p.id) >= 0 ? 4 : 3 }
+          : { picture: '🏁', title: 'That was all', last: said, again: true, button: 'Finish', count: 0 })) { n -= 1; done.pop(); said = ''; continue; }
+        if (!p) break;
+        heading = await step(p, n);
+        said = p.id === 'still' || pocket ? '' : p.beats ? 'I felt ' + got + ' of ' + p.beats[0] : p.id === 'turn' ? 'I felt ' + Math.abs(Math.round(heading)) + '°' : got ? 'I felt it' : 'I did not feel it';
+        n += 1;
+      }
     } finally { lab.onMotion(null); lab.onOrient(null); lab.area(null); lab.big(null); }
 
     lab.say('Saving …');
@@ -261,6 +271,9 @@
         show(p, n, k, b, mark);
         await lab.wait(Math.max(4, Math.min(50, (k < beeps.length ? beeps[k] : to) - now())));
       }
+      one = null;
+      lab.area(null); lab.big(null);
+      beep(audio, 1320, 0.5);                               // over: the phone may be looked at again
       return p.id === 'turn' ? body.state().heading - mark : heading;
     }
 
@@ -314,9 +327,9 @@
     var put = function (cls, text) { box.querySelector('.sl-body-' + cls).textContent = text; };
     var moving = !!t.kind;
     if (!moving && t.text && PLAN.some(function (p) { return t.text === p.title + '. ' + p.how; })) return;     // the same words come again with the picture
-    put('title', moving ? t.text : t.text === 'Saving …' ? 'Saving …' : 'Get ready');
-    put('how', moving ? t.how : t.text === 'Saving …' ? '' : 'Phone flat on your chest, screen outwards. Press Start on the phone');
-    put('count', moving ? counted(t) : '');
+    put('title', moving ? t.text : t.waits ? t.title : t.text === 'Saving …' ? 'Saving …' : 'Get ready');
+    put('how', moving || t.waits ? t.how : '');
+    put('count', moving ? counted(t) : t.count ? String(t.count) : t.waits ? 'Press I’m ready' : '');
     put('n', moving ? t.n + ' of ' + t.of : '');
     var dot = box.querySelector('.sl-body-beat');
     dot.hidden = !t.want; dot.classList.toggle('on', !!t.beat);

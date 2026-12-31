@@ -228,10 +228,10 @@ describe('the test in Sensor Lab', () => {
   const { planFor, score, matched, noise: shaking, drawing, counted } = lab.parts;
   const whole = { steps: 8, jumps: 3, squats: 3, turn: 352, faceup: true, facedown: true, pickup: true, pocket: false, falses: 0, air: 420 };
 
-  it('takes about 45 seconds, and at most 20 in "Test my phone"', () => {
+  it('moves for less than a minute, and for half of that in "Test my phone"', () => {
     const s = quick => planFor(quick).reduce((a, p) => a + p.s, 0);
-    expect(s(false)).toBeLessThan(46);
-    expect(s(true)).toBeLessThanOrEqual(20);
+    expect(s(false)).toBeLessThan(60);
+    expect(s(true)).toBeLessThanOrEqual(30);
   });
 
   it('counts what was missed and what nobody did', () => {
@@ -266,11 +266,11 @@ describe('the test in Sensor Lab', () => {
   const hold = s => [s, () => ({})], lie = s => [s, () => ({ hand: false })], tip = (deg, s = 0.8) => [s, () => ({ pitch: deg / s })];
   const person = {
     still: [hold(3)],
-    steps: [hold(1.4), [4.4, t => ({ a: 3 * Math.sin(2 * Math.PI * t / 0.55) })]],
-    jumps: [hold(1.15), ...[0, 1, 2].flatMap(() => [...JUMP.slice(0, 5), hold(1.9 - 1.14)]), hold(0.25)],
-    squats: [hold(1.4), ...[0, 1, 2].flatMap(() => [squat(), hold(0.8)])],
-    turn: [hold(0.5), round(360, 3), hold(2)],
-    faceup: [tip(-85), lie(3.2)], facedown: [tip(180), lie(3.2)], pickup: [tip(-130), hold(1.2)], pocket: [hold(5)],
+    steps: [hold(1.2), [4.8, t => ({ a: 3 * Math.sin(2 * Math.PI * t / 0.6) })]],
+    jumps: [hold(0.95), ...[0, 1, 2].flatMap(() => [...JUMP.slice(0, 5), hold(2.5 - 1.14)]), hold(0.25)],
+    squats: [hold(1.2), ...[0, 1, 2].flatMap(() => [squat(), hold(1.6)])],
+    turn: [hold(0.5), round(360, 3), hold(4.5)],
+    faceup: [tip(-85), lie(4.2)], facedown: [tip(180), lie(4.2)], pickup: [tip(-130), hold(3.2)], pocket: [hold(6)],
   };
   const quickOnes = ['still', 'steps', 'jumps', 'faceup', 'pickup'];
   function perform(changes = {}, { deaf = false, only, ...how } = {}) {
@@ -303,16 +303,16 @@ describe('the test in Sensor Lab', () => {
     const upright = perform({ squats: null });                              // all the rest was right: enough to use, not to praise
     expect([upright.undone, lab.verdict(upright)]).toEqual(['squats', 'usable']);
     // Two jumps for three beeps: both were found, so the phone missed nothing.
-    const two = perform({ jumps: [hold(1.15), ...[0, 1].flatMap(() => [...JUMP.slice(0, 5), hold(0.76)]), hold(2.15)] }, { only: quickOnes });
+    const two = perform({ jumps: [hold(0.95), ...[0, 1].flatMap(() => [...JUMP.slice(0, 5), hold(1.36)]), hold(2.75)] }, { only: quickOnes });
     expect(two).toMatchObject({ jumps: 2, jumpsof: 2 });
     expect(lab.verdict(two)).toBe('usable');
     expect(lab.sum(two)).toContain('2 of 3 jumps (2 done)');
   });
 
   it('knows a phone that was left lying, or laid on the wrong side', () => {
-    expect(perform({ facedown: [lie(4)], pickup: [tip(50), hold(1.2)] }).undone).toBe('facedown');
-    expect(perform({ faceup: [tip(95), lie(3.2)], facedown: [lie(4)] }).undone).toBe('faceup');
-    expect(perform({ pickup: [lie(2)] }).undone).toBe('pickup');
+    expect(perform({ facedown: [lie(5)], pickup: [tip(50), hold(3.2)] }).undone).toBe('facedown');
+    expect(perform({ faceup: [tip(95), lie(4.2)], facedown: [lie(5)] }).undone).toBe('faceup');
+    expect(perform({ pickup: [lie(4)] }).undone).toBe('pickup');
   });
 
   it('does say no when a person did it and the kit found nothing', () => {

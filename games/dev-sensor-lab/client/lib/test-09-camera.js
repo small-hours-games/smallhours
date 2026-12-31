@@ -5,8 +5,8 @@
   'use strict';
 
   // How long each part takes, ms. Together at most about 48 s, quick 20 s
-  var LONG = { look: 6000, covers: 4, red: 5000, aim: 15000, of: 3, waves: 4 }, QUICK = { look: 3000, covers: 2, red: 0, aim: 5000, of: 1, waves: 2 };
-  var EVERY = 1850, READ = 1300;                                  // one cover or wave, and the time to read what to do
+  var LONG = { look: 6000, covers: 4, red: 9000, aim: 40000, of: 3, waves: 4 }, QUICK = { look: 3000, covers: 2, red: 0, aim: 15000, of: 1, waves: 2 };
+  var EVERY = 2200, READ = 800;                                   // one cover or wave, and the time to read what to do
   var LIVE = 100;
   // What the TV shows while people aim: rings with their middles here, a QR code in the middle, and one target at a time.
   var SPOTS = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]], TARGETS = [[0.33, 0.55], [0.67, 0.45], [0.5, 0.85]];
@@ -112,6 +112,9 @@
       return asked;
     }
 
+    /** A card before each step: what the camera sees meanwhile belongs to nothing. */
+    async function card(icon, title, how) { step = 'wait'; await lab.ready({ picture: icon, title: title, how: how }); }
+
     say('The camera as a sensor. The phone asks if it may use it. You see the picture here on your phone only: no picture is saved or sent, just numbers.', 'Start');
     await lab.go();
     try {
@@ -123,6 +126,7 @@
         onWave: function (way, ms) { waved.push({ way: way, ms: ms }); note(4, ms, way === 'right' ? 1 : -1); picture.way = way; picture.n = (picture.n || 0) + 1; show(true); },
         onColour: function (_name, ms) { red = ms; note(5, ms); },
         onPicture: function (c) {
+          if (step === 'wait') return;
           frames.push({ step: step, t: c.ms, work: c.work, ready: performance.now() - c.ms, timed: c.late !== null, light: c.light, detail: c.detail, stir: c.stir, rings: !!c.point });
           rows.push(['f', c.ms - from, c.x, c.y, c.turn, c.sure, c.light, c.detail, c.red, c.stir, c.stirAt, c.colours && c.colours.red, c.late, c.work]);
           if (step === 'cover' && c.away) rows.push(['a', c.ms - from, c.away.x, c.away.y, c.away.turn, c.away.sure]);
@@ -140,27 +144,29 @@
           angle = (angle || 0) + Math.hypot(w.alpha, w.beta) * Math.min(100, turnAt ? e.timeStamp - turnAt : 0) / 1000;      // degrees in all
           turnAt = e.timeStamp;
         }
-        if (from) rows.push(['m', e.timeStamp - from, g.x, g.y, g.z, w.alpha, w.beta, w.gamma]);
+        if (from && step !== 'wait') rows.push(['m', e.timeStamp - from, g.x, g.y, g.z, w.alpha, w.beta, w.gamma]);
       });
       say('Opening the camera on the back. Allow it if the phone asks.');
       var openFrom = performance.now(), wrong = await open('back');
       if (wrong) { lab.done({ error: wrong }); return; }
       var opened = performance.now() - openFrom;
       from = performance.now(); rows = [];
-      var end = from + (lab.quick ? 19500 : 48000);
 
+      await card('👀', 'Look around', 'Hold the phone upright and look around slowly with it: left, right, up and down');
       begin('look');
       say('Hold the phone upright. Look around slowly with it: left, right, up and down');
       await lab.wait(500 + plan.look);
       var gyro = cam.gyro();
 
       // The hand is still now: how far the held picture slides tells later what the gyro alone would have drifted ('a' rows)
+      await card('🙈', 'Cover the camera', 'Hold the phone still. At every NOW, cover the camera on the back with a finger and let go');
       cam.hold();
       begin('cover', { n: 0, of: plan.covers });
       say('Hold it still. At every NOW, cover the camera on the back with a finger and let go');
       var covers = await asking(plan.covers, function () { picture.now = true; show(true); });
 
       if (plan.red) {
+        await card('🟥', 'Something red', 'Find something red. Hold it a hand’s width in front of the camera on the back');
         begin('red', { share: 0 });
         say('Show the camera something red, a hand’s width in front of it');
         cam.use(['move', 'cover', 'colour']); cam.want('red');
@@ -169,10 +175,11 @@
       }
 
       // Aim at the TV like taking a photo: the cross on the phone shows the truth, the rings say where that is
+      await card('🎯', 'Aim at the TV', 'Like taking a photo of the TV: put the yellow circle on the target, then tap');
       begin('aim');
       cam.use(['mark', 'code', 'cover']);
       cam.expose(-1);
-      var tap = null, shots = [], box = document.getElementById('slArea'), last = null, aimEnd = Math.min(performance.now() + plan.aim, end - 1500 - READ - plan.waves * EVERY);
+      var tap = null, shots = [], box = document.getElementById('slArea'), last = null, aimEnd = performance.now() + plan.aim;
       box.addEventListener('pointerdown', function (e) { e.preventDefault(); if (tap) tap(e.timeStamp); });
       for (var i = 0; i < plan.of && performance.now() < aimEnd; i++) {
         picture = { tx: TARGETS[i][0], ty: TARGETS[i][1], n: i + 1, of: plan.of };
@@ -189,6 +196,7 @@
         await lab.wait(450);
       }
 
+      await card('👋', 'Wave', 'Hold the phone still. At every NOW, wave your other hand past the screen, the way it says');
       begin('wave', { n: 0, of: plan.waves });
       say('Now the front camera. Hold the phone still …');
       cam.use(['wave']);

@@ -65,9 +65,10 @@ try {
     for (const p of people) {
       if (!(await p.page.isVisible('#slTest')) && !(await p.page.evaluate(() => !document.getElementById('slTestStop').hidden))) continue;
       busy = true;
-      const text = await p.page.textContent('#slTestText');
+      const text = await p.page.isVisible('#slReady') ? 'CARD ' + await p.page.textContent('.sl-ready-title') + ' | ' + await p.page.textContent('.sl-ready-last') : await p.page.textContent('#slTestText');
       if (text !== p.last) { p.last = text; console.log(`${seconds.toFixed(1)}s phone ${people.indexOf(p) + 1}: ${text}`); }
       if (await p.page.isVisible('#slTestGo')) await p.page.click('#slTestGo', { timeout: 1000 }).catch(() => {});
+      if (await p.page.isVisible('.sl-ready-go')) await p.page.click('.sl-ready-go', { timeout: 1000 }).catch(() => {});
       const area = p.page.locator('#slArea');
       const box = await area.isVisible() ? await area.boundingBox() : null;
       await actor.tick?.({ ...p, text, box, n: p.n++, seconds });

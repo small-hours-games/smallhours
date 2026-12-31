@@ -322,6 +322,7 @@
     try {
       // The line to the TV, while the phone's own sensor listens for its motor
       var shakes = [], from = 0, motor = fb.has.buzz;
+      await lab.ready({ n: 1, of: 2, picture: '📳', title: 'Hold it still', how: 'Hold the phone still in your hand.' + (motor ? ' It buzzes in a strange rhythm' : '') });
       begin('hold', 'Hold the phone still in your hand' + (motor ? '. It buzzes in a strange rhythm' : ''));
       pinger = setInterval(line.both, PING_MS);
       await lab.wait(lab.quick ? 300 : 700);
@@ -341,6 +342,7 @@
       var sensor = K.shaken(shakes);
 
       // What the person notices
+      await lab.ready({ n: 2, of: 2, picture: '💥', title: 'Be quick', how: 'The phone buzzes, beeps or flashes, a few times. Tap the box each time, as soon as you notice it' });
       begin('notice', 'Tap the box as soon as you feel, hear or see something');
       var box = lab.area('sl-feedback-tap');
       box.innerHTML = BOX + 'Tap here';
@@ -396,6 +398,8 @@
     }
 
     async function compare() {
+      lab.area(null);
+      await lab.ready({ picture: '⚖️', title: 'Two buzzes', how: 'Feel both, then tap the one that was longer' });
       begin('compare', 'Two buzzes. Which one was longer?');
       var out = [], area = lab.area('sl-feedback-two'), picked = null;
       area.innerHTML = BOX + '<button type="button">First</button><button type="button">Second</button>';
@@ -410,7 +414,7 @@
         navigator.vibrate([p[0], 450, p[1]]);
         await lab.wait(p[0] + 450 + p[1] + 50);
         ready(true); picked = null;
-        for (var end = now() + 3000; picked == null && now() < end;) await lab.wait(30);
+        for (var end = now() + 8000; picked == null && now() < end;) await lab.wait(30);
         keep('w', at, [p[0], p[1], picked == null ? -1 : picked]);
         if (picked != null) out.push({ first: p[0], second: p[1], right: (p[1] > p[0]) === (picked === 1) });
       }

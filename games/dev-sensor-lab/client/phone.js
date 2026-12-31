@@ -419,7 +419,7 @@
     el('slTestStop').hidden = !run;
     el('slTestNo').textContent = run ? 'Skip this one' : 'Stop this test';
     const known = C.quickTests().filter(id => results[id]).length;
-    box.innerHTML = `<button type="button" class="sl-test-btn sl-all" onclick="slTestAll()"><span>📱</span><b>Test my phone</b><small>${known ? `${known} of ${C.quickTests().length} senses tested. Tap to test again` : `${C.quickTests().length} short tests, about 3 minutes`}</small></button>` + C.TESTS.map(t => `<button type="button" class="sl-test-btn${results[t.id] ? ' sl-done' : ''}" onclick="slTestStart('${t.id}')"><span>${t.icon}</span><b>${t.name}${mark(t.id)}</b><small>${results[t.id] ? escapeHtml(C.sum(t.id, results[t.id])) : 'Tap to test'}</small></button>`).join('');
+    box.innerHTML = `<button type="button" class="sl-test-btn sl-all" onclick="slTestAll()"><span>📱</span><b>Test my phone</b><small>${known ? `${known} of ${C.quickTests().length} senses tested. Tap to test again` : `${C.quickTests().length} short tests, about 5 minutes`}</small></button>` + C.TESTS.map(t => `<button type="button" class="sl-test-btn${results[t.id] ? ' sl-done' : ''}" onclick="slTestStart('${t.id}')"><span>${t.icon}</span><b>${t.name}${mark(t.id)}</b><small>${results[t.id] ? escapeHtml(C.sum(t.id, results[t.id])) : 'Tap to test'}</small></button>`).join('');
     box.hidden = !!sl.test;
     el('slTest').hidden = !sl.test;
   }
@@ -432,6 +432,7 @@
     if (mic) { mic.stream.getTracks().forEach(t => t.stop()); mic.ctx.close().catch(() => {}); mic = null; }
     sl.test = null;
     big(null);
+    if (el('slReady')) el('slReady').hidden = true;
     if (el('slPad')) el('slPad').hidden = true;
     if (el('slArea')) { el('slArea').hidden = true; el('slArea').textContent = ''; }
     act('testLive', { test: null });
@@ -660,6 +661,38 @@
       onState(fn) { test.onState = fn; },
       /** What the TV half of a test sends back as an RTC_SIGNAL with `feedback`. */
       onSignal(fn) { test.onSignal = fn; },
+      /**
+       * A step never starts by itself: a card over the whole page says what to do and waits for "I'm ready"; then 3, 2, 1.
+       * { n, of, picture, title, how, last, again, button, count, quiet }: `last` is how the step before went, `again`
+       * adds "Do it again", count is the seconds to get in place, quiet leaves out the beeps. False: again, please.
+       */
+      async ready(c) {
+        const card = el('slReady'), part = name => card.querySelector('.sl-ready-' + name), words = c.title + (c.how ? '. ' + c.how : '');
+        part('n').textContent = c.of ? `${c.n} of ${c.of}` : '';
+        part('last').textContent = c.last || '';
+        part('picture').textContent = c.picture || '';
+        part('title').textContent = c.title;
+        part('how').textContent = c.how || '';
+        part('go').textContent = c.button || 'I’m ready';
+        part('again').hidden = !c.again;
+        card.classList.remove('sl-counting');
+        card.hidden = false;
+        live({ text: words, title: c.title, how: c.how || '', waits: true }, true);
+        try {
+          const go = await orStop(new Promise(ok => { part('go').onclick = () => ok(true); part('again').onclick = () => ok(false); }));
+          if (!go) return false;
+          const ctx = c.quiet ? null : this.audio();                // here, in the touch: some phones allow sound only then
+          card.classList.add('sl-counting');
+          for (let s = c.count ?? 3; s > 0; s--) {
+            part('picture').textContent = s;
+            live({ text: words, title: c.title, how: c.how || '', waits: true, count: s }, true);
+            if (ctx) tone(ctx, 520);
+            await this.wait(1000);
+          }
+          if (ctx) tone(ctx, 1040);
+          return true;
+        } finally { card.hidden = true; }
+      },
       /** An empty box to draw or touch in, new each time; null puts it away. */
       area(cls) {
         const old = el('slArea'), box = old.cloneNode(false);
@@ -683,6 +716,11 @@
       },
       done(result) { if (sl.test === test) done(result); },
     };
+  }
+  function tone(ctx, hz) {
+    const o = ctx.createOscillator(), v = ctx.createGain(), t = ctx.currentTime;
+    o.frequency.value = hz; v.gain.setValueAtTime(0.4, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    o.connect(v).connect(ctx.destination); o.start(t); o.stop(t + 0.2);
   }
   const STOPPED = new Error('the test was stopped');
 

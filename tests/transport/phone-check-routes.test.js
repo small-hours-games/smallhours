@@ -62,7 +62,7 @@ describe('saving a phone check', () => {
     expect((await post('NONE', JSON.stringify({ rows }))).status).toBe(404);
     expect((await post('LABS', 'hello')).status).toBe(400);
     expect((await post('LABS', JSON.stringify({ rows: [['x', 1]] }))).status).toBe(400);
-    expect(cleanPhoneCheck({ rows: Array(9000).fill(['o', 1, 2, 3, 4]) }).rows).toHaveLength(8000);
+    expect(cleanPhoneCheck({ rows: Array(13000).fill(['o', 1, 2, 3, 4]) }).rows).toHaveLength(12000);
     expect(await readdir(dir)).toHaveLength(1);
   });
 

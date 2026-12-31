@@ -323,7 +323,7 @@ describe('the whole test, with a made-up person', () => {
     const lab = load('./client/lib/test-06-touch.js', p.env), sleep = ms => new Promise(ok => setTimeout(ok, ms));
     let v = {}, text = '', result = null, saved = null, asks = [], arrows = 0;
     lab.run({
-      quick, stopped: false, say: t => { text = t; asks.push(t); }, go: async () => {}, wait: sleep, area: () => p.box,
+      quick, stopped: false, say: t => { text = t; asks.push(t); }, go: async () => {}, ready: async () => { await sleep(50); return true; }, wait: sleep, area: () => p.box,
       live: l => { v = { ...l }; }, save: async s => { saved = s; return true; }, done: r => { result = r; },
     }).catch(err => { result = { error: String(err.stack) }; });
     const line = async (id, x, y, dx, dy) => { p.fire('pointerdown', id, x, y); for (let i = 1; i <= 8; i++) { await sleep(16); p.fire('pointermove', id, x + dx * i, y + dy * i); } p.fire('pointerup', id, x + dx * 8, y + dy * 8); };
@@ -340,7 +340,7 @@ describe('the whole test, with a made-up person', () => {
           last = now; arrows++;
           const [dx, dy] = { right: [16, 0], left: [-16, 0], up: [0, -16], down: [0, 16] }[v.dir];
           // Late: the swipe for this arrow comes just when the next one is shown.
-          await sleep(arrows <= (person.late || 0) ? (quick ? 1500 : 1700) : 350);
+          await sleep(arrows <= (person.late || 0) ? 3600 : 350);
           await line(2, 200, 450, dx, dy);
           if (arrows <= (person.late || 0)) last = '';
         }
@@ -384,7 +384,7 @@ describe('the whole test, with a made-up person', () => {
     expect(r.result.swipes).toBeGreaterThanOrEqual(3);
     expect(r.result.late).toBeGreaterThan(0);
     expect(r.verdict).toBe('good');
-    expect(r.ms).toBeLessThan(20000);
+    expect(r.ms).toBeLessThan(45000);
   });
 
   it('does not call a phone good that keeps losing a thumb', async () => {

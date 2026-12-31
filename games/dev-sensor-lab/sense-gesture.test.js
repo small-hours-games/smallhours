@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 
-const load = f => { const m = { exports: {} }; new Function('module', 'SH', readFileSync(new URL(f, import.meta.url), 'utf8'))(m, undefined); return m.exports; };
+const load = (f, more = {}) => { const m = { exports: {} }; new Function('module', 'SH', ...Object.keys(more), readFileSync(new URL(f, import.meta.url), 'utf8'))(m, undefined, ...Object.values(more)); return m.exports; };
 const { detector, make } = load('../../public/js/sense/gesture.js'), test = load('./client/lib/test-02-gesture.js'), C = load('./client/lib/controls.js');
 const FIXTURES = new URL('../../tests/frontend/fixtures/', import.meta.url);
 const read = f => JSON.parse(readFileSync(new URL(f, FIXTURES), 'utf8'));
@@ -227,12 +227,70 @@ describe('the kit part as a game gets it', () => {
 });
 
 describe('the Lab test for hand gestures', () => {
-  const { planOf, seconds, score, resultOf, LEAD } = test.parts;
+  const { planOf, score, resultOf } = test.parts;
   const all = { swing: 4, swingof: 4, swingway: 4, flick: 4, flickof: 4, flickway: 4, throw: 2, throwof: 2, shake: 10, shakeof: 10, tap: 5, tapof: 5, double: 3, doubleof: 3, mixed: 0, extra: 0, delay: 60, flickdelay: 300, gyro: true };
 
   it('is short, and shorter in the quick run', () => {
-    expect(seconds(planOf(false), LEAD)).toBeLessThanOrEqual(46);
-    expect(seconds(planOf(true), 1300)).toBeLessThanOrEqual(20);
+    const cues = quick => planOf(quick).reduce((n, s) => n + s.cues.length, 0);
+    expect([cues(false), cues(true)]).toEqual([20, 8]);
+  });
+
+  /** Runs the test itself. hand(cue, say) answers each beep: say(type, dir, ms later). ready(card) answers the cards. */
+  async function play(hand, ready = () => true) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      let give, result = null, move = () => {}, cue = '';
+      const part = { style: {}, set textContent(v) { this.v = v; } }, box = { set innerHTML(_) {}, querySelector: () => part };
+      const window = Object.assign(new EventTarget(), { SH: { sense: { load: async () => ({ gesture: o => { give = o.onGesture; return { feed() {}, angle() {}, touched() {}, stop() {} }; } }) } } });
+      const lab = load('./client/lib/test-02-gesture.js', { window }), cards = [], wait = ms => new Promise(ok => setTimeout(ok, ms));
+      const at = () => Object.assign(new Event('x'), { acceleration: { x: 0, y: 0, z: 0 }, rotationRate: { alpha: 900, beta: 0, gamma: 0 } });
+      lab.run({
+        quick: false, say() {}, wait, area: () => box, live() {}, save: async () => true, done: r => { result = r; }, onOrient() {}, onMotion(fn) { move = fn || (() => {}); },
+        audio: () => { throw new Error('no sound here'); },
+        ready: async c => { cards.push(c); await wait(9000); move(at()); return ready(c, cards); },
+      }).catch(err => { result = { error: String(err.stack) }; });
+      const say = (type, dir, later) => setTimeout(() => { move(at()); give({ type, dir, t: performance.now() - 50, at: performance.now(), strength: 1, count: type === 'shake' ? 10 : undefined }); }, later);
+      const want = Object.getOwnPropertyDescriptor(part, 'textContent').set;
+      Object.defineProperty(part, 'textContent', { set(v) { want.call(this, v); const m = /^(Swing|Flick|Throw|Shake|Tap|Two taps)\b(.*)/.exec(v); if (m && !/^Swing like/.test(v)) hand(cue = v, say); } });
+      for (let ms = 0; !result && ms < 400000; ms += 100) await vi.advanceTimersByTimeAsync(100);
+      return { result, cards, cue, verdict: lab.verdict(result) };
+    } finally { vi.useRealTimers(); }
+  }
+  const good = later => (cue, say) => {
+    const [, name, way] = /^(Swing|Flick|Throw|Shake|Tap|Two taps) ?(\w*)/.exec(cue);
+    say({ 'Two taps': 'double' }[name] || name.toLowerCase(), { underarm: 'under' }[way] || (/^(left|right|up|down)$/.test(way) ? way : undefined), later);
+  };
+
+  it('waits for a slow hand, and counts it for the arrow it answers', async () => {
+    const r = await play(good(3000));
+    expect(r.result).toMatchObject({ swing: 4, swingway: 4, flick: 4, flickway: 4, throw: 2, shake: 10, tap: 5, double: 3, mixed: 0, extra: 0 });
+    expect(r.verdict).toBe('good');
+    expect(r.cards.at(-1)).toMatchObject({ title: 'That was all', again: true });
+  });
+
+  it('forgets a step that is done again', async () => {
+    let bad = true;
+    const r = await play((cue, say) => good(500)(bad && /^Swing/.test(cue) ? 'Swing left' : cue, say), (c, all) => { if (bad && all.length === 2) { bad = false; return false; } return true; });
+    expect(r.result).toMatchObject({ swing: 4, swingof: 4, swingway: 4, extra: 0 });
+    expect(r.verdict).toBe('good');
+  });
+
+  it('finds the four swings and the shake of a real phone, which came later than the beeps of the first version', () => {
+    const { rows } = JSON.parse(readFileSync(new URL('./recordings/gesture-android-2026-12-31.json', import.meta.url), 'utf8')), found = [];
+    const hand = make({ listen: false, onGesture: g => found.push(g) });
+    for (const r of rows.filter(r => r[0] === 'm' || r[0] === 'o').sort((a, b) => a[1] - b[1])) {
+      if (r[0] === 'o') hand.angle({ timeStamp: r[1], alpha: r[2], beta: r[3], gamma: r[4] });
+      else hand.feed({ timeStamp: r[1], acceleration: { x: r[2], y: r[3], z: r[4] }, accelerationIncludingGravity: { x: r[5], y: r[6], z: r[7] }, rotationRate: { alpha: r[8], beta: r[9], gamma: r[10] }, interval: 16 });
+    }
+    expect(found.filter(g => g.t < 8500).map(g => g.type + ' ' + g.dir)).toEqual(['swing left', 'swing right', 'swing left', 'swing right']);
+    expect(found.find(g => g.type === 'shake').count).toBe(9);
+  });
+
+  it('gives no verdict on what nobody did', async () => {
+    const r = await play((cue, say) => { if (!/^Flick/.test(cue)) good(500)(cue, say); });
+    expect(r.result).toMatchObject({ swing: 4, undone: 4 });
+    expect(r.verdict).toBeNull();
+    expect(test.sum(r.result)).toContain('4 not done');
   });
 
   it('counts what was missed, mixed up and never asked for', () => {

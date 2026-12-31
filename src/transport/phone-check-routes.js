@@ -9,7 +9,7 @@ import express from 'express';
 import { rateLimit } from './rate-limit.js';
 
 const DEFAULT_DIR = fileURLToPath(new URL('../../data/phone-checks/', import.meta.url));
-const MAX_FILES = 1000, MAX_ROWS = 8000, MAX_COLUMNS = 14, MAX_FACTS = 400;
+const MAX_FILES = 1000, MAX_ROWS = 12000, MAX_COLUMNS = 14, MAX_FACTS = 400;
 
 const num = v => (Number.isFinite(v) ? Math.max(-1e6, Math.min(1e6, Math.round(v * 100) / 100)) : null);   // null: no such sensor
 const words = v => (typeof v === 'string' ? v.replace(/[^\w ,.()-]/g, '').slice(0, 60) : '');
@@ -56,7 +56,7 @@ export async function readPhoneCheck(name, dir = DEFAULT_DIR) {
 
 export function setupPhoneCheckRoutes(app, manager, { dir = DEFAULT_DIR } = {}) {
   // Sent as text: the server's own JSON reader stops at 100 kB.
-  app.post('/api/phone-check/:code', rateLimit({ max: 12 }), express.text({ type: 'text/plain', limit: '900kb' }), async (req, res) => {
+  app.post('/api/phone-check/:code', rateLimit({ max: 12 }), express.text({ type: 'text/plain', limit: '1200kb' }), async (req, res) => {
     const room = manager.getRoom(String(req.params.code || '').toUpperCase());
     if (room?.gameType !== 'sensor-lab') return res.status(404).json({ error: 'No Sensor Lab in this room' });
     let check = null;

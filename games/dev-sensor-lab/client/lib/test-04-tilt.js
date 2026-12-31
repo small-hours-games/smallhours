@@ -8,10 +8,10 @@
   // s: seconds, quick: seconds in "Test my phone" (0 is left out), set: getting ready, centre: a new middle position.
   // The wheel needs one too: the kit's own first middle is often taken while the person is still reading.
   var PARTS = [
-    { id: 'wheel', s: 10, quick: 6.5, set: 'Next: steer. Hold the wheel straight until the yellow mark comes on the TV', now: 'Steer! Follow the yellow mark', centre: true },
-    { id: 'tilt', s: 10, quick: 6.5, set: 'Next: tilt. Left, right, away from you and towards you', now: 'Tilt! Keep your ball on the yellow one' },
-    { id: 'dial', s: 8, quick: 0, set: 'Next: a dial. Hold the phone flat, screen up, and keep it still', now: 'Turn it flat, like a dial. Follow the yellow mark', centre: true },
-    { id: 'nod', s: 5, quick: 0, set: 'Last: hold it sideways again, straight up like a mirror', now: 'Tip it towards you and away again, a few times', centre: true },
+    { id: 'wheel', s: 10, quick: 6.5, picture: '🚗', title: 'Steer', set: 'Look at the TV. Hold the wheel straight, then follow the yellow mark', now: 'Steer! Follow the yellow mark', centre: true },
+    { id: 'tilt', s: 10, quick: 6.5, picture: '🔮', title: 'Tilt', set: 'Look at the TV. Tilt left, right, away from you and towards you, and keep your ball on the yellow one', now: 'Tilt! Keep your ball on the yellow one' },
+    { id: 'dial', s: 8, quick: 0, picture: '🎛️', title: 'Turn a dial', set: 'Look at the TV. Hold the phone flat, screen up, and turn it like a dial after the yellow mark', now: 'Turn it flat, like a dial. Follow the yellow mark', centre: true },
+    { id: 'nod', s: 5, quick: 0, picture: '🪞', title: 'Nod', set: 'Hold it sideways, straight up like a mirror. Tip it towards you and away again, a few times', now: 'Tip it towards you and away again, a few times', centre: true },
   ];
   var SET_MS = 2000, QUICK_SET_MS = 1400, REST_MS = 3000, QUICK_REST_MS = 2000;
   var SETTLE_MS = 1200;            // finding the mark at the start is not following it
@@ -19,7 +19,7 @@
   var FASTEST = 800;               // degrees a second: nobody turns a phone faster while following a mark
   var GYRO_MS = 200;               // an angle may come this much later than the gyro that explains it
   var FIELD = 28;                  // degrees from the middle to the edge of the tilt picture
-  var MAX_ROWS = 8000;             // what the server keeps
+  var MAX_ROWS = 12000;             // what the server keeps
 
   var r1 = function (n) { return Math.round(n * 10) / 10; }, r2 = function (n) { return Math.round(n * 100) / 100; };
   function wave(t, size, hz, from) { return size * Math.sin(2 * Math.PI * hz * t + (from || 0)); }
@@ -165,9 +165,8 @@
   async function run(lab) {
     lab.say('Follow a mark on the TV by turning and tilting the phone. About ' + (lab.quick ? 20 : 45) + ' seconds.', 'Start');
     await lab.go();
-    lab.say(HOLD);
     var sense = await SH.sense.load('tilt'), kit = sense.tilt, P = kit.parts, tilt = kit();
-    var from = performance.now(), rows = [], steps = [], events = [], times = [], moves = 0, raws = [], smooths = [];
+    var from = performance.now(), rows = [], doing = false, steps = [], events = [], times = [], moves = 0, raws = [], smooths = [];
     var was = null, jumps = jumpCounter(), silent = 0, flips = 0, wraps = 0, following = false;      // jumps count while a mark is followed, not while the grip changes
     var step = function (id) { steps.push({ id: id, from: Math.round(performance.now() - from) }); };
     var middleHere = function () { tilt.centre(); jumps.again(); };
@@ -177,7 +176,7 @@
       var t = e.timeStamp, now = performance.now(), q = P.poseOf(e);
       tilt.orient(e, t); times.push(t);
       events.push({ t: t, now: now, q: q });
-      rows.push(['o', t - from, e.alpha, e.beta, e.gamma, now - t]);
+      if (doing) rows.push(['o', t - from, e.alpha, e.beta, e.gamma, now - t]);
       var c = tilt.now(t), raw = tilt.raw;
       if (!c.ready) return;
       raws.push([t, raw.turn, raw.right, raw.forward]); smooths.push([t, c.turn, c.right, c.forward]);
@@ -192,11 +191,14 @@
     lab.onMotion(function (e) {
       tilt.move(e, e.timeStamp); jumps.gyro(e.rotationRate, e.timeStamp); moves += 1;
       var g = e.accelerationIncludingGravity || {}, w = e.rotationRate || {};
-      rows.push(['m', e.timeStamp - from, g.x, g.y, g.z, w.alpha, w.beta, w.gamma]);
+      if (doing) rows.push(['m', e.timeStamp - from, g.x, g.y, g.z, w.alpha, w.beta, w.gamma]);
     });
     var pose = newer('RelativeOrientationSensor'), gravity = newer('GravitySensor'), compared = null;
     var facts = { follow: {} };
     try {
+      await lab.ready({ picture: '🎡', title: 'Hold it like a steering wheel', how: 'Sideways in front of you, with both hands. Look at the TV and keep it still' });
+      doing = true; raws.length = smooths.length = 0;
+      lab.say(HOLD);
       step('still');
       await lab.wait(lab.quick ? QUICK_REST_MS : REST_MS);
       if (!times.length) { lab.done({ error: 'no motion sensor, or it was not allowed' }); return; }
@@ -208,6 +210,9 @@
       for (var i = 0; i < PARTS.length; i++) {
         var part = PARTS[i], ms = (lab.quick ? part.quick : part.s) * 1000;
         if (!ms) continue;
+        doing = false;
+        await lab.ready({ n: i + 1, of: PARTS.length, picture: part.picture, title: part.title, how: part.set });
+        doing = true;
         lab.say(part.set);
         await lab.wait(lab.quick ? QUICK_SET_MS : SET_MS);
         if (part.centre) middleHere();

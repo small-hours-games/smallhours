@@ -151,7 +151,7 @@
   }
 
   async function run(lab) {
-    lab.say((lab.quick ? 'About 20 seconds' : 'About 40 seconds') + ' with the microphone: clapping, blowing and humming. The sound stays on your phone. Only numbers are saved.', 'Start');
+    lab.say((lab.quick ? 'One minute' : 'Two minutes') + ' with the microphone: clapping, blowing and humming. The sound stays on your phone. Only numbers are saved.', 'Start');
     await lab.go();
     lab.say('Opening the microphone …');
     await SH.sense.load('sound');
@@ -166,6 +166,8 @@
     var saw = function (kind, e) { seen.push(Object.assign({ kind: kind, step: step }, e)); };
     var from = function (kind, id) { return seen.filter(function (e) { return e.kind === kind && (!id || e.step === id); }); };
     var tell = function (text) { words = text; lab.say(text); };
+    /** A card before each step. What the microphone hears meanwhile belongs to nothing. */
+    var card = function (picture, title, how) { step = 'ready'; return Promise.race([lab.ready({ picture: picture, title: title, how: how, quiet: true, count: 2 }), lost]); };
     var begin = function (id, text) { step = id; steps.push({ id: id, from: two(now() - zero) }); tell(text); };
 
     var lose, lost = new Promise(function (_ok, no) { lose = no; });
@@ -217,13 +219,16 @@
         shown.loud = 0; shown.clap = false;
       }, 100);
 
+      await card('🤫', 'Be quiet', 'Say nothing for a moment. The phone listens to the room');
       begin('quiet', 'Be quiet for a moment …');
       await wait(lab.quick ? 1200 : 2500);
+      await card('🗣️', 'Talk', 'Count out loud from one to ' + (lab.quick ? 'five' : 'ten') + ', in your normal voice');
       begin('talk', 'Now talk normally: count out loud from one to ' + (lab.quick ? 'five' : 'ten'));
       await wait(lab.quick ? 2500 : 5000);
 
-      begin('ready', 'Put the phone down in front of you. Clap once for each number');
-      await wait(lab.quick ? 1500 : 2800);
+      await card('👏', 'Clap', 'Put the phone down in front of you so that you see it. Clap once for each number');
+      tell('Clap once for each number');
+      await wait(800);
       begin('clap', 'Clap on each number');
       for (var i = 1; i <= asked; i++) { big(i); await wait(lab.quick ? BEAT_QUICK : BEAT_MS); }
       big(null);
@@ -231,6 +236,7 @@
 
       // The only way to know how late this phone hears: its own touch has a time, and the same finger makes the sound.
       var toKnock = lab.quick ? KNOCKS_QUICK : KNOCKS;
+      await card('✊', 'Knock', 'Knock ' + toKnock + ' times on the box with your fingernail');
       begin('knock', 'Knock ' + toKnock + ' times on this box with your fingernail');
       box.classList.add('sl-sound-knock');
       box.onpointerdown = function (e) {
@@ -238,14 +244,13 @@
         if (last && e.timeStamp - last.at < 120) return;                   // two fingers, or the same one twice
         saw('k', { at: e.timeStamp }); keep(['k', two(e.timeStamp - zero)]);
       };
-      for (var end = now() + (lab.quick ? 3200 : 6000); now() < end && from('k').length < toKnock;) await wait(50);
+      for (var end = now() + 9000; now() < end && from('k').length < toKnock;) await wait(50);
       // A slow phone still has to hear the last one.
       if (from('k').length) for (end = now() + 1000; now() < end && pairs(from('k').map(function (k) { return k.at; }), from('h', 'knock')).length < toKnock;) await wait(50);
       box.onpointerdown = null; box.classList.remove('sl-sound-knock');
 
       var puffs = lab.quick ? 1 : 2;
-      begin('ready', 'Pick the phone up. Blow at its bottom edge when it says BLOW');
-      await wait(lab.quick ? 1500 : 1800);
+      await card('🌬️', 'Blow', 'Hold the phone near your mouth. Blow at its bottom edge when it says BLOW');
       for (var p = 0; p < puffs; p++) {
         begin('blow', 'Blow, and keep on'); big('BLOW');
         await wait(lab.quick ? 1700 : 2000);
@@ -253,8 +258,10 @@
         await wait(lab.quick ? 600 : 1000);
       }
 
+      await card('🎵', 'Hum', 'Hum one long, deep tone: mmmm');
       begin('low', 'Hum one long, deep tone: mmmm');
       await wait(lab.quick ? 2000 : 3500);
+      await card('🎶', 'Hum higher', 'One long tone again, higher this time');
       begin('high', 'And now a higher one');
       await wait(lab.quick ? 1700 : 3000);
       step = 'end';

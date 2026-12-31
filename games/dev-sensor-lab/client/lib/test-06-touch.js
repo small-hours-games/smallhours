@@ -209,9 +209,20 @@
   }
 
   // ---- The test on the phone ----
+  var CARDS = {
+    fingers: { picture: '🖐️', title: 'Five fingers', how: 'Put down all five fingers of one hand at the same time, and keep them there' },
+    taps: { picture: '👆', title: 'Tap', how: 'Tap each yellow dot' },
+    swipes: { picture: '👉', title: 'Swipe', how: 'Swipe the way each arrow points' },
+    hold: { picture: '👇', title: 'Press and hold', how: 'Press the circle and keep your finger there' },
+    twice: { picture: '✌️', title: 'Double tap', how: 'Tap the circle twice, quickly' },
+    pair: { picture: '🤏', title: 'Stretch and turn', how: 'Two fingers on the blue square: stretch and turn it until it fits' },
+    thumbs: { picture: '👍', title: 'Two thumbs', how: 'Hold the phone with both hands. Both thumbs down, draw circles with both and do not lift them' },
+    draw: { picture: '✏️', title: 'Draw', how: 'Draw fast circles with one finger' },
+    edge: { picture: '↔️' },
+  };
   async function run(lab) {
     if (!navigator.maxTouchPoints && !('ontouchstart' in window)) { lab.done({ error: 'this screen does not feel fingers' }); return; }
-    lab.say('Touch: about ' + (lab.quick ? 15 : 40) + ' seconds. Do what the screen says, with your fingers. Only where and when you touched is saved.', 'Start');
+    lab.say('Touch: about ' + (lab.quick ? 'half a minute' : 'one minute') + '. You start every step yourself. Only where and when you touched is saved.', 'Start');
     await lab.go();
     await window.SH.sense.load('touch');
     var kit = window.SH.sense.touch;
@@ -278,15 +289,17 @@
         v = { kind: 'lift' }; say('Lift your fingers');
         await until(1500, function () { return !touch.fingers().length; });
       }
+      if (ask.textContent !== text) ask.textContent = '';
+      await lab.ready(Object.assign({ title: text, how: '', count: 0 }, CARDS[id], id === 'edge' ? { title: text } : {}));
       stepAt = performance.now();
       steps.push({ id: id, from: Math.round(clock()) });
       v = view; on = hears; say(text);
     }
     /**
      * Asks a list one by one; one(item) shows it and gives true when it was done right. An item for which no finger came
-     * down at all says nothing about the phone, so it is asked once more, if that is over before the clock says `end`.
+     * down at all says nothing about the phone, so it is asked once more.
      */
-    async function askAll(list, end, one) {
+    async function askAll(list, one) {
       var right = 0, missed = [];
       async function ask1(item) {
         stepAt = performance.now() + REACT;
@@ -296,7 +309,7 @@
         return ok || came;
       }
       for (var i = 0; i < list.length; i++) if (!await ask1(list[i])) missed.push(list[i]);
-      while (missed.length && clock() + 1750 < end) { late++; await ask1(missed.shift()); }
+      for (; missed.length; late++) await ask1(missed.shift());
       return right;
     }
     async function mark(good) { v.mood = good ? 'yes' : 'no'; await lab.wait(lab.quick ? 150 : 220); }
@@ -316,10 +329,10 @@
       var since = 0, was = 0;
       await step('fingers', 'Put down all five fingers of one hand, and keep them there', { kind: 'count' }, {});
       var steady = function (ms) { return function () { var n = touch.fingers().length; if (n !== was) { was = n; since = performance.now(); } return n >= 2 && performance.now() - since > (n >= 5 ? 500 : ms); }; };
-      if (!await until(lab.quick ? 2800 : 4200, steady(1800))) {
+      if (!await until(8000, steady(1800))) {
         facts.again = true;
         say(facts.most < 2 ? 'I feel ' + (facts.most ? 'only one finger' : 'no finger') + '. Put both thumbs on the screen' : 'Put down as many as you can, and hold them there');
-        await until(lab.quick ? 1700 : 2800, steady(700));
+        await until(6000, steady(700));
       }
       facts.first = facts.most;                            // the steps after this may still show more
       score.push('Fingers at once: ' + facts.most);
@@ -327,10 +340,10 @@
       // Taps
       var off = [], hits = 0, spots = lab.quick ? SPOTS.slice(0, 3) : SPOTS, hit = null;
       await step('taps', 'Tap each yellow dot', { kind: 'tap', tx: spots[0][0], ty: spots[0][1] }, { Tap: function (g) { hit = hit || g; }, wrong: ['Hold', 'Swipe', 'Throw'] });
-      hits = await askAll(spots, lab.quick ? 8500 : 14000, async function (spot) {
+      hits = await askAll(spots, async function (spot) {
         hit = null; v.mood = ''; v.tx = spot[0]; v.ty = spot[1];
         asked('tap', v.tx * w, v.ty * h);
-        await until(lab.quick ? 1100 : 1400, function () { return hit; });
+        await until(3500, function () { return hit; });
         var miss = hit ? Math.hypot(hit.x - v.tx * w, hit.y - v.ty * h) : 1e3;
         if (miss <= HIT) off.push(miss);
         return miss <= HIT;
@@ -344,10 +357,10 @@
         Finger: function (f, what) { if (what === 'up' && f.swiped && seen) { lead.push(performance.now() - seen); seen = 0; } },
         Throw: function (g) { speeds.push(g.speed); },
       });
-      right = await askAll(arrows, lab.quick ? 14500 : 24500, async function (dir) {
+      right = await askAll(arrows, async function (dir) {
         got = null; v.mood = ''; v.dir = dir;
         asked('swipe', WAY[dir]);
-        await until(lab.quick ? 1300 : 1500, function () { return got; });
+        await until(3500, function () { return got; });
         if (got && got.dir !== dir) wrong++;
         return !!got && got.dir === dir;
       });
@@ -358,11 +371,11 @@
         var held = false, twice = false;
         await step('hold', 'Press the circle and hold it', { kind: 'hold' }, { Hold: function () { held = true; }, wrong: ['Swipe', 'DoubleTap'] });
         asked('hold');
-        await until(2200, function () { return held; });
+        await until(6000, function () { return held; });
         await mark(held);
         await step('twice', 'Lift. Now tap the circle twice, quickly', { kind: 'twice' }, { DoubleTap: function () { twice = true; }, wrong: ['Hold', 'Swipe'] });
         asked('twice');
-        await until(2200, function () { return twice; });
+        await until(6000, function () { return twice; });
         await mark(twice);
         score.push('Hold: ' + (held ? 'yes' : 'no') + '. Double tap: ' + (twice ? 'yes' : 'no'));
 
@@ -373,7 +386,7 @@
           Pair: function (p) { v.scale = base.scale * p.scale; v.turn = base.turn + p.turn; }, PairEnd: function () { base = { scale: v.scale, turn: v.turn }; },
         });
         asked('pair', FIT.scale, FIT.turn);
-        var pinch = await until(5500, fits);
+        var pinch = await until(15000, fits);
         facts.pair = { scale: v.scale, turn: v.turn, ms: Math.round(performance.now() - pairAt) };
         await mark(pinch);
         score.push('Pinch and turn: ' + (pinch ? 'yes' : 'no'));
@@ -383,7 +396,7 @@
       var lost = null, watch = thumbWatch(), taken = touch.lost;
       await step('thumbs', 'Both thumbs down. Draw circles with both, and do not lift them', { kind: 'thumbs' }, { Finger: watch.finger });
       asked('thumbs');
-      if (await until(lab.quick ? 1500 : 2200, function () { return pad.left.held && pad.right.held; })) {
+      if (await until(6000, function () { return pad.left.held && pad.right.held; })) {
         await until(lab.quick ? 2300 : 3500, function () {
           watch.look(pad.left.held, pad.right.held);
           Object.assign(v, { left: pad.left.held, right: pad.right.held, lx: pad.left.x, ly: pad.left.y, rx: pad.right.x, ry: pad.right.y });
@@ -400,7 +413,7 @@
         await step('draw', 'Draw fast circles with one finger', { kind: 'draw' }, {});
         track = []; tail = [];
         asked('draw');
-        if (await until(1500, function () { return track.length; })) await lab.wait(2300);
+        if (await until(6000, function () { return track.length; })) await lab.wait(2300);
         facts.guess = guesses(track, ahead);
         result.points = rate(track.map(function (p) { return p.t; }));
         track = null;
@@ -419,7 +432,7 @@
             },
           });
           asked('edge', side === 'left' ? 1 : 2);
-          await until(2500, function () { return gone() || sides[side]; });
+          await until(6000, function () { return gone() || sides[side]; });
           await until(gone() ? 1500 : 300, function () { return popped; });      // Back comes after the finger was taken
           if (gone()) break;
         }

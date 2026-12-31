@@ -8,10 +8,10 @@
   var RINGS = [[0.72, 0.3], [0.25, 0.6], [0.5, 0.2], [0.8, 0.75], [0.15, 0.3], [0.6, 0.55], [0.3, 0.82], [0.5, 0.5]];
   var QUICK_RINGS = 4, HIT = 5;                  // a ring is hit within this many percent of the width: its radius
   var ENOUGH = 4, FEW = 3;                       // rings needed for 'good', and for any judgement at all
-  var TIME = { long: 43000, quick: 18500 };      // ms from Start; what is not done by then is left out
-  var RING_MS = 6000, CORNER_MS = 8000;          // for one ring; without a tap it counts as missed
+  var TIME = { long: 72000, quick: 45000 };     // ms from Start, only so that a phone laid aside comes to an end
+  var RING_MS = 12000, CORNER_MS = 40000;         // for one ring; without a tap it counts as missed
   var LIVE = 100;
-  var ROW_GAP = 12;                              // ms: a faster sensor is thinned out, or the server refuses the recording
+  var ROW_GAP = 13;                              // ms: a faster sensor is thinned out, or the server refuses the recording
 
   function r1(n) { return Math.round(n * 10) / 10; }
   function r2(n) { return n == null ? null : Math.round(n * 100) / 100; }
