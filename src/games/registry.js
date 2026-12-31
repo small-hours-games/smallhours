@@ -12,7 +12,6 @@ import { isGameVisibleInLobby, isGameDefaultHidden, getVisibilityOverride } from
 import { DEFAULT_GAMES_DIR, LIVE_GAMES, resolveGamesDirs, resolvePackagesDir } from './paths.js';
 import { loadInstalled } from './installed.js';
 import { platformSdk } from './sdk.js';
-import { BUILD_INFO } from '../version.js';
 import { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem, parseVersion, readGameInfo, usableStats } from './manifest.js';
 import { buildOf, checkLoads, copyGame, importGame, removeCopy } from './loader.js';
 
