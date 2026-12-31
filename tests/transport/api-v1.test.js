@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createApiKey } from '../../src/auth/api-keys.js';
+import { createApiKey, listApiKeys, revokeApiKey, verifyApiKey } from '../../src/auth/api-keys.js';
 import { createServerUpdater } from '../../src/admin/server-update.js';
 import { setupApiV1Routes } from '../../src/transport/api-v1.js';
 import { setupAdminRoutes } from '../../src/transport/admin-routes.js';
@@ -90,6 +90,32 @@ describe('/api/v1 and /admin HTTP integration', () => {
     expect(post.status).toBe(202);
     const pending = JSON.parse(await fs.readFile(path.join(tmpDir, 'admin', 'update-request.json'), 'utf8'));
     expect(pending.by).toMatch(/^API key Ops \(sh_live_/);
+  });
+
+  it('keeps a key revoked when it is checked at the same time', async () => {
+    const [{ id }] = await listApiKeys(keysFile);
+    const check = () => Array.from({ length: 20 }, () => verifyApiKey(apiKey, keysFile));
+    await Promise.all([...check(), revokeApiKey(id, keysFile), ...check()]);
+
+    const [key] = await listApiKeys(keysFile);
+    expect(key.revokedAt).toBeTruthy();
+    expect(await verifyApiKey(apiKey, keysFile)).toBeNull();
+  });
+
+  it('keeps every new key when other keys are checked at the same time', async () => {
+    const created = [];
+    const checks = [];
+    for (let i = 0; i < 10; i++) {
+      checks.push(verifyApiKey(apiKey, keysFile));
+      created.push(createApiKey({ name: `Key ${i}` }, keysFile));
+      checks.push(verifyApiKey(apiKey, keysFile));
+    }
+    const newIds = (await Promise.all(created)).map(k => k.record.id);
+    await Promise.all(checks);
+
+    const ids = (await listApiKeys(keysFile)).map(k => k.id);
+    expect(ids).toHaveLength(11);
+    expect(ids).toEqual(expect.arrayContaining(newIds));
   });
 
   it('creates custom card and quiz games, deals shared cards, and cleans up', async () => {
