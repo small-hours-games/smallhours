@@ -41,7 +41,7 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
     res.json({ key: { id, name, prefix, scopes, createdAt, lastUsedAt }, server: { version: BUILD_INFO.version, commit: BUILD_INFO.shortCommit || null } });
   });
 
-  // Server version vs. the newest image on GitHub, and "update now" (smallhours update).
+  // Server version vs. the newest image on GitHub, and "update now" (smallhours update server).
   // Restarting a server is never a default permission: the key needs server:update.
   router.get('/server/update', requireScope('server:update'), async (req, res) => {
     res.json(await serverUpdater.status({ ...activityFrom(manager), refresh: req.query.refresh === '1' }));
@@ -152,9 +152,9 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
     if (!room) return res.status(404).json({ error: 'Room not found' });
     res.json({
       code: room.code,
-      players: [...room.players.values()].map(p => ({ id: p.id, username: p.username, connected: p.connected })),
+      players: [...room.players].map(([id, p]) => ({ id, username: p.username, connected: p.connected })),
       bots: room.bots || [],
-      scores: Object.fromEntries(room.scores),
+      scores: Object.fromEntries([...room.players].map(([id, p]) => [id, p.sessionScore])),
       hasActiveGame: Boolean(room.game),
       gameId: room.game?.definition?.id || null,
     });
