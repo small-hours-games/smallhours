@@ -1,8 +1,9 @@
 // The Statistics pages of /admin. The admin shell loads this file; the rest is fetched when somebody opens them.
 (() => {
   let app = null;
-  const load = () => app ||= import('/admin/stats-ui/app.js').then(m => m.createApp(window.SHAdmin)).catch(() => {
+  const load = () => app ||= import('/admin/stats-ui/app.js').then(m => m.createApp(window.SHAdmin)).catch(async () => {
     app = null;
+    await window.SHAdmin.api('/admin/api/me');   // signed out: this goes to the login
     throw new Error('The statistics service does not answer. Games and rooms are not affected.');
   });
   let open = false;

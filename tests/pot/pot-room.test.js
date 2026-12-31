@@ -135,6 +135,7 @@ describe('pot room', () => {
     settlePot(room, { scores: {} });
     const oldId = room.pot.id;
     expect(newPotRound(room).ok).toBe(true);
+    expect(newPotRound(room).ok).toBe(false);   // a dialog left open must not wipe the round that has begun
     expect(room.pot.id).not.toBe(oldId);
     expect(potPublicState(room).players[ids[0]]).toEqual({ paid: false, hasNumber: true });
   });

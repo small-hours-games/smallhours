@@ -56,7 +56,7 @@ describe('the admin shell', () => {
   it('says so when the statistics service is away, and keeps the place in the menu when it comes', async () => {
     const { SHAdmin, ids, stats } = open('/admin/statistics');
     expect(ids.view.boxes.at(-1).innerHTML).toContain('Loading');
-    stats().onerror();
+    await stats().onerror();
     expect(ids.view.boxes.at(-1).innerHTML).toContain('Statistics cannot be reached right now');
     const show = vi.fn();
     SHAdmin.page({ id: 'statistics', title: 'Statistics', order: 1, show });   // what stats.js does

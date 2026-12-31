@@ -5,6 +5,7 @@
   const { MEDALS, GAME_LABEL, STATUS_LABEL, swishPayLink, formatNumber, shares, paidText } = SHPots;
   const POTS = '/admin/api/pots';
   let stop = null;
+  let open = [];   // the rooms as last loaded
 
   const swish = (number, amount, message) => `<a class="btn" href="${esc(swishPayLink(number, amount, message))}">Open Swish</a>`;
 
@@ -53,6 +54,7 @@
     const part = name => box.querySelector(`[data-part=${name}]`);
     try {
       const { rooms, history: old = [], defaults = {} } = await api(POTS);
+      open = rooms;
       const form = part('form');
       if (!form.dataset.filled) {   // once: never over what somebody is typing
         form.dataset.filled = '1';
@@ -84,8 +86,17 @@
     btn.disabled = false;
   }
 
+  /** Before a new round: who has not got their money yet. Their numbers go away with the round. */
+  function roundQuestion(code) {
+    const unpaid = (open.find(p => p.code === code)?.result?.results || []).filter(w => w.amount > 0 && !w.paidOut).map(w => `${w.username}, ${w.amount} kr`);
+    return { title: 'Start a new round?', danger: unpaid.length > 0, yes: 'New round',
+      text: `Everybody in room ${code} pays the stake again.${unpaid.length ? `\n\nNot marked as paid out: ${unpaid.join('; ')}. This list disappears when the new round starts.` : ''}` };
+  }
+
   async function press(box, { bank, paidout, code, value, round }) {
-    if (round && !await ask({ title: 'Start a new round?', text: `Everybody in room ${round} pays the stake again. Pay out this round first.`, yes: 'New round' })) return;
+    if (round && !await ask(roundQuestion(round))) return;
+    // The button changes from "Mark as paid" to "Undo" under the finger: a double click must not undo.
+    if (!round && !value && !await ask({ title: 'Not paid after all?', text: 'It is shown as not paid again. Make sure in Swish that no money was sent, or it is paid twice.', yes: 'Mark as not paid', danger: true })) return;
     try {
       if (bank) await api(`${POTS}/${encodeURIComponent(bank)}/bank-paid`, { method: 'POST', body: { paid: Boolean(value) } });
       else if (paidout) await api(`${POTS}/${encodeURIComponent(code)}/players/${encodeURIComponent(paidout)}/paid-out`, { method: 'POST', body: { paidOut: Boolean(value) } });

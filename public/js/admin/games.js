@@ -72,6 +72,11 @@
   }
 
   async function played(el, g) {
+    if (g.custom) {   // their names are somebody's own, so the statistics do not know them apart
+      const [id, name] = g.kind === 'quiz' ? ['own-quiz', 'quizzes'] : ['own-card-game', 'card games'];
+      el.innerHTML = `<p>All ${name} that people made themselves are counted together.</p><a class="btn" href="/admin/statistics?game=${id}">Their statistics</a>`;
+      return;
+    }
     const { from, to } = days(30);
     const more = `<a class="btn" href="/admin/statistics?game=${encodeURIComponent(g.id)}">All statistics</a>`;
     try {
@@ -116,6 +121,7 @@
     try {
       const { visibleInLobby } = await api(`${A}/lobby-visibility/${encodeURIComponent(g.id)}`, { method: 'PATCH', body: { visible: !g.visibleInLobby } });
       g.visibleInLobby = visibleInLobby;
+      if (!box.isConnected) return;   // another page is open; the change is made
       sw.setAttribute('aria-checked', visibleInLobby);
       sw.closest('dd').querySelector('p').firstChild.textContent = visibleInLobby ? 'Everybody can pick it' : 'Hidden from players';
       drawList(box);
@@ -126,8 +132,14 @@
   }
 
   function choose(box, id, again = false) {
-    const g = games.find(x => x.id === id) || games[0];
-    if (!g) return;
+    const g = id ? games.find(x => x.id === id) : games[0];
+    if (!g) {
+      SHAdmin.stopSong();
+      chosen = null;
+      drawList(box);
+      box.querySelector('.panel').innerHTML = `<h2>This game is not on this server</h2><p>There is no game called “${esc(id)}” here, or it is switched off under <a href="/admin/developers">Developers</a>. Choose one in the list.</p>`;
+      return;
+    }
     const same = chosen === g.id;
     chosen = g.id;
     drawList(box);
@@ -159,7 +171,10 @@
         if (!btn) return;
         if ('lobby' in btn.dataset) setLobby(box, btn);
         else if (btn.dataset.versionDo) {
-          if (await SHAdmin.changeVersion(btn, games.find(g => g.id === chosen).release)) await reload(box).catch(err => toast(err.message, true));
+          if (await SHAdmin.changeVersion(btn, games.find(g => g.id === chosen).release)) {
+            await reload(box).catch(err => toast(err.message, true));
+            box.querySelector('[data-version-do]')?.focus({ preventScroll: true });   // the button that was pressed is another one now
+          }
         } else if ('check' in btn.dataset) {
           btn.disabled = true;
           await reload(box, true).catch(err => toast(err.message, true));

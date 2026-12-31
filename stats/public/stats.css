@@ -89,7 +89,8 @@
 .st .st-num a{display:inline-flex;align-items:center;justify-content:end;min-height:44px;min-width:44px}
 .st-num{text-align:right;color:var(--st-soft);font-variant-numeric:tabular-nums}
 .st-num small{display:inline-block;min-width:44px}
-.is-few .st-bar,.is-few .st-spread,.is-few>.st-pc,td.is-few{opacity:.55}
+.is-few .st-bar,.is-few .st-spread{opacity:.55}
+.is-few>.st-pc,td.is-few{color:var(--st-mute)}
 .st-few{color:var(--st-mute);font-size:13px;font-weight:400;white-space:nowrap}
 .st-share{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
 .st-share .st-bar{width:90px;height:10px;background:var(--st-line)}

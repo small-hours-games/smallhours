@@ -133,6 +133,7 @@ td:last-child,th:last-child{padding-right:0}
 .person.none{display:block}
 .person .ua{grid-column:1/-1;color:var(--soft);font-size:13px;overflow-wrap:anywhere}
 .person small{display:block}
+.person b{overflow-wrap:anywhere}
 .more{min-height:28px;font-size:14px;color:var(--sky)}
 
 /* Games */

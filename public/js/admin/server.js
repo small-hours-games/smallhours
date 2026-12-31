@@ -8,6 +8,7 @@
   let waitingFrom = null;   // the build that ran when an update was asked for; null when nothing is awaited
   let waitUntil = 0;
   let finished = '';
+  let reportBefore = null;   // the host's report when the update was asked for
 
   const people = st => `${count(st.players, 'person', 'people')} in ${count(st.rooms, 'room', 'rooms')}`;
 
@@ -20,18 +21,23 @@
 
   async function updateServer() {
     try {
-      const st = await api(`${UPDATE}?refresh=1`);   // who is playing now, not when the page was drawn
+      let st = await api(`${UPDATE}?refresh=1`);   // who is playing now, not when the page was drawn
       const newest = !st.updateAvailable && !st.latest.error;
-      const text = [
+      const question = () => ({ title: newest ? 'Restart the server?' : 'Update the server now?', danger: st.rooms > 0 || st.players > 0,
+        yes: st.players ? `Update now, ${count(st.players, 'person leaves', 'people leave')}` : newest ? 'Restart now' : 'Update now', text: [
         newest && 'This server already runs the newest version. It would only restart.',
         effect(st),
-        st.rooms > 0 && 'You can also wait: the server updates by itself when the last room has closed.',
+        !newest && st.rooms > 0 && 'You can also wait: the server updates by itself when the last room has closed.',
         'New rooms cannot be opened until the server is back, usually within a few minutes.',
-      ].filter(Boolean).join('\n\n');
-      const yes = st.players ? `Update now, ${count(st.players, 'person leaves', 'people leave')}` : newest ? 'Restart now' : 'Update now';
-      if (!await ask({ title: newest ? 'Restart the server?' : 'Update the server now?', text, yes, danger: st.rooms > 0 || st.players > 0 })) return;
+      ].filter(Boolean).join('\n\n') });
+      for (let asked = -1; st.rooms + st.players > asked;) {   // more came in while the question was open: ask again
+        asked = st.rooms + st.players;
+        if (!await ask(question())) return;
+        st = await api(UPDATE);
+      }
       await api(UPDATE, { method: 'POST', body: {} });
       waitingFrom = st.running.commit || 'unknown';
+      reportBefore = st.host?.at;
       waitUntil = Date.now() + 10 * 60 * 1000;
       finished = '';
       SHAdmin.go('/admin/server');
@@ -79,7 +85,11 @@
     try {
       if (waitingFrom) await cameBack();
       const st = await api(`${UPDATE}${refresh ? '?refresh=1' : ''}`);
-      if (waitingFrom && st.host?.state === 'failed' && Date.parse(st.host.at) > waitUntil - 10 * 60 * 1000) waitingFrom = null;
+      // A restart on the same build gives no new commit, only a new report.
+      if (waitingFrom && ['failed', 'updated'].includes(st.host?.state) && st.host.at !== reportBefore && !st.pending) {
+        waitingFrom = null;
+        if (st.host.state === 'updated') finished = 'The server has restarted.';
+      }
       draw(box, st);
       note.hidden = true;
     } catch (err) {

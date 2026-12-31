@@ -159,6 +159,8 @@ function startHostPage() {
   document.getElementById('potRooms').addEventListener('click', async e => {
     const target = e.target.closest('[data-paidout],[data-newround],[data-bankpaid]');
     if (!target) return;
+    // The button changes under the finger: a double click must not undo.
+    if (target.dataset.value === '0' && !confirm('Mark as NOT paid after all? Make sure in Swish that no money was sent, or it is paid twice.')) return;
     try {
       if (target.dataset.bankpaid) {
         await api(`${API}/${target.dataset.bankpaid}/bank-paid`, { method: 'POST', body: JSON.stringify({ paid: target.dataset.value === '1' }) });

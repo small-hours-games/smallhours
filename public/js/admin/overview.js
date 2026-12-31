@@ -102,7 +102,7 @@
       const list = perDay(t.days || [], two);
       const most = Math.max(1, ...list.map(d => d.games));
       const top = [...(w.byGame || [])].sort((a, b) => b.games - a.games).slice(0, 10);
-      const names = new Map((await api(`${A}/games`).catch(() => ({ builtIn: [] }))).builtIn.map(g => [g.id, g.label]));
+      const names = new Map(Object.entries((await api(`${A}/stats/catalog`)).games || {}).map(([id, g]) => [id, g.label]));
       const inWeek = `from=${week.from}&to=${week.to}`;
       el.innerHTML = `
         <div class="figs">

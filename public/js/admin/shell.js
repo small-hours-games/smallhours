@@ -12,6 +12,7 @@
 //   SHAdmin.toast(text, bad)                       a short message at the bottom.
 //   SHAdmin.every(ms, work)                        work now and again and again, not in a hidden tab. Returns stop().
 //   SHAdmin.redraw(el, html)                       innerHTML, but only when it changed, and the keyboard stays where it was.
+//   SHAdmin.focusKey(el, key)                      the keyboard back to the element with that data-key.
 //   SHAdmin.badge(id, number)                      the red number in the menu.
 //   SHAdmin.count(2, 'room', 'rooms')  SHAdmin.time(date)  SHAdmin.days(7)  small helpers.
 (() => {
@@ -22,6 +23,7 @@
   let current = null;
   let box = null;
   let started = false;
+  let shown = '';   // the address of what is on the screen
 
   const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const count = (n, one, many) => `${n} ${Number(n) === 1 ? one : many}`;
@@ -77,7 +79,12 @@
       no.onclick = () => dialog.close();
       ok.onclick = () => dialog.close('yes');
       dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
-      dialog.onclose = () => { dialog.remove(); done(dialog.returnValue === 'yes'); };
+      const from = document.activeElement;
+      dialog.onclose = () => {
+        dialog.remove();
+        if (!from?.isConnected) focusKey(document, from?.dataset?.key);   // its list was drawn again meanwhile
+        done(dialog.returnValue === 'yes');
+      };
       document.body.append(dialog);
       dialog.showModal();   // the first button gets the focus: Cancel
     });
@@ -95,6 +102,11 @@
     if (el.shHtml === html) return;
     const key = el.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     el.innerHTML = el.shHtml = html;
+    focusKey(el, key);
+  }
+
+  /** The keyboard goes back to the button it was on, when that was drawn again. */
+  function focusKey(el, key) {
     if (key) [...el.querySelectorAll('[data-key]')].find(x => x.dataset.key === key)?.focus({ preventScroll: true });
   }
 
@@ -153,10 +165,12 @@
   }
 
   async function show() {
+    shown = location.pathname + location.search;
     const at = where();
     const page = pages.get(at.id) || pages.get('overview');
     const opened = current !== page.id;
     if (opened) {
+      for (const dialog of document.querySelectorAll?.('dialog.ask') || []) dialog.close();   // it asked about the page before
       if (current) pages.get(current).hide?.();
       current = page.id;
       box = document.createElement('div');
@@ -216,10 +230,13 @@
     document.head.append(css);
     const script = document.createElement('script');
     script.src = '/admin/stats-ui/stats.js';
-    script.onerror = () => {
+    script.onerror = async () => {
       script.remove();
       css.remove();
-      page(statsPage('<h2>Statistics cannot be reached right now</h2><p>Games and rooms are not affected, and everything else here works.</p><button type="button">Try again</button>'));
+      // Switched off on this server, away, or are we signed out? The answer says which.
+      const off = await api('/admin/api/stats/status').then(() => false, err => /are off/.test(err.message));
+      page(statsPage(off ? '<h2>Statistics are switched off on this server</h2><p>No games are recorded here. They start with the settings STATS_URL and STATS_TOKEN.</p>'
+        : '<h2>Statistics cannot be reached right now</h2><p>Games and rooms are not affected, and everything else here works.</p><button type="button">Try again</button>'));
     };
     document.body.append(script);
   }
@@ -231,14 +248,15 @@
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (a.target || a.hasAttribute('download') || a.pathname.startsWith('/admin/api/')) return;
     e.preventDefault();
-    go(a.getAttribute('href'));
+    if (a.href !== location.href.split('#')[0]) go(a.getAttribute('href'));   // the open page keeps what is typed in it
   }
 
   function start() {
     loadStatistics();
     started = true;
     document.addEventListener('click', followLink);
-    addEventListener('popstate', show);
+    // "Skip the menu" only changes the #part of the address.
+    addEventListener('popstate', () => (location.pathname + location.search === shown ? undefined : show()));
     $('signOut').onclick = async () => {
       try {
         await api('/admin/logout', { method: 'POST' });
@@ -250,5 +268,5 @@
     document.fonts?.ready.then(showMenuItem);   // the letters change its width
   }
 
-  window.SHAdmin = { page, go, api, esc, ask, toast, every, redraw, badge, count, time, days, start };
+  window.SHAdmin = { page, go, api, esc, ask, toast, every, redraw, focusKey, badge, count, time, days, start };
 })();

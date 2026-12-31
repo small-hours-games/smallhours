@@ -61,7 +61,7 @@
   }
 
   function status(t) {
-    if (t.status !== 'in_game' || !t.game) return `${t.status === 'voting' ? 'Choosing a game' : 'In the lobby'}, ${t.players.filter(p => p.ready).length} of ${t.players.length} ready`;
+    if (t.status !== 'in_game' || !t.game) return `${t.status === 'voting' ? 'Choosing topics' : 'In the lobby'}, ${t.players.filter(p => p.ready).length} of ${t.players.length} ready`;
     return [`Playing ${esc(t.game.label)}`, t.game.round && `round ${esc(t.game.round)}`, t.game.phase && `step “${esc(t.game.phase)}”`].filter(Boolean).join(', ');
   }
 
@@ -119,7 +119,7 @@
       await api(path, { method: 'POST' });
       toast(done);
     } catch (err) {
-      toast(err.message, true);
+      toast(err.status === 404 ? 'That room or person is already gone.' : err.message, true);
     }
     await load(box);
   }
@@ -129,13 +129,16 @@
       `${TABLES}/${encodeURIComponent(code)}/players/${encodeURIComponent(kick)}/kick`, `${name} is out of room ${code}.`);
   }
 
-  function close(box, code) {
-    const t = snapshot.tables.find(x => x.code === code);
-    if (!t) return null;
-    const who = [t.players.length && count(t.players.length, 'person', 'people'), t.hosts.length && count(t.hosts.length, 'TV', 'TVs')].filter(Boolean).join(' and ');
+  async function close(box, code) {
+    let now;
+    try { now = await api(TABLES); } catch (err) { return toast(err.message, true); }   // who is there now, also when the page is paused
+    const t = now.tables.find(x => x.code === code);
+    if (!t) { toast(`Room ${code} is already closed.`); return load(box); }
+    const n = t.players.length + t.observers.length + t.hosts.length;
+    const who = [t.players.length && count(t.players.length, 'person', 'people'), t.observers.length && count(t.observers.length, 'person watching', 'people watching'), t.hosts.length && count(t.hosts.length, 'TV', 'TVs')].filter(Boolean).join(' and ');
     return act(box, {
       title: `Close room ${code}?`,
-      text: `${who ? `${who} ${t.players.length + t.hosts.length === 1 ? 'is' : 'are'} thrown out.` : 'Nobody is in it.'}${t.game ? ` The game of ${t.game.label} ends without a winner.` : ''}`,
+      text: `${who ? `${who} ${n === 1 ? 'is' : 'are'} thrown out.` : 'Nobody is in it.'}${t.game ? ` The game of ${t.game.label} ends without a winner.` : ''}`,
       yes: t.players.length ? `Close it, ${count(t.players.length, 'person leaves', 'people leave')}` : 'Close it',
     }, `${TABLES}/${encodeURIComponent(code)}/close`, `Room ${code} is closed.`);
   }
