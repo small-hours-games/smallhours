@@ -20,9 +20,10 @@ export async function fakeService({ port = 0, token = 'secret-token' } = {}) {
       const { records } = JSON.parse(body);
       service.posts.push(records.length);
       const refused = records.filter(r => checkRecord(r)).map(r => ({ id: r.id, why: checkRecord(r) }));
-      const known = records.filter(r => service.records.has(r.id)).length;
-      for (const r of records) service.records.set(r.id, r);
-      return reply(200, { saved: records.length - known - refused.length, known, refused });
+      const good = records.filter(r => !checkRecord(r));
+      const known = good.filter(r => service.records.has(r.id)).length;
+      for (const r of good) service.records.set(r.id, r);
+      return reply(200, { saved: good.length - known, known, refused });
     }
     reply(200, { url: req.url });
   });
