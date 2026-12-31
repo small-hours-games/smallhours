@@ -85,10 +85,23 @@
     return parts.join(' · ');
   }
 
+  /**
+   * A test in a file of its own, client/lib/test-<n>-<id>.js, loaded on the phone and the TV:
+   *   { id, name, icon,       id: a to z only
+   *     run: async lab => {}, on the phone; `lab` is made in phone.js (`labFor`): say, big, go, wait, area, audio,
+   *                           microphone, onOrient, onMotion, onState, live, save, done
+   *     first: true,          before the others in the list
+   *     sum(result),          one line for people
+   *     tvHtml(), tv(box, live) }   optional: its own picture on the TV. Without it the TV shows live.text and live.count
+   */
+  var OWN = {};
+  function labTest(test) { if (!OWN[test.id]) TESTS[test.first ? 'unshift' : 'push'](test); OWN[test.id] = test; }
+
   /** One line for people about a finished test. */
   function sum(id, r) {
     if (!r) return '';
     if (r.error) return r.error;
+    if (OWN[id]) return OWN[id].sum(r);
     if (id === 'phone') return phoneSum(r);
     if (id === 'delay') return r.median + ' ms there and back (slowest tenth ' + r.slow + ' ms), ' + r.lost + ' lost';
     if (id === 'point') return 'off by ' + r.miss + '% of the screen, blind ' + r.blind + '%, ' + r.seconds + ' s a target';
@@ -99,7 +112,7 @@
     return '';
   }
 
-  var api = { TESTS: TESTS, CHECK: CHECK, cutShort: cutShort, phoneName: phoneName, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
+  var api = { TESTS: TESTS, OWN: OWN, labTest: labTest, CHECK: CHECK, cutShort: cutShort, phoneName: phoneName, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
   if (typeof SH !== 'undefined') SH.controlTests = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -393,6 +393,7 @@
 
   function act(type, more) { send({ type: 'GAME_ACTION', action: { type, ...more } }); }
   function say(text, go) {
+    if (sl.test && C.OWN[sl.test.id]) live({ text }, true);
     el('slTestText').textContent = text;
     el('slTestGo').hidden = !go;
     if (go) el('slTestGo').textContent = go;
@@ -418,10 +419,12 @@
     const test = sl.test;
     if (!test) return;
     test.timers.forEach(clearTimeout);
+    test.over?.();
     if (mic) { mic.stream.getTracks().forEach(t => t.stop()); mic.ctx.close().catch(() => {}); mic = null; }
     sl.test = null;
     big(null);
     if (el('slPad')) el('slPad').hidden = true;
+    if (el('slArea')) { el('slArea').hidden = true; el('slArea').textContent = ''; }
     act('testLive', { test: null });
     drawTests();
   }
@@ -618,12 +621,63 @@
     },
   };
 
+  /** What a test in a file of its own gets. After the test was stopped every wait throws, so its `run` ends there. */
+  function labFor(test) {
+    const running = () => { if (sl.test !== test) throw STOPPED; };
+    let leave;
+    const gone = new Promise((_ok, no) => { leave = no; });
+    gone.catch(() => {});
+    test.over = () => leave(STOPPED);
+    const orStop = p => Promise.race([p, gone]);
+    return {
+      say, big, live, el,
+      get stopped() { return sl.test !== test; },
+      phone: phoneName(),
+      /** The next press on the big button. */
+      go: () => orStop(new Promise(ok => { test.onGo = () => { test.onGo = null; ok(); }; })),
+      wait: ms => orStop(new Promise(ok => setTimeout(ok, ms))).then(running),
+      onOrient(fn) { test.onOrient = fn; },
+      onMotion(fn) { test.onMotion = fn; },
+      onState(fn) { test.onState = fn; },
+      /** An empty box to draw or touch in, new each time; null puts it away. */
+      area(cls) {
+        const old = el('slArea'), box = old.cloneNode(false);
+        old.replaceWith(box);
+        box.hidden = cls === null;
+        box.className = 'sl-area ' + (cls || '');
+        return box;
+      },
+      audio() { if (!mic) { mic = { ctx: new (window.AudioContext || window.webkitAudioContext)(), stream: { getTracks: () => [] } }; mic.ctx.resume(); } return mic.ctx; },
+      /** The microphone as it is, without what a phone does to it for calls. Closed when the test ends. */
+      async microphone() {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        if (sl.test !== test) { stream.getTracks().forEach(t => t.stop()); throw STOPPED; }
+        this.audio();
+        mic.stream = stream;
+        return stream;
+      },
+      /** { result, facts, steps, rows }: numbers only, see src/transport/phone-check-routes.js. True when it is saved. */
+      async save(more) {
+        try { return (await fetch('/api/phone-check/' + encodeURIComponent(state.code || ''), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ test: test.id, phone: phoneName(), ...more }) })).ok; } catch { return false; }
+      },
+      done(result) { if (sl.test === test) done(result); },
+    };
+  }
+  const STOPPED = new Error('the test was stopped');
+
   window.slTestStart = function slTestStart(id) {
     if (sl.test || !sl.active) return;
     sl.test = { id, timers: [], sentAt: 0 };
     drawTests();
     say('');
-    RUN[id](sl.test);
+    if (RUN[id]) { RUN[id](sl.test); return; }
+    const test = sl.test;
+    live({}, true);
+    C.OWN[id].run(labFor(test)).catch(err => {
+      if (err === STOPPED || sl.test !== test) return;
+      console.error(err);
+      done({ error: 'it stopped: ' + String(err?.message || err).slice(0, 60) });
+    });
   };
   window.slTestGo = function slTestGo() { sl.test?.onGo?.(); };
   window.slTestNo = function slTestNo() { if (sl.test?.onNo) sl.test.onNo(); else endTest(); };

@@ -124,6 +124,9 @@
 .sl-go { min-height: 96px; font-size: 1.3rem; background: #facc15; color: #0f172a; }
 .sl-pad { width: 100%; aspect-ratio: 1; max-height: 52dvh; object-fit: contain; border-radius: 14px; background: #fff; touch-action: none; }
 
+.sl-area { height: 44dvh; border-radius: 14px; background: #0b1530; border: 2px dashed #38bdf8; touch-action: none; user-select: none; -webkit-user-select: none; display: grid; place-items: center; font-size: 4rem; font-weight: 800; color: #fff; }
+.sl-area[hidden] { display: none; }
+
 /* Control tests: TV */
 .sl-live { position: relative; display: flex; gap: 24px; justify-content: center; align-items: flex-start; width: 100%; height: 72vh; padding: 16px; }
 .sl-live-head { font-size: 1.6rem; font-weight: 800; color: var(--c); text-align: center; }

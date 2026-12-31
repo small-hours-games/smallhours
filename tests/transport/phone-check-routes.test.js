@@ -45,6 +45,18 @@ describe('saving a phone check', () => {
     expect(await listPhoneChecks(path.join(dir, 'none'))).toEqual([]);
   });
 
+  it('takes what another test found out: plain facts and rows, without long texts or odd names', () => {
+    const check = cleanPhoneCheck({ test: 'probe', phone: 'Android', result: { motion: 60 }, facts: { has: { camera: true, 'x y': 1 }, tones: [{ hz: 18000, over: 22.123 }], url: '<b>hi</b>' + 'x'.repeat(99), deep: { a: { b: { c: { d: { e: 1 } } } } } }, rows: [['t', 1, 2], ['tt', 1], 'x'], name: 'Ann' });
+    expect(check).toMatchObject({ test: 'probe', phone: 'Android', result: { motion: 60 }, facts: { has: { camera: true }, tones: [{ hz: 18000, over: 22.12 }] }, rows: [['t', 1, 2]] });
+    expect(check.facts.has).toEqual({ camera: true });
+    expect(check.facts.url).toHaveLength(60);
+    expect(JSON.stringify(check)).not.toMatch(/Ann|<|"e"/);
+    expect(cleanPhoneCheck({ test: '../x', rows: [] })).toBeNull();
+    let most = 0; const count = v => { most += 1; if (v && typeof v === 'object') Object.values(v).forEach(count); };
+    count(cleanPhoneCheck({ test: 'big', facts: Array(40).fill(Array(40).fill(Array(40).fill(1))) }).facts);
+    expect(most).toBeLessThan(20000);
+  });
+
   it('refuses other rooms and anything that is no recording', async () => {
     expect((await post('QUIZ', JSON.stringify({ rows }))).status).toBe(404);
     expect((await post('NONE', JSON.stringify({ rows }))).status).toBe(404);

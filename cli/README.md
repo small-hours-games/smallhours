@@ -51,7 +51,8 @@ new arcade game, add `pilot.js` to its folder; `cli/src/pilots.js` shows how. Wi
 
 `smallhours phone` opens a room on dev.smallhours.se for Sensor Lab and saves what the phones that join measure,
 one JSON object a line: `live` readings (about 15 a second) and, when somebody runs the Phone Check on the phone, a
-`check` with every reading. No names are saved. Needs a key that may open rooms.
+`check` with every reading. The other tests of Sensor Lab, such as "What can it do?", give a
+`check` with their `test`, `result` and `facts`. No names are saved. Needs a key that may open rooms.
 
 ## Getting a key
 

@@ -82,7 +82,7 @@ describe('sensor-lab', () => {
     act('testResult', { test: 'shake', result: { count: 9, phone: 'x'.repeat(200) } });
     act('testResult', { test: 'buzz', result: { felt: false } });
     expect(s.results.p1.shake.count).toBe(9);
-    expect(s.results.p1.shake.phone).toHaveLength(80);
+    expect(s.results.p1.shake.phone).toHaveLength(200);
     expect(s.results.p1.buzz).toEqual({ felt: false });
     act('ink', { add: [1, 2, -1, -1, 5000, 'x'], fresh: true });
     expect(s.ink.p1).toEqual([1, 2, -1, -1, 1000, 0]);
@@ -97,7 +97,7 @@ describe('sensor-lab', () => {
   it('refuses control tests it does not know, and people who are not in the lab', () => {
     const s = rules.setup({ players: ['p1'] });
     expect(rules.actions.testLive(s, { playerId: 'p1', test: '__proto__', live: {} }).state).toBe(s);
-    expect(rules.actions.testResult(s, { playerId: 'p1', test: 'nope', result: {} }).state).toBe(s);
+    expect(rules.actions.testResult(s, { playerId: 'p1', test: 'No Such', result: {} }).state).toBe(s);
     for (const name of ['testLive', 'testResult', 'ink', 'ping']) expect(rules.actions[name](s, { playerId: 'ghost', test: 'draw', add: [1], n: 1 }).state).toBe(s);
   });
 });

@@ -62,17 +62,18 @@ function sanitizeDevice(obj) {
   };
 }
 
-const TESTS = ['phone', 'delay', 'point', 'shake', 'draw', 'mic', 'buzz'];
+const isTest = id => typeof id === 'string' && /^[a-z]{2,16}$/.test(id);   // the tests themselves are in client/lib
+const MAX_TESTS = 40;
 const MAX_INK = 1600; // numbers in a drawing: x, y pairs, with -1, -1 between two lines
 
 /** Small flat numbers and texts only: what a test shows live, or its result. */
 function sanitizeFacts(obj) {
   const out = {};
   if (!obj || typeof obj !== 'object') return out;
-  for (const [key, v] of Object.entries(obj).slice(0, 16)) {
+  for (const [key, v] of Object.entries(obj).slice(0, 24)) {
     if (!/^[a-z]{1,16}$/i.test(key)) continue;
     if (typeof v === 'boolean') out[key] = v;
-    else if (typeof v === 'string') out[key] = v.slice(0, 80);
+    else if (typeof v === 'string') out[key] = v.slice(0, 260);
     else if (Number.isFinite(v)) out[key] = clampNum(v, -1e6, 1e6, 3);
   }
   return out;
@@ -129,13 +130,13 @@ export default {
     // ---- The control tests ----
     /** What the phone's running test looks like now; test: null when it stops. */
     testLive(state, { playerId, test, live }) {
-      if (!state.players.includes(playerId) || (test !== null && !TESTS.includes(test))) return { state, events: [] };
+      if (!state.players.includes(playerId) || (test !== null && !isTest(test))) return { state, events: [] };
       const { [playerId]: _was, ...rest } = state.tests;
       return { state: { ...state, tests: test ? { ...rest, [playerId]: { test, ...sanitizeFacts(live), id: test } } : rest }, events: [] };
     },
 
     testResult(state, { playerId, test, result }) {
-      if (!state.players.includes(playerId) || !TESTS.includes(test)) return { state, events: [] };
+      if (!state.players.includes(playerId) || !isTest(test) || (!state.results[playerId]?.[test] && Object.keys(state.results[playerId] || {}).length >= MAX_TESTS)) return { state, events: [] };
       const mine = { ...state.results[playerId], [test]: sanitizeFacts(result) };
       return { state: { ...state, results: { ...state.results, [playerId]: mine } }, events: [] };
     },

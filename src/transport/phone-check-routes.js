@@ -9,22 +9,36 @@ import express from 'express';
 import { rateLimit } from './rate-limit.js';
 
 const DEFAULT_DIR = fileURLToPath(new URL('../../data/phone-checks/', import.meta.url));
-const MAX_FILES = 200, MAX_ROWS = 8000, MAX_COLUMNS = 11;
+const MAX_FILES = 1000, MAX_ROWS = 8000, MAX_COLUMNS = 14, MAX_FACTS = 400;
 
 const num = v => (Number.isFinite(v) ? Math.max(-1e6, Math.min(1e6, Math.round(v * 100) / 100)) : null);   // null: no such sensor
 const words = v => (typeof v === 'string' ? v.replace(/[^\w ,.()-]/g, '').slice(0, 60) : '');
 
+/** What a test found out: numbers, yes or no and short words, at most four deep. */
+function cleanFacts(value, left = { n: MAX_FACTS }, deep = 0) {
+  if (typeof value === 'boolean' || value === null) return value;
+  if (typeof value === 'number') return num(value);
+  if (typeof value === 'string') return words(value);
+  if (typeof value !== 'object' || deep > 3) return null;
+  const inside = v => (left.n-- > 0 ? cleanFacts(v, left, deep + 1) : null);
+  if (Array.isArray(value)) return value.slice(0, 40).map(inside);
+  return Object.fromEntries(Object.entries(value).slice(0, 60).filter(([k]) => /^[a-z]{1,32}$/i.test(k)).map(([k, v]) => [k, inside(v)]));
+}
+
 /** Only what a recording holds, whatever was sent. Null when it is none. */
 export function cleanPhoneCheck(body) {
-  if (!body || typeof body !== 'object' || !Array.isArray(body.rows)) return null;
-  const rows = body.rows.slice(0, MAX_ROWS)
-    .filter(r => Array.isArray(r) && (r[0] === 'o' || r[0] === 'm'))
+  if (!body || typeof body !== 'object') return null;
+  const test = typeof body.test === 'string' && /^[a-z]{2,16}$/.test(body.test) ? body.test : null;   // null: the first Phone Check
+  if (!test && !Array.isArray(body.rows)) return null;
+  // Each row: one small letter for its kind, the time in ms, then numbers.
+  const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, MAX_ROWS)
+    .filter(r => Array.isArray(r) && (test ? /^[a-z]$/.test(r[0]) : r[0] === 'o' || r[0] === 'm'))
     .map(r => [r[0], ...r.slice(1, MAX_COLUMNS).map(num)]);
-  if (rows.length < 50) return null;
-  const steps = (Array.isArray(body.steps) ? body.steps : []).slice(0, 10).map(s => ({ id: words(s?.id), from: num(s?.from) }));
-  const result = Object.fromEntries(Object.entries(body.result && typeof body.result === 'object' ? body.result : {}).slice(0, 16)
+  if (!test && rows.length < 50) return null;
+  const steps = (Array.isArray(body.steps) ? body.steps : []).slice(0, 40).map(s => ({ id: words(s?.id), from: num(s?.from) }));
+  const result = Object.fromEntries(Object.entries(body.result && typeof body.result === 'object' ? body.result : {}).slice(0, 24)
     .filter(([k]) => /^[a-z]{1,16}$/.test(k)).map(([k, v]) => [k, typeof v === 'boolean' ? v : typeof v === 'string' ? words(v) : num(v)]));
-  return { phone: words(body.phone), steps, result, rows };
+  return { ...(test ? { test } : {}), phone: words(body.phone), steps, result, ...(test ? { facts: cleanFacts(body.facts ?? {}) } : {}), rows };
 }
 
 const isCheck = name => /^\d{4}-\d\d-\d\d-[0-9a-f]{8}\.json$/.test(name);

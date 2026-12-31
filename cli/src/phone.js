@@ -46,7 +46,15 @@ export async function recordPhones(flags, io, { server, apiKey }) {
   const reader = createReader(r => rows.push(r)), stop = new AbortController(), off = io.onStop(() => stop.abort());
   const Socket = io.WebSocket || globalThis.WebSocket, ws = new Socket(`${server.replace(/^http/, 'ws')}/ws/host/${code}`);
   let lost = false, told = 0;
-  ws.addEventListener('message', ({ data }) => reader.read(JSON.parse(data)));
+  let other = null;
+  ws.addEventListener('message', ({ data }) => {
+    const msg = JSON.parse(data);
+    if (msg.type === 'MINI_GAME_STARTING' && msg.gameType !== other) {
+      other = msg.gameType;
+      if (other !== 'sensor-lab') io.err(`That is "${other}", not Sensor Lab: nothing is saved. End it on the phone and choose Sensor Lab.`);
+    }
+    reader.read(msg);
+  });
   for (const what of ['close', 'error']) ws.addEventListener(what, () => { lost = true; });
   const collect = async () => {
     for (const name of (await ask('/api/v1/phone-checks')).checks) {
@@ -55,7 +63,8 @@ export async function recordPhones(flags, io, { server, apiKey }) {
       known.add(name);
       checks += 1;
       rows.push({ type: 'check', ...check });
-      io.out(`Phone Check of ${check.phone || 'a phone'}: ${check.rows.length} readings, ${check.result?.verdict || 'no verdict'}.`);
+      const found = Object.entries(check.result || {}).filter(([k]) => k !== 'saved').map(([k, v]) => `${k} ${v === true ? 'yes' : v === false ? 'no' : v}`).join(', ');
+      io.out(check.test ? `Test "${check.test}" of ${check.phone || 'a phone'}: ${found}.` : `Phone Check of ${check.phone || 'a phone'}: ${check.rows.length} readings, ${check.result?.verdict || 'no verdict'}.`);
     }
   };
   try {
