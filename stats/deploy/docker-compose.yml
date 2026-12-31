@@ -1,0 +1,43 @@
+# The stats service on 10.10.0.21, one for production and one for dev. The folder's .env says which one it is:
+#   production: NAME=smallhours-stats      TAG=latest  BIND=127.0.0.1:3005
+#   dev:        NAME=smallhours-stats-dev  TAG=dev     BIND=127.0.0.1:3006
+# and STATS_TOKEN: a long random text, the same as in the game server's .env (openssl rand -hex 32).
+# Optional: KEEP_DAYS (730), how long single games are kept before only daily totals remain.
+# BIND keeps it on the server itself: only the game server, on the same machine, asks it.
+name: ${NAME:?}
+
+services:
+  stats:
+    container_name: ${NAME}
+    image: ghcr.io/small-hours-games/smallhours-stats:${TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${BIND:?}:3000"
+    environment:
+      STATS_TOKEN: ${STATS_TOKEN:?}
+      KEEP_DAYS: ${KEEP_DAYS:-730}
+    volumes:
+      - data:/app/stats/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  data:
