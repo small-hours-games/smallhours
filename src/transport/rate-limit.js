@@ -32,18 +32,21 @@ export function cooldown({ intervalMs, maxEntries = 1000, now = Date.now }) {
 
 /**
  * Express middleware: at most `max` requests per `windowMs` from one address.
- * Answers 429 with Retry-After once the window is full.
+ * Answers 429 with Retry-After once the window is full. When the list is full, windows that
+ * are over go first and then the oldest ones, so a flood never resets the count for everyone.
  */
 export function rateLimit({ windowMs = 60 * 1000, max = 60, message = 'Too many requests. Try again in a moment.', now = Date.now } = {}) {
-  const hits = new Map(); // ip -> { count, resetAt }
+  const maxEntries = 5000;
+  const hits = new Map(); // ip -> { count, resetAt }, oldest first
   return function rateLimiter(req, res, next) {
     const t = now();
     const ip = clientIp(req);
     let entry = hits.get(ip);
     if (!entry || t >= entry.resetAt) {
-      if (hits.size > 5000) {
-        for (const [key, value] of hits) if (t >= value.resetAt) hits.delete(key);
-        if (hits.size > 5000) hits.clear();
+      hits.delete(ip);   // so it goes to the end of the list
+      for (const [key, value] of hits) {
+        if (hits.size < maxEntries && t < value.resetAt) break;
+        hits.delete(key);
       }
       entry = { count: 0, resetAt: t + windowMs };
       hits.set(ip, entry);

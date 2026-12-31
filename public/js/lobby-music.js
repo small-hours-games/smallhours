@@ -176,7 +176,8 @@ function createLobbyMusic(audio, onPlaybackChange = () => {}, { playlistUrl: ini
     }
   }
   function reload() {
-    if (!loaded || loading) return Promise.resolve();
+    // While active, a failed first fetch must be able to recover here.
+    if (loading || (!loaded && !active)) return Promise.resolve();
     const startVersion = playlistVersion;
     loading = fetch(playlistUrl).then(response => {
       if (!response.ok) throw new Error('Music unavailable');

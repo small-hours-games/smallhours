@@ -122,6 +122,10 @@ describe('Lobby game visibility overrides', () => {
       });
       expect(unauth.status).toBe(401);
 
+      // Fill renderGamePage()'s fragmentCache while quiz is still visible.
+      const tpl = '<!-- game-catalog --><!-- game-styles --><!-- game-sections --><!-- game-scripts -->';
+      expect(renderGamePage(tpl, 'phone')).toContain('"type":"quiz"');
+
       const cookies = [];
       setSessionCookie({ headers: {}, secure: false }, { append: (_k, v) => cookies.push(v) }, { sub: 'u1', email: 'a@b.se' });
       const cookie = cookies[0].split(';')[0];
@@ -135,7 +139,6 @@ describe('Lobby game visibility overrides', () => {
       expect(data.visibleInLobby).toBe(false);
 
       // Toggling visibility must invalidate renderGamePage()'s fragmentCache immediately.
-      const tpl = '<!-- GAME_CATALOG --><!-- GAME_STYLES --><!-- GAME_SECTIONS --><!-- GAME_SCRIPTS -->';
       expect(renderGamePage(tpl, 'phone')).not.toContain('"type":"quiz"');
     } finally {
       await setGameLobbyVisibility('quiz', null, visFile);

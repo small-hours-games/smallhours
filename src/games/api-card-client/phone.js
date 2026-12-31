@@ -5,7 +5,7 @@
     state.acPendingWild = false;
 
     function acCycleSort() {
-      const modes = ['rank', 'suit', 'custom'];
+      const modes = ['rank', 'suit'];
       state.acSortMode = modes[(modes.indexOf(state.acSortMode || 'rank') + 1) % modes.length];
       if (state.acLastMsg) renderApiCardState(state.acLastMsg);
     }
@@ -90,7 +90,7 @@
       if (msg.phase === 'finished') ruleEl.innerHTML = acRuleHint(msg);
       else ruleEl.textContent = acRuleHint(msg);
 
-      const ordered = orderHand(myHand, state.acSortMode || 'rank', state.acOrder);
+      const ordered = orderHand(myHand, state.acSortMode || 'rank');
       const handEl = document.getElementById('acHand');
       const arrivals = tcTrackArrivals('ac', myHand, msg.phase === 'play' ? 'play' : null);
       tcFlipHand(handEl, () => {

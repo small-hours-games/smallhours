@@ -251,7 +251,10 @@ export function setBankPaid(room, paid, store) {
   return { ok: true };
 }
 
-/** After a settled pot: a new round with the same stake; everyone pays in again. */
+/**
+ * After a settled pot: a new round with the same stake; everyone who played pays in
+ * again. A stake that arrived too late for the settled game counts in the new round.
+ */
 export function newPotRound(room, store) {
   if (!room.pot) return { ok: false, error: 'This is not a pot room' };
   if (room.pot.status === 'running') return { ok: false, error: 'Wait for the game to end' };
@@ -262,11 +265,17 @@ export function newPotRound(room, store) {
     return { ok: false, error: `Pay the bank its ${room.pot.result.bank} kr first` };
   }
   const entries = room.pot.entries;
+  const played = room.pot.participants || [];
   room.pot.id = S(store).createPot({ roomCode: room.code, stake, bankPct, gameType, payee, bankPayee: room.pot.bankPayee, createdBy });
   room.pot.status = 'collecting';
   room.pot.result = null;
   room.pot.participants = null;
-  for (const entry of entries.values()) {
+  for (const [id, entry] of entries) {
+    const p = room.players.get(id);
+    if (entry.paid && p && !played.includes(id)) {
+      S(store).setPaid(room.pot.id, { playerId: entry.potPlayerId, nickname: p.username, avatar: p.avatar, paid: true });
+      continue;
+    }
     entry.paid = false;
     entry.claimedAt = null;
     entry.payment = null;

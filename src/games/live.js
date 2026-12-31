@@ -6,6 +6,7 @@
 
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isGameFile } from './loader.js';
 import { resolveGamesDirs } from './paths.js';
 import { swapGame } from './registry.js';
 
@@ -14,7 +15,7 @@ const POLL_MS = 300;
 async function stamp(dir) {
   let out = '';
   for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name.endsWith('.test.js')) continue;
+    if (!isGameFile(entry.name)) continue;
     const path = join(dir, entry.name);
     if (entry.isDirectory()) { out += await stamp(path); continue; }
     const { mtimeMs, size } = await stat(path);

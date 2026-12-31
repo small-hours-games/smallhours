@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 const PLAYLISTS = JSON.parse(readFileSync(new URL('./music-playlists.json', import.meta.url), 'utf-8'));
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 8000; // a game start waits for this request
 const cache = new Map(); // playlistId -> { at, tracks }
 
 // Deezer error codes: https://developers.deezer.com/api/errors
@@ -39,7 +40,9 @@ export async function fetchPlaylistTracks(playlistId) {
     return { ok: true, title: hit.title, tracks: hit.tracks };
   }
   try {
-    const response = await fetch(`https://api.deezer.com/playlist/${encodeURIComponent(playlistId)}`);
+    const response = await fetch(`https://api.deezer.com/playlist/${encodeURIComponent(playlistId)}`, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
     if (!response.ok) {
       return { ok: false, error: { code: 'DEEZER_ERROR', message: `Deezer returned ${response.status}` } };
     }

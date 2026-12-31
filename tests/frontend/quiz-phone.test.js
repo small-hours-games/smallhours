@@ -282,7 +282,7 @@ describe('The quiz on the phone: the reveal and between', () => {
     p.reveal();
     p.ask({ currentQuestion: 3, question: { ...question, id: 'q2' } });
     p.els.quizAnswer1.click();
-    p.els.quizFreeze?.click();
+    p.els.quizPwFreeze.click();
     expect(p.actions()).toEqual([]);
     vi.advanceTimersByTime(450);
     p.els.quizAnswer1.click();
