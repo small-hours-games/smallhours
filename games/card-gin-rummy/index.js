@@ -1,5 +1,6 @@
 import rules, { configureRules } from './rules.js';
 import { chooseGinAction } from './bot.js';
+import stats from './stats.js';
 
 export default function defineGame(sdk) {
   if (sdk?.cards) configureRules(sdk.cards);
@@ -32,5 +33,6 @@ export default function defineGame(sdk) {
       delay: s => (s.phase === 'first_turn' && !s.lastEvent ? 4600 : undefined),
     },
     privateKeys: ['canKnock', 'lastDrawnCardId'],
+    stats,
   };
 }

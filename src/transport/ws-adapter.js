@@ -15,6 +15,7 @@ import { pageVersion } from '../games/client.js';
 import { LIVE_GAMES } from '../games/paths.js';
 import { createAutoStart, updateLobby } from './auto-start.js';
 import { parseUserAgent } from './device-info.js';
+import { gameStep, gameEnded } from '../stats/recorder.js';
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const RATE_LIMIT_MAX = 30;          // messages per second
@@ -144,7 +145,7 @@ export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
       } catch (err) {
         // A throwing timer used to leave the game frozen forever. End it instead.
         console.error(`[timer] ${gameType} ${phase} failed in room ${room.code}:`, err);
-        stopRoomGame(room);
+        stopRoomGame(room, 'error');
         broadcastToRoom(room.code, { type: 'ERROR', message: 'The game hit a problem and was stopped' });
         updateLobby(room, ctx);
       }
@@ -172,8 +173,10 @@ export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
   function advancePhase(room, gameType, phase) {
     // Dispatch the synthetic timerExpired action
     const action = { type: 'timerExpired', phase };
+    const before = room.game.state;
     const { game: updatedGame, events } = processAction(room.game, action);
     room.game = updatedGame;
+    gameStep(room, before, action, events);
     room.lastActivity = Date.now();
 
     // Timer-driven games (quiz) end on their last timer, not on a player action
@@ -220,7 +223,9 @@ export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
     }
   }
 
-  function stopRoomGame(room) {
+  /** `end` says why, for the statistics (ENDINGS in stats/record.js). */
+  function stopRoomGame(room, end = 'left') {
+    gameEnded(room, end);
     cancelPhaseTimer(room.code);
     cancelRoundCountdown(room.code);
     cancelBotTurn(room.code);
@@ -468,7 +473,7 @@ export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
   function restartGame(room) {
     if (!room.game || room.startingGame || room.pot) return;
     const { gameType, gameConfig } = room;
-    stopRoomGame(room);
+    stopRoomGame(room, 'stopped');
     gameHandlers.startGameInRoom(room, gameType, gameConfig, ctx);
   }
 
@@ -790,7 +795,7 @@ export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
     return { ok: true, code: room.code, playerId, username };
   }
 
-  function closeRoom(code, reason = 'Table closed by administrator') {
+  function closeRoom(code, reason = 'Table closed by administrator', end = 'left') {
     const roomCode = String(code || '').toUpperCase();
     const room = manager.getRoom(roomCode);
     if (!room) return { ok: false, status: 404, error: 'Table not found' };
@@ -806,7 +811,7 @@ export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
     clearTimeout(tvGoneTimers.get(room.code)?.timer);
     tvGoneTimers.delete(room.code);
     autoStart.cancel(room);
-    stopRoomGame(room);
+    stopRoomGame(room, end);
     broadcastToRoom(room.code, { type: 'ERROR', message: reason, roomClosed: true });
 
     const sockets = roomSockets.get(room.code);
@@ -824,12 +829,12 @@ export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
     return { ok: true, code: room.code };
   }
 
-  /** Close every room and disconnect everyone in them. Returns how many were closed. */
+  /** Close every room and disconnect everyone in them, for an update of the server. Returns how many were closed. */
   function closeAllRooms(reason) {
     const closed = { rooms: 0, players: 0 };
     for (const [code, room] of [...manager.rooms]) {
       const players = room.players.size;
-      if (!closeRoom(code, reason).ok) continue;
+      if (!closeRoom(code, reason, 'restart').ok) continue;
       closed.rooms += 1;
       closed.players += players;
     }

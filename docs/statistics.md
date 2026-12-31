@@ -72,7 +72,7 @@ Plain JSON over HTTP. Everything except `GET /health` and `GET /ui/*` needs `Aut
 **Kept for** 730 days (`KEEP_DAYS`). Before single games are removed, each day's totals (per game, version, people, level, ending) are added to a table that is kept for ever, and summaries use both. Pages say so when a filter reaches back further than the single games.
 
 ## Through the game server
-`GET /admin/api/stats/<path>` needs an admin login and goes to `/v1/<path>`; `/admin/stats-ui/<file>` goes to `/ui/<file>`. Only GET, a 10 s limit, and 502 with `{ error }` when the service is away. Settings: `STATS_URL` (such as `http://127.0.0.1:3005`) and `STATS_TOKEN`; without `STATS_URL` nothing is recorded and the page says that statistics are off.
+`GET /admin/api/stats/<path>` needs an admin login and goes to `/v1/<path>`; `/admin/stats-ui/<file>` goes to `/ui/<file>`. Only GET, a 10 s limit, and 502 with `{ error }` when the service is away. Settings: `STATS_URL` (such as `http://127.0.0.1:3006`) and `STATS_TOKEN`; without `STATS_URL` nothing is recorded and the page says that statistics are off.
 
 ## The admin shell
 `public/js/admin/shell.js` gives pages `SHAdmin.page({ id, title, order, show(box, params), hide() })`, with addresses `/admin/<id>/<rest>?<query>`; `SHAdmin.go(address)`; `SHAdmin.api(path, options)` (JSON, errors as `Error` with a readable text, login again on 401); `SHAdmin.esc(text)`; `SHAdmin.ask({ title, text, yes })` (a dialog, a promise of true or false); `SHAdmin.toast(text, bad)`. Styles in `public/css/admin.css`. The Statistics pages register `statistics` the same way from `/admin/stats-ui/stats.js` and use `/admin/stats-ui/stats.css`. All text from games, people and the database goes through `esc` or `textContent`.

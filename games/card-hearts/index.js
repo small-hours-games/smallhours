@@ -1,5 +1,6 @@
 import rules, { configureRules } from './rules.js';
 import { chooseHeartsAction, configureBot } from './bot.js';
+import stats from './stats.js';
 
 // A full trick stays on the table long enough to be read before the next AI move.
 const showTime = state => (state.lastEvent?.kind === 'trick' ? 2_600 : 1_000);
@@ -28,6 +29,7 @@ export default function defineGame(sdk) {
     soloBlurb: 'Solo with AI • A robot partner against two robots',
     music: true,
     ai: { default: 3, max: 3, cardsPerSeat: 13, choose: chooseHeartsAction, delay: showTime },
+    stats,
   };
 }
 Object.assign(defineGame, defineGame());

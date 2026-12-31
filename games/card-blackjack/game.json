@@ -1,6 +1,6 @@
 {
   "id": "card-blackjack",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "sdk": "^1.0.0",
   "platform": ">=2.126.0"
 }

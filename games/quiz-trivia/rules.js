@@ -58,6 +58,18 @@ async function topicQuestions(topic, amount, { usedQuestionIds, language }) {
   return { questions: await questionsFor([...unused.sort((a, b) => level(a) - level(b)), ...repeats], language, amount) };
 }
 
+/** The questions in the room's language. A translated one keeps its English words for the statistics (stats.js). */
+async function inLanguage(questions, language) {
+  if (language === 'en') return questions;
+  const english = new Map(questions.map(q => [q?.id, q]));
+  return (await translateQuestions(questions, language)).map(q => {
+    const from = english.get(q?.id);
+    if (!from || !q.language || q.language === 'en') return q;
+    const { question, correct_answer, incorrect_answers } = from;
+    return { ...q, original: { question, correct_answer, incorrect_answers } };
+  });
+}
+
 /** A topic with too few questions hands its missing ones to the others, one each in turn. */
 function coverShortage(topics, amount) {
   for (const t of topics) t.count = Math.min(t.count, t.questions.length);
@@ -96,7 +108,7 @@ const quiz = {
     const topicOf = new Map(topics.flatMap(t => t.questions.map(q => [q.id, t])));
     const reviewed = await enrichQuestionsWithImages(topics.flatMap(t => (t.count ? t.questions.slice(0, t.count + spares) : [])));
     // The review and the pictures need the English words, so translating comes after them.
-    const shortlist = language === 'en' ? reviewed : await translateQuestions(reviewed, language);
+    const shortlist = await inLanguage(reviewed, language);
     // Never fewer questions because of the review or the translation: what fell short comes last.
     const shortfall = q => (q?.review?.ok === false ? 2 : 0) + ((q?.language || 'en') === language ? 0 : 1);
     const sorted = [...shortlist].sort((a, b) => shortfall(a) - shortfall(b));

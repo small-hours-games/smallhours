@@ -1,4 +1,5 @@
 import rules, { PHASE_DURATIONS, configureRules } from './rules.js';
+import stats from './stats.js';
 
 export default function defineGame(sdk) {
   if (sdk?.content) configureRules(sdk.content);
@@ -22,6 +23,7 @@ export default function defineGame(sdk) {
     about: 'Vote for the music you like, hear a short clip and pick the right answer.',
     aboutSv: 'Rösta på musiken du gillar, hör ett kort klipp och välj rätt svar.',
     phases: PHASE_DURATIONS,
+    stats,
     hasOptions: true,
     privateKeys: ['hasAnswered', 'selectedAnswer', 'eliminatedAnswers'],
   };

@@ -35,6 +35,34 @@ Manifest options: `order`, `title`, `icon`, `blurb`, `tagline` (a few words for 
 
 The screens register themselves with `SH.registerGame`; `public/js/game-api.js` lists the hooks. Do not edit `host.html` or `player.html` for one game: if a game needs something new, add it to the shell as something every game can use. A game simulated on the TV gets its phone input over `SH.phoneLink` / `SH.tvLink` (`public/js/input-link.js`). A game that uses the phone's motion sensors starts them with `SH.motionAccess` (`public/js/motion-access.js`) and shows no permission button.
 
+## Numbers for the statistics
+
+Every game is recorded when it ends: how long it took, how it ended, places and settings ([docs/statistics.md](../docs/statistics.md)). A game can add numbers of its own with `stats` in its manifest:
+
+```js
+stats: {
+  facts: {
+    rounds: { label: 'Rounds', kind: 'number' },                       // about the whole game
+    burns: { label: 'Piles burned', kind: 'number', of: 'seat' },      // about each player
+    ended: { label: 'Ended by', kind: 'choice' },                      // a short fixed word; 'yesno' takes true or false
+  },
+  // Optional, for what the state forgets: runs after every action and timer step, so keep it small and fast.
+  follow(memo = { burns: {} }, { action, events }) {
+    if (events.some(e => e.type === 'burn')) memo.burns[action.playerId] = (memo.burns[action.playerId] || 0) + 1;
+    return memo;
+  },
+  // Once at the end, also when the game was stopped halfway or follow never ran (memo is then undefined).
+  collect(state, memo, { end, result }) {
+    return {
+      facts: { rounds: state.round, ...(end === 'finished' ? { ended: state.endedBy } : {}) },
+      seats: Object.fromEntries(state.players.map(id => [id, { burns: memo?.burns[id] || 0 }])),
+    };
+  },
+},
+```
+
+Leave out what you do not know, never change the states, and never pass on a player's id or anything somebody typed: such values are dropped. A mistake in `facts` turns the numbers off with a warning when the game loads, and an error in a function turns them off for that game; the game itself goes on. The settings in `client/lib/options.js` and `state.level` (`easy`, `normal`, `hard`, with a robot in the game) are recorded without any code.
+
 Fields in a view named `my*`, plus `isMyTurn` and the manifest's `privateKeys`, never reach the TV.
 
 Doodle Dash's recogniser was trained on [the Quick, Draw! dataset](https://quickdraw.withgoogle.com/data), which Google shares under CC BY 4.0. Only the trained weights and a few hundred test drawings are in this repo.
