@@ -182,6 +182,13 @@ describe('test-flow helpers', () => {
     expect(api.isAndroid('Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0 Safari/537.36')).toBe(false);
   });
 
+  it('does not treat Fire TV devices as Android phones, whatever the model code length', () => {
+    const { api } = createHarness();
+    for (const model of ['AFTT', 'AFTMM', 'AFTKA']) {
+      expect(api.isAndroid(`Mozilla/5.0 (Linux; Android 7.1.2; ${model} Build/NS6265) AppleWebKit/537.36`)).toBe(false);
+    }
+  });
+
   it('strips inapp=1 from copied share URLs while preserving other params and hash', () => {
     const { api } = createHarness();
     expect(api.cleanShareUrl('https://smallhours.se/site/test?inapp=1')).toBe('https://smallhours.se/site/test');
