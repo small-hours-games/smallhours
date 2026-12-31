@@ -142,7 +142,7 @@ const GAMES = {
     define: gin,
     tables: [others(2), bots(2), ['anna', 'bo']],
     config: { targetScore: 60 },
-    count({ steps, state }) {
+    count({ steps }) {
       const ends = steps.filter(s => s.after.phase === 'scoring');
       const won = ends.filter(s => s.action.type === 'knock');
       const lastHand = steps.findLastIndex(s => s.after.phase === 'scoring');
@@ -160,7 +160,6 @@ const GAMES = {
           undercuts: tally(won, s => s.action.playerId !== id && gained(s, id) > 0),
           ...(won.length ? { deadwood: oneDecimal(sum(won.map(s => left(s, id))) / won.length) } : {}),
         }),
-        state,
       };
     },
   },
