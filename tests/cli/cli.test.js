@@ -183,6 +183,75 @@ describe('smallhours CLI against a real /api/v1', () => {
     await expect(main(['play', 'no-such-game'], io)).rejects.toThrow(/no game/);
   });
 
+  it('lists, pulls, pushes back and deletes a quiz', async () => {
+    await main(['connect', '--server-login', base, '--api-key', '-'], io);
+    const csv = path.join(tmp, 'cli-test.csv'), json = path.join(tmp, 'saved.json');
+    await fs.writeFile(csv, 'question,correct,wrong1\nBest hour?,Small,Big\n');
+    await main(['quiz', 'push', csv, '--id', 'quiz-cli-test', '--label', 'CLI test'], io);
+    io.writeNew = (f, t) => fs.writeFile(f, t, { flag: 'wx' });
+    io.confirm = async () => false;
+    out.length = 0;
+    expect(await main(['quiz', 'list'], io)).toBe(0);
+    expect(text()).toMatch(/quiz-cli-test +1 +CLI test/);
+
+    expect(await main(['quiz', 'pull', 'quiz-cli-test', json], io)).toBe(0);
+    expect(JSON.parse(await fs.readFile(json, 'utf8')).questions).toHaveLength(1);
+    await expect(main(['quiz', 'pull', 'quiz-cli-test', json], io)).rejects.toThrow(/already exists/);
+    await expect(main(['quiz', 'pull', 'quiz', path.join(tmp, 'x.json')], io)).rejects.toThrow(/not an uploaded quiz/);
+
+    expect(await main(['quiz', 'delete', 'quiz-cli-test'], io)).toBe(1);   // not confirmed
+    expect(getGame('quiz-cli-test')).toBeTruthy();
+    expect(await main(['quiz', 'delete', 'quiz-cli-test', '--yes'], io)).toBe(0);
+    expect(getGame('quiz-cli-test')).toBeFalsy();
+    expect(await main(['quiz', 'push', json], io)).toBe(0);
+    expect(getGame('quiz-cli-test')).toBeTruthy();
+  });
+
+  it('shows who is in a room', async () => {
+    await main(['connect', '--server-login', base, '--api-key', '-'], io);
+    const r = manager.createRoom();
+    const { playerId } = r.addPlayer('Alva');
+    r.awardScores({ [playerId]: 60 });
+    out.length = 0;
+    expect(await main(['room', r.code.toLowerCase()], io)).toBe(0);
+    expect(text()).toMatch(/in the lobby[^]*Alva +60/);
+    await expect(main(['room', 'NOPE'], io)).rejects.toThrow(/Room not found/);
+  });
+
+  it('finds a game without its category, and suggests one for a typo', async () => {
+    await main(['connect', '--server-login', base, '--api-key', '-'], io);
+    out.length = 0;
+    expect(await main(['play', 'palace'], io)).toBe(0);
+    expect(text()).toContain('vote for "card-palace"');
+    await expect(main(['play', 'palcae'], io)).rejects.toThrow(/Did you mean "palace"/);
+    expect(await main(['plya'], io)).toBe(2);
+    expect(err.at(-1)).toMatch(/Did you mean "play"/);
+  });
+
+  it('has a version, completion for three shells, and a doctor', async () => {
+    for (const flag of ['--version', '-v', 'version']) expect(await main([flag], io)).toBe(0);
+    expect(out).toEqual(Array(3).fill('smallhours test'));
+    for (const shell of ['fish', 'bash', 'zsh']) expect(await main(['completion', shell], io)).toBe(0);
+    expect(await main(['completion', 'tcsh'], io)).toBe(2);
+    const commands = [...text().matchAll(/__fish_seen_subcommand_from (\w+)"/g)].map(m => m[1]);
+    expect(commands).toContain('quiz');
+
+    await main(['connect', '--server-login', base, '--api-key', '-'], io);
+    io.root = '/usr/lib/smallhours-dev';
+    io.version = '0.3.0';
+    io.fetch = (url, o) => (String(url).startsWith(base) ? fetch(url, o) : Promise.resolve(Response.json({ results: [{ Version: '0.4.0-1' }] })));
+    out.length = 0;
+    expect(await main(['doctor'], io)).toBe(0);
+    expect(text()).toMatch(/0\.4\.0 is out[^]*answers, v9\.9\.9[^]*"Ada laptop" works[^]*may upload[^]*may not update the server/);
+  });
+
+  it('refuses pretend phones without a game, in a wrong number, and on production', async () => {
+    for (const argv of [['play', '--phones', '3'], ['play', 'quiz', '--phones', '9'], ['play', 'quiz', '--phones']]) expect(await main(argv, io)).toBe(2);
+    env.SMALLHOURS_API_KEY = apiKey;
+    expect(await main(['play', 'quiz', '--phones', '2', '--server-login', 'smallhours.se'], io)).toBe(2);
+    expect(err.at(-1)).toMatch(/statistics/);
+  });
+
   it('shows a dry run without uploading', async () => {
     const csv = path.join(tmp, 'dry.csv');
     await fs.writeFile(csv, 'question,correct,wrong1\nA?,a,b\n');
@@ -211,7 +280,7 @@ describe('smallhours CLI against a real /api/v1', () => {
   });
 });
 
-describe('smallhours update', () => {
+describe('smallhours update server', () => {
   let tmp, server, base, opsKey, devKey, out, err, io, activity, adminDir, served;
 
   beforeEach(async () => {
@@ -261,7 +330,7 @@ describe('smallhours update', () => {
   const requested = () => fs.stat(path.join(adminDir, 'update-request.json')).then(() => true, () => false);
 
   it('--check shows both versions and who is playing, and changes nothing', async () => {
-    expect(await main(['update', '--check'], io)).toBe(0);
+    expect(await main(['update', 'server', '--check'], io)).toBe(0);
     const t = out.join('\n');
     expect(t).toMatch(/running: v1\.0\.0 aaaaaaa/);
     expect(t).toMatch(/newest: +v1\.1\.0 bbbbbbb +"feat: new thing"/);
@@ -272,32 +341,32 @@ describe('smallhours update', () => {
 
   it('warns loudly when people are playing and does nothing unless confirmed', async () => {
     activity = { roomCount: 2, playerCount: 5, gameCount: 1 };
-    expect(await main(['update'], io)).toBe(1);
+    expect(await main(['update', 'server'], io)).toBe(1);
     expect(out.join('\n')).toMatch(/playing: ⚠ 5 player\(s\) in 2 room\(s\), 1 game\(s\) in progress/);
     expect(err.join('\n')).toMatch(/WARNING: people are playing.*\n.*everyone is disconnected/);
     expect(await requested()).toBe(false);
 
     io.confirm = async () => true;
     out.length = 0;
-    expect(await main(['update'], io)).toBe(0);
+    expect(await main(['update', 'server'], io)).toBe(0);
     expect(await requested()).toBe(true);
     expect(out.join('\n')).toMatch(/Updated: .* now runs v1\.1\.0 bbbbbbb/);
   });
 
   it('updates an idle server without asking, and --yes skips the question', async () => {
     io.confirm = async () => { throw new Error('should not ask'); };
-    expect(await main(['update'], io)).toBe(0);
+    expect(await main(['update', 'server'], io)).toBe(0);
     expect(await requested()).toBe(true);
     await fs.rm(path.join(adminDir, 'update-request.json'));
     activity = { roomCount: 1, playerCount: 2, gameCount: 0 };
-    expect(await main(['update', '--yes', '--force'], io)).toBe(0);
+    expect(await main(['update', 'server', '--yes', '--force'], io)).toBe(0);
     expect(err.join('\n')).toMatch(/WARNING/);
   });
 
   it('refuses a key without the server:update permission', async () => {
     io.readStdin = async () => devKey;
     await main(['connect', '--server-login', base, '--api-key', '-'], io);
-    await expect(main(['update', '--check'], io)).rejects.toThrow(/403.*server:update/);
+    await expect(main(['update', 'server', '--check'], io)).rejects.toThrow(/403.*server:update/);
   });
 });
 
