@@ -14,12 +14,16 @@ import { LIVE_GAMES } from './games/paths.js';
 import { watchGames } from './games/live.js';
 import { defaultLobbyMusicStore } from './music/lobby-store.js';
 import { getGamePackages } from './games/packages.js';
+import { startStats } from './stats/index.js';
+import { gameEnded } from './stats/recorder.js';
 
 // Load .env if present (Node >=20.6 built-in; no dependency needed).
 // Populates process.env with keys like GEMINI_API_KEY, DOMAIN, DISCORD_WEBHOOK_URL.
 if (fs.existsSync('.env') && typeof process.loadEnvFile === 'function') {
   try { process.loadEnvFile('.env'); } catch { /* ignore malformed .env */ }
 }
+
+const stats = startStats();   // after .env: null without STATS_URL
 
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
@@ -85,9 +89,11 @@ function shutdown(signal) {
   console.log(`\n${signal} received. Shutting down gracefully...`);
 
   // Notify all rooms
-  for (const [code] of manager.rooms) {
+  for (const [code, room] of manager.rooms) {
+    gameEnded(room, 'restart');
     broadcastToRoom(code, { type: 'SERVER_RESTARTING' });
   }
+  const statsSent = stats?.close();   // at most 2 of the 5 seconds below
 
   // wss.close only stops new connections, so close the connected clients too.
   // Otherwise server.close would wait for their sockets until the timeout.
@@ -97,9 +103,10 @@ function shutdown(signal) {
   });
 
   // Close HTTP server
-  server.close(() => {
+  server.close(async () => {
     console.log('HTTP server closed');
     manager.destroy();
+    await statsSent;
     process.exit(0);
   });
 

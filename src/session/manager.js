@@ -2,6 +2,7 @@
 // Singleton that tracks all active rooms and handles lifecycle.
 
 import { Room, generateRoomCode } from './room.js';
+import { roomClosed } from '../stats/recorder.js';
 
 const IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // 4 hours
 const EMPTY_TIMEOUT_MS = 30 * 1000;          // 30 seconds
@@ -60,6 +61,8 @@ class RoomManager {
    * Remove a room by code.
    */
   removeRoom(code) {
+    const room = this.rooms.get(code);
+    if (room) roomClosed(room);
     this.rooms.delete(code);
   }
 
@@ -82,7 +85,7 @@ class RoomManager {
         (now - room.lastActivity) > EMPTY_TIMEOUT_MS;
 
       if (idleTooLong || emptyTooLong) {
-        this.rooms.delete(code);
+        this.removeRoom(code);
       }
     }
   }

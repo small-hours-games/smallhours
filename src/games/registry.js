@@ -13,7 +13,7 @@ import { DEFAULT_GAMES_DIR, LIVE_GAMES, resolveGamesDirs, resolvePackagesDir } f
 import { loadInstalled } from './installed.js';
 import { platformSdk } from './sdk.js';
 import { BUILD_INFO } from '../version.js';
-import { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem, parseVersion, readGameInfo } from './manifest.js';
+import { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem, parseVersion, readGameInfo, usableStats } from './manifest.js';
 import { buildOf, checkLoads, copyGame, importGame, removeCopy } from './loader.js';
 
 export { CATEGORY_PREFIXES, inferCategoryFromFolder, manifestProblem };
@@ -146,6 +146,7 @@ const swapListeners = new Set();
 let swapQueue = Promise.resolve();
 
 function rememberVersion(game) {
+  game.stats = usableStats(game);
   if (!VERSIONS.has(game.id)) VERSIONS.set(game.id, new Map());
   VERSIONS.get(game.id).set(game.build, game);
   GAMES.set(game.id, game);
@@ -325,7 +326,7 @@ export function isBuiltInGame(id) {
 
 export function registerDynamicGame(game) {
   if (!game || !game.id || BUILTIN_IDS.has(game.id) || ALIAS_TO_ID.has(game.id)) return false;
-  GAMES.set(game.id, { ...game, isCustom: true });
+  GAMES.set(game.id, { ...game, stats: usableStats(game), isCustom: true });
   catalogChanged();
   return true;
 }
