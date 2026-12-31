@@ -35,8 +35,9 @@ export async function listPhoneChecks(dir = DEFAULT_DIR) {
 
 /** One recording, or null. */
 export async function readPhoneCheck(name, dir = DEFAULT_DIR) {
-  if (!isCheck(name)) return null;
-  try { return JSON.parse(await readFile(path.join(dir, name), 'utf8')); } catch { return null; }
+  const file = (await listPhoneChecks(dir)).find(f => f === name);   // the folder's own name, never the one that was sent
+  if (!file) return null;
+  try { return JSON.parse(await readFile(path.join(dir, file), 'utf8')); } catch { return null; }
 }
 
 export function setupPhoneCheckRoutes(app, manager, { dir = DEFAULT_DIR } = {}) {
