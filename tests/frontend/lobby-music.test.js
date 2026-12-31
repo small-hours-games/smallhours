@@ -165,6 +165,28 @@ describe('Lobby soundtrack fades', () => {
     await settle();
     expect(audio.play).not.toHaveBeenCalled();
   });
+  it('recovers on reload after the first playlist fetch failed', async () => {
+    const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ tracks: ['/music/one.mp3', '/music/two.mp3'] }) }));
+    fetcher.mockImplementationOnce(async () => ({ ok: false }));
+    const { music, audio } = setup(fetcher);
+    music.setActive(true);
+    await settle();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(audio.play).not.toHaveBeenCalled();
+    await music.reload();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(audio.src).toBe('/music/one.mp3');
+    expect(audio.paused).toBe(false);
+    vi.advanceTimersByTime(1500);
+    expect(audio.volume).toBeCloseTo(0.12);
+  });
+  it('sends no request on reload before the music has been active', async () => {
+    const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ tracks: ['/music/one.mp3'] }) }));
+    const { music, audio } = setup(fetcher);
+    await music.reload();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(audio.play).not.toHaveBeenCalled();
+  });
   it('retries blocked autoplay on user interaction', async () => {
     const { music, audio } = setup();
     audio.play.mockImplementationOnce(() => Promise.reject(new Error('blocked')));

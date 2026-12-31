@@ -16,9 +16,9 @@ class El {
 function page({ language = 'en', still = false } = {}) {
   El.moves = [];
   const sounds = [];
-  const ctx = { document: { createElement: () => new El() }, setTimeout, clearTimeout, matchMedia: () => ({ matches: still }) };
+  const ctx = { setTimeout, clearTimeout, matchMedia: () => ({ matches: still }) };
   ctx.window = ctx;
-  runInNewContext(read('i18n.js').replace(/noteFixedTexts\(doc\.body\)/, ''), Object.assign(ctx, { document: undefined }));
+  runInNewContext(read('i18n.js'), ctx);
   ctx.document = { createElement: () => new El() };
   runInNewContext(read('lang-sv.js') + '\n' + read('quiz-ending.js'), ctx);
   ctx.SH.applySettings({ language });
