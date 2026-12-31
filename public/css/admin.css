@@ -80,8 +80,9 @@ main{padding:26px clamp(16px,3vw,40px) 60px;max-width:1280px;width:100%;outline:
 .figs>*{color:var(--soft);font-size:15px;font-weight:500;text-decoration:none}
 .figs a:hover{color:var(--sky)}
 .big{font-size:40px;display:block;color:var(--ink)}
-.cols{display:flex;align-items:end;gap:4px;height:170px}
-.cols a{flex:1;height:100%;display:flex;flex-direction:column;justify-content:end;border-radius:4px}
+.two .panel:has(.cols){display:flex;flex-direction:column}
+.cols{display:flex;align-items:stretch;gap:4px;min-height:170px;flex:1}
+.cols a{flex:1;display:flex;flex-direction:column;justify-content:end;border-radius:4px}
 .cols b{display:block;background:var(--sky);border-radius:4px 4px 0 0}
 .cols a:hover b{background:var(--sun)}
 .ax{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin-top:6px}
@@ -104,6 +105,7 @@ td:last-child,th:last-child{padding-right:0}
 .set{display:grid;grid-template-columns:130px 1fr;margin:0}
 .set dt,.set dd{margin:0;padding:14px 0;border-top:1px solid var(--line)}
 .set dt{color:var(--soft);font-weight:600}
+.panel>.set:first-child>:is(dt:first-child,dt:first-child+dd){border-top:0;padding-top:0}
 .set dd{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .set dd>p{flex:1 1 260px}
 .sw{width:54px;min-height:30px;height:30px;border-radius:15px;padding:0;position:relative;background:var(--deep);flex:none}

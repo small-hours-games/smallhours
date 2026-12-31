@@ -24,7 +24,7 @@
       <span class="acts">${r.bankPaid ? '' : swish(pot.bankPayee, r.bank, `Smallhours ${code} bank`)}
         <button type="button" class="${r.bankPaid ? '' : 'go'}" data-bank="${esc(code)}" data-value="${r.bankPaid ? '' : '1'}" data-key="bank-${esc(code)}">${r.bankPaid ? '✓ Paid. Undo' : 'Mark as paid'}</button></span></div>` : '';
     const wins = r.results.filter(w => w.amount > 0).sort((a, b) => a.place - b.place);
-    return `<h3 style="margin-top:18px">The pot was ${r.pot} kr, the bank keeps ${r.bank} kr</h3>${bank}${wins.map(w => `<div class="payout">
+    return `<h3 style="margin:18px 0 10px">The pot was ${r.pot} kr, the bank keeps ${r.bank} kr</h3>${bank}${wins.map(w => `<div class="payout">
       <span>${MEDALS[w.place - 1] || '🏅'} ${esc(w.avatar)} <b>${esc(w.username)}, ${w.amount} kr</b> to ${esc(w.swish || 'no number')}</span>
       <span class="acts">${w.swish && !w.paidOut ? swish(w.swish, w.amount, `Smallhours ${code} plats ${w.place}`) : ''}
         <button type="button" class="${w.paidOut ? '' : 'go'}" data-paidout="${esc(w.playerId)}" data-code="${esc(code)}" data-value="${w.paidOut ? '' : '1'}" data-key="out-${esc(code)}-${esc(w.playerId)}">${w.paidOut ? '✓ Paid out. Undo' : 'Mark as paid out'}</button></span></div>`).join('')}`;
