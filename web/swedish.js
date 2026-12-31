@@ -89,14 +89,12 @@ export const PAGE = {
   'Help the TV app onto Google Play': 'Hjälp TV-appen in på Google Play',
   'Google asks for at least 12 testers for 14 days before the app can be released. If you have an Android TV or Google TV, you can be one of them. It is free: play when you feel like it, and stay in the test for at least 14 days.':
     'Google kräver minst 12 testare i 14 dagar innan appen får släppas. Har du en Android TV eller Google TV kan du bli en av dem. Det är gratis: spela när du har lust och stanna kvar i testet i minst 14 dagar.',
-  'Do you already have the app from this site? Uninstall it from the TV first.':
-    'Har du redan appen härifrån? Avinstallera den från TV:n först.',
-  'Join the test group with the same Google account as on your TV.': 'Gå med i testgruppen med samma Google-konto som på TV:n.',
-  'Join the group': 'Gå med i gruppen',
-  'Open the test page and choose to become a tester.': 'Öppna testsidan och välj att bli testare.',
-  'Become a tester': 'Bli testare',
-  'Follow the link there to Google Play and choose your TV when you install. The app is sent to the TV, so there is nothing to type on it.':
-    'Följ länken där till Google Play och välj din TV när du installerar. Appen skickas till TV:n, så du behöver inte skriva något på den.',
+  'Join the Google test group': 'Gå med i Googles testgrupp',
+  'Opt in as a tester on Google Play': 'Tacka ja som testare på Google Play',
+  'Send the app straight to your TV': 'Skicka appen direkt till din TV',
+  'Start the 3-step guide': 'Starta guiden i 3 steg',
+  'Joining the Google Play test above? Use that guide instead — do not install this file.':
+    'Ska du vara med i Google Play-testet ovan? Följ den guiden i stället – installera inte den här filen.',
   'In Downloader, enter': 'Skriv in adressen i Downloader:',
   'Say yes when the TV asks if Downloader may install apps, then choose Install. Smallhours TV is now among the TV’s apps.':
     'Svara ja när TV:n frågar om Downloader får installera appar och välj sedan Installera. Nu finns Smallhours TV bland TV:ns appar.',
@@ -188,27 +186,117 @@ export const SCRIPT = {
   'Games': 'Spel',
 };
 
+export const TEST_PAGE = {
+  'Join the Smallhours TV closed beta – Smallhours': 'Bli testare för Smallhours TV – Smallhours',
+  'Install Smallhours TV on your Android TV or Google TV in 3 quick steps through Google Play. Free, no account needed to play.':
+    'Installera Smallhours TV på din Android TV eller Google TV i 3 snabba steg via Google Play. Gratis och inget konto behövs för att spela.',
+  'Smallhours: a TV with party games, and the characters people play as': 'Smallhours: en TV med sällskapsspel och figurerna man spelar som',
+  'Back to home': 'Till startsidan',
+  'Open this page in Chrome or Safari first': 'Öppna sidan i Chrome eller Safari först',
+  'You opened this inside an app, where you are usually not signed in to Google. Tap the menu or share icon and choose Open in browser — or copy the link below and paste it in Chrome or Safari.':
+    'Du öppnade sidan i en app, där du oftast inte är inloggad på Google. Tryck på menyn eller dela-ikonen och välj Öppna i webbläsare – eller kopiera länken nedan och klistra in den i Chrome eller Safari.',
+  'Copy link': 'Kopiera länken',
+  'Android TV &amp; Google TV · Closed Beta': 'Android TV &amp; Google TV · Stängt test',
+  'Install Smallhours TV in 3 quick steps': 'Installera Smallhours TV i 3 snabba steg',
+  'Google asks for at least 12 testers for 14 days before the app can be released on Google Play. It is free: play whenever you feel like it, and stay in the test for at least 14 days.':
+    'Google kräver minst 12 testare i 14 dagar innan appen får släppas på Google Play. Det är gratis: spela när du har lust och stanna kvar i testet i minst 14 dagar.',
+  'Use the same Google account as on your TV.': 'Använd samma Google-konto som på din TV.',
+  'Not sure which Google account is on your TV?': 'Osäker på vilket Google-konto som finns på TV:n?',
+  'Open Google Play on your TV and look at the profile icon in the top-right corner, or open Settings → Accounts on the TV.':
+    'Öppna Google Play på TV:n och titta på profilikonen uppe till höger, eller öppna Inställningar → Konton på TV:n.',
+  'Already installed Smallhours TV from this site with Downloader? Uninstall it from your TV first.':
+    'Har du redan installerat Smallhours TV härifrån med Downloader? Avinstallera den från TV:n först.',
+  'Installation steps': 'Installationssteg',
+  'Step 1 of 3': 'Steg 1 av 3',
+  'Nothing to type on your TV': 'Inget att skriva på TV:n',
+  'Join the test group': 'Gå med i testgruppen',
+  'Tap Join group on the Google Groups page that opens, using the same Google account as on your TV, then come back here.':
+    'Tryck på Gå med i grupp på Google Groups-sidan som öppnas, med samma Google-konto som på TV:n, och kom sedan tillbaka hit.',
+  'Join the group': 'Gå med i gruppen',
+  'I have joined the group': 'Jag har gått med i gruppen',
+  'Become a tester': 'Bli testare',
+  'Open Google Play’s test page and tap Become a tester, then come back here to install on your TV.':
+    'Öppna Google Plays testsida och tryck på Bli testare. Kom sedan tillbaka hit för att installera på TV:n.',
+  'On Android: if your phone opens the Play Store app instead of a web page, long-press the button below and choose Open in new tab (or open this page on a computer).':
+    'På Android: om mobilen öppnar Play Butik-appen i stället för en webbsida, håll in knappen nedan och välj Öppna i ny flik (eller öppna sidan på en dator).',
+  'I clicked Become a tester': 'Jag tryckte på Bli testare',
+  'Install on your TV': 'Installera på TV:n',
+  'Open Smallhours TV in Google Play, tap Install (or Install on more devices), and choose your TV. The app downloads to your TV by itself.':
+    'Öppna Smallhours TV i Google Play, tryck på Installera (eller Installera på fler enheter) och välj din TV. Appen laddas ner till TV:n av sig själv.',
+  'Open Google Play, tap Available on more devices (next to Install), and pick your TV. Ignore any message that your phone is not compatible — this app is for your TV.':
+    'Öppna Google Play, tryck på Tillgänglig på fler enheter (bredvid Installera) och välj din TV. Ignorera om det står att mobilen inte är kompatibel – appen är för din TV.',
+  'Open in Google Play': 'Öppna i Google Play',
+  'Or directly on your TV: open Google Play on your TV and search for Smallhours TV. It shows up there within a few minutes after Step 1 and Step 2.':
+    'Eller direkt på TV:n: öppna Google Play på TV:n och sök efter Smallhours TV. Den dyker upp inom några minuter efter steg 1 och steg 2.',
+  'Once installed, open Smallhours TV and start a room whenever you want to play. Keeping the app installed for 14 days helps get it published for everyone.':
+    'När den är installerad öppnar du Smallhours TV och startar ett rum när du vill spela. Om du behåller appen installerad i 14 dagar hjälper du den att bli släppt för alla.',
+  'No Android TV nearby? You can still play right away in any browser:':
+    'Ingen Android TV i närheten? Du kan ändå spela direkt i valfri webbläsare:',
+  'Troubleshooting': 'Felsökning',
+  'Having trouble?': 'Kör det ihop sig?',
+  'App not available or Item not found?': 'Står det att appen inte är tillgänglig eller inte hittas?',
+  'Make sure you tapped Join group inside Google Groups in Step 1 (just opening the page is not enough).':
+    'Kontrollera att du tryckte på Gå med i grupp i Google Groups i steg 1 (det räcker inte att bara öppna sidan).',
+  'Check that the profile icon in the top-right corner of your browser matches the Google account on your TV.':
+    'Kolla att profilikonen uppe till höger i webbläsaren är samma Google-konto som på TV:n.',
+  'Wait 2 to 5 minutes after Step 1 and Step 2, then try Step 3 again.':
+    'Vänta 2 till 5 minuter efter steg 1 och steg 2 och prova sedan steg 3 igen.',
+  'It says my phone is not compatible': 'Det står att min mobil inte är kompatibel',
+  'That is normal because Smallhours TV is only for TVs. Choose your TV under Install on more devices (or Available on more devices), or open Google Play on your TV and search for Smallhours TV.':
+    'Det är normalt eftersom Smallhours TV bara är för TV-apparater. Välj din TV under Installera på fler enheter (eller Tillgänglig på fler enheter), eller öppna Google Play på TV:n och sök efter Smallhours TV.',
+  'Installation fails on the TV': 'Installationen misslyckas på TV:n',
+  'If you previously installed Smallhours TV from this website with Downloader, uninstall it on the TV first. The Google Play version uses a different signing key, so Android cannot overwrite the old download.':
+    'Om du tidigare installerade Smallhours TV härifrån med Downloader behöver du avinstallera den på TV:n först. Google Play-versionen har en annan signeringsnyckel, så Android kan inte skriva över den gamla appen.',
+  'Start checklist over': 'Börja om checklistan',
+  'Privacy': 'Integritet (på engelska)',
+  'Home': 'Start',
+};
+
+export const TEST_SCRIPT = {
+  'Copied ✓': 'Kopierad ✓',
+  'Copy failed — copy the address from the bar above': 'Kunde inte kopiera – kopiera adressen från adressfältet ovan',
+  'Step {n} of 3': 'Steg {n} av 3',
+};
+
 const squash = text => text.replace(/\s+/g, ' ').trim();
 const quoted = text => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
-/** web/public/index.html in Swedish. */
-export function swedishHome(html) {
+function translateHtml(html, map) {
   // Scripts, styles and comments go through untouched.
-  const body = html.split(/(<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<!--[\s\S]*?-->)/).map((part, i) => (i % 2 ? part : part
+  return html.split(/(<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<!--[\s\S]*?-->)/).map((part, i) => (i % 2 ? part : part
     .replace(/>([^<]+)</g, (all, text) => {
-      const swedish = PAGE[squash(text)];
+      const swedish = map[squash(text)];
       return swedish ? '>' + text.match(/^\s*/)[0] + swedish + text.match(/\s*$/)[0] + '<' : all;
     })
-    .replace(/\b(placeholder|aria-label|title|content)="([^"]+)"/g, (all, name, text) => (PAGE[text] ? `${name}="${quoted(PAGE[text])}"` : all))
+    .replace(/\b(placeholder|aria-label|title|content)="([^"]+)"/g, (all, name, text) => (map[text] ? `${name}="${quoted(map[text])}"` : all))
   )).join('');
-  return body
+}
+
+/** web/public/index.html in Swedish. */
+export function swedishHome(html) {
+  return translateHtml(html, PAGE)
     .replace('<html lang="en">', '<html lang="sv">')
     .replace('<link rel="canonical" href="https://smallhours.se/">', '<link rel="canonical" href="https://smallhours.se/sv">')
     .replace('property="og:url" content="https://smallhours.se/"', 'property="og:url" content="https://smallhours.se/sv"')
     .replace('property="og:locale" content="en_US"', 'property="og:locale" content="sv_SE"')
     .replace('/site/images/share-en.jpg', '/site/images/share-sv.jpg')
     .replace('<a href="/" class="flex', '<a href="/sv" class="flex')
+    .replaceAll('href="/site/test"', 'href="/site/sv/test"')
     .replace('<a href="/sv" hreflang="sv" lang="sv" aria-label="På svenska"', '<a href="/" hreflang="en" lang="en" aria-label="In English"')
     .replace('<span data-language>SV</span>', '<span data-language>EN</span>')
     .replace('<!-- home-texts -->', () => `<script>var SH_HOME_TEXTS = ${JSON.stringify(SCRIPT).replace(/</g, '\\u003c')};</script>`);
+}
+
+/** web/public/test.html in Swedish (/site/sv/test). */
+export function swedishTest(html) {
+  return translateHtml(html, TEST_PAGE)
+    .replace('<html lang="en">', '<html lang="sv">')
+    .replace('<link rel="canonical" href="https://smallhours.se/site/test">', '<link rel="canonical" href="https://smallhours.se/site/sv/test">')
+    .replace('property="og:url" content="https://smallhours.se/site/test"', 'property="og:url" content="https://smallhours.se/site/sv/test"')
+    .replace('property="og:locale" content="en_US"', 'property="og:locale" content="sv_SE"')
+    .replace('/site/images/share-en.jpg', '/site/images/share-sv.jpg')
+    .replaceAll('href="/"', 'href="/sv"')
+    .replace('<a href="/site/sv/test" hreflang="sv" lang="sv" aria-label="På svenska"', '<a href="/site/test" hreflang="en" lang="en" aria-label="In English"')
+    .replace('<span data-language>SV</span>', '<span data-language>EN</span>')
+    .replace('<!-- test-texts -->', () => `<script>var SH_TEST_TEXTS = ${JSON.stringify(TEST_SCRIPT).replace(/</g, '\\u003c')};</script>`);
 }
