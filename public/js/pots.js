@@ -1,7 +1,7 @@
-// Small Hours — running a pot room. Two modes:
-// - admin (/admin/pots): every pot room, behind the admin login, via /admin/api/pots
-// - host (/pot/CODE): one room, for whoever holds its host key, via /api/pots
-// Full Swish numbers only appear on these pages.
+// Small Hours — running a pot room.
+// The host's page (/pot/CODE): one room, for whoever holds its host key, via /api/pots.
+// SHPots is what it shares with the admin's page (/admin/pots, public/js/admin/pots.js): numbers, links and sums.
+// Full Swish numbers only appear on these two pages.
 
 const HOST_MODE = document.body.dataset.potMode === 'host';
 const HOST_CODE = HOST_MODE ? (location.pathname.split('/')[2] || '').toUpperCase() : null;
@@ -14,7 +14,7 @@ const HOST_KEY = HOST_MODE ? (() => {
   } catch { return fromHash; }
 })() : null;
 if (HOST_MODE && location.hash) history.replaceState(null, '', location.pathname);
-const API = HOST_MODE ? '/api/pots' : '/admin/api/pots';
+const API = '/api/pots';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 const GAME_LABEL = { quiz: '🎯 Quiz', 'music-quiz': '🎵 Music Quiz' };
@@ -30,7 +30,6 @@ async function api(path, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(HOST_KEY ? { 'x-pot-key': HOST_KEY } : {}), ...(options.headers || {}) },
     credentials: 'same-origin',
   });
-  if (res.status === 401 && !HOST_MODE) { location.href = '/admin/login?next=%2Fadmin%2Fpots'; throw new Error('Signed out'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
@@ -54,9 +53,14 @@ function formatNumber(n) {
   return s;
 }
 
+/** What first, second and third get, in percent: 50/30/15 of what the bank leaves. */
+const shares = bankPct => [50, 30, 15].map(p => Math.round(p / 95 * (100 - bankPct) * 10) / 10);
+
+/** Somebody who left without paying does not count; somebody who paid does, also when away. */
+const paidText = pot => `${pot.players.filter(p => p.paid).length} of ${pot.players.filter(p => p.connected || p.paid).length} paid · at least ${pot.minPlayers} needed`;
+
 function renderRoom(pot) {
-  const pct = [50, 30, 15].map(p => Math.round(p / 95 * (100 - pot.bankPct) * 10) / 10);
-  const paidCount = pot.players.filter(p => p.paid).length;
+  const pct = shares(pot.bankPct);
   const head = `
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -64,7 +68,7 @@ function renderRoom(pot) {
           <span class="font-mono text-2xl font-bold text-amber-400">${esc(pot.code)}</span>
           <span class="text-xs px-2 py-0.5 rounded-full ${pot.status === 'settled' ? 'bg-amber-500/20 text-amber-300' : pot.status === 'running' ? 'bg-sky-500/20 text-sky-300' : 'bg-slate-700 text-slate-200'}">${STATUS_LABEL[pot.status] || esc(pot.status)}</span>
         </div>
-        <p class="text-xs text-slate-400 mt-1">${GAME_LABEL[pot.gameType] || esc(pot.gameType)} · ${pot.stake} kr to play · 1st ${pct[0]} % · 2nd ${pct[1]} % · 3rd ${pct[2]} % · bank ${pot.bankPct} % · pay in to ${esc(formatNumber(pot.payee))}${pot.hosted && !HOST_MODE ? ' · <span class="text-sky-300">made by a host</span>' : ''}</p>
+        <p class="text-xs text-slate-400 mt-1">${GAME_LABEL[pot.gameType] || esc(pot.gameType)} · ${pot.stake} kr to play · 1st ${pct[0]} % · 2nd ${pct[1]} % · 3rd ${pct[2]} % · bank ${pot.bankPct} % · pay in to ${esc(formatNumber(pot.payee))}</p>
       </div>
       <div class="text-right">
         <div class="text-2xl font-bold text-amber-300">${pot.potSize} kr</div>
@@ -117,7 +121,7 @@ function renderRoom(pot) {
 
   const actions = pot.status === 'settled'
     ? `<button data-newround="${esc(pot.code)}" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold">New round (everyone pays again)</button>`
-    : `<span class="text-xs text-slate-400">${paidCount} of ${pot.players.filter(p => p.connected || p.paid).length} paid · at least ${pot.minPlayers} needed</span>`;
+    : `<span class="text-xs text-slate-400">${paidText(pot)}</span>`;
 
   return `
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
@@ -133,44 +137,10 @@ function renderRoom(pot) {
     </section>`;
 }
 
-function renderHistory(rows) {
-  document.getElementById('potHistory').innerHTML = rows.map(p => `
-    <tr>
-      <td class="py-2 pr-3 text-xs text-slate-400 whitespace-nowrap">${new Date(p.created_at).toLocaleString('sv-SE')}</td>
-      <td class="py-2 pr-3 font-mono">${esc(p.room_code)}</td>
-      <td class="py-2 pr-3">${GAME_LABEL[p.game_type] || esc(p.game_type)}</td>
-      <td class="py-2 pr-3">${p.stake} kr</td>
-      <td class="py-2 pr-3">${p.pot != null ? p.pot + ' kr' : '—'}</td>
-      <td class="py-2 pr-3">${p.bank != null ? p.bank + ' kr' : '—'}</td>
-      <td class="py-2 text-xs">${esc(p.status)}</td>
-    </tr>`).join('') || '<tr><td colspan="7" class="py-3 text-slate-500">No pots yet.</td></tr>';
-}
+window.SHPots = { MEDALS, GAME_LABEL, STATUS_LABEL, swishPayLink, formatNumber, shares, paidText };
 
 let lastHtml = '';
-let payeeFilled = false;
-
 async function refresh() {
-  if (HOST_MODE) return refreshHost();
-  try {
-    const data = await api('/admin/api/pots');
-    if (!payeeFilled && data.defaults?.payee) {
-      document.getElementById('potPayee').value = data.defaults.payee;
-      payeeFilled = true;
-    }
-    const html = data.rooms.map(renderRoom).join('') ||
-      '<p class="text-sm text-slate-500">No pot rooms open. Create one above, then open its TV screen.</p>';
-    // Don't redraw under a finger that is about to tick a box.
-    if (html !== lastHtml) {
-      lastHtml = html;
-      document.getElementById('potRooms').innerHTML = html;
-    }
-    renderHistory(data.history || []);
-  } catch (err) {
-    document.getElementById('potFormStatus').textContent = err.message;
-  }
-}
-
-async function refreshHost() {
   const box = document.getElementById('potRooms');
   if (!HOST_KEY) {
     box.innerHTML = '<p class="text-sm text-rose-300">This device does not have the host link for room ' + esc(HOST_CODE) + '. Open the link you got when you made the room.</p>';
@@ -185,60 +155,43 @@ async function refreshHost() {
   }
 }
 
-document.getElementById('potForm')?.addEventListener('submit', async e => {
-  e.preventDefault();
-  const status = document.getElementById('potFormStatus');
-  status.textContent = 'Creating…';
-  try {
-    const data = await api('/admin/api/pots', {
-      method: 'POST',
-      body: JSON.stringify({
-        gameType: document.getElementById('potGame').value,
-        stake: document.getElementById('potStake').value,
-        bankPct: document.getElementById('potBank').value,
-        payee: document.getElementById('potPayee').value,
-      }),
-    });
-    status.innerHTML = `Room <b class="font-mono text-amber-300">${esc(data.code)}</b> is ready. <a class="text-sky-400 underline" target="_blank" rel="noopener" href="${esc(data.hostUrl)}">Open it on the TV ↗</a>`;
-    await refresh();
-  } catch (err) {
-    status.textContent = err.message;
-  }
-});
+function startHostPage() {
+  document.getElementById('potRooms').addEventListener('click', async e => {
+    const target = e.target.closest('[data-paidout],[data-newround],[data-bankpaid]');
+    if (!target) return;
+    try {
+      if (target.dataset.bankpaid) {
+        await api(`${API}/${target.dataset.bankpaid}/bank-paid`, { method: 'POST', body: JSON.stringify({ paid: target.dataset.value === '1' }) });
+      } else if (target.dataset.paidout) {
+        await api(`${API}/${target.dataset.code}/players/${encodeURIComponent(target.dataset.paidout)}/paid-out`, {
+          method: 'POST', body: JSON.stringify({ paidOut: target.dataset.value === '1' }),
+        });
+      } else if (target.dataset.newround) {
+        if (!confirm('Start a new round? Everyone pays the stake again.')) return;
+        await api(`${API}/${target.dataset.newround}/new-round`, { method: 'POST' });
+      }
+      await refresh();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
 
-document.getElementById('potRooms').addEventListener('click', async e => {
-  const target = e.target.closest('[data-paidout],[data-newround],[data-bankpaid]');
-  if (!target) return;
-  try {
-    if (target.dataset.bankpaid) {
-      await api(`${API}/${target.dataset.bankpaid}/bank-paid`, { method: 'POST', body: JSON.stringify({ paid: target.dataset.value === '1' }) });
-    } else if (target.dataset.paidout) {
-      await api(`${API}/${target.dataset.code}/players/${encodeURIComponent(target.dataset.paidout)}/paid-out`, {
-        method: 'POST', body: JSON.stringify({ paidOut: target.dataset.value === '1' }),
+  document.getElementById('potRooms').addEventListener('change', async e => {
+    const box = e.target.closest('[data-paid]');
+    if (!box) return;
+    try {
+      await api(`${API}/${box.dataset.code}/players/${encodeURIComponent(box.dataset.paid)}/paid`, {
+        method: 'POST', body: JSON.stringify({ paid: box.checked }),
       });
-    } else if (target.dataset.newround) {
-      if (!confirm('Start a new round? Everyone pays the stake again.')) return;
-      await api(`${API}/${target.dataset.newround}/new-round`, { method: 'POST' });
+    } catch (err) {
+      box.checked = !box.checked;
+      alert(err.message);
     }
     await refresh();
-  } catch (err) {
-    alert(err.message);
-  }
-});
+  });
 
-document.getElementById('potRooms').addEventListener('change', async e => {
-  const box = e.target.closest('[data-paid]');
-  if (!box) return;
-  try {
-    await api(`${API}/${box.dataset.code}/players/${encodeURIComponent(box.dataset.paid)}/paid`, {
-      method: 'POST', body: JSON.stringify({ paid: box.checked }),
-    });
-  } catch (err) {
-    box.checked = !box.checked;
-    alert(err.message);
-  }
-  await refresh();
-});
+  refresh();
+  setInterval(refresh, 3000);
+}
 
-refresh();
-setInterval(refresh, 3000);
+if (HOST_MODE) startHostPage();
