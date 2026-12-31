@@ -51,6 +51,8 @@ describe('the summary', () => {
       { game: 'card-hearts', games: 1, ms: 10 * MIN, people: 1, abandoned: 0 },
     ]);
     expect(Object.fromEntries(r.hours.map((n, h) => [h, n]).filter(([, n]) => n))).toEqual({ 0: 1, 8: 2, 13: 1, 21: 1, 22: 1, 23: 1 });
+    expect(r.week.map(day => day.reduce((a, b) => a + b))).toEqual(r.weekdays);
+    expect(r.hours.map((_, h) => r.week.reduce((n, day) => n + day[h], 0))).toEqual(r.hours);
     expect(r.days).toHaveLength(12);   // 20 to 31 December, empty days too
     expect(r.days.filter(d => d.games)).toEqual([{ day: '2026-12-20', games: 1 }, { day: '2026-12-28', games: 1 }, { day: '2026-12-29', games: 1 }, { day: '2026-12-30', games: 3 }, { day: '2026-12-31', games: 1 }]);
   });

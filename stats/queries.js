@@ -43,7 +43,7 @@ function tally(store, parts) {
 
 export function summary(store, f) {
   const out = {
-    games: 0, ms: 0, people: 0, abandoned: 0, days: [], hours: Array(24).fill(0), weekdays: Array(7).fill(0),
+    games: 0, ms: 0, people: 0, abandoned: 0, days: [], hours: Array(24).fill(0), weekdays: Array(7).fill(0), week: Array.from({ length: 7 }, () => Array(24).fill(0)),
     ends: Object.fromEntries(ENDINGS.map(e => [e, 0])), languages: {}, byGame: [], before: { games: 0, abandoned: 0 },
   };
   const games = new Map(), days = new Map();
@@ -64,7 +64,10 @@ export function summary(store, f) {
   out.days = everyDay(days, f, localTime(store.now()).day);
 
   const ask = column => store.db.prepare(`SELECT ${column} value, count(*) games FROM games g WHERE ${f.where} GROUP BY ${column} ORDER BY games DESC, value`).all(...f.args);
-  for (const r of ask('hour')) out.hours[r.value] = r.games;
+  for (const r of store.db.prepare(`SELECT weekday, hour, count(*) games FROM games g WHERE ${f.where} GROUP BY weekday, hour`).all(...f.args)) {
+    out.hours[r.hour] += r.games;
+    out.week[r.weekday - 1][r.hour] = r.games;
+  }
   for (const r of ask('language')) out.languages[r.value] = r.games;
 
   const before = partsBefore(f, localTime(store.now()).day);
@@ -74,7 +77,7 @@ export function summary(store, f) {
   }
   const { partial: older, firstDay } = reach(store, f);
   // The totals do not know hours and languages, so those two leave the older games out.
-  return { ...out, partial: older && f.single, firstDay, singleOnly: older && !f.single ? ['hours', 'languages'] : [] };
+  return { ...out, partial: older && f.single, firstDay, singleOnly: older && !f.single ? ['hours', 'week', 'languages'] : [] };
 }
 
 /** Days without a game are in the list too, so that a chart has no holes. */

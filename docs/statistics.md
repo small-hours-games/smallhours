@@ -55,7 +55,7 @@ Plain JSON over HTTP. Everything except `GET /health` and `GET /ui/*` needs `Aut
 | `POST /v1/records` `{ records: [...] }` | stores up to 100. Answers `{ saved, known, refused: [{ id, why }] }`, status 200 also when some are refused |
 | `PUT /v1/catalog` `{ games: { [id]: { label, category, color, facts } } }` | what the games are called; games missing from the list are kept |
 | `GET /v1/catalog` | the same list, plus `versions` and `options` seen for each game |
-| `GET /v1/summary` | `{ games, ms, people, abandoned, days: [{ day, games }], hours: [24 numbers], weekdays: [7 numbers, Monday first], ends: { end: n }, languages: { sv: n }, byGame: [{ game, games, ms, people, abandoned }], before: { games, abandoned } }`. `ms` and `people` are totals; `before` is the same length of time just before |
+| `GET /v1/summary` | `{ games, ms, people, abandoned, days: [{ day, games }], hours: [24 numbers], weekdays: [7 numbers, Monday first], week: [7 lists of 24 hours], ends: { end: n }, languages: { sv: n }, byGame: [{ game, games, ms, people, abandoned }], before: { games, abandoned } }`. `ms` and `people` are totals; `before` is the same length of time just before |
 | `GET /v1/games` | `{ total, rows: [...] }`: `id, game, gameVersion, startedAt, ms, end, people, robots, level, pot, result` (`won`, `lost`, `gave-up`, `null`: people against robots). `sort`: `startedAt`, `ms`, `people` |
 | `GET /v1/games/:id` | the whole record |
 | `GET /v1/questions` | `{ total, rows }`: `key, game, text, topic, difficulty, shown, answers, wrong, missed, medianMs, topWrong, topWrongCount, lastShown`. Extra filters `topic`, `q` (search), `min` (answers), `nobody=1`. `sort`: `wrongShare`, `medianMs`, `answers`, `shown`, `lastShown` |

@@ -171,7 +171,7 @@ describe('old days', () => {
     old('2024-06-01', { ms: 1000 }), old('2024-06-01', { ms: 2000, end: 'left' }), old('2024-06-02', { ms: 4000, level: null, seats: [seat(), seat(), seat()] }),
     old('2024-06-02', { ms: 500, game: 'quiz', questions: [question()] }), old('2026-12-30', { ms: 8000 }),
   ]);
-  const plain = r => ({ ...r, hours: 0, languages: 0, firstDay: 0, singleOnly: 0 });
+  const plain = r => ({ ...r, hours: 0, week: 0, languages: 0, firstDay: 0, singleOnly: 0 });
 
   it('become totals, and every sum stays the same', async () => {
     await fill();
@@ -184,7 +184,7 @@ describe('old days', () => {
     expect(await purge(s.store, 730)).toBe(0);
     const after = await Promise.all(queries.map(q => s.get(`/v1/summary${q}`)));
     expect(after.map(plain)).toEqual(before.map(plain));
-    expect(after[0]).toMatchObject({ partial: false, firstDay: '2026-12-30', singleOnly: ['hours', 'languages'] });
+    expect(after[0]).toMatchObject({ partial: false, firstDay: '2026-12-30', singleOnly: ['hours', 'week', 'languages'] });
     for (const table of ['games', 'bodies', 'seats', 'facts', 'options', 'asked', 'answers', 'questions']) {
       expect([table, s.store.db.prepare(`SELECT count(*) c FROM ${table}`).get().c]).toEqual([table, { games: 1, bodies: 1, seats: 2, facts: 1, options: 3 }[table] ?? 0]);
     }

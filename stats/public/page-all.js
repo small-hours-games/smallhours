@@ -37,11 +37,10 @@ export function figures(sum, state, ctx) {
 const list = (counts, names, key, state) => Object.entries(counts || {}).filter(([, n]) => n).sort((a, b) => b[1] - a[1])
   .map(([value, n]) => ({ name: names[value] || words(value), n, href: to.games(state, { [key]: value }) }));
 
-// The service counts hours for one weekday at a time, so the weekday by hour picture takes seven questions.
-// It is an extra: without it hours and weekdays are drawn apart.
+// With one day chosen there is no week to draw.
 export async function loadSummary(api, state) {
-  const week = state.q.day ? null : Promise.all(DAYS.map((_, i) => api('summary', to.query(state, { day: i + 1 })).then(s => s.hours))).catch(() => null);
-  return { sum: await api('summary', to.query(state)), week: await week };
+  const sum = await api('summary', to.query(state));
+  return { sum, week: state.q.day ? null : sum.week };
 }
 
 export function charts(sum, week, state, ctx) {
