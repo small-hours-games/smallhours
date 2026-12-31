@@ -8,6 +8,7 @@ import { getGame, listGames, resolveGameId, screensOf } from '../games/registry.
 import { isGameVisibleInLobby } from '../games/visibility.js';
 import { randomBytes } from 'node:crypto';
 import { questionHistory } from '../fetcher/question-history.js';
+import { gameStarted, gameEnded } from '../stats/recorder.js';
 import { potPublicState, forgetPotPlayer, abortPotGame, paidPlayerIds, potStartBlocker } from '../pot/pot-room.js';
 
 const AVATAR_POOL = [
@@ -551,6 +552,7 @@ export class Room {
     this.screens = screens;
     this.bots = bots;
     this.clearVotes();
+    gameStarted(this, playerIds);
     return this.game;
   }
 
@@ -587,6 +589,7 @@ export class Room {
   }
 
   endGame() {
+    gameEnded(this, 'left');   // unless somebody has already told why it ends
     this.releaseUnshownQuestions();
     abortPotGame(this);   // a pot game stopped before its end opens the pot again
     this.stateVersion += 1;

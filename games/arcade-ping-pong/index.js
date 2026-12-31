@@ -1,8 +1,10 @@
 import rules from './rules.js';
+import stats from './stats.js';
 
 export default function defineGame() {
   return {
     ...rules,
+    stats,
     id: 'pingpong',
     aliases: ['arcade-ping-pong'],
     category: 'arcade',

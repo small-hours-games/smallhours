@@ -19,6 +19,7 @@ const COMMANDS = [
   ['quiz push', 'Upload a quiz from a CSV or JSON file: smallhours quiz push questions.csv'],
   ['play', 'Open a test room and print the TV and phone links: smallhours play [game]'],
   ['update', 'Update a server to the newest build on GitHub: smallhours update [--check] [--yes]'],
+  ['stats', 'How the games are played: smallhours stats [game] [--days 30]'],
   ['help', 'Show this list, or help for one command: smallhours help connect'],
 ];
 
@@ -52,6 +53,15 @@ const HELP = {
   --force   update even when the server already runs the newest build
 
   Needs a key with the "May update the server" permission (server:update).`,
+  stats: `smallhours stats [game] [--days <n>] [--questions] [--csv] [--server-login <host>]
+
+  Games played, their length and how many were abandoned, for the last 30 days (or --days).
+
+  --questions   the quiz questions most people get wrong
+  --csv         the whole table as CSV, for a spreadsheet
+  --json        everything the server answers
+
+  Needs a key with the "May read statistics" permission (stats:read).`,
   play: `smallhours play [game] [--server-login <host>]
 
   Opens a test room (no Discord notification) and prints the TV and phone links.
@@ -59,11 +69,11 @@ const HELP = {
 };
 
 export async function main(argv, io = defaultIo()) {
-  const { positional, flags } = parseArgs(argv, { booleans: ['dry-run', 'help', 'json', 'check', 'yes', 'force'] });
+  const { positional, flags } = parseArgs(argv, { booleans: ['dry-run', 'help', 'json', 'check', 'yes', 'force', 'questions', 'csv'] });
   const [cmd, ...rest] = positional;
   if (!cmd || cmd === 'help' || flags.help) return help(rest[0] || (flags.help ? cmd : undefined), io);
   const handler = {
-    connect, disconnect, whoami, status, games, quiz, play, update,
+    connect, disconnect, whoami, status, games, quiz, play, update, stats,
     version: async () => { io.out(`smallhours ${io.version}`); return 0; },
   }[cmd];
   if (!handler) {
@@ -195,6 +205,39 @@ async function games(_rest, flags, io) {
     const tags = [g.kind, `${g.min}-${g.max}`, g.hidden ? 'hidden' : '', g.isCustom ? 'custom' : ''].filter(Boolean).join(', ');
     io.out(`${g.icon || ' '} ${g.id.padEnd(w)}  ${g.label}  (${tags})`);
   }
+  return 0;
+}
+
+const percent = (n, of) => (of ? `${Math.round(100 * n / of)} %` : '-');
+
+function printTable(io, head, rows) {
+  const all = [head, ...rows].map(r => r.map(String));
+  const widths = head.map((_, i) => Math.max(...all.map(r => r[i].length)));
+  for (const r of all) io.out(r.map((cell, i) => (i ? cell.padStart(widths[i]) : cell.padEnd(widths[i]))).join('  ').trimEnd());
+}
+
+async function stats(rest, flags, io) {
+  const days = flags.days === undefined ? 30 : Number(flags.days);
+  if (!Number.isInteger(days) || days < 1 || days > 3650) { io.err('--days must be a whole number from 1 to 3650.'); return 2; }
+  const { server, apiKey } = await target(flags, io);
+  // Days are Swedish at the server.
+  const swedish = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(new Date());
+  const from = new Date(Date.parse(swedish) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  const query = new URLSearchParams({ from, ...(rest[0] ? { game: rest[0] } : {}) });
+  if (flags.questions) { query.set('sort', 'wrongShare'); query.set('min', '10'); if (!flags.csv) query.set('limit', '20'); }
+  if (flags.csv) query.set('format', 'csv');
+  const data = await request(server, `/api/v1/stats/${flags.questions ? 'questions' : 'summary'}?${query}`, { apiKey, fetchImpl: io.fetch, text: flags.csv });
+  if (flags.csv) { io.out(data.trimEnd()); return 0; }
+  if (flags.json) { io.out(JSON.stringify(data, null, 2)); return 0; }
+  if (flags.questions) {
+    if (!data.rows.length) { io.out(`No question got 10 answers since ${from}.`); return 0; }
+    printTable(io, ['Question', 'Wrong', 'Answers', 'Typical time'], data.rows.map(q => [(q.text || q.key).slice(0, 70), percent(q.wrong, q.answers), q.answers, `${(q.medianMs / 1000).toFixed(1)} s`]));
+    return 0;
+  }
+  if (!data.games) { io.out(`No games since ${from}.`); return 0; }
+  io.out(`${server}, since ${from}\n`);
+  const row = (name, g) => [name, g.games, `${(g.ms / g.games / 60_000).toFixed(1)} min`, (g.people / g.games).toFixed(1), percent(g.abandoned, g.games)];
+  printTable(io, ['Game', 'Games', 'Length', 'People', 'Abandoned'], [...data.byGame.map(g => row(g.game, g)), ...(data.byGame.length > 1 ? [row('all', data)] : [])]);
   return 0;
 }
 

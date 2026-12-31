@@ -255,6 +255,8 @@ export function setBankPaid(room, paid, store) {
 export function newPotRound(room, store) {
   if (!room.pot) return { ok: false, error: 'This is not a pot room' };
   if (room.pot.status === 'running') return { ok: false, error: 'Wait for the game to end' };
+  // An old page or dialog must not wipe the payments of the round that has begun.
+  if (room.pot.status !== 'settled') return { ok: false, error: 'The new round has already started' };
   const { stake, bankPct, gameType, payee, createdBy } = room.pot;
   if (room.pot.bankPayee && room.pot.result && room.pot.result.bank > 0 && !room.pot.result.bankPaid) {
     return { ok: false, error: `Pay the bank its ${room.pot.result.bank} kr first` };

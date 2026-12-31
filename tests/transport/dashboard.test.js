@@ -3,7 +3,8 @@ import express from 'express';
 import http from 'node:http';
 import { WebSocket } from 'ws';
 import { parseUserAgent } from '../../src/transport/device-info.js';
-import { setupAdminRoutes } from '../../src/transport/admin-routes.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import { setupAdminRoutes, adminAddress, ADMIN_PAGES } from '../../src/transport/admin-routes.js';
 import { setupWebSocket } from '../../src/transport/ws-adapter.js';
 import { RoomManager } from '../../src/session/manager.js';
 import {
@@ -111,7 +112,30 @@ describe('OIDC returnTo handling', () => {
   });
 });
 
-describe('/dashboard OIDC protection, live tables API, and moderation', () => {
+describe('the pages of /admin', () => {
+  it('go back after the login to the page that was asked for', () => {
+    for (const path of ['/admin', '/admin/rooms', '/admin/games/quiz', '/admin/statistics?game=quiz&end=finished', '/dashboard']) expect(adminAddress(path)).toBe(path);
+  });
+
+  it('never lead to another site or to something that is not a page', () => {
+    for (const next of [undefined, '', '//evil.example.com', 'https://evil.example.com/admin', '/\\evil.example.com/admin', '\t//evil.example.com/admin', 'javascript:alert(1)', '/admin/../player/ABCD', '/admin/logout', '/admin/api/tables', '/adminx', ['/admin/rooms', '//evil']]) {
+      expect(adminAddress(next), String(next)).toBe('/admin');
+    }
+  });
+
+  it('are the same in the server and in the scripts', () => {
+    const dir = new URL('../../public/js/admin/', import.meta.url);
+    const html = readFileSync(new URL('../../public/admin.html', import.meta.url), 'utf8');
+    const ids = new Set();
+    for (const file of readdirSync(dir)) {
+      expect(html).toContain(`/js/admin/${file}`);
+      for (const [, id] of readFileSync(new URL(file, dir), 'utf8').matchAll(/^\s+id: '([a-z]+)',/gm)) ids.add(id);
+    }
+    expect([...ids].sort()).toEqual([...ADMIN_PAGES].sort());
+  });
+});
+
+describe('/admin OIDC protection, live tables API, and moderation', () => {
   const savedEnv = { ...process.env };
   let manager;
   let server;
@@ -177,31 +201,37 @@ describe('/dashboard OIDC protection, live tables API, and moderation', () => {
     });
   }
 
-  it('requires admin auth on /dashboard and /admin/api/tables, and redirects to OIDC login when configured', async () => {
-    // Unconfigured OIDC -> 503 HTML setup prompt on /dashboard
-    const unconfRes = await fetch(`${baseUrl}/dashboard`, { redirect: 'manual' });
-    expect(unconfRes.status).toBe(503);
+  it('requires admin auth on every page and on /admin/api/tables, and redirects to OIDC login when configured', async () => {
+    const get = (path, headers = {}) => fetch(baseUrl + path, { redirect: 'manual', headers });
+    // The old address of the live rooms
+    const old = await get('/dashboard');
+    expect([old.status, old.headers.get('location')]).toEqual([302, '/admin/rooms']);
 
-    // Unauthenticated API -> 401
-    const apiUnauth = await fetch(`${baseUrl}/admin/api/tables`);
-    expect(apiUnauth.status).toBe(401);
+    // Unconfigured OIDC -> 503 HTML setup prompt
+    expect((await get('/admin/rooms')).status).toBe(503);
 
-    // Configured OIDC -> redirects to /admin/login?next=%2Fdashboard
+    // Unauthenticated API -> 401, not a page
+    expect((await get('/admin/api/tables')).status).toBe(401);
+
+    // Configured OIDC -> to the login, which knows the page that was asked for
     process.env.OIDC_ISSUER = 'https://idp.example.com';
     process.env.OIDC_CLIENT_ID = 'cid';
-    const redirRes = await fetch(`${baseUrl}/dashboard`, { redirect: 'manual' });
-    expect(redirRes.status).toBe(302);
-    expect(redirRes.headers.get('location')).toBe('/admin/login?next=%2Fdashboard');
+    for (const path of ['/admin', '/admin/rooms', '/admin/pots', '/admin/statistics/game/quiz?period=7&end=finished']) {
+      const res = await get(path);
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe(`/admin/login?next=${encodeURIComponent(path)}`);
+    }
 
-    // Dev token auth when OIDC is unconfigured -> serves dashboard.html
+    // Dev token auth when OIDC is unconfigured -> the page
     delete process.env.OIDC_ISSUER;
     delete process.env.OIDC_CLIENT_ID;
-    const authedRes = await fetch(`${baseUrl}/dashboard`, {
-      headers: { 'x-admin-dev-token': 'test-dev-secret' },
-    });
-    expect(authedRes.status).toBe(200);
-    const html = await authedRes.text();
-    expect(html).toContain('Live Tables');
+    const headers = { 'x-admin-dev-token': 'test-dev-secret' };
+    for (const id of ['', ...ADMIN_PAGES]) {
+      const res = await get(`/admin/${id}`, headers);
+      expect(res.status, id).toBe(200);
+      expect(await res.text()).toContain('SHAdmin.start()');
+    }
+    expect((await get('/admin/nonsense', headers)).status).toBe(404);
   });
 
   it('reports live tables, connected phones, TV host devices, and supports kick and close actions', async () => {

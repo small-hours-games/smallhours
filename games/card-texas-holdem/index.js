@@ -1,5 +1,6 @@
 import rules, { configureRules } from './rules.js';
 import { chooseHoldemAction, configureBot } from './bot.js';
+import stats from './stats.js';
 
 // The TV shows a new hand being dealt, or bets going to the pot and new cards, before the next AI move.
 const showMs = state => {
@@ -33,5 +34,6 @@ export default function defineGame(sdk) {
     phases: { showdown: 30_000 },
     ai: { default: 3, max: 5, choose: chooseHoldemAction, delay: showMs },
     privateKeys: ['myHand', 'myToCall', 'myMinRaiseTo', 'myMaxBetTo', 'myCanCheck'],
+    stats,
   };
 }

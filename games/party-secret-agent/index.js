@@ -1,10 +1,12 @@
 import rules from './rules.js';
+import stats from './stats.js';
 
 // Secret Agent: everyone sees the same word on their phone, except one. Hidden until
 // it has been tried with real people on dev.smallhours.se.
 export default function defineGame() {
   return {
     ...rules,
+    stats,
     id: 'party-secret-agent',
     category: 'party',
     order: 12,
