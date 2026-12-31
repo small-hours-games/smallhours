@@ -66,7 +66,7 @@ export function change(now, before, unit = '%') {
   if (before == null || now == null) return null;
   if (unit === 'points') {
     const diff = Math.round(now - before);
-    return diff ? { up: diff > 0, text: Math.abs(diff) + (diff > 0 ? ' points more' : ' points less') } : { up: null, text: 'the same' };
+    return diff ? { up: diff > 0, text: `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'point' : 'points'} ${diff > 0 ? 'more' : 'less'}` } : { up: null, text: 'the same' };
   }
   if (!before) return null;
   const diff = Math.round((now - before) / before * 100);

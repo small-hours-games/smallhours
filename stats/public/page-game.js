@@ -14,6 +14,8 @@ const groupName = (by, value) => value == null ? (by === 'level' ? 'No level' : 
 const groupFilter = (by, value) => value == null ? null : { [by.replace(':', '.')]: value };
 
 const tile = (fact, body, note = '') => `<section class="st-panel st-fact"><h3>${esc(fact.label === fact.key ? words(fact.key) : fact.label)}</h3>${fact.help ? `<p class="st-note">${esc(fact.help)}</p>` : ''}${body}${note}</section>`;
+// What nobody has numbers of yet takes one line, not a box each.
+const without = facts => facts.length ? `<p class="st-note">No numbers yet: ${facts.map(f => esc(f.label === f.key ? words(f.key) : f.label)).join(', ')}.</p>` : '';
 const each = fact => fact.of === 'seat' ? 'each person' : 'each game';
 
 export function drawFact(fact, groups = []) {
@@ -66,7 +68,7 @@ export default {
     return back + figures(sum, state, ctx) + charts(sum, week, state, ctx)
       + (versions.length ? `<h2 class="st-title">Versions side by side</h2>${comparison(state, v => ({ gameVersion: v }), versions.map(v => ({ ...v, name: v.value })), 'Versions side by side', 'Version')}${all > versions.length ? `<p class="st-note">The ${versions.length} newest of ${all}.</p>` : ''}` : '')
       + (options.length ? `<h2 class="st-title">Choices in the lobby</h2><div class="st-two">${options.map(o => `<section class="st-panel"><h3>${esc(words(o.key))}</h3>${comparison(state, v => ({ ['option.' + o.key]: v }), o.values.map(v => ({ ...v, name: choiceName(v.value) })), words(o.key), 'Choice')}</section>`).join('')}</div>` : '')
-      + (facts.facts?.length ? `<div class="st-head2"><h2 class="st-title">In the game</h2><label class="st-field"><span>Compare by</span><select id="st-by" data-q="by">${choices.map(([v, t]) => `<option value="${esc(v)}"${v === by ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>${legend}<div class="st-two">${facts.facts.map(f => drawFact(f, groups)).join('')}</div>`
+      + (facts.facts?.length ? `<div class="st-head2"><h2 class="st-title">In the game</h2><label class="st-field"><span>Compare by</span><select id="st-by" data-q="by">${choices.map(([v, t]) => `<option value="${esc(v)}"${v === by ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>${legend}<div class="st-two">${facts.facts.filter(f => f.count).map(f => drawFact(f, groups)).join('')}</div>${without(facts.facts.filter(f => !f.count))}`
         : '<h2 class="st-title">In the game</h2><p class="st-note">This game does not tell more about itself yet.</p>');
   },
 };

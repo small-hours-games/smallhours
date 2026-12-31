@@ -3,6 +3,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import { once } from 'node:events';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import { join } from 'node:path';
+import { createApiKey, DEFAULT_SCOPES } from '../../src/auth/api-keys.js';
+import { setupApiV1Routes } from '../../src/transport/api-v1.js';
 import { setupAdminRoutes } from '../../src/transport/admin-routes.js';
 import { safePath, setupStatsRoutes } from '../../src/transport/stats-routes.js';
 import { RoomManager } from '../../src/session/manager.js';
@@ -10,7 +15,7 @@ import { setSessionCookie } from '../../src/auth/oidc.js';
 import { fakeService } from './fake-service.js';
 
 const savedEnv = { ...process.env };
-let service, server, manager, cookie;
+let service, server, manager, cookie, keys;
 
 async function listen(app) {
   server = http.createServer(app).listen(0, '127.0.0.1');
@@ -35,6 +40,8 @@ beforeEach(async () => {
   manager = new RoomManager();
   const app = express();
   setupAdminRoutes(app, manager);
+  keys = await fs.mkdtemp(join(os.tmpdir(), 'sh-stats-keys-'));
+  setupApiV1Routes(app, manager, { keysFile: join(keys, 'keys.json') });
   await listen(app);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -44,6 +51,7 @@ afterEach(async () => {
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));
   await service.stop();
+  await fs.rm(keys, { recursive: true });
   process.env = { ...savedEnv };
   vi.restoreAllMocks();
 });
@@ -108,5 +116,26 @@ describe('the way to the stats service', () => {
     service.delay = 0;
     service.answer = (_req, _body, _reply, res) => { res.writeHead(200, { 'content-type': 'text/csv' }); res.write('half'); return true; };
     await expect(ask('/admin/api/stats/games?format=csv').then(r => (r.broken ? Promise.reject(new Error('broken')) : r))).rejects.toThrow();
+  });
+});
+
+describe('statistics for programs', () => {
+  const key = async scopes => ({ authorization: `Bearer ${(await createApiKey({ name: 'Report', scopes }, join(keys, 'keys.json'))).rawKey}` });
+
+  it('need a key that may read them, which no key may by default', async () => {
+    expect(DEFAULT_SCOPES).not.toContain('stats:read');
+    expect((await ask('/api/v1/stats/summary', { headers: {} })).status).toBe(401);
+    const res = await ask('/api/v1/stats/summary', { headers: await key(DEFAULT_SCOPES) });
+    expect([res.status, res.body]).toEqual([403, expect.stringContaining('stats:read')]);
+    expect(service.asked).toEqual([]);
+  });
+
+  it("are the service's own answers, and cannot be changed", async () => {
+    const headers = await key(['stats:read']);
+    expect((await ask('/api/v1/stats/questions?sort=wrongShare&format=csv', { headers })).status).toBe(200);
+    expect(service.asked).toEqual([{ method: 'GET', url: '/v1/questions?sort=wrongShare&format=csv', auth: 'Bearer secret-token' }]);
+    expect((await ask('/api/v1/stats/records', { method: 'POST', headers })).status).toBe(405);
+    expect((await ask('/api/v1/stats/..%2fui/stats.js', { headers })).status).toBe(400);
+    expect(service.asked).toHaveLength(1);
   });
 });

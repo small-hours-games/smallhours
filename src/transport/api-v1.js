@@ -21,6 +21,7 @@ import {
 } from '../games/registry.js';
 import { notifyRoomCreated } from '../notifications/discord.js';
 import { BUILD_INFO } from '../version.js';
+import { passToStats } from './stats-routes.js';
 import { gameStep, gameEnded } from '../stats/recorder.js';
 
 // The webhook secret signs requests to an external game service, so reads never return it.
@@ -54,6 +55,9 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
       res.status(500).json({ error: `Could not request the update: ${err.message}` });
     }
   });
+
+  // The same questions as the Statistics pages in /admin, read-only: summary, games, questions, computer, facts ...
+  router.all('/stats/*path', requireScope('stats:read'), passToStats('/api/v1/stats/', '/v1/'));
 
   router.get('/games', async (_req, res) => {
     const custom = await loadCustomGames(customGamesDir);

@@ -1,4 +1,4 @@
-// Small Hours - /admin's way to the stats service (docs/statistics.md)
+// Small Hours - The way to the stats service for /admin and, with a key, for programs (docs/statistics.md)
 // The service is never open to the internet: an admin's browser asks here, and the token stays here.
 
 import { Readable } from 'node:stream';
@@ -21,8 +21,9 @@ export function safePath(raw) {
   return parts.join('/');
 }
 
-export function setupStatsRoutes(app, { timeoutMs = TIMEOUT_MS } = {}) {
-  const pass = (from, to) => async (req, res) => {
+/** A handler that passes addresses below `from` on to `to` at the service. */
+export function passToStats(from, to, { timeoutMs = TIMEOUT_MS } = {}) {
+  return async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).set('Allow', 'GET').json({ error: 'Statistics can only be read' });
     // originalUrl: Express has decoded req.params already.
     const [address, ...query] = req.originalUrl.split('?');
@@ -56,6 +57,9 @@ export function setupStatsRoutes(app, { timeoutMs = TIMEOUT_MS } = {}) {
       res.status(502).json({ error: 'The statistics service does not answer' });
     }
   };
-  app.all('/admin/api/stats/*path', requireAdminSession, pass('/admin/api/stats/', '/v1/'));
-  app.all('/admin/stats-ui/*path', requireAdminSession, pass('/admin/stats-ui/', '/ui/'));
+}
+
+export function setupStatsRoutes(app, options) {
+  app.all('/admin/api/stats/*path', requireAdminSession, passToStats('/admin/api/stats/', '/v1/', options));
+  app.all('/admin/stats-ui/*path', requireAdminSession, passToStats('/admin/stats-ui/', '/ui/', options));
 }

@@ -12,9 +12,15 @@ curl -X POST ${location.origin}/api/v1/games \\
 # 2. Get a shuffled deck of cards
 curl -X POST ${location.origin}/api/v1/cards/deck \\
   -H "Authorization: Bearer sh_live_YOUR_KEY" \\
-  -H "Content-Type: application/json" -d '{"decks":1,"aceHigh":true}'`;
+  -H "Content-Type: application/json" -d '{"decks":1,"aceHigh":true}'
 
-  const row = k => `<div class="payout"><p style="flex:1 1 240px"><b>${esc(k.name)}</b> ${(k.scopes || []).includes('server:update') ? '<span class="chip sun">may update the server</span>' : ''}
+# 3. Statistics, with a key that may read them. Also: games, questions, computer, facts, catalog, status
+curl "${location.origin}/api/v1/stats/summary?from=2026-12-01&game=tennis" \\
+  -H "Authorization: Bearer sh_live_YOUR_KEY"
+curl "${location.origin}/api/v1/stats/questions?sort=wrongShare&min=10&format=csv" \\
+  -H "Authorization: Bearer sh_live_YOUR_KEY"`;
+
+  const row = k => `<div class="payout"><p style="flex:1 1 240px"><b>${esc(k.name)}</b> ${(k.scopes || []).includes('server:update') ? '<span class="chip sun">may update the server</span>' : ''} ${(k.scopes || []).includes('stats:read') ? '<span class="chip">may read statistics</span>' : ''}
       <br><small><code>${esc(k.prefix)}…</code> made ${esc(time(k.createdAt))}, ${k.lastUsedAt ? `last used ${esc(time(k.lastUsedAt))}` : 'never used'}</small></p>
     ${k.revokedAt ? '<span class="bad">Switched off</span>' : `<button type="button" class="danger" data-revoke="${esc(k.id)}" data-name="${esc(k.name)}" data-key="revoke-${esc(k.id)}">Switch off</button>`}</div>`;
 
@@ -32,7 +38,7 @@ curl -X POST ${location.origin}/api/v1/cards/deck \\
     const btn = form.querySelector('button');
     btn.disabled = true;
     try {
-      const scopes = ['games:write', 'rooms:write', 'cards:read', ...(form.update.checked ? ['server:update'] : [])];
+      const scopes = ['games:write', 'rooms:write', 'cards:read', ...(form.update.checked ? ['server:update'] : []), ...(form.stats.checked ? ['stats:read'] : [])];
       const { secret } = await api(KEYS, { method: 'POST', body: { name: form.key.value, scopes } });
       form.reset();
       const place = box.querySelector('[data-part=new]');
@@ -74,7 +80,7 @@ curl -X POST ${location.origin}/api/v1/cards/deck \\
         <section class="panel"><h2>Keys for programs</h2>
           <p class="mute">A program needs a key to make games and rooms on this server.</p>
           <form class="line" style="margin:14px 0"><input name="key" aria-label="Name of the key" placeholder="Name, such as my-card-bot" required style="flex:1 1 220px">
-            <label class="check"><input type="checkbox" name="update"> May update the server</label><button class="go">Make a key</button></form>
+            <label class="check"><input type="checkbox" name="stats"> May read statistics</label><label class="check"><input type="checkbox" name="update"> May update the server</label><button class="go">Make a key</button></form>
           <div data-part="new" role="status"></div><div data-part="keys"><p class="mute">Loading…</p></div></section>
         <section class="panel"><h2>Games made over the API</h2><div data-part="games"></div></section>
         <section class="panel"><h2>How to begin</h2><pre tabindex="0" aria-label="Examples">${esc(EXAMPLE)}</pre></section>`;
