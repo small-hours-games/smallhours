@@ -187,6 +187,7 @@ function buildTablesSnapshot(manager) {
 export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager, lobbyIdleStore = defaultLobbyIdleStore, serverUpdater = getServerUpdater(), gamePackages = getGamePackages(), visibilityFile } = {}) {
   setupStatsRoutes(app);   // first: no page address below may catch these
   const pageLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
+  const loginLimiter = rateLimit({ windowMs: 60 * 1000, max: 30 });
 
   // One page for the whole admin area; public/js/admin/shell.js shows what the address asks for.
   app.get([...ADMIN_PAGES].flatMap(id => [`/admin/${id}`, `/admin/${id}/*rest`]).concat('/admin'), pageLimiter, (req, res) => {
@@ -199,7 +200,7 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
   // Where the live rooms were before they moved into /admin
   app.get('/dashboard', (_req, res) => res.redirect('/admin/rooms'));
 
-  app.get('/admin/login', async (req, res) => {
+  app.get('/admin/login', loginLimiter, async (req, res) => {
     if (!isOidcConfigured()) {
       return res.status(503).type('html').send(unconfiguredHtml());
     }
@@ -207,11 +208,11 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       const target = await buildLoginRedirect(req, res, { returnTo: adminAddress(req.query?.next) });
       res.redirect(target);
     } catch (err) {
-      res.status(502).send(`OIDC login error: ${err.message}`);
+      res.status(502).type('text').send(`OIDC login error: ${err.message}`);
     }
   });
 
-  app.get('/admin/callback', async (req, res) => {
+  app.get('/admin/callback', loginLimiter, async (req, res) => {
     if (!isOidcConfigured()) {
       return res.status(503).send('OIDC is not configured');
     }
@@ -219,7 +220,8 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       await handleOidcCallback(req, res);
       res.redirect(getCallbackReturnTo(req, '/admin'));
     } catch (err) {
-      res.status(403).send(`OIDC callback rejected: ${err.message}`);
+      // Text, never HTML: the message can come from the address (error_description).
+      res.status(403).type('text').send(`OIDC callback rejected: ${err.message}`);
     }
   });
 

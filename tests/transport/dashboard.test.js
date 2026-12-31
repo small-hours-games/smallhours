@@ -54,6 +54,50 @@ describe('parseUserAgent', () => {
   });
 });
 
+describe('the login addresses of /admin', () => {
+  const savedEnv = { ...process.env };
+  const originalFetch = globalThis.fetch;
+  let server, url;
+
+  beforeEach(async () => {
+    resetDiscoveryCache();
+    Object.assign(process.env, { OIDC_ISSUER: 'https://id.example.test', OIDC_CLIENT_ID: 'id', OIDC_CLIENT_SECRET: 'secret', SESSION_SECRET: 'x'.repeat(40) });
+    const app = express();
+    setupAdminRoutes(app, new RoomManager());
+    server = http.createServer(app);
+    await new Promise(done => server.listen(0, '127.0.0.1', done));
+    url = `http://127.0.0.1:${server.address().port}`;
+  });
+
+  afterEach(async () => {
+    process.env = { ...savedEnv };
+    globalThis.fetch = originalFetch;
+    resetDiscoveryCache();
+    await new Promise(done => server.close(done));
+  });
+
+  it('show an error as text, so that a link cannot put a script on the page', async () => {
+    const script = '<script>alert(1)</script>';
+    const callback = await originalFetch(`${url}/admin/callback?error=x&error_description=${encodeURIComponent(script)}`);
+    expect(callback.status).toBe(403);
+    expect(callback.headers.get('content-type')).toContain('text/plain');
+    expect(await callback.text()).toContain(script);
+
+    globalThis.fetch = async () => { throw new Error(script); };
+    const login = await originalFetch(`${url}/admin/login`);
+    expect(login.status).toBe(502);
+    expect(login.headers.get('content-type')).toContain('text/plain');
+  });
+
+  it('stop a flood from one address', async () => {
+    const statuses = [];
+    for (let i = 0; i < 31; i++) statuses.push((await originalFetch(`${url}/admin/callback?error=x`)).status);
+    expect(statuses.slice(0, 30).every(s => s === 403)).toBe(true);
+    expect(statuses[30]).toBe(429);
+    expect((await originalFetch(`${url}/admin/login`)).status).toBe(429);
+  });
+});
+
 describe('OIDC returnTo handling', () => {
   const savedEnv = { ...process.env };
   const originalFetch = globalThis.fetch;

@@ -157,7 +157,7 @@ export function createStatsServer({ store, token, keepDays = 730, publicDir = pa
 
   return http.createServer((req, res) => {
     answer(req, res).catch(err => {
-      if (!(err instanceof BadRequest)) console.error(`${req.method} ${req.url.split('?')[0]}:`, err);
+      if (!(err instanceof BadRequest)) console.error('%s %s:', req.method, req.url.split('?')[0], err);
       if (res.headersSent) return res.destroy();
       // The rest of a body that is too large is not read, so this connection cannot be used again.
       send(res, err.status ?? 500, { error: err instanceof BadRequest ? err.message : 'The service failed' }, req.complete ? {} : { Connection: 'close' });
