@@ -228,7 +228,8 @@
 
   function followLink(e) {
     const a = e.target.closest?.('a[href^="/admin"]');
-    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.target || a.hasAttribute('download') || a.pathname.startsWith('/admin/api/')) return;
     e.preventDefault();
     go(a.getAttribute('href'));
   }

@@ -77,7 +77,7 @@
     try {
       const s = await api(`${A}/stats/summary?game=${encodeURIComponent(g.id)}&from=${from}&to=${to}`);
       el.innerHTML = s.games
-        ? `<p>${count(Number(s.games), 'game', 'games')}, ${Math.max(1, Math.round(s.ms / s.games / 60000))} minutes each, ${Math.round((s.abandoned / s.games) * 100)} % stopped before the end</p>${more}`
+        ? `<p>${count(Number(s.games), 'game', 'games')}, ${Math.max(1, Math.round(s.ms / s.games / 60000))} minutes each, ${Math.round((s.abandoned / s.games) * 100)} % abandoned</p>${more}`
         : `<p>Not played</p>${more}`;
     } catch {
       el.innerHTML = '<p class="mute">Statistics cannot be reached right now.</p>';

@@ -107,7 +107,7 @@
       el.innerHTML = `
         <div class="figs">
           <a href="/admin/statistics?${inWeek}"><span class="big">${Number(w.games)}</span>games in 7 days ${change(w.games, w.before?.games)}</a>
-          <a href="/admin/statistics?${inWeek}"><span class="big">${w.games ? Math.round((w.abandoned / w.games) * 100) : 0} %</span>stopped before the end</a>
+          <a href="/admin/statistics?${inWeek}"><span class="big">${w.games ? Math.round((w.abandoned / w.games) * 100) : 0} %</span>abandoned</a>
         </div>
         <div class="two">
           <div class="panel"><h2>Games a day</h2>

@@ -24,7 +24,7 @@
           <small>The test asks for one short line. No TV plays it, and it costs next to nothing.</small>
           <p class="bad" data-part="error" role="alert" hidden></p></section>
         <section class="panel"><h2>The questions</h2>
-          <p>Which questions are too hard, too slow or never answered is under <a href="/admin/statistics">Statistics</a>.</p></section>`;
+          <p>Which questions are too hard, too slow or never answered is under <a href="/admin/statistics/questions">Statistics</a>.</p></section>`;
       box.querySelector('[data-test]').onclick = async e => {
         const btn = e.currentTarget;
         const error = box.querySelector('[data-part=error]');
