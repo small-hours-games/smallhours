@@ -22,7 +22,7 @@
 
   function isAndroid(ua) {
     var agent = ua !== undefined ? ua : (typeof navigator !== 'undefined' ? navigator.userAgent : '');
-    return /\bAndroid\b/i.test(agent || '') && !/\b(?:Android TV|GoogleTV|AFT[A-Z]|BRAVIA|SHIELD)\b/i.test(agent || '');
+    return /\bAndroid\b/i.test(agent || '') && !/\b(?:Android TV|GoogleTV|AFT[A-Z0-9]+|BRAVIA|SHIELD)\b/i.test(agent || '');
   }
 
   function cleanShareUrl(href) {
