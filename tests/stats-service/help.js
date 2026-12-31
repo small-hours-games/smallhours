@@ -5,11 +5,11 @@ import { StatsStore } from '../../stats/store.js';
 export const TOKEN = 'a secret for tests';
 export const NOW = Date.parse('2026-12-31T12:00:00Z');
 
-export async function startService({ file = ':memory:', now = NOW, ...options } = {}) {
+export async function startService({ file = ':memory:', now = NOW, port = 0, ...options } = {}) {
   const clock = { now };
   const store = StatsStore.open(file, { now: () => clock.now });
   const server = createStatsServer({ store, token: TOKEN, ...options });
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  await new Promise(done => server.listen(port, '127.0.0.1', done));
   const url = `http://127.0.0.1:${server.address().port}`;
 
   const call = (address, { headers, ...init } = {}) => fetch(url + address, { ...init, headers: { Authorization: `Bearer ${TOKEN}`, ...headers } });
