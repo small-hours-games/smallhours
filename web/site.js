@@ -55,12 +55,11 @@ export function siteRouter() {
     fresh(res);
     res.sendFile(path.join(GAME_PUBLIC, req.path.slice('/site/'.length)), { cacheControl: false });
   });
+  const swedishTestHtml = swedishTest(fs.readFileSync(path.join(PAGES, 'test.html'), 'utf8'));
   site.get('/site/test', page('test.html'));
-  site.get('/site/sv/test', async (_req, res) => {
-    const html = await fs.promises.readFile(path.join(PAGES, 'test.html'), 'utf8');
+  site.get('/site/sv/test', (_req, res) => {
     fresh(res);
-    const translated = swedishTest(html);
-    res.type('html').send(isDevChannel() ? devLook(translated) : translated);
+    res.type('html').send(isDevChannel() ? devLook(swedishTestHtml) : swedishTestHtml);
   });
   site.use('/site', express.static(path.join(PAGES, 'site'), { index: false, cacheControl: false, setHeaders: fresh }));
   return site;

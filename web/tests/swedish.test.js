@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { PAGE, SCRIPT, TEST_PAGE, TEST_SCRIPT, swedishHome, swedishTest } from '../swedish.js';
+import { PAGE, SCRIPT, TEST_PAGE, TEST_SCRIPT, splitIgnoredBlocks, swedishHome, swedishTest } from '../swedish.js';
 
 const english = readFileSync('web/public/index.html', 'utf8');
 const swedish = swedishHome(english);
@@ -76,7 +76,7 @@ describe('the closed beta page in Swedish', () => {
     'Small', 'hours', 'Smallhours', 'SV', '1', '2', '3', 'smallhours.se/tv',
     'På svenska', 'Sidan finns på svenska.', 'Visa på svenska', 'Stäng',
   ]);
-  const testMarkup = testEnglish.replace(/<!--[\s\S]*?-->|<style\b[\s\S]*?<\/style>|<script\b[\s\S]*?<\/script>/g, '');
+  const testMarkup = splitIgnoredBlocks(testEnglish).filter((_, i) => i % 2 === 0).join('');
 
   it('has a translation for every text on the page', () => {
     const texts = [

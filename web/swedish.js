@@ -261,9 +261,44 @@ export const TEST_SCRIPT = {
 const squash = text => text.replace(/\s+/g, ' ').trim();
 const quoted = text => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
+/** Split HTML into alternating [markup, ignoredBlock, markup, ...] without regex tag filters. */
+export function splitIgnoredBlocks(html) {
+  const lower = html.toLowerCase();
+  const parts = [];
+  let pos = 0;
+  const nextTag = (tag, from) => {
+    let idx = lower.indexOf(tag, from);
+    while (idx !== -1) {
+      const ch = lower[idx + tag.length];
+      if (!ch || ch === '>' || ch === '/' || /\s/.test(ch)) return idx;
+      idx = lower.indexOf(tag, idx + 1);
+    }
+    return -1;
+  };
+  while (pos < html.length) {
+    const candidates = [
+      ['<!--', '-->', lower.indexOf('<!--', pos)],
+      ['<script', '</script>', nextTag('<script', pos)],
+      ['<style', '</style>', nextTag('<style', pos)],
+    ].filter(([, , idx]) => idx !== -1);
+    if (!candidates.length) {
+      parts.push(html.slice(pos));
+      break;
+    }
+    candidates.sort((a, b) => a[2] - b[2]);
+    const [open, close, start] = candidates[0];
+    parts.push(html.slice(pos, start));
+    const endIdx = lower.indexOf(close, start + open.length);
+    const end = endIdx === -1 ? html.length : endIdx + close.length;
+    parts.push(html.slice(start, end));
+    pos = end;
+  }
+  return parts;
+}
+
 function translateHtml(html, map) {
   // Scripts, styles and comments go through untouched.
-  return html.split(/(<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<!--[\s\S]*?-->)/).map((part, i) => (i % 2 ? part : part
+  return splitIgnoredBlocks(html).map((part, i) => (i % 2 ? part : part
     .replace(/>([^<]+)</g, (all, text) => {
       const swedish = map[squash(text)];
       return swedish ? '>' + text.match(/^\s*/)[0] + swedish + text.match(/\s*$/)[0] + '<' : all;
