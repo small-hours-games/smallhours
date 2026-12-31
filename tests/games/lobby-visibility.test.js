@@ -119,7 +119,7 @@ describe('Lobby game visibility overrides', () => {
       expect(unauth.status).toBe(401);
 
       // Fill renderGamePage()'s fragmentCache while quiz is still visible.
-      const tpl = '<!-- GAME_CATALOG --><!-- GAME_STYLES --><!-- GAME_SECTIONS --><!-- GAME_SCRIPTS -->';
+      const tpl = '<!-- game-catalog --><!-- game-styles --><!-- game-sections --><!-- game-scripts -->';
       expect(renderGamePage(tpl, 'phone')).toContain('"type":"quiz"');
 
       const cookies = [];
