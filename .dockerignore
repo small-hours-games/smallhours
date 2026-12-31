@@ -10,6 +10,8 @@ web/tests
 .planning
 .claude
 data
+stats/data
+stats/scripts
 tmp
 tests
 games/**/*.test.js

@@ -1,5 +1,6 @@
 import rules, { configureRules } from './rules.js';
 import { choosePalaceAction, configureBot } from './bot.js';
+import stats from './stats.js';
 
 // Let the TV finish showing a move, and the table read it, before the next bot move. A card flies
 // at most ~0.5 s; a burn, or a blind card that sends the pile to the hand, takes ~1.3 s.
@@ -29,5 +30,6 @@ export default function defineGame(sdk) {
     soloBlurb: 'Solo vs AI • Beat the bots, don’t be last!',
     music: true,
     ai: { default: 2, max: 4, cardsPerSeat: 9, choose: choosePalaceAction, delay: afterFlight },
+    stats,
   };
 }

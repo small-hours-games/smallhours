@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 
-// pots.js is a page script, so take only the part that builds a room's HTML.
+// The host's page (/pot/CODE) builds its room in pots.js; the admin's page takes the sentence from there.
 const script = readFileSync(new URL('../../public/js/pots.js', import.meta.url), 'utf8');
-const source = script.slice(script.indexOf('const MEDALS'), script.indexOf('function renderHistory'));
-const renderRoom = new Function('HOST_MODE', `${source}\nreturn renderRoom;`)(false);
+const source = script.slice(script.indexOf('const MEDALS'), script.indexOf('window.SHPots'));
+const { renderRoom, paidText } = new Function('HOST_MODE', `${source}\nreturn { renderRoom, paidText };`)(true);
 
 function room(players) {
-  return renderRoom({
+  const pot = {
     code: 'ABCD',
     status: 'collecting',
     gameType: 'quiz',
@@ -17,7 +17,9 @@ function room(players) {
     minPlayers: 3,
     payee: '0701234567',
     players: players.map((p, i) => ({ playerId: `p${i}`, username: `Player ${i}`, avatar: '', swish: '070', ...p })),
-  });
+  };
+  expect(renderRoom(pot)).toContain(paidText(pot));
+  return paidText(pot);
 }
 
 describe('pot room paid counter', () => {

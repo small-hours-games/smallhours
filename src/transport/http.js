@@ -14,6 +14,7 @@ import { gameStories, getGame, getGameRelease, isRelease, publicGames } from '..
 import { clientDirForGame, renderGamePage } from '../games/client.js';
 import { API_CARD_CLIENT_DIR } from '../games/paths.js';
 import { BUILD_INFO } from '../version.js';
+import { devLook, isDevChannel, sendPage } from '../dev-look.js';
 import { setupAdminRoutes } from './admin-routes.js';
 import { setupApiV1Routes } from './api-v1.js';
 import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
@@ -53,7 +54,8 @@ async function servePage(res, file, room) {
   try {
     const html = await fs.promises.readFile(path.join(PUBLIC_DIR, file), 'utf8');
     res.setHeader('Cache-Control', 'no-cache');
-    res.type('html').send(renderGamePage(html, file === 'host.html' ? 'tv' : 'phone', room?.game ? room.screens : undefined));
+    const page = renderGamePage(html, file === 'host.html' ? 'tv' : 'phone', room?.game ? room.screens : undefined);
+    res.type('html').send(isDevChannel() ? devLook(page, { version: BUILD_INFO.version, line: true }) : page);
   } catch {
     res.status(404).json({ error: 'Not found' });
   }
@@ -263,7 +265,8 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
     else if (/^\/pot\/[A-Z0-9]{4}\/?$/i.test(req.path)) file = 'pot-host.html'; // a pot room's host controls
 
     if (!file) {
-      res.status(404).set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC_DIR, '404.html'));
+      res.set('Cache-Control', 'no-cache');
+      sendPage(res, path.join(PUBLIC_DIR, '404.html'), { version: BUILD_INFO.version, status: 404 });
       return;
     }
 
@@ -272,10 +275,10 @@ export function setupRoutes(app, manager, { lobbyMusicStore = defaultLobbyMusicS
       return;
     }
 
-    res.sendFile(path.join(PUBLIC_DIR, file), (err) => {
-      if (err) {
-        res.status(404).json({ error: 'Not found' });
-      }
+    sendPage(res, path.join(PUBLIC_DIR, file), {
+      version: BUILD_INFO.version,
+      line: file === 'tv.html',
+      onError: (err) => { if (err) res.status(404).json({ error: 'Not found' }); },
     });
   });
 }

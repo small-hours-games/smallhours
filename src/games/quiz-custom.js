@@ -3,6 +3,7 @@
 // shared Quiz engine, Phone/TV UI, and optional Gemini TTS narration.
 
 import quizRules, { PHASE_DURATIONS } from './quiz-engine.js';
+import stats from './quiz-custom-stats.js';
 import { warmQuizNarration } from '../fetcher/cached-narration.js';
 
 export function validateQuizSpec(raw) {
@@ -82,6 +83,7 @@ export function buildCustomQuizDefinition(spec) {
     max: spec.max,
     hidden: spec.visibility === 'unlisted',
     phases: spec.phases,
+    stats,
     privateKeys: ['hasAnswered', 'selectedAnswer', 'eliminatedAnswers'],
 
     async prepare(config) {

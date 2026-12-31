@@ -1,5 +1,7 @@
 // Small Hours - /admin Portal & OIDC Routes
 
+import { BUILD_INFO } from '../version.js';
+import { sendPage } from '../dev-look.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -35,6 +37,7 @@ import { resolveGamesDirs } from '../games/paths.js';
 import { parsePotConfig, makePotRoom, potAdminState, getPotGames } from '../pot/pot-room.js';
 import { mountPotActions } from './pot-routes.js';
 import { rateLimit } from './rate-limit.js';
+import { setupStatsRoutes } from './stats-routes.js';
 import { getPotStore } from '../pot/store.js';
 import { DEFAULT_BANK_PCT, MIN_POT_PLAYERS } from '../pot/payout.js';
 import { defaultLobbyMusicStore, defaultGameMusicManager } from '../music/lobby-store.js';
@@ -43,6 +46,20 @@ import { getGamePackages } from '../games/packages.js';
 import { getServerUpdater, activityFrom, updateNow } from '../admin/server-update.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url));
+
+/** The pages of /admin, as in public/js/admin/. Everything else under /admin/ is not a page (api, login, stats-ui). */
+export const ADMIN_PAGES = new Set(['overview', 'rooms', 'games', 'music', 'quiz', 'statistics', 'pots', 'developers', 'server']);
+
+/** Where to go after the login: the admin page that was asked for, never another site or another part of this one. */
+export function adminAddress(next) {
+  try {
+    const url = new URL(String(next || ''), 'http://here');
+    const page = url.pathname.split('/')[2];
+    const known = url.pathname === '/dashboard' || url.pathname === '/admin' || (url.pathname.startsWith('/admin/') && ADMIN_PAGES.has(page));
+    if (url.origin === 'http://here' && known) return url.pathname + url.search;
+  } catch { /* not an address */ }
+  return '/admin';
+}
 
 function unconfiguredHtml() {
   return `<!DOCTYPE html>
@@ -55,7 +72,7 @@ code{background:#0f172a;padding:2px 6px;border-radius:6px;font-size:13px;color:#
 h1{margin-top:0;font-size:20px}</style></head>
 <body><div class="card">
 <h1>OIDC Login Not Configured</h1>
-<p>Set <code>OIDC_ISSUER</code> and <code>OIDC_CLIENT_ID</code> (plus optional <code>OIDC_CLIENT_SECRET</code>, <code>OIDC_ALLOWED_EMAILS</code>, and <code>ADMIN_SESSION_SECRET</code>) in <code>.env</code> to enable <code>/admin</code> and <code>/dashboard</code>.</p>
+<p>Set <code>OIDC_ISSUER</code> and <code>OIDC_CLIENT_ID</code> (plus optional <code>OIDC_CLIENT_SECRET</code>, <code>OIDC_ALLOWED_EMAILS</code>, and <code>ADMIN_SESSION_SECRET</code>) in <code>.env</code> to enable <code>/admin</code>.</p>
 <p style="opacity:.75;font-size:13px">Redirect URI: <code>/admin/callback</code></p>
 </div></body></html>`;
 }
@@ -168,54 +185,34 @@ function buildTablesSnapshot(manager) {
 }
 
 export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStore = defaultLobbyMusicStore, gameMusicManager = defaultGameMusicManager, lobbyIdleStore = defaultLobbyIdleStore, serverUpdater = getServerUpdater(), gamePackages = getGamePackages(), visibilityFile } = {}) {
+  setupStatsRoutes(app);   // first: no page address below may catch these
   const pageLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
+  const loginLimiter = rateLimit({ windowMs: 60 * 1000, max: 30 });
 
-  app.get('/admin', pageLimiter, async (req, res) => {
-    const session = getAdminSession(req);
-    if (!session) {
-      if (!isOidcConfigured()) {
-        return res.status(503).type('html').send(unconfiguredHtml());
-      }
-      return res.redirect('/admin/login?next=%2Fadmin');
+  // One page for the whole admin area; public/js/admin/shell.js shows what the address asks for.
+  app.get([...ADMIN_PAGES].flatMap(id => [`/admin/${id}`, `/admin/${id}/*rest`]).concat('/admin'), pageLimiter, (req, res) => {
+    if (!getAdminSession(req)) {
+      if (!isOidcConfigured()) return res.status(503).type('html').send(unconfiguredHtml());
+      return res.redirect(`/admin/login?next=${encodeURIComponent(req.originalUrl)}`);
     }
-    res.sendFile(path.join(PUBLIC_DIR, 'admin.html'));
+    sendPage(res, path.join(PUBLIC_DIR, 'admin.html'), { version: BUILD_INFO.version });
   });
+  // Where the live rooms were before they moved into /admin
+  app.get('/dashboard', (_req, res) => res.redirect('/admin/rooms'));
 
-  app.get('/dashboard', pageLimiter, async (req, res) => {
-    const session = getAdminSession(req);
-    if (!session) {
-      if (!isOidcConfigured()) {
-        return res.status(503).type('html').send(unconfiguredHtml());
-      }
-      return res.redirect('/admin/login?next=%2Fdashboard');
-    }
-    res.sendFile(path.join(PUBLIC_DIR, 'dashboard.html'));
-  });
-
-  app.get('/admin/pots', pageLimiter, async (req, res) => {
-    const session = getAdminSession(req);
-    if (!session) {
-      if (!isOidcConfigured()) {
-        return res.status(503).type('html').send(unconfiguredHtml());
-      }
-      return res.redirect('/admin/login?next=%2Fadmin%2Fpots');
-    }
-    res.sendFile(path.join(PUBLIC_DIR, 'pots.html'));
-  });
-
-  app.get('/admin/login', async (req, res) => {
+  app.get('/admin/login', loginLimiter, async (req, res) => {
     if (!isOidcConfigured()) {
       return res.status(503).type('html').send(unconfiguredHtml());
     }
     try {
-      const target = await buildLoginRedirect(req, res, { returnTo: req.query?.next });
+      const target = await buildLoginRedirect(req, res, { returnTo: adminAddress(req.query?.next) });
       res.redirect(target);
     } catch (err) {
-      res.status(502).send(`OIDC login error: ${err.message}`);
+      res.status(502).type('text').send(`OIDC login error: ${err.message}`);
     }
   });
 
-  app.get('/admin/callback', async (req, res) => {
+  app.get('/admin/callback', loginLimiter, async (req, res) => {
     if (!isOidcConfigured()) {
       return res.status(503).send('OIDC is not configured');
     }
@@ -223,7 +220,8 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
       await handleOidcCallback(req, res);
       res.redirect(getCallbackReturnTo(req, '/admin'));
     } catch (err) {
-      res.status(403).send(`OIDC callback rejected: ${err.message}`);
+      // Text, never HTML: the message can come from the address (error_description).
+      res.status(403).type('text').send(`OIDC callback rejected: ${err.message}`);
     }
   });
 
@@ -618,7 +616,7 @@ export function setupAdminRoutes(app, manager = defaultManager, { lobbyMusicStor
         icon: g.icon || '🎮',
         category: g.category || 'party',
         aliases: g.aliases || [],
-        musicEnabled: g.music !== false,
+        musicEnabled: Boolean(g.music),   // as the TV decides it
       })),
     ];
 

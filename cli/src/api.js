@@ -6,7 +6,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request(server, path, { apiKey, method = 'GET', body, fetchImpl = fetch } = {}) {
+export async function request(server, path, { apiKey, method = 'GET', body, fetchImpl = fetch, text: asText = false } = {}) {
   const headers = { Accept: 'application/json', 'User-Agent': 'smallhours-cli' };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -23,6 +23,7 @@ export async function request(server, path, { apiKey, method = 'GET', body, fetc
     const msg = data?.error || (/<title>([^<]*)/i.exec(text)?.[1]) || res.statusText;
     throw new ApiError(`${method} ${path}: ${res.status} ${msg}`, res.status);
   }
+  if (asText && !/html/i.test(res.headers.get('content-type') || '')) return text;
   if (data === null && text) throw new ApiError(`${method} ${path}: the server did not answer with JSON (${(/<title>([^<]*)/i.exec(text)?.[1]) || 'unknown page'})`, res.status);
   return data;
 }

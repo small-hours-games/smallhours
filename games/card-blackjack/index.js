@@ -1,4 +1,5 @@
 import rules, { configureRules } from './rules.js';
+import stats from './stats.js';
 
 export default function defineGame(sdk) {
   if (sdk?.cards) configureRules(sdk.cards);
@@ -24,5 +25,6 @@ export default function defineGame(sdk) {
     roundCountdown: false,
     phases: { settled: 30_000 },
     privateKeys: ['mySeat', 'myCanDouble', 'myCanSplit'],
+    stats,
   };
 }

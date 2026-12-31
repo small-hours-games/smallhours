@@ -11,6 +11,7 @@ smallhours connect --server-login dev.smallhours.se --api-key=sh_live_...
 smallhours status                # dev and production: version, commit, rooms
 smallhours quiz push questions.csv
 smallhours play quiz-questions   # opens a room, prints the TV and phone links (+ QR with qrencode)
+smallhours stats --days 7        # what was played (needs the stats:read permission)
 smallhours update --check        # server version vs. the newest build on GitHub
 smallhours update                # update now (warns if people are playing; needs the server:update permission)
 ```

@@ -6,6 +6,7 @@ import { openCategoryVote } from './vote.js';
 import { updateLobby } from '../auto-start.js';
 import { getHostView } from '../host-view.js';
 import { computeSessionPoints } from '../../session/scoring.js';
+import { gameStep, gameEnded, playerGaveUp } from '../../stats/recorder.js';
 import { potStartBlocker, startPotGame, settlePot, isPotSpectator } from '../../pot/pot-room.js';
 
 /**
@@ -95,6 +96,7 @@ export async function startGameInRoom(room, gameType, config, ctx) {
     broadcastToRoom(room.code, { type: 'GAME_STATE', ...hostView, gameType, phase: room.game.state.phase, ...clock, playerNames: pNames }, { hostsOnly: true });
     if (!counting) ctx.scheduleBotTurn?.(room);
   } catch (err) {
+    gameEnded(room, 'error');   // when it had begun, but its first picture could not be made
     failStart(room, gameType, err.message, ctx);
   } finally {
     room.startingGame = false;
@@ -197,8 +199,10 @@ export function applyGameAction(room, action, ctx) {
   const { broadcastToRoom, sendToPlayer, roomGameTypes, schedulePhaseTimer, getPlayerNames } = ctx;
   const { moveId: _moveId, ...engineAction } = action;   // the engine never sees transport ids
   const prevRound = room.game?.state ? (room.game.state.handNumber || room.game.state.round || 0) : 0;
+  const before = room.game.state;
   const { game: updatedGame, events } = processAction(room.game, engineAction);
   room.game = updatedGame;
+  gameStep(room, before, engineAction, events);
   room.lastActivity = Date.now();
   const nextRound = room.game?.state ? (room.game.state.handNumber || room.game.state.round || 0) : 0;
 
@@ -244,12 +248,14 @@ export function applyGameAction(room, action, ctx) {
  *
  * @param {object} room
  * @param {object} ctx
+ * @param {string} [end] - why, for the statistics (ENDINGS in stats/record.js)
  */
-export function stopRoomGame(room, ctx) {
+export function stopRoomGame(room, ctx, end = 'left') {
   if (ctx.stopRoomGame) {
-    ctx.stopRoomGame(room);
+    ctx.stopRoomGame(room, end);
     return;
   }
+  gameEnded(room, end);
   ctx.cancelPhaseTimer?.(room.code);
   ctx.cancelRoundCountdown?.(room.code);
   ctx.cancelBotTurn?.(room.code);
@@ -268,6 +274,7 @@ export function stopRoomGame(room, ctx) {
  */
 export function finishGame(room, endResult, ctx) {
   const { broadcastToRoom, sendToPlayer, getPlayerNames } = ctx;
+  gameEnded(room, 'finished', endResult);
   const playerNames = getPlayerNames(room);
 
   // Award standardized session points across all games so every game uses the same scale.
@@ -318,7 +325,7 @@ export function handleEndGame(ws, meta, room, _msg, ctx) {
     return;
   }
   if (!room.game) return;
-  stopRoomGame(room, ctx);
+  stopRoomGame(room, ctx, 'stopped');
   ctx.broadcastToRoom(room.code, { type: 'SURRENDER_LOBBY', byTv: true, username: 'The TV' });
   updateLobby(room, ctx);
 }
@@ -352,6 +359,7 @@ export function handleSurrender(ws, meta, room, _msg, ctx) {
 
   if (!room.surrendered) room.surrendered = new Set();
   room.surrendered.add(meta.playerId);
+  playerGaveUp(room, meta.playerId);
 
   // Somebody who joined during the game only watches: they cannot win it.
   const seated = room.game.state?.players;
@@ -363,7 +371,7 @@ export function handleSurrender(ws, meta, room, _msg, ctx) {
 
   // Solo or only AI bots remain: return straight to the lobby
   if (remainingHumanIds.length === 0) {
-    stopRoomGame(room, ctx);
+    stopRoomGame(room, ctx, 'gave-up');
     broadcastToRoom(room.code, {
       type: 'SURRENDER_LOBBY',
       playerId: meta.playerId,

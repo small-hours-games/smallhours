@@ -33,8 +33,8 @@ async function writeKeysFile(keys, file = DEFAULT_KEYS_FILE) {
 /**
  * Create a new API key. Returns { record, rawKey }; rawKey is only returned once.
  */
-/** What a key may do. server:update (restart a server on a new image) is never a default. */
-export const KNOWN_SCOPES = ['games:write', 'rooms:write', 'cards:read', 'server:update'];
+/** What a key may do. Never a default: server:update (restart a server on a new image) and stats:read (the statistics). */
+export const KNOWN_SCOPES = ['games:write', 'rooms:write', 'cards:read', 'server:update', 'stats:read'];
 export const DEFAULT_SCOPES = ['games:write', 'rooms:write', 'cards:read'];
 
 export async function createApiKey({ name, ownerSub, ownerEmail, scopes = DEFAULT_SCOPES }, file = DEFAULT_KEYS_FILE) {
