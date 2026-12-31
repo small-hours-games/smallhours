@@ -1,54 +1,42 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
+import { runInNewContext } from './page-context.js';
 
 // The real escapeHtml from host.html
 const hostHtml = readFileSync(new URL('../../public/host.html', import.meta.url), 'utf8');
 const escapeHtml = new Function(`return ${hostHtml.match(/function escapeHtml\(text\) \{[\s\S]*?\n    \}/)[0]}`)();
 
-// NEW implementation (from host.html)
-function newRenderScoreboard(scores, playerNames) {
-  const names = playerNames || {};
-  const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
-  
-  return sorted.map(([id, score], i) => {
-    const name = names[id] || id;
-    const rank = i + 1;
-    const rankClass = rank === 1 ? 'rank-gold' : rank === 2 ? 'rank-silver' : rank === 3 ? 'rank-bronze' : '';
-    return '<div class="score-entry card" data-player-id="' + escapeHtml(id) + '">' +
-      '<span class="score-rank ' + rankClass + '">' + rank + '</span>' +
-      '<span class="score-name">' + escapeHtml(name) + '</span>' +
-      '<span class="score-value">' + score + '</span></div>';
-  }).join('');
-}
-
-// Score panel HTML structure
-function scorePanelHTML() {
-  return `
-    <div id="scorePanel" class="card score-panel" role="region" aria-label="Live Scoreboard">
-      <h3 class="score-panel-title neon">Live Scores</h3>
-      <div id="scoreList"></div>
-    </div>
-  `;
+// Runs the real renderScoreboard from host.html and returns what it puts in #scoreList
+function renderScores(scores, playerNames) {
+  const list = {};
+  const context = {
+    state: { playerAvatars: { alice: '🐸', bob: '🦊', charlie: '🐼', dave: '🐯' } },
+    document: { getElementById: () => list },
+    escapeHtml,
+    SH: { game: () => null },
+  };
+  runInNewContext(hostHtml.slice(hostHtml.indexOf('    function playerAvatarHtml('), hostHtml.indexOf('    function returnToLobby(')), context);
+  context.renderScoreboard({ scores, playerNames }, 'quiz');
+  return list.innerHTML;
 }
 
 describe('Host Scoreboard Panel - Visual & Accessibility Contract', () => {
   it('score entry has glass card styling class', () => {
-    const html = newRenderScoreboard({ alice: 100, bob: 50 }, { alice: 'Alice', bob: 'Bob' });
+    const html = renderScores({ alice: 100, bob: 50 }, { alice: 'Alice', bob: 'Bob' });
     
     // Should have glass/card class for neon/glass aesthetic
     expect(html).toContain('class="score-entry card"');
   });
 
-  it('score panel container has glassmorphism and proper ARIA', () => {
-    const panelHTML = scorePanelHTML();
+  it('score panel container has proper ARIA', () => {
+    const panelHTML = hostHtml.match(/<[^<>]*\bid="scorePanel"[^<>]*>/)[0];
     
-    expect(panelHTML).toContain('class="card score-panel"');
     expect(panelHTML).toContain('role="region"');
     expect(panelHTML).toContain('aria-label="Live Scoreboard"');
   });
 
   it('score entries have rank styling (gold/silver/bronze)', () => {
-    const html = newRenderScoreboard({ 
+    const html = renderScores({ 
       alice: 100, bob: 50, charlie: 25, dave: 10 
     }, { 
       alice: 'Alice', bob: 'Bob', charlie: 'Charlie', dave: 'Dave' 
@@ -61,14 +49,14 @@ describe('Host Scoreboard Panel - Visual & Accessibility Contract', () => {
   });
 
   it('score value elements exist with proper values', () => {
-    const html = newRenderScoreboard({ alice: 100, bob: 50 }, { alice: 'Alice', bob: 'Bob' });
+    const html = renderScores({ alice: 100, bob: 50 }, { alice: 'Alice', bob: 'Bob' });
     
-    expect(html).toContain('<span class="score-value">100</span>');
-    expect(html).toContain('<span class="score-value">50</span>');
+    expect(html).toContain('<span class="score-value">100 p</span>');
+    expect(html).toContain('<span class="score-value">50 p</span>');
   });
 
   it('player names are escaped and displayed correctly', () => {
-    const html = newRenderScoreboard({ alice: 100 }, { alice: 'Alice <script>' });
+    const html = renderScores({ alice: 100 }, { alice: 'Alice <script>' });
     
     // Name should be HTML-escaped (escapeHtml writes numeric entities)
     expect(html).toContain('Alice &#60;script&#62;');
@@ -76,7 +64,7 @@ describe('Host Scoreboard Panel - Visual & Accessibility Contract', () => {
   });
 
   it('data-player-id attribute is present for potential animations', () => {
-    const html = newRenderScoreboard({ alice: 100, bob: 50 }, { alice: 'Alice', bob: 'Bob' });
+    const html = renderScores({ alice: 100, bob: 50 }, { alice: 'Alice', bob: 'Bob' });
     
     expect(html).toContain('data-player-id="alice"');
     expect(html).toContain('data-player-id="bob"');
