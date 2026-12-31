@@ -29,7 +29,8 @@ export function drillName(key, value) {
 
 export function filters(state, ctx, more = false) {
   const { q } = state, own = Boolean(q.from || q.to), r = to.range(q, ctx.today);
-  const names = Object.keys(ctx.catalog).map(id => [id, ctx.name(id)]).sort((a, b) => a[1].localeCompare(b[1]));
+  // Games that nobody has played have nothing to show.
+  const names = Object.keys(ctx.catalog).filter(id => id === q.game || ctx.catalog[id].versions?.length).map(id => [id, ctx.name(id)]).sort((a, b) => a[1].localeCompare(b[1]));
   const versions = newestFirst(ctx.catalog[q.game]?.versions || []).map(v => [v, 'Version ' + v]);
   const hidden = ['people', 'level', 'pot', 'end', 'gameVersion'].filter(k => q[k]).length;
   const main = `<select id="st-f-period" data-period aria-label="Period">${options([...Object.entries(to.PERIODS).sort((a, b) => (a[0] === 'all') - (b[0] === 'all') || a[0] - b[0]), ['own', 'Own dates']], own ? 'own' : q.period || '30')}</select>`
@@ -114,6 +115,9 @@ export function createApp(admin, { place = () => location, now = () => today() }
     put(box, 'tabs', TABS.map(([page, name]) => `<a href="${esc(to.tab(state, page))}" id="st-tab-${page}"${page === tab ? ' class="is-on" aria-current="page"' : ''}>${name}</a>`).join(''));
     put(box, 'filters', state.page === 'record' ? '' : filters(state, ctx, more));
     const page = PAGES[state.page], csv = page.csv?.(state);
+    // On a phone the tabs are wider than the screen.
+    const tabs = part(box, 'tabs'), on = tabs.querySelector('.is-on');
+    if (tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
     put(box, 'csv', csv ? `<a class="st-button" id="st-csv" href="${esc(API + csv + '&format=csv')}" download>Download CSV</a>`
       : page.sheet ? '<button type="button" id="st-csv" data-sheet>Download CSV</button>' : '');
     put(box, 'foot', footer(ctx.status));
@@ -123,7 +127,7 @@ export function createApp(admin, { place = () => location, now = () => today() }
     const mine = ++turn, { pathname, search } = place(), state = to.parse(pathname, search);
     const page = PAGES[state.page], key = state.page + ' ' + state.id, fresh = shown !== key || !part(box, 'body');
     if (!part(box, 'body')) {
-      box.innerHTML = '<div class="st"><div class="st-head"><h1>Statistics</h1><div data-part="csv"></div></div><nav class="st-tabs" data-part="tabs" aria-label="Statistics"></nav><div data-part="filters"></div><p class="st-sr" role="status" data-part="say"></p><div class="st-body" data-part="body"></div><footer class="st-foot" data-part="foot"></footer><div class="st-tip" role="tooltip" hidden></div></div>';
+      box.innerHTML = '<div class="st"><div class="st-head"><h1 tabindex="-1">Statistics</h1><div data-part="csv"></div></div><nav class="st-tabs" data-part="tabs" aria-label="Statistics"></nav><div data-part="filters"></div><p class="st-sr" role="status" data-part="say"></p><div class="st-body" data-part="body"></div><footer class="st-foot" data-part="foot"></footer><div class="st-tip" role="tooltip" hidden></div></div>';
     }
     if (!ready.has(box)) { ready.add(box); listen(box); }
     const body = part(box, 'body');
@@ -133,6 +137,7 @@ export function createApp(admin, { place = () => location, now = () => today() }
       body.innerHTML = '<div class="st-wait" aria-hidden="true"><i></i><i></i><i></i></div>';
       if (shown) scrollTo(0, 0);
     }
+    const moved = fresh && Boolean(shown);
     shown = key;
     body.setAttribute('aria-busy', 'true');
     part(box, 'say').textContent = 'Loading';
@@ -154,6 +159,8 @@ export function createApp(admin, { place = () => location, now = () => today() }
     put(box, 'body', html);
     body.removeAttribute('aria-busy');
     part(box, 'say').textContent = said;
+    // The link that led here is gone: the keyboard goes on from the top of the page.
+    if (moved && document.activeElement === document.body) box.querySelector('h1').focus({ preventScroll: true });
   }
 
   // --- What people do ---

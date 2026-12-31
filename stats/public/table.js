@@ -3,16 +3,16 @@ import { esc, num } from './format.js';
 import { change } from './address.js';
 
 // cols: [{ label, sort, first, why }]. `sort` is the word in the address; `first` the direction of the first click.
-export function table({ state, cols, rows, sort, dir, label }) {
+export function table({ state, cols, rows, sort, dir, label, name = '' }) {
   const head = cols.map(c => {
     const on = c.sort && c.sort === sort;
     const to = on ? (dir === 'asc' ? 'desc' : 'asc') : c.first || 'desc';
     const inner = c.sort
       ? `<a class="st-sort" id="st-sort-${esc(c.sort)}" href="${esc(change(state, { sort: c.sort, dir: to }))}">${esc(c.label)}<span aria-hidden="true">${on ? (dir === 'asc' ? '↑' : '↓') : ''}</span></a>`
       : esc(c.label);
-    return `<th scope="col"${on ? ` aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${inner}${c.why || ''}</th>`;
+    return `<th scope="col"${c.left ? ' class="st-left"' : ''}${on ? ` aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${inner}${c.why || ''}</th>`;
   }).join('');
-  return `<div class="st-scroll" tabindex="0" role="region" aria-label="${esc(label)}"><table><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  return `<div class="st-scroll ${name}" tabindex="0" role="region" aria-label="${esc(label)}"><table><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
 export const PAGE = 50;

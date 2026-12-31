@@ -66,7 +66,7 @@ export default {
         + (open ? `<tr class="st-detail"><td colspan="6">${one?.error ? `<p class="st-error" role="alert">${esc(one.error)}</p>` : one ? drawQuestion(one) : ''}</td></tr>` : '');
     });
     return tools + `<p class="st-note">${plural(list.total, 'question')}. Open one to see what people chose.</p>` + table({
-      state, sort: now.sort, dir: now.dir, rows, label: 'Quiz questions',
+      state, sort: now.sort, dir: now.dir, rows, label: 'Quiz questions', name: 'st-asked',
       cols: [{ label: 'Question' }, { label: 'Asked', sort: 'shown' }, { label: 'Answers', sort: 'answers' }, { label: 'Wrong', sort: 'wrongShare' }, { label: 'Typical time', sort: 'medianMs', why: why(TYPICAL) }, { label: 'Usual mistake' }],
     }) + pager(state, list.total);
   },

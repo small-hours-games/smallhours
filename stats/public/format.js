@@ -30,7 +30,7 @@ export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Sa
 // How long something took, in the unit a person would say.
 export function duration(ms) {
   if (ms == null) return '–';
-  if (ms < 60000) return num(ms / 1000, 1) + ' s';
+  if (ms < 59950) return num(ms / 1000, 1) + ' s';
   if (ms < 3600000) {
     let min = Math.floor(ms / 60000), sec = Math.round(ms % 60000 / 1000);
     if (sec === 60) { min++; sec = 0; }

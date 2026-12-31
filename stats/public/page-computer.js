@@ -25,13 +25,16 @@ export default {
     const levels = data.levels.filter(r => r.level), { robots } = data;
     if (!levels.length && !robots.length) return ctx.status && !ctx.status.records ? empty(state, ctx) : '<div class="st-empty"><h2>No games against the computer</h2><p>Games with one person, or one team, against robots only are counted here. Try a longer period.</p></div>';
     const order = Object.keys(LEVELS);
-    const box = (title, all, key, name, note) => {
-      const sorted = rows => [...rows].sort(key === 'level' ? (a, b) => order.indexOf(a.level) - order.indexOf(b.level) : (a, b) => b.games - a.games);
-      const part = (rows, game) => sorted(rows).map(r => outcome(r, name(r[key]), result => to.games(state, { ...(game && { game }), ...(r[key] && { [key]: r[key] }), result }))).join('');
-      const games = [...new Set(all.map(r => r.game))].sort((a, b) => ctx.name(a).localeCompare(ctx.name(b)));
-      return `<section class="st-panel"><h2>${title}</h2>${!all.length ? '<p class="st-note">No such games in this period.</p>' : (games.length > 1 ? `<h3>All games</h3>${part(added(all, key))}` : '') + games.map(g => `<h3>${esc(ctx.name(g))}</h3>${part(all.filter(r => r.game === g), g)}`).join('')}<p class="st-note">${note}</p></section>`;
-    };
+    const byLevel = rows => rows.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level)), byGames = rows => rows.sort((a, b) => b.games - a.games);
+    const rows = (list, key, game) => list.map(r => outcome(r, key === 'level' ? LEVELS[r.level] || r.level : r.robot, result => to.games(state, { ...(game && { game }), [key]: r[key], result }))).join('');
+    const panel = (title, html, note) => `<section class="st-panel"><h2>${esc(title)}</h2>${html}${note ? `<p class="st-note">${note}</p>` : ''}</section>`;
+    const none = '<p class="st-note">No such games in this period.</p>';
+    const games = [...new Set([...levels, ...robots].map(r => r.game))].sort((a, b) => ctx.name(a).localeCompare(ctx.name(b)));
     return `<ul class="st-legend"><li><i class="st-mint"></i>People won</li><li><i class="st-coral st-striped"></i>People lost</li><li><i class="st-lilac"></i>People gave up</li></ul>`
-      + `<div class="st-two">${box('By level', levels, 'level', v => LEVELS[v] || 'No level', 'Games where the computer has levels.')}${box('By robot', robots, 'robot', v => v || 'Robot', 'A game with three robots counts once for each of them.')}</div>`;
+      + `<div class="st-two is-loose">${panel('By level', rows(byLevel(added(levels, 'level')), 'level') || none, 'Games where the computer has levels.')}${panel('By robot', rows(byGames(added(robots, 'robot')), 'robot') || none, 'A game with three robots counts once for each of them.')}</div>`
+      + (games.length > 1 ? `<h2 class="st-title">Game by game</h2><div class="st-two is-loose">${games.map(g => {
+        const mine = byLevel(levels.filter(r => r.game === g)), foes = byGames(robots.filter(r => r.game === g));
+        return panel(ctx.name(g), (mine.length ? '<h3>By level</h3>' + rows(mine, 'level', g) : '') + (foes.length ? '<h3>By robot</h3>' + rows(foes, 'robot', g) : ''));
+      }).join('')}</div>` : '');
   },
 };
