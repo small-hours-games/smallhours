@@ -172,7 +172,7 @@
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Party online
           </span>
           <!-- Goes away together with the #test card below, when the app is out on Google Play. -->
-          <a href="#test" class="btn-sun inline-flex items-center gap-2 px-4 min-h-[44px] rounded-full text-sm font-bold transition"><i class="fa-solid fa-tv" aria-hidden="true"></i> <span>TV app: testers wanted</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+          <a href="/site/test" class="btn-sun inline-flex items-center gap-2 px-4 min-h-[44px] rounded-full text-sm font-bold transition"><i class="fa-solid fa-tv" aria-hidden="true"></i> <span>TV app: testers wanted</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
         </div>
         <h1 class="font-display font-bold text-5xl sm:text-6xl xl:text-7xl leading-[0.98]">
           Turn any get-together into a <span class="text-[#facc15]">game show.</span>
@@ -389,18 +389,20 @@
           </li>
         </ol>
         <!-- Google Play's closed test: 12 testers for 14 days before the app may be released. Shared as smallhours.se/#test. -->
-        <div id="test" class="night-card rounded-3xl p-7 sm:p-9 grid lg:grid-cols-2 gap-8 lg:gap-12 items-start scroll-mt-24" style="border: 2px solid var(--sun)">
+        <div id="test" class="night-card rounded-3xl p-7 sm:p-9 grid lg:grid-cols-2 gap-8 lg:gap-12 items-center scroll-mt-24" style="border: 2px solid var(--sun)">
           <div class="flex flex-col gap-4">
             <span class="text-sm font-bold text-[#facc15] uppercase tracking-[0.12em]">Testers wanted</span>
             <h3 class="font-display font-semibold text-3xl leading-tight">Help the TV app onto Google Play</h3>
             <p class="leading-relaxed text-[#c3cde3]">Google asks for at least 12 testers for 14 days before the app can be released. If you have an Android TV or Google TV, you can be one of them. It is free: play when you feel like it, and stay in the test for at least 14 days.</p>
-            <p class="text-sm leading-relaxed text-[#a9b6d3]">Do you already have the app from this site? Uninstall it from the TV first.</p>
           </div>
-          <ol class="flex flex-col gap-5 text-[#c3cde3] leading-relaxed">
-            <li class="flex gap-3.5"><span class="font-display font-bold text-sm text-[#0b1530] bg-[#facc15] rounded-full w-7 h-7 shrink-0 inline-flex items-center justify-center">1</span><div class="flex flex-col gap-2.5"><span>Join the test group with the same Google account as on your TV.</span><a href="https://groups.google.com/g/smallhours-tester" target="_blank" rel="noopener" class="btn-sun self-start px-5 min-h-[48px] rounded-2xl font-bold inline-flex items-center gap-2.5 transition"><span>Join the group</span> <i class="fa-solid fa-arrow-up-right-from-square text-sm" aria-hidden="true"></i></a></div></li>
-            <li class="flex gap-3.5"><span class="font-display font-bold text-sm text-[#0b1530] bg-[#facc15] rounded-full w-7 h-7 shrink-0 inline-flex items-center justify-center">2</span><div class="flex flex-col gap-2.5"><span>Open the test page and choose to become a tester.</span><a href="https://play.google.com/apps/testing/se.aldervall.smallhours.tv" target="_blank" rel="noopener" class="btn-ghost self-start px-5 min-h-[48px] rounded-2xl font-bold inline-flex items-center gap-2.5 transition"><span>Become a tester</span> <i class="fa-solid fa-arrow-up-right-from-square text-sm" aria-hidden="true"></i></a></div></li>
-            <li class="flex gap-3.5"><span class="font-display font-bold text-sm text-[#0b1530] bg-[#facc15] rounded-full w-7 h-7 shrink-0 inline-flex items-center justify-center">3</span><span>Follow the link there to Google Play and choose your TV when you install. The app is sent to the TV, so there is nothing to type on it.</span></li>
-          </ol>
+          <div class="flex flex-col gap-5 text-[#c3cde3] leading-relaxed">
+            <ol class="flex flex-col gap-3">
+              <li class="flex items-center gap-3"><span class="font-display font-bold text-sm text-[#0b1530] bg-[#facc15] rounded-full w-7 h-7 shrink-0 inline-flex items-center justify-center">1</span><span>Join the Google test group</span></li>
+              <li class="flex items-center gap-3"><span class="font-display font-bold text-sm text-[#0b1530] bg-[#facc15] rounded-full w-7 h-7 shrink-0 inline-flex items-center justify-center">2</span><span>Opt in as a tester on Google Play</span></li>
+              <li class="flex items-center gap-3"><span class="font-display font-bold text-sm text-[#0b1530] bg-[#facc15] rounded-full w-7 h-7 shrink-0 inline-flex items-center justify-center">3</span><span>Send the app straight to your TV</span></li>
+            </ol>
+            <a href="/site/test" class="btn-sun self-start px-6 min-h-[52px] rounded-2xl font-bold inline-flex items-center gap-2.5 transition"><span>Start the 3-step guide</span> <i class="fa-solid fa-arrow-right text-sm" aria-hidden="true"></i></a>
+          </div>
         </div>
         <!-- The Android TV app: installed from our own download until it is on Google Play. -->
         <div id="tv-app" class="night-card rounded-3xl p-7 sm:p-9 grid lg:grid-cols-2 gap-8 lg:gap-12 items-start scroll-mt-24">
@@ -408,6 +410,7 @@
             <span class="text-sm font-bold text-[#38bdf8] uppercase tracking-[0.12em]"><i class="fa-brands fa-android"></i> Android TV &amp; Google TV</span>
             <h3 class="font-display font-semibold text-3xl leading-tight">Smallhours TV, the app for the big screen</h3>
             <p class="leading-relaxed text-[#c3cde3]">It opens straight into a new room and works with the TV remote. It is free, with no account. Any other TV or laptop needs no app: open <a href="/tv" class="underline text-white">smallhours.se/tv</a> in its browser.</p>
+            <p class="text-sm leading-relaxed text-[#fde68a]">Joining the Google Play test above? Use that guide instead — do not install this file.</p>
             <a href="/download/smallhours-tv.apk" class="btn-ghost self-start px-5 min-h-[48px] rounded-2xl font-bold inline-flex items-center gap-2.5 transition"><i class="fa-solid fa-download"></i> <span>Download the app<span id="tvAppVersion"></span></span></a>
           </div>
           <ol class="flex flex-col gap-4 text-[#c3cde3] leading-relaxed">

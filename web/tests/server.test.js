@@ -2,10 +2,17 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { SHARED } from '../shared.js';
-import { swedishHome } from '../swedish.js';
+import { swedishHome, swedishTest } from '../swedish.js';
 
 const english = readFileSync('web/public/index.html', 'utf8');
-const PAGES = { '/': english, '/sv': swedishHome(english), '/privacy': readFileSync('web/public/privacy.html', 'utf8') };
+const testPage = readFileSync('web/public/test.html', 'utf8');
+const PAGES = {
+  '/': english,
+  '/sv': swedishHome(english),
+  '/privacy': readFileSync('web/public/privacy.html', 'utf8'),
+  '/site/test': testPage,
+  '/site/sv/test': swedishTest(testPage),
+};
 // Addresses on the pages that belong to the game server, on the same domain.
 const GAME = /^\/(tv|manifest\.webmanifest|download\/smallhours-tv\.(apk|json)|api\/(games|pots|pots-terms))$/;
 const links = html => [...new Set([...html.matchAll(/(?:src|href)="(\/[^"#?]*)|fetch\('(\/[^']+)'/g)].map(m => m[1] || m[2]))];
@@ -36,6 +43,8 @@ describe('the website on its own', () => {
       expect(await res.text(), path).toBe(html);
     }
     expect((await get('/privacy/')).status).toBe(200);
+    expect((await get('/site/test/')).status).toBe(200);
+    expect((await get('/site/sv/test/')).status).toBe(200);
     expect(PAGES['/privacy']).toContain('<h1>Privacy policy</h1>');
     expect(PAGES['/privacy']).toContain('Smallhours TV app');
   });

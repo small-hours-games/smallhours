@@ -1,4 +1,4 @@
-// Small Hours - The website's own addresses: /, /sv, /privacy, /robots.txt, /sitemap.xml and /site/*.
+// Small Hours - The website's own addresses: /, /sv, /privacy, /site/test, /site/sv/test, /robots.txt, /sitemap.xml and /site/*.
 // web/server.js serves them on smallhours.se, where the proxy sends these addresses to the website and all
 // others to the game server. The game server uses the same router when this folder is there (npm start).
 // A new address here also needs a rule in the proxy: see AGENTS.md > Deployment.
@@ -10,7 +10,7 @@ import express from 'express';
 import { getBuildInfo } from '../src/version.js';
 import { devLook, isDevChannel, sendPage } from '../src/dev-look.js';
 import { SHARED } from './shared.js';
-import { swedishHome } from './swedish.js';
+import { swedishHome, swedishTest } from './swedish.js';
 
 const WEB = path.dirname(fileURLToPath(import.meta.url));
 const PAGES = path.join(WEB, 'public');
@@ -54,6 +54,12 @@ export function siteRouter() {
   site.get(SHARED.map(file => `/site/${file}`), (req, res) => {
     fresh(res);
     res.sendFile(path.join(GAME_PUBLIC, req.path.slice('/site/'.length)), { cacheControl: false });
+  });
+  const swedishTestHtml = swedishTest(fs.readFileSync(path.join(PAGES, 'test.html'), 'utf8'));
+  site.get('/site/test', page('test.html'));
+  site.get('/site/sv/test', (_req, res) => {
+    fresh(res);
+    res.type('html').send(isDevChannel() ? devLook(swedishTestHtml) : swedishTestHtml);
   });
   site.use('/site', express.static(path.join(PAGES, 'site'), { index: false, cacheControl: false, setHeaders: fresh }));
   return site;
