@@ -1,0 +1,258 @@
+// Sensor Lab, "Your body": steps, jumps, squats, a turn, and the phone laid down, picked up and in a pocket.
+// The phone beeps when to move, so the test knows what should have been found. The finding is public/js/sense/body.js.
+(function () {
+  'use strict';
+
+  // s: seconds. beats: [how many, ms between them, ms before the first]. quick: also in "Test my phone".
+  // hidden: nobody sees the phone, and cloth or a table may touch it, so a cover takes the touches.
+  var PLAN = [
+    { id: 'still', s: 3, title: 'Stand still', how: 'Phone flat on your chest, screen outwards', quick: 2 },
+    { id: 'steps', beats: [8, 550, 1400], title: 'Walk on the spot', how: 'One step on every beep', quick: true },
+    { id: 'jumps', beats: [3, 1900, 1400], title: 'Jump', how: 'One jump on every beep', quick: true },
+    { id: 'squats', beats: [3, 2200, 1400], title: 'Bend your knees', how: 'Down and up again on every beep' },
+    { id: 'turn', s: 5.5, title: 'Turn around once', how: 'One whole turn on the spot, then stop' },
+    { id: 'faceup', s: 4, title: 'Put the phone down', how: 'On a table, screen up. Let go of it', hidden: true, quick: 3.5 },
+    { id: 'facedown', s: 4, title: 'Turn it over', how: 'On the table, screen down. Let go of it', hidden: true },
+    { id: 'pickup', s: 2, title: 'Pick it up', how: 'Hold it as if you’re reading it', hidden: true, quick: 1.5 },
+    { id: 'pocket', s: 5, title: 'Into your pocket', how: 'Stand still, take it out at the next beep', hidden: true },
+  ];
+  // What each step should give, and how much later than the beep it may come (part of the time between two beeps).
+  var FINDS = { steps: 'step', jumps: 'jump', squats: 'squat', turn: 'turn' };
+  var FROM = { jumps: -0.15, squats: -0.15 };
+  var ON_FEET = ['still', 'steps', 'jumps', 'squats', 'turn'];
+
+  function planFor(quick) {
+    return PLAN.filter(function (p) { return !quick || p.quick; }).map(function (p) {
+      var b = p.beats, s = b ? (b[2] + b[0] * b[1]) / 1000 : quick && p.quick !== true ? p.quick : p.s;
+      return Object.assign({}, p, { s: s });
+    });
+  }
+
+  /** How many beeps were answered by one event each. from: when each event happened, beeps and events in ms. */
+  function matched(from, beeps, every, late) {
+    return beeps.filter(function (b) { return from.some(function (t) { return t >= b + every * late && t < b + every * (1 + late); }); }).length;
+  }
+  function middle(list) { return list.length ? list.slice().sort(function (a, b) { return a - b; })[Math.floor(list.length / 2)] : null; }
+
+  /**
+   * What was found against what was asked.
+   * done: [{ id, from, to, beeps: [ms] }], found: [{ what, t, from, ... }], heading: degrees turned in the turn step.
+   */
+  function score(done, found, heading) {
+    var r = { falses: 0 }, wrong = {};
+    var miss = function (what) { r.falses += 1; wrong[what] = (wrong[what] || 0) + 1; };
+    done.forEach(function (d) {
+      var mine = found.filter(function (f) { return f.t >= d.from && f.t < d.to; });
+      var of = function (what) { return mine.filter(function (f) { return f.what === what; }); };
+      if (d.id === 'steps') r.steps = of('step').reduce(function (a, f) { return a + f.add; }, 0);
+      if (FROM[d.id] != null) {
+        var all = of(FINDS[d.id]);
+        r[d.id] = matched(all.map(function (f) { return f.from; }), d.beeps, d.every, FROM[d.id]);
+        for (var i = r[d.id]; i < all.length; i++) miss(FINDS[d.id]);
+      }
+      if (d.id === 'turn') r.turn = Math.abs(Math.round(heading || 0));
+      if (d.id === 'faceup' || d.id === 'facedown') r[d.id] = of('rest').some(function (f) { return f.pose === d.id; });
+      if (d.id === 'pickup') r.pickup = of('pickup').length > 0;
+      if (d.id === 'pocket') {
+        // Found in this step, or already believed before it (a phone picked up upright) and still so at its end.
+        var last = found.filter(function (f) { return f.t < d.to && (f.what === 'pocket' || f.what === 'out'); }).pop();
+        r.pocket = of('pocket').length > 0 || !!last && last.what === 'pocket';
+      }
+      // On their feet people do one thing at a time, so everything else that was found is false. The pocket is
+      // counted apart: a phone against the chest is upright, exactly like one in a pocket.
+      if (ON_FEET.indexOf(d.id) >= 0) mine.forEach(function (f) {
+        if (['step', 'jump', 'squat', 'turn', 'rest'].indexOf(f.what) >= 0 && f.what !== FINDS[d.id]) miss(f.what);
+      });
+    });
+    var air = found.filter(function (f) { return f.what === 'land'; }).map(function (f) { return f.air; });
+    var late = found.filter(function (f) { return f.what === 'jump'; }).map(function (f) { return f.t - f.from; });
+    if (air.length) r.air = middle(air);
+    if (late.length) r.delay = Math.round(middle(late));
+    return { result: r, wrong: wrong };
+  }
+
+  /** Right or wrong for each thing that was asked. One step and 45 degrees are what people themselves get wrong. */
+  function marks(r) {
+    var out = [];
+    if (r.steps != null) out.push(Math.abs(r.steps - 8) <= 1);
+    if (r.jumps != null) out.push(r.jumps === 3);
+    if (r.squats != null) out.push(r.squats === 3);
+    if (r.turn != null) out.push(Math.abs(r.turn - 360) <= 45);
+    ['faceup', 'facedown', 'pickup'].forEach(function (k) { if (r[k] != null) out.push(r[k]); });
+    return out;
+  }
+  // Good: nothing missed and nothing made up. With three jumps one miss is already every third, and a game that
+  // does not see a jump feels broken. Usable: three of four right and at most two made up, so that a game may use
+  // what worked and keep a button for the rest. The pocket never counts: it is a guess.
+  // No: a movement that was never found at all, because "usable" would promise a game that nobody can play.
+  // Without a gyro never better than usable: arm movements then count as steps and squats, and the quick test has none.
+  function verdict(r) {
+    if (!r || r.error) return 'no';
+    var all = marks(r), right = all.filter(Boolean).length;
+    if (!all.length || r.steps === 0 || r.jumps === 0 || r.squats === 0) return 'no';
+    if (right === all.length && !r.falses && r.gyro !== false) return 'good';
+    return right / all.length >= 0.75 && r.falses <= 2 ? 'usable' : 'no';
+  }
+  function sum(r) {
+    var out = [], lay = ['faceup', 'facedown', 'pickup'].filter(function (k) { return r[k] != null; });
+    if (r.steps != null) out.push(r.steps + ' of 8 steps');
+    if (r.jumps != null) out.push(r.jumps + ' of 3 jumps' + (r.air ? ' (' + r.air + ' ms in the air)' : ''));
+    if (r.squats != null) out.push(r.squats + ' of 3 squats');
+    if (r.turn != null) out.push('turned ' + r.turn + '° of 360');
+    if (lay.length) out.push('table ' + lay.filter(function (k) { return r[k]; }).length + ' of ' + lay.length);
+    if (r.pocket != null) out.push(r.pocket ? 'pocket found' : 'pocket not found');
+    out.push(r.falses + ' false');
+    if (r.gyro === false) out.push('no gyro: arm movements may count as steps');
+    if (r.saved === false) out.push('not saved');
+    return out.join(' · ');
+  }
+
+  /** How much the sensor shook in a step: the numbers that tell a table from a hand. */
+  function noise(rows, from, to) {
+    var some = rows.filter(function (r) { return r[0] === 'm' && r[1] >= from && r[1] < to; });
+    if (some.length < 5) return null;
+    var pull = some.map(function (r) { return Math.hypot(r[5], r[6], r[7]); }), avg = function (l) { return l.reduce(function (a, b) { return a + b; }, 0) / l.length; }, m = avg(pull);
+    return { pull: m, shake: Math.sqrt(avg(pull.map(function (v) { return (v - m) * (v - m); }))), spin: avg(some.map(function (r) { return Math.hypot(r[8] || 0, r[9] || 0, r[10] || 0); })), readings: some.length };
+  }
+
+  function beep(audio, hz, s) {
+    var o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime;
+    o.frequency.value = hz; v.gain.setValueAtTime(0.5, t); v.gain.exponentialRampToValueAtTime(0.001, t + s);
+    o.connect(v).connect(audio.destination); o.start(t); o.stop(t + s + 0.02);
+  }
+
+  // A class and no inline style: the lab copies the attributes of this box into the next test's.
+  var COVER = '<style>.sl-area.sl-body-cover{position:fixed;inset:0;z-index:9999;height:auto;border:0;border-radius:0;padding:32px;align-content:center;gap:48px;font-size:2.2rem;line-height:1.3;text-align:center}'
+    + '.sl-body-stop{padding:18px 28px;border:2px solid #b6c4e6;border-radius:14px;background:none;color:#b6c4e6;font:inherit;font-size:1.2rem;touch-action:none}</style><div></div><button type="button" class="sl-body-stop">Hold to stop this test</button>';
+  var HOLD_MS = 800;                                      // cloth and a table brush the glass: a short touch stops nothing
+
+  async function run(lab) {
+    try { await SH.sense.load('body'); } catch { lab.done({ error: 'the test could not be fetched' }); return; }
+    var plan = planFor(lab.quick), rows = [], steps = [], done = [], found = [], start = performance.now(), at = function (t) { return t - start; };
+    var now = function () { return at(performance.now()); }, one = null, held = null, flash = 0, shown = 0, got = 0, heading = 0;
+    var body = SH.sense.body({ on: function (what, info) {
+      found.push(Object.assign({ what: what }, info, { t: at(info.t), from: at(info.from) }));
+      rows.push(['e', at(info.t), ['step', 'jump', 'land', 'squat', 'turn', 'rest', 'pickup', 'pocket', 'out'].indexOf(what), at(info.from), info.steps || info.air || info.depth || info.turns || 0]);
+      if (one && FINDS[one.id] === what) got += info.add || 1;
+      if (one && (what === 'rest' ? info.pose : what) === one.id) got = 1;
+    } });
+    var val = function (o, k) { return o && o[k] != null ? o[k] : null; };
+
+    lab.say('Make some room and put the sound on: the phone beeps when to move. Hold it flat on your chest with both hands, screen outwards. The movements are saved as numbers, without your name.', 'Start');
+    await lab.go();
+    var audio = lab.audio();
+    try {
+      lab.onOrient(function (e) { rows.push(['o', at(e.timeStamp), e.alpha, e.beta, e.gamma]); body.orient(e); });
+      lab.onMotion(function (e) {
+        var a = e.acceleration, g = e.accelerationIncludingGravity, w = e.rotationRate;
+        rows.push(['m', at(e.timeStamp), val(a, 'x'), val(a, 'y'), val(a, 'z'), val(g, 'x'), val(g, 'y'), val(g, 'z'), val(w, 'alpha'), val(w, 'beta'), val(w, 'gamma')]);
+        body.move(e);
+      });
+      lab.say('Waiting for the motion sensor …');
+      for (var i = 0; i < 30 && !body.state().ready; i++) await lab.wait(100);
+      if (!body.state().ready) { lab.done({ error: 'no motion sensor' }); return; }
+
+      for (var n = 0; n < plan.length; n++) heading = await step(plan[n], n);
+      beep(audio, 1320, 0.5);
+    } finally { lab.onMotion(null); lab.onOrient(null); lab.area(null); lab.big(null); }
+
+    lab.say('Saving …');
+    var out = score(done, found, heading), quiet = {};
+    done.forEach(function (d) { quiet[d.id] = noise(rows, d.id === 'turn' ? d.from : d.to - 1500, d.to); });
+    var counts = {};
+    found.forEach(function (f) { counts[f.what] = (counts[f.what] || 0) + 1; });
+    // The pocket is only a guess, so how often it was wrong is worth knowing too.
+    var inPocket = found.filter(function (f) { return f.what === 'pocket' && done.some(function (d) { return ON_FEET.indexOf(d.id) >= 0 && f.t >= d.from && f.t < d.to; }); }).length;
+    var result = Object.assign(out.result, { gyro: body.state().gyro });
+    result.saved = await lab.save({ result: result, facts: { wrong: out.wrong, found: counts, noise: quiet, pocketwrong: inPocket, quick: lab.quick }, steps: steps, rows: rows });
+    lab.done(result);
+
+    /** One step of the plan. Gives the degrees turned so far, or those of the turn when this was it. */
+    async function step(p, n) {
+      var from = now(), to = from + p.s * 1000, b = p.beats, beeps = [], mark = body.state().heading, words = p.title + '. ' + p.how;
+      for (var i = 0; b && i < b[0]; i++) beeps.push(from + b[2] + i * b[1]);
+      one = p; got = 0; held = null;
+      steps.push({ id: p.id, from: from });
+      done.push({ id: p.id, from: from, to: to, beeps: beeps, every: b && b[1] });
+      lab.say(words);
+      var cover = lab.area(p.hidden ? 'sl-body-cover' : null);
+      if (p.hidden) {
+        cover.innerHTML = COVER;
+        cover.querySelector('div').textContent = words;
+        cover.addEventListener('pointerdown', function (e) { e.preventDefault(); rows.push(['p', at(e.timeStamp)]); held = e.target.closest('.sl-body-stop') ? now() : null; });
+        ['pointerup', 'pointercancel'].forEach(function (up) { cover.addEventListener(up, function () { held = null; }); });
+      }
+      beep(audio, 1320, 0.35);
+      for (var k = 0; now() < to;) {
+        if (k < beeps.length && now() >= beeps[k] - 8) { k += 1; flash = now(); beep(audio, 700, 0.15); rows.push(['b', now()]); }
+        if (held != null && now() - held > HOLD_MS) lab.el('slTestNo').click();      // the next wait then throws
+        show(p, n, k, b, mark);
+        await lab.wait(Math.max(4, Math.min(50, (k < beeps.length ? beeps[k] : to) - now())));
+      }
+      return p.id === 'turn' ? body.state().heading - mark : heading;
+    }
+
+    function show(p, n, k, b, mark) {
+      if (now() - shown < 100) return;                      // ten pictures a second
+      shown = now();
+      var s = body.state(), beat = k > 0 && shown - flash < 250;
+      lab.big(p.hidden ? null : beat ? '●' : b ? got + ' of ' + b[0] : p.id === 'turn' ? Math.abs(s.heading - mark) + '°' : '');
+      lab.live({ text: p.title, how: p.how, kind: p.id, n: n + 1, of: plan.length, got: got, want: b ? b[0] : 0, beat: beat, z: s.height, air: s.air, head: p.id === 'turn' ? s.heading - mark : 0, steady: s.steady, tempo: s.tempo, rest: s.rest || '' });
+    }
+  }
+
+  // The picture on the TV: a person of lines who does what the phone feels, or a table with the phone on it.
+  var LINE = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
+  function phoneAt(x, y, wide, high, back) { return '<rect x="' + (x - wide / 2) + '" y="' + (y - high / 2) + '" width="' + wide + '" height="' + high + '" rx="4" fill="' + (back ? '#475569' : '#facc15') + '" stroke="#fff" stroke-width="3"/>'; }
+  /** The lines of the picture for one live message. */
+  function drawing(t) {
+    if (t.kind === 'faceup' || t.kind === 'facedown') {
+      var lies = t.rest === 'faceup' || t.rest === 'facedown', y = lies ? 176 : 112;
+      return '<path d="M50 192H350M90 192V290M310 192V290" stroke="#64748b" stroke-width="14" ' + LINE + '/>' + phoneAt(200, y, 120, 18, (lies ? t.rest : t.kind) === 'facedown')
+        + (lies ? '' : '<path d="M200 132V158M190 149L200 160L210 149" stroke="#b6c4e6" stroke-width="6" ' + LINE + '/>')
+        + '<text x="200" y="60" text-anchor="middle" font-size="30" font-weight="800" fill="#fff">' + (t.rest === 'faceup' ? 'Screen up' : t.rest === 'facedown' ? 'Screen down' : t.rest ? 'Not flat' : 'Not down yet') + '</text>';
+    }
+    // Seen from the front. The feet stay on the floor unless both are in the air; the knees take what the hips go down.
+    var up = t.air ? 46 : 0, down = Math.max(0, Math.min(62, -(t.z || 0) * 170)) * (t.air ? 0 : 1), hip = 186 + down - up, neck = hip - 82, foot = 286 - up;
+    var turn = (t.head || 0) * Math.PI / 180, wide = t.kind === 'turn' ? Math.cos(turn) : 1, x = function (v) { return Math.round(200 + v * wide); };
+    var bend = 16 + down * 0.62, lift = t.kind === 'steps' && t.got ? 26 : 0, left = t.got % 2 ? lift : 0, right = t.got % 2 ? 0 : lift;
+    var leg = function (side, raise) { return 'M' + x(side * 12) + ' ' + hip + 'L' + x(side * bend) + ' ' + ((hip + foot) / 2 - raise * 0.7) + 'L' + x(side * 24) + ' ' + (foot - raise); };
+    return '<ellipse cx="200" cy="290" rx="' + (t.air ? 46 : 70) + '" ry="9" fill="#1e2f5c"/>'
+      + (t.kind === 'turn' ? '<ellipse cx="200" cy="290" rx="130" ry="20" stroke="#33498a" stroke-width="5" fill="none"/><circle cx="' + Math.round(200 - 130 * Math.sin(turn)) + '" cy="' + Math.round(290 + 20 * Math.cos(turn)) + '" r="11" fill="#facc15"/>' : '')
+      + '<path d="' + leg(-1, left) + leg(1, right) + 'M200 ' + hip + 'V' + neck + '" stroke="var(--c)" stroke-width="16" ' + LINE + '/>'
+      + '<circle cx="200" cy="' + (neck - 26) + '" r="24" fill="var(--c)"/>'
+      + '<path d="M200 ' + (neck + 8) + 'L' + x(-44) + ' ' + (neck + 38) + 'L' + x(-10) + ' ' + (neck + 42) + 'M200 ' + (neck + 8) + 'L' + x(44) + ' ' + (neck + 38) + 'L' + x(10) + ' ' + (neck + 42) + '" stroke="var(--c)" stroke-width="12" ' + LINE + '/>'
+      + (t.kind === 'pocket' ? phoneAt(x(22), hip + 26, 18, 32, true) : wide > 0 ? phoneAt(200, neck + 38, 8 + 18 * wide, 44) : '');
+  }
+  /** The big word beside the picture. */
+  function counted(t) {
+    if (t.want) return t.got + ' of ' + t.want;
+    if (t.kind === 'turn') return Math.abs(t.head || 0) + '°';
+    if (t.kind === 'still') return Math.round((t.steady || 0) * 100) + '% steady';
+    return t.got ? 'Found!' : '…';
+  }
+  function tvHtml() {
+    return '<style>.sl-body-tv{display:grid;grid-template-columns:auto auto;align-items:center;gap:0 4vw}.sl-body-tv svg{height:56vh;aspect-ratio:4/3;background:#0b1530;border-radius:18px}'
+      + '.sl-body-words{width:32vw;color:#fff}.sl-body-title{font-size:3rem;line-height:1.1;font-weight:800}.sl-body-how{font-size:1.7rem;margin:.5rem 0 1.5rem;color:#b6c4e6;font-weight:700}'
+      + '.sl-body-count{font-size:3.6rem;font-weight:800;color:#facc15;white-space:nowrap}.sl-body-beat{width:56px;height:56px;border-radius:50%;background:#1e2f5c;margin-top:1rem}.sl-body-beat.on{background:#facc15}.sl-body-beat[hidden]{display:none}.sl-body-n{color:#b6c4e6;font-size:1.3rem;margin-top:1rem}'
+      + '.sl-live-one:is(.sl-live-one+*,:has(+.sl-live-one)){.sl-body-tv{grid-template-columns:auto}svg{height:28vh}.sl-body-title{font-size:2.2rem}.sl-body-how{font-size:1.3rem;margin:.2rem 0 .5rem}.sl-body-count{font-size:2.8rem}.sl-body-beat{width:32px;height:32px;margin-top:.3rem}.sl-body-n{display:none}}</style>'
+      + '<div class="sl-body-tv"><svg viewBox="0 0 400 310"></svg><div class="sl-body-words"><div class="sl-body-title"></div><div class="sl-body-how"></div><div class="sl-body-count"></div><div class="sl-body-beat" hidden></div><div class="sl-body-n"></div></div></div>';
+  }
+  function tv(box, t) {
+    var put = function (cls, text) { box.querySelector('.sl-body-' + cls).textContent = text; };
+    var moving = !!t.kind;
+    if (!moving && t.text && PLAN.some(function (p) { return t.text === p.title + '. ' + p.how; })) return;     // the same words come again with the picture
+    put('title', moving ? t.text : t.text === 'Saving …' ? 'Saving …' : 'Get ready');
+    put('how', moving ? t.how : t.text === 'Saving …' ? '' : 'Phone flat on your chest, screen outwards. Press Start on the phone');
+    put('count', moving ? counted(t) : '');
+    put('n', moving ? t.n + ' of ' + t.of : '');
+    var dot = box.querySelector('.sl-body-beat');
+    dot.hidden = !t.want; dot.classList.toggle('on', !!t.beat);
+    box.querySelector('svg').innerHTML = drawing(moving ? t : { kind: 'still' });
+  }
+
+  var test = { id: 'body', name: 'Your body', icon: '🤸', quick: true, run: run, sum: sum, verdict: verdict, tvHtml: tvHtml, tv: tv,
+    parts: { planFor: planFor, score: score, matched: matched, noise: noise, drawing: drawing, counted: counted } };
+  if (typeof SH !== 'undefined' && SH.controlTests) SH.controlTests.labTest(test);
+  if (typeof module !== 'undefined' && module.exports) module.exports = test;
+})();
