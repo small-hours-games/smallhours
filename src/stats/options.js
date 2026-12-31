@@ -39,7 +39,8 @@ const isFixed = value => typeof value === 'boolean' || Number.isFinite(value) ||
 export function chosenOptions(game, config, players) {
   const groups = optionsFunction(game)?.(config || {}, { players }) || [];
   return Object.fromEntries([...groups]
-    .filter(g => KEY.test(g?.key) && isFixed(g.value) && [...(g.choices || [])].some(c => c?.value === g.value))
+    // Another value than the lobby shows was sent, and the rules may have used it: then it is not known.
+    .filter(g => KEY.test(g?.key) && isFixed(g.value) && [undefined, null, g.value].includes(config?.[g.key]) && [...(g.choices || [])].some(c => c?.value === g.value))
     .slice(0, MAX_OPTIONS)
     .map(g => [g.key, g.value]));
 }

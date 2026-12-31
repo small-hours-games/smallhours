@@ -14,7 +14,7 @@ const groupName = (by, value) => value == null ? (by === 'level' ? 'No level' : 
 const groupFilter = (by, value) => value == null ? null : { [by.replace(':', '.')]: value };
 
 const tile = (fact, body, note = '') => `<section class="st-panel st-fact"><h3>${esc(fact.label === fact.key ? words(fact.key) : fact.label)}</h3>${fact.help ? `<p class="st-note">${esc(fact.help)}</p>` : ''}${body}${note}</section>`;
-const each = fact => fact.of === 'seat' ? 'each player' : 'each game';
+const each = fact => fact.of === 'seat' ? 'each person' : 'each game';
 
 export function drawFact(fact, groups = []) {
   const same = groups.map(g => ({ name: g.name, fact: g.facts.find(f => f.key === fact.key && f.of === fact.of) }));
@@ -52,7 +52,7 @@ export default {
   },
   sheet({ facts }, state) {
     const by = state.q.by || '', parts = by && facts.groups?.length ? facts.groups.map(g => [groupName(by, g.value), g.facts]) : [['All', facts.facts]];
-    const row = (group, f, choice, count) => [group, f.label, f.of === 'seat' ? 'player' : 'game', choice, count, ...[f.median, f.average, f.p10, f.p90].map(n => n == null ? '' : +n.toFixed(2)), f.unit];
+    const row = (group, f, choice, count) => [group, f.label, f.of === 'seat' ? 'person' : 'game', choice, count, ...[f.median, f.average, f.p10, f.p90].map(n => n == null ? '' : +n.toFixed(2)), f.unit];
     return [['Group', 'Number', 'Counted for each', 'Choice', 'Count', 'Typical', 'Average', 'Lowest tenth', 'Highest tenth', 'Unit'],
       ...parts.flatMap(([group, list]) => list.flatMap(f => f.kind === 'choice' ? f.choices.map(c => row(group, f, c.value, c.count)) : f.kind === 'yesno' ? [row(group, f, 'yes', f.yes), row(group, f, 'no', f.count - f.yes)] : [row(group, f, '', f.count)]))];
   },

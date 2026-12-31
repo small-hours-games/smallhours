@@ -218,7 +218,7 @@ describe("a game's own numbers", () => {
     expect(r.facts.map(f => f.key)).toEqual(['points', 'aces', 'how', 'never', 'lefty']);
     // 10 20 41 90
     expect(fact(r.facts, 'points')).toEqual({ key: 'points', label: 'Points', kind: 'number', unit: 'points', of: 'game', help: '', count: 4, average: 40.25, median: 30.5, p10: 13, p90: expect.closeTo(75.3), yes: null, choices: [] });
-    expect(fact(r.facts, 'aces')).toMatchObject({ of: 'seat', count: 4, average: 4, median: 3 });
+    expect(fact(r.facts, 'aces')).toMatchObject({ of: 'seat', count: 2, average: 1.5, median: 1.5 });   // people only
     expect(fact(r.facts, 'how')).toMatchObject({ help: 'Last point', count: 3, choices: [{ value: 'ace', count: 2 }, { value: 'net', count: 1 }], median: null });
     expect(fact(r.facts, 'never')).toMatchObject({ count: 0, average: null, median: null });
     expect(fact(r.facts, 'lefty')).toMatchObject({ kind: 'yesno', of: 'seat', count: 2, yes: 1 });   // not in the list, still shown

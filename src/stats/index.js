@@ -2,17 +2,17 @@
 
 import { fileURLToPath } from 'node:url';
 import { listGames, onCatalogChanged } from '../games/registry.js';
-import { recordTo } from './recorder.js';
+import { publicId, recordTo } from './recorder.js';
 import { createSender } from './sender.js';
 
 const QUEUE_FILE = fileURLToPath(new URL('../../data/stats/queue.json', import.meta.url));
 
 /** What the games are called and which numbers they keep: { [id]: { label, category, color, facts } }. */
 export function catalogOf(games) {
-  return Object.fromEntries(games.map(g => [g.id, {
-    label: g.label,
-    category: g.category || 'party',
-    color: g.theme?.color || null,
+  return Object.fromEntries(games.map(g => [publicId(g), {
+    label: g.isCustom ? (g.kind === 'quiz' ? 'Own quizzes' : 'Own card games') : g.label,
+    category: g.isCustom ? (g.kind === 'quiz' ? 'quiz' : 'card') : g.category || 'party',
+    color: (!g.isCustom && g.theme?.color) || null,
     facts: g.stats?.facts || {},
   }]));
 }

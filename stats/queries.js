@@ -229,8 +229,9 @@ export function readBy(v) {
 
 export function facts(store, f) {
   const { by } = f;
+  // People only: with robots in it, a number in a solo game would mostly tell how robots play.
   // One row for each game with its numbers as one JSON text: half the time of a row for each number.
-  const rows = store.db.prepare(`SELECT ${by ? by.sql : 'NULL'} value, (SELECT json_group_array(json_array(seat >= 0, key, num, word, yes)) FROM facts WHERE game_n = g.n) facts
+  const rows = store.db.prepare(`SELECT ${by ? by.sql : 'NULL'} value, (SELECT json_group_array(json_array(seat >= 0, key, num, word, yes)) FROM facts LEFT JOIN seats USING (game_n, seat) WHERE game_n = g.n AND robot IS NULL) facts
     FROM games g WHERE ${f.where}`).all(...by?.args ?? [], ...f.args);
   const all = { games: 0, values: new Map() }, groups = new Map();
   for (const r of rows) {

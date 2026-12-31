@@ -72,7 +72,7 @@ export const gameStep = safely((room, before, action, events) => {
   // A game that ignores it (a pot quiz) lets the player keep their place.
   if (rec.byForfeit && after !== before) rec.quit.add(action.playerId);
   if (rec.definition.stats?.follow) {
-    callHook(rec, 'follow', stats => { rec.memo = stats.follow(rec.memo, { before, after, action, events, at: Date.now() }); });
+    callHook(rec, 'follow', stats => (rec.memo = stats.follow(rec.memo, { before, after, action, events, at: Date.now() })));
   }
 });
 
@@ -116,7 +116,11 @@ function callHook(rec, name, call) {
   if (!rec.hookWorks) return;
   const start = performance.now();
   try {
-    call(stats);
+    const value = call(stats);
+    if (typeof value?.then === 'function') {
+      value.then(null, () => {});   // its own failure would be nobody's to catch
+      throw new Error('it returns a promise');
+    }
   } catch (err) {
     rec.hookWorks = false;
     rec.memo = undefined;
@@ -154,18 +158,23 @@ function cleanQuestions(list, record, ownTexts) {
 
 // --- The record ---
 
+/** Somebody's own quiz or card game may be called after a person, so all of them are counted as one game. */
+export const publicId = game => (!game.isCustom ? game.id : game.kind === 'quiz' ? 'own-quiz' : 'own-card-game');
+
 function buildRecord(room, rec, end, result) {
   const { definition, state } = rec;
   const seats = allSeats(rec, result);
   const quit = new Set([...rec.quit, ...(room.surrendered || []), ...(Array.isArray(result?.out) ? result.out : []), result?.surrenderedBy]);
-  const gone = id => quit.has(id) || !room.players.get(id)?.connected;
+  // A phone that sleeps for a moment when a game is played to its end has not left it.
+  const gone = id => quit.has(id) || (end === 'finished' ? !room.players.has(id) : !room.players.get(id)?.connected);
   const left = new Set(seats.filter(s => s.robot === null && gone(s.id)).map(s => s.id));
-  const standing = result ? standings(seats, quit, result) : gaveUpAlone(seats, quit, left, end);
+  const pointsDecide = definition.category === 'quiz' || definition.kind === 'quiz';
+  const standing = result ? standings(seats, quit, result, pointsDecide) : gaveUpAlone(seats, quit, left, end);
   const hasRobot = seats.some(s => s.robot !== null) || Boolean(definition.robots);
 
   let own = {};
   if (definition.stats?.collect) {
-    callHook(rec, 'collect', stats => { own = stats.collect(state, rec.memo, { end, result }); });
+    callHook(rec, 'collect', stats => (own = stats.collect(state, rec.memo, { end, result })));
     if (!isPlain(own)) own = {};
   }
   const declared = definition.stats?.facts;
@@ -173,7 +182,7 @@ function buildRecord(room, rec, end, result) {
   const record = {
     v: RECORD_VERSION,
     id: randomUUID(),
-    game: definition.id,
+    game: publicId(definition),
     gameVersion: definition.version || '0.0.0',   // games made over the API have none
     serverVersion: BUILD_INFO.version,
     startedAt: new Date(rec.startedAt).toISOString(),
@@ -212,12 +221,14 @@ function allSeats(rec, result) {
 }
 
 /** Places and winners of a game with a result, in the order of session/scoring.js. Map of id -> { place, won }. */
-function standings(seats, quit, result) {
+function standings(seats, quit, result, pointsDecide) {
   const scores = isPlain(result.scores) && Object.keys(result.scores).length ? result.scores : null;
+  // A quiz names the first of those with equal points as its winner; here they share the place.
+  const winner = scores && pointsDecide ? null : result.winner;
   const list = seats.map(({ id }) => {
     const last = quit.has(id);
-    const score = scores ? Number(scores[id]) || 0 : Number(id === result.winner);
-    return { id, score: last ? -Infinity : score, winner: !last && id === result.winner, last: last || id === result.loser };
+    const score = scores ? Number(scores[id]) || 0 : Number(id === winner);
+    return { id, score: last ? -Infinity : score, winner: !last && id === winner, last: last || id === result.loser };
   });
   const named = list.some(s => s.winner);
   if (!scores && !named) return new Map();

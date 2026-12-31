@@ -21,10 +21,10 @@ Never kept: names, avatars, chat, room codes, IP addresses, devices, Swish numbe
 | `level` | the computer's level `easy`, `normal`, `hard`, only when a robot plays and the game has levels; else `null` |
 | `options` | the lobby options, numbers, yes/no and short fixed words only |
 | `facts` | the game's own numbers about the whole game |
-| `seats[]` | `robot` (its name, or `null` for a person), `score`, `place`, `won` (`null`: nobody won or lost), `left` (gave up or was gone at the end), `facts` |
+| `seats[]` | `robot` (its name, or `null` for a person), `score`, `place`, `won` (`null`: nobody won or lost), `left` (gave up, or was gone when the game ended early), `facts` |
 | `questions[]` | `key`, `text`, `topic`, `difficulty`, `right`, `answers[]` (`choice`, `right`, `ms`), `missed` (people who did not answer) |
 
-For a pot game the answers and numbers are kept as for any other. Questions from a custom quiz keep `key` only: their texts are somebody's own.
+For a pot game the answers and numbers are kept as for any other. Questions from a custom quiz keep `key` only: their texts are somebody's own. So are the names of custom games: they are all counted as `own-quiz` or `own-card-game`.
 
 ## What a game adds
 Optional, in its manifest. It never sees names, and what it returns is checked. An older server ignores it.
@@ -61,7 +61,7 @@ Plain JSON over HTTP. Everything except `GET /health` and `GET /ui/*` needs `Aut
 | `GET /v1/questions` | `{ total, rows }`: `key, game, text, topic, difficulty, shown, answers, wrong, missed, medianMs, topWrong, topWrongCount, lastShown`. Extra filters `topic`, `q` (search), `min` (answers), `nobody=1`. `sort`: `wrongShare`, `medianMs`, `answers`, `shown`, `lastShown` |
 | `GET /v1/questions/:key` | one question: the row, plus `choices: [{ choice, right, count, medianMs }]` and `days` |
 | `GET /v1/computer` | `{ levels: [{ game, level, games, won, lost, gaveUp }], robots: [{ game, robot, games, won, lost, gaveUp }] }`. One person (or team) against robots only. `robots`: a game with three robots counts for each |
-| `GET /v1/facts?game=` | `{ games, facts: [{ key, label, kind, unit, of, help, count, average, median, p10, p90, yes, choices: [{ value, count }] }], options: [{ key, values: [{ value, games, abandoned, ms }] }] }`. `by=gameVersion`, `level`, `people` or `option:<key>` adds `groups: [{ value, games, facts }]` |
+| `GET /v1/facts?game=` | `{ games, facts: [{ key, label, kind, unit, of, help, count, average, median, p10, p90, yes, choices: [{ value, count }] }], options: [{ key, values: [{ value, games, abandoned, ms }] }] }`. Numbers `of: 'seat'` are those of people; a robot's are only in its single game. `by=gameVersion`, `level`, `people` or `option:<key>` adds `groups: [{ value, games, facts }]` |
 | `GET /v1/status` | `{ version, records, firstDay, lastRecordAt, bytes, refused, keepDays }` |
 | `GET /ui/*` | the Statistics pages, no data in them |
 

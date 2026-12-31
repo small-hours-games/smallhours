@@ -13,6 +13,7 @@ import { RoomManager } from '../../src/session/manager.js';
 import { getGame, listGames } from '../../src/games/registry.js';
 import { chosenOptions } from '../../src/stats/options.js';
 import { usableStats } from '../../src/games/manifest.js';
+import { catalogOf } from '../../src/stats/index.js';
 import { recordTo, gameEnded } from '../../src/stats/recorder.js';
 import { checkRecord } from '../../src/stats/record.js';
 import { makePotRoom, attachPotPlayer, registerSwish, setPotPaid } from '../../src/pot/pot-room.js';
@@ -291,7 +292,7 @@ describe('nothing personal gets in', () => {
     p.act('xylofonia', { text: 'hemligt' });
     tv.say({ type: 'END_GAME' });
     const { options } = only();
-    expect(options).toEqual({ level: 'normal', place: 'surprise', length: 'long' });
+    expect(options).toEqual({ length: 'long' });
     const text = JSON.stringify({ ...records[0], id: '' });
     const { avatar } = env.room.players.get(p.id);
     for (const secret of [/xylofonia/i, /hemligt/, /player_/, /bot_/, /46701/, env.room.code, avatar, p.id]) expect(text).not.toMatch(secret);
@@ -301,7 +302,7 @@ describe('nothing personal gets in', () => {
     const phones = people(2);
     await play('gin-rummy', phones, { targetScore: 50, handTimeLimitSec: 7 });
     env.room.endGame();
-    expect(only().options).toEqual({ targetScore: 50, handTimeLimitSec: 0 });
+    expect(only().options).toEqual({ targetScore: 50 });
   });
 });
 
@@ -309,7 +310,7 @@ it('the settings of every game can be read', () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const games = listGames().filter(g => g.hasOptions);
   expect(games.length).toBeGreaterThan(10);
-  for (const g of games) expect(Object.keys(chosenOptions(g, { rounds: 'xylofonia' }, 1)), g.id).not.toHaveLength(0);
+  for (const g of games) expect(Object.keys(chosenOptions(g, {}, 1)), g.id).not.toHaveLength(0);
   expect(chosenOptions(getGame('runner'), { length: 'long' }, 2)).toEqual({ length: 'long' });
   expect(warn).not.toHaveBeenCalled();
 });
@@ -423,5 +424,50 @@ describe("the game's own numbers", () => {
     expect(refs.filter(r => r.deref())).toHaveLength(0);
     env.room.endGame();
     expect(only().facts).toEqual({ steps: 5000 });
+  });
+});
+
+describe('what the first review found', () => {
+  it('a phone that sleeps when its game is won has not given up', async () => {
+    const [p] = people(1);
+    await play('shithead', [p]);
+    p.close();
+    gameEnded(env.room, 'finished', { winner: p.id, scores: { [p.id]: 2 } });
+    expect(only().seats[0]).toMatchObject({ robot: null, won: true, left: false });
+  });
+
+  it('a quiz with equal points has shared places, and no winner when all are equal', async () => {
+    const [a, b, c] = people(3);
+    const end = scores => { gameEnded(env.room, 'finished', { winner: a.id, scores }); return records.at(-1).seats.map(s => [s.place, s.won]); };
+    await quiz();
+    expect(end({ [a.id]: 0, [b.id]: 0, [c.id]: 0 })).toEqual([[1, null], [1, null], [1, null]]);
+    env.room.endGame();
+    await quiz();
+    expect(end({ [a.id]: 900, [b.id]: 900, [c.id]: 100 })).toEqual([[1, true], [1, true], [3, false]]);
+  });
+
+  it("somebody's own game is counted without its name", async () => {
+    people(2);
+    change(getGame('quiz'), 'isCustom', true);
+    change(getGame('quiz'), 'kind', 'quiz');
+    await quiz();
+    env.room.endGame();
+    expect(only().game).toBe('own-quiz');
+    const list = catalogOf([{ id: 'annas-40th', label: 'Anna 40', kind: 'quiz', isCustom: true, theme: { color: 'anna' } }]);
+    expect(list).toEqual({ 'own-quiz': { label: 'Own quizzes', category: 'quiz', color: null, facts: {} } });
+  });
+
+  it('a hook that answers with a promise is switched off', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const follow = vi.fn(async () => { throw new Error('late'); });
+    change(getGame('sjuan'), 'stats', { facts: {}, follow });
+    const [p] = people(1);
+    await play('sjuan', [p]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    for (let i = 0; i < 3; i++) p.act('draw');
+    env.room.endGame();
+    only();
+    expect(follow).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.flat().join()).toContain('promise');
   });
 });
