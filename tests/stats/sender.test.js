@@ -133,6 +133,20 @@ describe('the sender', () => {
   });
 });
 
+describe('the fake service', () => {
+  it('does not keep a record it refuses, and counts it only as refused', async () => {
+    const good = record(), bad = record({ ms: -1 });
+    const post = async () => (await fetch(`${service.url}/v1/records`, {
+      method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ records: [good, bad] }),
+    })).json();
+    const refused = [{ id: bad.id, why: 'ms is wrong' }];
+    expect(await post()).toEqual({ saved: 1, known: 0, refused });
+    expect([...service.records.keys()]).toEqual([good.id]);
+    expect(await post()).toEqual({ saved: 0, known: 1, refused });
+    expect([...service.records.keys()]).toEqual([good.id]);
+  });
+});
+
 describe('statistics in the server', () => {
   const start = more => { const s = startStats({ env: { STATS_URL: service.url, STATS_TOKEN: token }, file, soonMs: 5, retryMs: 20, ...more }); open.push(s); return s; };
   async function playing() {
