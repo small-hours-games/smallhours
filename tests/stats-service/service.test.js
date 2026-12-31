@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { format } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { toCsv } from '../../stats/csv.js';
 import { createStatsServer, purge } from '../../stats/server.js';
@@ -60,6 +61,16 @@ describe('storing', () => {
     const big = await s.call('/v1/records', { method: 'POST', body: 'x'.repeat(6 * 1024 * 1024) }).then(r => r.status, () => 'cut off');
     expect([413, 'cut off']).toContain(big);
     expect(await s.get('/v1/status')).toMatchObject({ records: 0 });
+  });
+
+  it('logs the address as it is, also when it looks like a format', async () => {
+    const quiet = console.error, lines = [];
+    console.error = (...args) => lines.push(format(...args));
+    s.store.record = () => { throw new Error('disk'); };
+    const res = await s.call('/v1/games/%d0%90');
+    console.error = quiet;
+    expect(res.status).toBe(500);
+    expect(lines[0]).toMatch(/^GET \/v1\/games\/%d0%90: Error: disk/);
   });
 
   it('stores a batch all or nothing', async () => {
