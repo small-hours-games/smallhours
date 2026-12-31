@@ -1,6 +1,6 @@
 name: Version bump
 
-# The website (web/), the server and each game have their own version. A change to main or dev must raise
+# The website (web/), the statistics (stats/), the server and each game have their own version. A change to main or dev must raise
 # the version of the part it changes, so each deploy is identifiable. See AGENTS.md > Versioning.
 # A changed game (or one that imports a changed games/_sdk) raises the version in its game.json; a
 # change to games only leaves package.json alone, so that the server is not restarted for it.
@@ -30,14 +30,16 @@ jobs:
             node -e '
               const [a, b] = process.argv.slice(1, 3).map(v => v.split(/[.-]/).slice(0, 3).map(Number));
               for (let i = 0; i < 3; i++) { if (b[i] > a[i]) process.exit(0); if (b[i] < a[i]) break; }
-              console.error(`::error::Raise the version in ${process.argv[3]}: npm version patch --no-git-tag-version (or minor for features; the website: in web/)`);
+              console.error(`::error::Raise the version in ${process.argv[3]}: npm version patch --no-git-tag-version (or minor for features; the website: in web/, the statistics: in stats/)`);
               process.exit(1);
             ' "$old" "$new" "$2"
           }
           web='^(web/|\.github/workflows/web\.yml$)'
           if echo "$files" | grep -qE "$web"; then check website web/package.json; fi
+          stats='^(stats/|\.github/workflows/stats\.yml$)'
+          if echo "$files" | grep -qE "$stats"; then check statistics stats/package.json; fi
           # A push with only games does not make a new server; each game's own version is checked below.
-          own='^(web/|\.github/workflows/web\.yml$|games/|\.trail/)'
+          own='^(web/|\.github/workflows/web\.yml$|stats/|\.github/workflows/stats\.yml$|games/|\.trail/)'
           if echo "$files" | grep -qvE "$own"; then check server package.json; fi
       - uses: actions/setup-node@v4
         with:
