@@ -1,5 +1,6 @@
 // A push that only changes a game is released by games.yml and must not restart the server.
 import { describe, it, expect } from 'vitest';
+import { loadAdmin } from '../frontend/admin-kit.js';
 import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -26,8 +27,7 @@ describe('a push with only games', () => {
 });
 
 describe('the versions to choose from in /admin', () => {
-  const source = read('public/js/admin.js').match(/^function versionChoices[\s\S]*?^}/m)[0];
-  const versionChoices = new Function(`${source}; return versionChoices;`)();
+  const { versionChoices } = loadAdmin(['admin/versions.js']).SHAdmin;
   const released = (...versions) => versions.map(version => ({ version, misfit: null }));
 
   it('marks only the newest version, which is used without a pin', () => {

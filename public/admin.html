@@ -3,278 +3,44 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Small Hours — Admin &amp; Game API</title>
+  <meta name="robots" content="noindex">
+  <title>Smallhours admin</title>
+  <link rel="icon" href="/images/smallhours-favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
-            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
-          },
-        },
-      },
-    };
-  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/admin.css">
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen antialiased font-sans">
-  <header class="border-b border-slate-800 bg-slate-950">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-      <a href="/dashboard" class="text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0">Small Hours Admin</a>
-      <nav class="flex items-center gap-6 text-sm font-medium">
-        <a href="/dashboard" class="text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0 py-1">Live Tables</a>
-        <a href="/admin" class="text-white border-b-2 border-sky-500 whitespace-nowrap shrink-0 py-1" aria-current="page">API &amp; Games</a>
-        <a href="/admin/pots" class="text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0 py-1">Pot Rooms</a>
-        <a href="/" class="text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0 py-1 hidden sm:inline">Home</a>
-      </nav>
-      <div class="flex items-center gap-4 shrink-0">
-        <span id="adminUserLabel" class="text-xs text-slate-400 truncate max-w-[180px] hidden sm:inline">Loading...</span>
-        <button id="logoutBtn" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 whitespace-nowrap shrink-0 transition-colors">Sign out</button>
+<body>
+  <a class="skip" href="#view">Skip the menu</a>
+  <div class="shell">
+    <header class="side">
+      <a class="logo" href="/admin" aria-label="Smallhours admin, overview"><span>Small<span style="color:#facc15">hours</span></span></a>
+      <nav id="menu" aria-label="Admin"></nav>
+      <div class="me">
+        <small id="who"></small>
+        <a href="/">Front page</a>
+        <button type="button" id="signOut" class="link">Sign out</button>
       </div>
-    </div>
-  </header>
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-bold tracking-tight text-white">API Keys &amp; Custom Games</h1>
-      <p class="text-sm text-slate-400">OIDC-authenticated API key management, lobby visibility, lobby music, and custom Card / Quiz game builder.</p>
-    </div>
-
-    <!-- Server version and update -->
-    <section id="serverUpdateSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-semibold">Server</h2>
-          <p class="text-sm text-slate-400">This server's version and the newest image built on GitHub. The server also updates itself every 5 minutes when no rooms are open. Update Server closes all rooms and kicks all players first.</p>
-        </div>
-        <div class="flex items-center gap-2">
-          <button id="serverCheckBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold">Check for update</button>
-          <button id="serverUpdateBtn" type="button" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed">Update Server</button>
-        </div>
-      </div>
-      <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3">
-          <dt class="text-xs text-slate-400">Running</dt>
-          <dd id="serverRunning" class="font-mono mt-0.5">…</dd>
-        </div>
-        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3">
-          <dt class="text-xs text-slate-400">Newest on GitHub (<span id="serverChannel">main</span>)</dt>
-          <dd id="serverLatest" class="font-mono mt-0.5">…</dd>
-        </div>
-        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3">
-          <dt class="text-xs text-slate-400">Status</dt>
-          <dd id="serverState" class="mt-0.5">…</dd>
-        </div>
-      </dl>
-      <p id="serverHostNote" class="text-xs text-slate-500"></p>
-    </section>
-
-    <!-- Quiz voice -->
-    <section id="voiceSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="space-y-1">
-          <h2 class="text-lg font-semibold">Quiz voice</h2>
-          <p id="voiceState" class="text-sm" aria-live="polite">…</p>
-          <p id="voiceNote" class="text-xs text-slate-400"></p>
-        </div>
-        <button id="voiceTestBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold disabled:opacity-40">Test the voice</button>
-      </div>
-    </section>
-
-    <!-- API Keys -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-semibold">API Keys</h2>
-          <p class="text-xs text-slate-400">Use <code>Authorization: Bearer sh_live_...</code> against <code>/api/v1/*</code>.</p>
-        </div>
-        <form id="newKeyForm" class="flex items-center gap-2">
-          <input id="keyNameInput" type="text" placeholder="Key name (e.g. my-card-bot)" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-sky-500" required>
-          <label class="flex items-center gap-1.5 text-xs text-slate-300 whitespace-nowrap" title="Lets the key run 'smallhours update' (restart this server on the newest image)">
-            <input id="keyServerUpdate" type="checkbox" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
-            May update the server
-          </label>
-          <button type="submit" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold">Generate Key</button>
-        </form>
-      </div>
-
-      <div id="newKeySecretBox" class="hidden rounded-xl bg-emerald-950/60 border border-emerald-700 p-4 space-y-2">
-        <div class="text-xs font-semibold text-emerald-300">Copy your new API key now — it will not be shown again:</div>
-        <div class="flex items-center gap-2">
-          <code id="newKeySecretValue" class="flex-1 text-xs bg-slate-950 px-3 py-2 rounded-lg text-emerald-200 select-all break-all"></code>
-          <button id="copyKeyBtn" type="button" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-xs font-semibold">Copy</button>
-        </div>
-      </div>
-
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
-          <thead class="text-xs text-slate-400 border-b border-slate-800">
-            <tr>
-              <th class="py-2 pr-3">Name</th>
-              <th class="py-2 pr-3">Prefix</th>
-              <th class="py-2 pr-3">Created</th>
-              <th class="py-2 pr-3">Last Used</th>
-              <th class="py-2 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody id="keysTableBody" class="divide-y divide-slate-800/70"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- Lobby Visibility -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-      <div>
-        <h2 class="text-lg font-semibold">Lobby Visibility</h2>
-        <p class="text-xs text-slate-400">Choose which built-in and custom games appear in the room lobby. Changes apply immediately on refresh.</p>
-      </div>
-      <div id="lobbyVisibilityList" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-    </section>
-
-    <!-- Game versions -->
-    <section id="gameVersionsSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-semibold">Game Versions</h2>
-          <p class="text-xs text-slate-400">Change the version of one game without restarting the server. Games already being played finish on the version they started with.</p>
-          <p id="gameVersionsNote" class="text-xs text-slate-400 mt-1" aria-live="polite"></p>
-        </div>
-        <button id="gameVersionsCheckBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold disabled:opacity-40">Check for new versions</button>
-      </div>
-      <div id="gameVersionsList" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-    </section>
-
-    <!-- Lobby Music -->
-    <section id="lobbyMusicSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-semibold">Lobby Music</h2>
-          <p class="text-xs text-slate-400">Choose, reorder, and upload tracks played in the TV lobby. Tracks fade in and out automatically; #1 arrives first in the lobby scene.</p>
-        </div>
-        <div class="flex items-center gap-3">
-          <span id="lobbyMusicStatus" class="text-xs text-slate-400"></span>
-          <button id="lobbyMusicRestartBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-semibold transition-colors whitespace-nowrap">Play from #1 on live TVs</button>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm">
-        <label class="flex items-center gap-2 cursor-pointer">
-          <input id="lobbyIdleEnabled" type="checkbox" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
-          <span>Lower the music in an empty lobby after</span>
-        </label>
-        <input id="lobbyIdleMinutes" type="number" min="1" max="120" value="10" class="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-sm">
-        <span class="text-slate-400">minutes without a join, vote or chat. It comes back on the next one.</span>
-        <span id="lobbyIdleStatus" class="text-xs text-slate-400"></span>
-      </div>
-      <div id="lobbyMusicList" class="space-y-2"></div>
-
-      <div id="lobbyMusicDropzone" class="rounded-xl border border-dashed border-slate-700 bg-slate-950/70 p-4 flex flex-wrap items-center justify-between gap-3 transition-colors">
-        <div class="space-y-1 min-w-0">
-          <div class="text-sm font-semibold text-slate-200">Upload lobby songs</div>
-          <p class="text-xs text-slate-400">Drop audio files here (<code>.mp3</code>, <code>.ogg</code>, <code>.m4a</code>, <code>.wav</code> · max 25 MB each). Uploads in 2 MB chunks and persists in <code>data/music/lobby/</code>.</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
-            <input id="lobbyMusicAddFirst" type="checkbox" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
-            <span>Add at #1 (play first)</span>
-          </label>
-          <input id="lobbyMusicFileInput" type="file" accept=".mp3,.ogg,.m4a,.wav,audio/*" multiple class="hidden">
-          <label for="lobbyMusicFileInput" class="cursor-pointer px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors whitespace-nowrap">Choose files</label>
-        </div>
-        <div id="lobbyMusicUploadStatus" class="w-full text-xs text-slate-400"></div>
-      </div>
-    </section>
-
-    <!-- Game Music (Per-Game Songs & Shared Fallback) -->
-    <section id="gameMusicSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-semibold">Game Music (Per-Game Songs)</h2>
-          <p class="text-xs text-slate-400">View, preview, reorder, upload, or apply songs to each individual game. Games without their own active songs automatically play the Default / Shared Game Music.</p>
-        </div>
-        <div class="flex items-center gap-3">
-          <span id="gameMusicStatus" class="text-xs text-slate-400"></span>
-          <button id="gameMusicRestartBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-semibold transition-colors whitespace-nowrap">Play from #1 on live TVs</button>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
-        <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-          <label for="gameMusicScopeSelect" class="text-xs font-semibold text-slate-300 whitespace-nowrap">Selected game:</label>
-          <select id="gameMusicScopeSelect" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-500"></select>
-          <span id="gameMusicScopeBadge" class="text-xs text-slate-400"></span>
-        </div>
-        <div id="gameMusicScopePills" class="flex flex-wrap items-center gap-1.5"></div>
-      </div>
-
-      <div id="gameMusicList" class="space-y-2"></div>
-
-      <!-- Apply existing song from library to this game -->
-      <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="space-y-0.5 min-w-0">
-          <div class="text-sm font-semibold text-slate-200">Apply an existing song to this game</div>
-          <p class="text-xs text-slate-400">Pick any track from the catalog (Default or another game) and assign it to the selected game.</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <select id="gameMusicLibrarySelect" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 max-w-xs focus:outline-none focus:border-sky-500"></select>
-          <button id="gameMusicApplyBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors whitespace-nowrap">Apply song to game</button>
-        </div>
-      </div>
-
-      <!-- Upload new song directly to this game -->
-      <div id="gameMusicDropzone" class="rounded-xl border border-dashed border-slate-700 bg-slate-950/70 p-4 flex flex-wrap items-center justify-between gap-3 transition-colors">
-        <div class="space-y-1 min-w-0">
-          <div class="text-sm font-semibold text-slate-200">Add new audio files for <span id="gameMusicTargetLabel" class="text-sky-300">this game</span></div>
-          <p class="text-xs text-slate-400">Drop audio files here (<code>.mp3</code>, <code>.ogg</code>, <code>.m4a</code>, <code>.wav</code> · max 25 MB each). Sent in 2 MB chunks and persisted in <code>data/music/games/</code>.</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
-            <input id="gameMusicAddFirst" type="checkbox" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
-            <span>Add at #1 (play first)</span>
-          </label>
-          <input id="gameMusicFileInput" type="file" accept=".mp3,.ogg,.m4a,.wav,audio/*" multiple class="hidden">
-          <label for="gameMusicFileInput" class="cursor-pointer px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors whitespace-nowrap">Choose files</label>
-        </div>
-        <div id="gameMusicUploadStatus" class="w-full text-xs text-slate-400"></div>
-      </div>
-    </section>
-
-    <!-- Custom Games -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-semibold">Custom Games (Card &amp; Quiz)</h2>
-          <p class="text-xs text-slate-400">Stored in <code>data/custom-games/</code> and immediately playable in rooms.</p>
-        </div>
-        <div class="flex gap-2">
-          <button id="presetCardBtn" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">+ Card Game Preset</button>
-          <button id="presetQuizBtn" type="button" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold">+ Quiz Pack Preset</button>
-        </div>
-      </div>
-
-      <div id="customGamesList" class="grid sm:grid-cols-2 gap-3"></div>
-
-      <details class="bg-slate-950 border border-slate-800 rounded-xl p-4">
-        <summary class="cursor-pointer text-sm font-semibold text-sky-300">Create / Update Game via JSON</summary>
-        <form id="gameJsonForm" class="mt-3 space-y-3">
-          <textarea id="gameJsonInput" rows="12" class="w-full font-mono text-xs bg-slate-900 border border-slate-700 rounded-xl p-3 text-slate-100 focus:outline-none focus:border-sky-500"></textarea>
-          <div class="flex items-center justify-between gap-2">
-            <span id="gameJsonStatus" class="text-xs text-slate-400"></span>
-            <button type="submit" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold">Save Game</button>
-          </div>
-        </form>
-      </details>
-    </section>
-
-    <!-- Quick API Reference -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
-      <h2 class="text-lg font-semibold">Developer API Quick Reference</h2>
-      <pre id="curlExample" class="text-xs bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto text-slate-300"></pre>
-    </section>
+    </header>
+    <main id="view" tabindex="-1"></main>
   </div>
-  <script src="/js/admin.js"></script>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <noscript>The admin pages need JavaScript.</noscript>
+
+  <script src="/js/admin/shell.js"></script>
+  <script src="/js/admin/server.js"></script>
+  <script src="/js/admin/overview.js"></script>
+  <script src="/js/admin/rooms.js"></script>
+  <script src="/js/admin/playlist.js"></script>
+  <script src="/js/admin/versions.js"></script>
+  <script src="/js/admin/games.js"></script>
+  <script src="/js/admin/music.js"></script>
+  <script src="/js/admin/quiz.js"></script>
+  <script src="/js/pots.js"></script>
+  <script src="/js/admin/pots.js"></script>
+  <script src="/js/admin/custom-games.js"></script>
+  <script src="/js/admin/developers.js"></script>
+  <script>SHAdmin.start();</script>
 </body>
 </html>

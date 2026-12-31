@@ -42,11 +42,10 @@ describe('the test server', () => {
   });
 
   it('marks the admin pages, in the language of the page', () => {
-    for (const file of ['admin', 'dashboard', 'pots']) {
-      const html = devLook(read(`public/${file}.html`), { version: '1.2.3' });
-      expect(html).toContain('Small Hours Admin<span class="sh-dev-tag"');
-      expect(html).toContain('v1.2.3');
-    }
+    const html = devLook(read('public/admin.html'), { version: '1.2.3' });
+    expect(html).toContain('hours</span><span class="sh-dev-tag"');
+    expect(html).toContain('<title>DEV · ');
+    expect(html).toContain('v1.2.3');
     expect(devLook('<html lang="sv"><head></head><body>')).toContain('för test');
   });
 
