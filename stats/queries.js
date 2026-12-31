@@ -131,7 +131,7 @@ export function questions(store, f) {
     SELECT questions.q, key, game, text, topic, difficulty, shown, answers, wrong, missed, last
     FROM s JOIN questions USING (q) WHERE ${extra.join(' AND ') || '1'}`).all(...f.args, ...args);
 
-  const medians = f.sort === 'medianMs' ? allMedians(store, f) : null;
+  const medians = f.sort === 'medianMs' ? mediansOf(store, f) : null;
   const value = {
     wrongShare: r => (r.answers ? r.wrong / r.answers : null), medianMs: r => medians.get(r.q) ?? null,
     answers: r => r.answers, shown: r => r.shown, lastShown: r => r.last,
@@ -142,28 +142,29 @@ export function questions(store, f) {
     || sign * ((a.v ?? 0) - (b.v ?? 0))
     || b.r.answers - a.r.answers || byText(a.r.key, b.r.key) || byText(a.r.game, b.r.game)).map(x => x.r);
   const page = f.csv ? sorted.slice(0, CSV_ROWS) : sorted.slice(f.offset, f.offset + f.limit);
-  const answers = answersTo(store, f, page.map(r => r.q));
-  const rows = page.map(r => ({ ...questionRow(r), ...choicesOf(answers.get(r.q)).about }));
+  const ids = f.csv ? null : page.map(r => r.q);
+  const middle = medians ?? mediansOf(store, f, ids), top = topWrongOf(store, f, ids);
+  const rows = page.map(r => ({ ...questionRow(r), medianMs: middle.get(r.q) ?? null, topWrong: top.get(r.q)?.choice ?? null, topWrongCount: top.get(r.q)?.count ?? 0 }));
   return { total: found.length, rows, ...reach(store, f) };
 }
 
-function allMedians(store, f) {
-  // One text of times for each question: reading every answer as a row of its own takes ten times as long.
-  const rows = store.db.prepare(`SELECT q, group_concat(answers.ms) times FROM games g JOIN asked ON game_n = g.n JOIN answers USING (a) WHERE ${f.where} GROUP BY q`).all(...f.args);
-  return new Map(rows.map(r => [r.q, median(r.times.split(',').map(Number))]));
+/** The part of a WHERE for these questions (at most a page), or for all. */
+const only = ids => (ids ? `q IN (${ids.map(() => '?').join()})` : '1');
+
+function mediansOf(store, f, ids = null) {
+  const rows = store.db.prepare(`SELECT q, group_concat(times) times FROM games g JOIN asked ON game_n = g.n WHERE ${only(ids)} AND ${f.where} GROUP BY q`).all(...ids ?? [], ...f.args);
+  return new Map(rows.map(r => [r.q, r.times === null ? null : median(r.times.split(',').map(Number))]));
 }
 
-/** Map of question to its answers within the filter. */
-function answersTo(store, f, ids) {
-  const out = new Map(ids.map(q => [q, []]));
-  // In parts, because SQLite takes a limited number of arguments
-  for (let i = 0; i < ids.length; i += 500) {
-    const part = ids.slice(i, i + 500);
-    const rows = store.db.prepare(`SELECT q, choice, is_right, answers.ms FROM asked JOIN games g ON g.n = game_n JOIN answers USING (a)
-      WHERE q IN (${part.map(() => '?').join()}) AND ${f.where}`).all(...part, ...f.args);
-    for (const r of rows) out.get(r.q).push(r);
+/** Map of question to the wrong answer that was picked most. */
+function topWrongOf(store, f, ids) {
+  const top = new Map();
+  for (const r of store.db.prepare(`SELECT q, choice, count(*) count FROM games g JOIN asked ON game_n = g.n JOIN answers USING (a)
+    WHERE ${only(ids)} AND ${f.where} AND is_right = 0 AND choice IS NOT NULL GROUP BY q, choice`).all(...ids ?? [], ...f.args)) {
+    const best = top.get(r.q);
+    if (!best || r.count > best.count || (r.count === best.count && byText(r.choice, best.choice) < 0)) top.set(r.q, r);
   }
-  return out;
+  return top;
 }
 
 function choicesOf(answers) {
@@ -192,7 +193,8 @@ export function question(store, key, f) {
     for (const k of ['shown', 'answers', 'wrong', 'missed']) sum[k] += d[k];
     sum.last = Math.max(sum.last, d.last);
   }
-  const { choices, about } = choicesOf(answersTo(store, f, [row.q]).get(row.q));
+  const { choices, about } = choicesOf(store.db.prepare(`SELECT choice, is_right, answers.ms FROM asked JOIN games g ON g.n = game_n JOIN answers USING (a)
+    WHERE q = ? AND ${f.where}`).all(row.q, ...f.args));
   return {
     ...questionRow({ ...row, ...sum }), right: row.right_answer, ...about, choices,
     days: days.map(d => ({ day: d.day, shown: d.shown, answers: d.answers, wrong: d.wrong })), ...reach(store, f),
@@ -219,78 +221,103 @@ const GROUPS = {
 export function readBy(v) {
   if (Object.hasOwn(GROUPS, v)) return { sql: GROUPS[v], args: [], level: v === 'level', newest: v === 'gameVersion' };
   const key = /^option:([a-z][a-zA-Z0-9]{0,39})$/.exec(v)?.[1];
-  return key && { sql: '(SELECT o.value FROM options o WHERE o.game_n = g.n AND o.key = ?)', args: [key] };
+  return key ? { sql: '(SELECT o.value FROM options o WHERE o.game_n = g.n AND o.key = ?)', args: [key] } : undefined;
 }
 
 export function facts(store, f) {
-  const known = store.catalogOf(f.game)?.facts ?? {};
   const { by } = f;
-  const group = by ? by.sql : 'NULL', groupArgs = by?.args ?? [];
-  // Equal values are counted by SQLite, which leaves far fewer rows to read here.
-  const rows = store.db.prepare(`SELECT ${group} grp, f.seat >= 0 seat, f.key, num, word, yes, count(*) c
-    FROM games g JOIN facts f ON f.game_n = g.n WHERE ${f.where} GROUP BY 1, 2, 3, 4, 5, 6`).all(...groupArgs, ...f.args);
-  const list = factList(known, rows);
+  // One row for each game with its numbers as one JSON text: half the time of a row for each number.
+  const rows = store.db.prepare(`SELECT ${by ? by.sql : 'NULL'} value, (SELECT json_group_array(json_array(seat >= 0, key, num, word, yes)) FROM facts WHERE game_n = g.n) facts
+    FROM games g WHERE ${f.where}`).all(...by?.args ?? [], ...f.args);
+  const all = { games: 0, values: new Map() }, groups = new Map();
+  for (const r of rows) {
+    if (by && !groups.has(r.value)) groups.set(r.value, { games: 0, values: new Map() });
+    const to = by ? [all, groups.get(r.value)] : [all];
+    for (const t of to) t.games++;
+    for (const [seat, key, num, word, yes] of JSON.parse(r.facts)) {
+      const id = `${seat ? 'seat' : 'game'} ${key}`, value = num ?? word ?? Boolean(yes);
+      for (const { values } of to) {
+        if (values.has(id)) values.get(id).push(value); else values.set(id, [value]);
+      }
+    }
+  }
   const options = new Map();
   for (const { key, ...value } of store.db.prepare(`SELECT o.key, o.value, count(*) games, sum(g.ending <> 'finished') abandoned, sum(g.ms) ms
     FROM games g JOIN options o ON o.game_n = g.n WHERE ${f.where} GROUP BY o.key, o.value`).all(...f.args)) {
     if (!options.has(key)) options.set(key, []);
     options.get(key).push(value);
   }
+  const list = factList(store.catalogOf(f.game)?.facts ?? {}, all.values);
   const out = {
-    games: store.db.prepare(`SELECT count(*) c FROM games g WHERE ${f.where}`).get(...f.args).c,
-    facts: describe(list, rows),
+    games: all.games,
+    facts: list.map(fact => describe(fact, all.values)),
     options: [...options].map(([key, values]) => ({ key, values: values.sort((a, b) => byText(a.value, b.value)) })),
     ...reach(store, f),
   };
   if (by) {
     const order = by.level ? (a, b) => LEVELS.indexOf(a) - LEVELS.indexOf(b) : by.newest ? (a, b) => byText(b, a) : byText;
-    const parts = Map.groupBy(rows, r => r.grp);
-    out.groups = store.db.prepare(`SELECT ${group} value, count(*) games FROM games g WHERE ${f.where} GROUP BY 1`).all(...groupArgs, ...f.args)
-      .sort((a, b) => (a.value === null) - (b.value === null) || order(a.value ?? '', b.value ?? ''))
-      .map(g => ({ ...g, facts: describe(list, parts.get(g.value) ?? []) }));
+    out.groups = [...groups].sort(([a], [b]) => (a === null) - (b === null) || order(a ?? '', b ?? ''))
+      .map(([value, g]) => ({ value, games: g.games, facts: list.map(fact => describe(fact, g.values)) }));
   }
   return out;
 }
 
 /** The game's own list first, then numbers that were sent but are not (or no longer) in it. */
-function factList(known, rows) {
+function factList(known, values) {
   const list = Object.entries(known).map(([key, k]) => ({ key, label: k.label, kind: k.kind, unit: k.unit ?? '', of: k.of ?? 'game', help: k.help ?? '' }));
   const have = new Set(Object.keys(known));
-  for (const r of [...rows].sort((a, b) => byText(a.key, b.key))) {
-    if (have.has(r.key)) continue;
-    have.add(r.key);
-    list.push({ key: r.key, label: r.key, kind: r.num !== null ? 'number' : r.word !== null ? 'choice' : 'yesno', unit: '', of: r.seat ? 'seat' : 'game', help: '' });
+  for (const [id, [first]] of [...values].sort((a, b) => byText(a[0], b[0]))) {
+    const [of, key] = id.split(' ');
+    if (have.has(key)) continue;
+    have.add(key);
+    list.push({ key, label: key, kind: { number: 'number', string: 'choice', boolean: 'yesno' }[typeof first], unit: '', of, help: '' });
   }
   return list;
 }
 
-function describe(list, rows) {
-  const parts = Map.groupBy(rows, r => `${r.seat ? 'seat' : 'game'} ${r.key}`);
-  return list.map(fact => {
-    const mine = parts.get(`${fact.of} ${fact.key}`) ?? [];
-    const out = { ...fact, count: 0, average: null, median: null, p10: null, p90: null, yes: null, choices: [] };
-    if (fact.kind === 'number') {
-      const sorted = sortNumbers(mine.filter(r => r.num !== null).flatMap(r => Array(r.c).fill(r.num)));
-      out.count = sorted.length;
-      if (out.count) out.average = sorted.reduce((a, b) => a + b, 0) / out.count;
-      [out.p10, out.median, out.p90] = [0.1, 0.5, 0.9].map(p => percentile(sorted, p));
-    } else if (fact.kind === 'yesno') {
-      out.yes = 0;
-      for (const r of mine.filter(x => x.yes !== null)) {
-        out.count += r.c;
-        if (r.yes) out.yes += r.c;
-      }
-    } else {
-      const counts = new Map();
-      for (const r of mine) {
-        const value = r.word ?? (r.yes !== null ? (r.yes ? 'yes' : 'no') : String(r.num));
-        counts.set(value, (counts.get(value) || 0) + r.c);
-        out.count += r.c;
-      }
-      out.choices = [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || byText(a.value, b.value));
+function describe(fact, values) {
+  const mine = values.get(`${fact.of} ${fact.key}`) ?? [];
+  const out = { ...fact, count: 0, average: null, median: null, p10: null, p90: null, yes: null, choices: [] };
+  if (fact.kind === 'number') {
+    const sorted = sortNumbers(mine.filter(v => typeof v === 'number'));
+    out.count = sorted.length;
+    if (out.count) out.average = sorted.reduce((a, b) => a + b, 0) / out.count;
+    [out.p10, out.median, out.p90] = [0.1, 0.5, 0.9].map(p => percentile(sorted, p));
+  } else if (fact.kind === 'yesno') {
+    const known = mine.filter(v => typeof v === 'boolean');
+    out.count = known.length;
+    out.yes = known.filter(Boolean).length;
+  } else {
+    const counts = new Map();
+    for (const v of mine) {
+      const value = typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
+      counts.set(value, (counts.get(value) || 0) + 1);
     }
-    return out;
-  });
+    out.count = mine.length;
+    out.choices = [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || byText(a.value, b.value));
+  }
+  return out;
+}
+
+// The tables of the replies that are not one list, for format=csv
+export const SUMMARY_COLUMNS = ['game', 'games', 'ms', 'people', 'abandoned'];
+export const COMPUTER_COLUMNS = ['game', 'level', 'robot', 'games', 'won', 'lost', 'gaveUp'];
+export const FACT_COLUMNS = ['group', 'games', 'key', 'label', 'kind', 'unit', 'of', 'count', 'average', 'median', 'p10', 'p90', 'yes', 'choice', 'choiceCount'];
+
+/** Levels first, then robots. */
+export const computerRows = r => [...r.levels, ...r.robots];
+
+/** One row for each fact, or for each word of a choice. The group `all` is everything together; with `by` the
+ *  groups follow, `none` for games without that value. */
+export function factRows(r) {
+  const rows = [];
+  for (const { value, games, facts: list } of [{ value: 'all', games: r.games, facts: r.facts }, ...r.groups ?? []]) {
+    for (const { choices, ...fact } of list) {
+      const words = choices.length ? choices.map(c => ({ choice: c.value, choiceCount: c.count })) : [{}];
+      for (const w of words) rows.push({ ...fact, group: value ?? 'none', games, ...w });
+    }
+  }
+  return rows;
 }
 
 export function catalog(store) {

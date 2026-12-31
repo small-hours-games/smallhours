@@ -1,7 +1,7 @@
 // Small Hours - Fills a running stats service with made-up games, to build the pages on and to try things out.
 //
 //   STATS_TOKEN=x node stats/server.js
-//   STATS_TOKEN=x node stats/scripts/fill.mjs 2000 [--url http://127.0.0.1:3005] [--days 120] [--seed 1]
+//   STATS_TOKEN=x node stats/scripts/fill.mjs 2000 [--url http://127.0.0.1:3006] [--days 120] [--seed 1]
 //
 // The same seed gives the same games, so running it twice stores nothing new. Never point it at production.
 
@@ -138,7 +138,7 @@ export function makeRecords(count, { seed = 1, days = 120, end = Date.now(), onl
 }
 
 async function main(argv) {
-  const options = { url: 'http://127.0.0.1:3005', days: '120', seed: '1' };
+  const options = { url: 'http://127.0.0.1:3006', days: '120', seed: '1' };
   let count = 1000;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i].startsWith('--') && Object.hasOwn(options, argv[i].slice(2)) && argv[i + 1]) options[argv[i].slice(2)] = argv[++i];

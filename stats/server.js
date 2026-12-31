@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { checkFacts } from '../src/stats/record.js';
 import { getBuildInfo } from '../src/version.js';
 import { toCsv } from './csv.js';
-import { BadRequest, QUESTION_FILTERS, readQuery } from './filters.js';
+import { BadRequest, FORMAT, QUESTION_FILTERS, readQuery } from './filters.js';
 import * as ask from './queries.js';
 import { StatsStore } from './store.js';
 
@@ -32,9 +32,10 @@ function send(res, status, body, headers = {}) {
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
-function sendList(res, f, name, columns, list) {
-  if (!f.csv) return send(res, 200, list);
-  send(res, 200, toCsv(columns, list.rows), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}.csv"` });
+/** The answer as JSON, or its table (`rows`) as a file. */
+function sendTable(res, f, name, columns, answer, rows = answer.rows) {
+  if (!f.csv) return send(res, 200, answer);
+  send(res, 200, toCsv(columns, rows), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}.csv"` });
 }
 
 async function readJson(req) {
@@ -86,20 +87,27 @@ export function createStatsServer({ store, token, keepDays = 730, publicDir = pa
   const secret = digest(`Bearer ${token}`);
 
   const read = {
-    summary: (res, q) => send(res, 200, ask.summary(store, readQuery(q))),
+    summary: (res, q) => {
+      const f = readQuery(q, { extra: FORMAT }), answer = ask.summary(store, f);
+      sendTable(res, f, 'summary', ask.SUMMARY_COLUMNS, answer, answer.byGame);
+    },
     games: (res, q) => {
-      const f = readQuery(q, { sorts: ask.GAME_SORTS });
-      sendList(res, f, 'games', ask.GAME_COLUMNS, ask.games(store, f));
+      const f = readQuery(q, { sorts: ask.GAME_SORTS, extra: FORMAT });
+      sendTable(res, f, 'games', ask.GAME_COLUMNS, ask.games(store, f));
     },
     questions: (res, q) => {
-      const f = readQuery(q, { sorts: ask.QUESTION_SORTS, extra: QUESTION_FILTERS });
-      sendList(res, f, 'questions', ask.QUESTION_COLUMNS, ask.questions(store, f));
+      const f = readQuery(q, { sorts: ask.QUESTION_SORTS, extra: { ...QUESTION_FILTERS, ...FORMAT } });
+      sendTable(res, f, 'questions', ask.QUESTION_COLUMNS, ask.questions(store, f));
     },
-    computer: (res, q) => send(res, 200, ask.computer(store, readQuery(q))),
+    computer: (res, q) => {
+      const f = readQuery(q, { extra: FORMAT }), answer = ask.computer(store, f);
+      sendTable(res, f, 'computer', ask.COMPUTER_COLUMNS, answer, f.csv ? ask.computerRows(answer) : null);
+    },
     facts: (res, q) => {
-      const f = readQuery(q, { extra: { by: v => ask.readBy(v) ?? undefined } });
+      const f = readQuery(q, { extra: { ...FORMAT, by: ask.readBy } });
       if (!f.game) throw new BadRequest('game is missing');
-      send(res, 200, ask.facts(store, f));
+      const answer = ask.facts(store, f);
+      sendTable(res, f, 'facts', ask.FACT_COLUMNS, answer, f.csv ? ask.factRows(answer) : null);
     },
     catalog: (res, q) => { readQuery(q, { filters: false }); send(res, 200, ask.catalog(store)); },
     status: (res, q) => { readQuery(q, { filters: false }); send(res, 200, { version: BUILD.version, ...store.status(), keepDays }); },
@@ -171,7 +179,7 @@ export async function purge(store, keepDays, stopped = () => false) {
 }
 
 function main() {
-  const { STATS_TOKEN, STATS_DB, KEEP_DAYS = '730', PORT = '3005', HOST } = process.env;
+  const { STATS_TOKEN, STATS_DB, KEEP_DAYS = '730', PORT = '3006', HOST } = process.env;
   const fail = why => { console.error(why); process.exit(1); };
   if (!STATS_TOKEN?.trim()) fail('STATS_TOKEN is missing. The service does not start without it.');
   // A mistake here would throw away single games, so nothing is guessed.

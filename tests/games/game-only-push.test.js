@@ -8,7 +8,7 @@ const listOf = (text, key) => text.match(new RegExp(`${key}:\\n((?: +[-#] .*\\n)
 describe('a push with only games', () => {
   it('builds no server image, and is released by its own workflow', () => {
     for (const file of ['docker.yml', 'docker-dev.yml']) {
-      expect(listOf(read(`.github/workflows/${file}`), 'paths-ignore')).toEqual(['web/**', '.github/workflows/web.yml', 'games/**', '.trail/**']);
+      expect(listOf(read(`.github/workflows/${file}`), 'paths-ignore')).toEqual(['web/**', '.github/workflows/web.yml', 'stats/**', '.github/workflows/stats.yml', 'games/**', '.trail/**']);
     }
     expect(listOf(read('.github/workflows/games.yml'), 'paths')).toEqual(expect.arrayContaining(['games/**', 'src/games/**', 'tests/games/**']));
   });
@@ -20,8 +20,8 @@ describe('a push with only games', () => {
 
   it('needs a new server version only when a server is built', () => {
     const own = new RegExp(read('.github/workflows/version-check.yml').match(/own='(.*)'/)[1]);
-    for (const path of ['games/card-sjuan/rules.js', 'web/site.js', '.github/workflows/web.yml', '.trail/learnings/x.md']) expect(own.test(path), path).toBe(true);
-    for (const path of ['src/games/sdk.js', 'package.json', 'public/js/games.js', '.github/workflows/games.yml']) expect(own.test(path), path).toBe(false);
+    for (const path of ['games/card-sjuan/rules.js', 'web/site.js', '.github/workflows/web.yml', 'stats/server.js', '.github/workflows/stats.yml', '.trail/learnings/x.md']) expect(own.test(path), path).toBe(true);
+    for (const path of ['src/games/sdk.js', 'src/stats/record.js', 'package.json', 'public/js/games.js', '.github/workflows/games.yml']) expect(own.test(path), path).toBe(false);
   });
 });
 

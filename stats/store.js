@@ -67,7 +67,8 @@ const MIGRATIONS = [`
   CREATE TABLE asked (
     a INTEGER PRIMARY KEY,
     game_n INTEGER NOT NULL, q INTEGER NOT NULL,
-    answers INTEGER NOT NULL, wrong INTEGER NOT NULL, missed INTEGER NOT NULL
+    answers INTEGER NOT NULL, wrong INTEGER NOT NULL, missed INTEGER NOT NULL,
+    times TEXT  -- the ms of each answer, '4200,2900': medians are far slower from single rows
   );
   CREATE INDEX asked_game ON asked (game_n);
   CREATE INDEX asked_q ON asked (q);
@@ -232,7 +233,8 @@ export class StatsStore {
         seen_at = max(excluded.seen_at, seen_at)
       RETURNING q`).get(game, q.key, q.text, q.topic, q.difficulty, q.right, search, startedAt);
     const wrong = q.answers.filter(a => !a.right).length;
-    const a = this.sql('INSERT INTO asked (game_n, q, answers, wrong, missed) VALUES (?, ?, ?, ?, ?)').run(n, id, q.answers.length, wrong, q.missed).lastInsertRowid;
+    const a = this.sql('INSERT INTO asked (game_n, q, answers, wrong, missed, times) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(n, id, q.answers.length, wrong, q.missed, q.answers.map(x => x.ms).join() || null).lastInsertRowid;
     q.answers.forEach((x, i) => this.sql('INSERT INTO answers VALUES (?, ?, ?, ?, ?)').run(a, i, x.choice, bit(x.right), x.ms));
   }
 
