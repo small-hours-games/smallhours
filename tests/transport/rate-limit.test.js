@@ -42,6 +42,26 @@ describe('rateLimit', () => {
     t = 1000;
     expect(call(limiter, '1.1.1.1').passed).toBe(true);
   });
+
+  it('keeps a recently blocked address blocked when many others fill the list', () => {
+    const limiter = rateLimit({ windowMs: 60000, max: 1, now: () => 0 });
+    for (let i = 0; i < 3000; i++) call(limiter, `before-${i}`);
+    expect(call(limiter, 'blocked').passed).toBe(true);
+    expect(call(limiter, 'blocked').res.statusCode).toBe(429);
+    for (let i = 0; i < 4000; i++) call(limiter, `after-${i}`);
+    expect(call(limiter, 'blocked').res.statusCode).toBe(429);
+  });
+
+  it('holds at most 5000 addresses and lets the oldest go first', () => {
+    const limiter = rateLimit({ windowMs: 60000, max: 1, now: () => 0 });
+    for (let i = 0; i <= 5000; i++) call(limiter, `ip-${i}`);
+    // Ask for the kept ones first: a forgotten address is added again and pushes out the next.
+    expect(call(limiter, 'ip-1').passed).toBe(false);
+    expect(call(limiter, 'ip-5000').passed).toBe(false);
+    expect(call(limiter, 'ip-0').passed).toBe(true);
+    expect(call(limiter, 'ip-2').passed).toBe(false);
+    expect(call(limiter, 'ip-1').passed).toBe(true);
+  });
 });
 
 describe('cooldown', () => {
