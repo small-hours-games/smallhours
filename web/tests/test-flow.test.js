@@ -178,6 +178,8 @@ describe('test-flow helpers', () => {
     expect(api.isAndroid('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/131.0 Mobile Safari/537.36')).toBe(true);
     expect(api.isAndroid('Mozilla/5.0 (Linux; Android 12; BRAVIA 4K) Chrome/120.0 Safari/537.36')).toBe(false);
     expect(api.isAndroid('Mozilla/5.0 (Linux; Android 12; GoogleTV) Chrome/120.0 Safari/537.36')).toBe(false);
+    expect(api.isAndroid('Mozilla/5.0 (Linux; Android 7.1.2; AFTS) Chrome/120.0 Safari/537.36')).toBe(false);
+    expect(api.isAndroid('Mozilla/5.0 (Linux; Android 7.1.2; AFTMM) Chrome/120.0 Safari/537.36')).toBe(false);
     expect(api.isAndroid('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')).toBe(false);
     expect(api.isAndroid('Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0 Safari/537.36')).toBe(false);
   });
