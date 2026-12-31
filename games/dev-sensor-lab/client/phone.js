@@ -263,6 +263,7 @@
   }
 
   async function handleRtcSignal(msg) {
+    if (msg.signal?.feedback) { sl.test?.onSignal?.(msg.signal.feedback); return; }
     if (!sl.pc || !msg.signal) return;
     try {
       if (msg.signal.sdp) {
@@ -407,10 +408,18 @@
   }
   function later(fn, ms) { const test = sl.test; test.timers.push(setTimeout(() => { if (sl.test === test) fn(); }, ms)); }
 
+  /** A finished test in its colour: may a game build on this sense on this phone? */
+  function mark(id) {
+    const v = C.verdict(id, results[id]);
+    return v ? `<i class="sl-mark sl-${v}">${C.WORDS[v]}</i>` : '';
+  }
   function drawTests() {
     const box = el('slTests');
     if (!box) return;
-    box.innerHTML = C.TESTS.map(t => `<button type="button" class="sl-test-btn${results[t.id] ? ' sl-done' : ''}" onclick="slTestStart('${t.id}')"><span>${t.icon}</span><b>${t.name}</b><small>${results[t.id] ? escapeHtml(C.sum(t.id, results[t.id])) : 'Tap to test'}</small></button>`).join('');
+    el('slTestStop').hidden = !run;
+    el('slTestNo').textContent = run ? 'Skip this one' : 'Stop this test';
+    const known = C.quickTests().filter(id => results[id]).length;
+    box.innerHTML = `<button type="button" class="sl-test-btn sl-all" onclick="slTestAll()"><span>📱</span><b>Test my phone</b><small>${known ? `${known} of ${C.quickTests().length} senses tested. Tap to test again` : `${C.quickTests().length} short tests, about 3 minutes`}</small></button>` + C.TESTS.map(t => `<button type="button" class="sl-test-btn${results[t.id] ? ' sl-done' : ''}" onclick="slTestStart('${t.id}')"><span>${t.icon}</span><b>${t.name}${mark(t.id)}</b><small>${results[t.id] ? escapeHtml(C.sum(t.id, results[t.id])) : 'Tap to test'}</small></button>`).join('');
     box.hidden = !!sl.test;
     el('slTest').hidden = !sl.test;
   }
@@ -433,6 +442,15 @@
     results[sl.test.id] = result;
     act('testResult', { test: sl.test.id, result: { ...result, phone: phoneName() } });
     endTest();
+    next();
+  }
+  /** "Test my phone": the short tests that are still to come, or null. */
+  let run = null;
+  function next() {
+    if (!run) return;
+    const id = run.shift();
+    if (id) setTimeout(() => { if (run && !sl.test) start(id, true); }, 700);     // a breath between two tests
+    else { run = null; drawTests(); }
   }
   /** Which kind of phone the numbers belong to, no more than that. */
   const phoneName = () => C.phoneName(navigator.userAgent, typeof isInstalledApp === 'function' && isInstalledApp());
@@ -640,6 +658,8 @@
       onOrient(fn) { test.onOrient = fn; },
       onMotion(fn) { test.onMotion = fn; },
       onState(fn) { test.onState = fn; },
+      /** What the TV half of a test sends back as an RTC_SIGNAL with `feedback`. */
+      onSignal(fn) { test.onSignal = fn; },
       /** An empty box to draw or touch in, new each time; null puts it away. */
       area(cls) {
         const old = el('slArea'), box = old.cloneNode(false);
@@ -666,9 +686,9 @@
   }
   const STOPPED = new Error('the test was stopped');
 
-  window.slTestStart = function slTestStart(id) {
+  function start(id, quick) {
     if (sl.test || !sl.active) return;
-    sl.test = { id, timers: [], sentAt: 0 };
+    sl.test = { id, quick, timers: [], sentAt: 0 };
     drawTests();
     say('');
     if (RUN[id]) { RUN[id](sl.test); return; }
@@ -679,13 +699,16 @@
       console.error(err);
       done({ error: 'it stopped: ' + String(err?.message || err).slice(0, 60) });
     });
-  };
+  }
+  window.slTestStart = function slTestStart(id) { if (!run) start(id, false); };
+  window.slTestAll = function slTestAll() { if (run || sl.test || !sl.active) return; run = C.quickTests(); drawTests(); next(); };
+  window.slTestStop = function slTestStop() { run = null; endTest(); drawTests(); };
   window.slTestGo = function slTestGo() { sl.test?.onGo?.(); };
-  window.slTestNo = function slTestNo() { if (sl.test?.onNo) sl.test.onNo(); else endTest(); };
+  window.slTestNo = function slTestNo() { if (sl.test?.onNo) sl.test.onNo(); else { endTest(); next(); } };
 
   function renderSensorLabState(msg) {
     myId = state.playerId ?? myId;
-    if (sl.active && msg.phase !== 'live') endTest();
+    if (sl.active && msg.phase !== 'live') { run = null; endTest(); }
     if (!sl.active) { Object.assign(results, msg.results?.[myId]); drawTests(); }      // also after a reconnect
     sl.test?.onState?.(msg);
     sl.active = msg.phase === 'live';
@@ -700,6 +723,7 @@
     onRtcSignal: handleRtcSignal,
     redraw() { updateLocalPreview(); },
     reset() {
+      run = null;
       endTest();
       for (const id of Object.keys(results)) delete results[id];
       motion.stop();

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 
 vi.setConfig({ testTimeout: 40000 });             // thousands of pictures are drawn
@@ -139,13 +139,13 @@ describe('camera: a finger over the lens', () => {
 
 describe('camera: a hand that goes past', () => {
   /** A hand and arm r wide from x0 to x1 (in points of 60) in `ms`. */
-  function pass(x0, x1, ms, r) {
+  function pass(x0, x1, ms, r, gyro = true) {
     const w = kit.waver(), world = room(7), noise = random(8), skin = room(21), got = [];
     let was = null;
     for (let t = 0; t < 1500 + ms; t += 33) {
       const f = Math.max(0, Math.min(1, (t - 400) / ms)), x = x0 + (x1 - x0) * f;
       const p = shoot(world, { noise, over: (i, j) => (Math.abs(i - x) < r && j > 15 ? 120 + skin((i - x) * 2, j * 2) * 0.4 : undefined) });
-      if (was) { const a = w.feed(kit.stir(was, p), t, 0); if (a) got.push(a); }
+      if (was) { const a = w.feed(kit.stir(was, p), t, gyro ? 0 : kit.turned(was, p, kit.flow(was, p), 33)); if (a) got.push(a); }
       was = p;
     }
     return got;
@@ -153,6 +153,7 @@ describe('camera: a hand that goes past', () => {
   it.each([[250, 9], [450, 9], [800, 9], [300, 18], [600, 18], [450, 28]])('knows the way: %i ms, half as wide as %i points', (ms, r) => {
     expect(pass(-r - 2, 62 + r, ms, r)).toEqual([1]);
     expect(pass(62 + r, -r - 2, ms, r)).toEqual([-1]);
+    expect(pass(-r - 2, 62 + r, ms, r, false), 'without a gyro').toEqual([1]);
   });
   it('not for a hand that comes in and goes back, nor for a lamp', () => {
     const w = kit.waver(), world = room(7), got = [];
@@ -167,22 +168,140 @@ describe('camera: a hand that goes past', () => {
   });
 });
 
-describe('camera: real swings and strokes, in a made-up room', () => {
-  it('never press the lens and never count as a wave, even without the gyro to warn them', () => {
-    const fired = [], world = room(13);
-    let pictures = 0;
-    SWINGS.forEach(([name, rows]) => {
+describe('camera: real swings and strokes, in made-up rooms', () => {
+  const base = room(13), many = (v, n) => ((v % n) + n) % n;
+  const plain = (x, y) => { const X = many(x, 160), Y = many(y, 160); return X > 20 && X < 60 && Y > 20 && Y < 110 ? 70 : X > 90 && X < 120 && Y > 60 && Y < 100 ? 230 : 180; };
+  const half = (x, y) => base(x, y) * (many(x, 240) < 120 ? 1 : 0.15);
+  /** What the lens and the wave say; turning(gyro, movement in the picture) is what they are warned with. */
+  function fired(world, swings, turning) {
+    const out = [];
+    swings.forEach(([name, rows]) => {
       const cover = kit.coverer(), wave = kit.waver();
-      let was = null;
-      film(world, rows, (p, t) => {
-        pictures += 1;
-        if (cover.feed(kit.looks(p), t, 0)) fired.push(name + ' lens');
-        if (was && wave.feed(kit.stir(was, p), t, 0)) fired.push(name + ' wave');
-        was = p;
+      let was = null, wasAt = 0;
+      film(world, rows, (p, t, speed) => {
+        const v = turning(speed, () => kit.turned(was, p, kit.flow(was, p), t - wasAt));
+        if (cover.feed(kit.looks(p), t, was ? v() : 0)) out.push(name + ' lens');
+        if (was && wave.feed(kit.stir(was, p), t, v())) out.push(name + ' wave');
+        was = p; wasAt = t;
       });
     });
-    expect(fired).toEqual([]);
-    expect(pictures).toBeGreaterThan(1000);
+    return out;
+  }
+  const none = () => () => 0, gyro = speed => () => speed, picture = (_speed, look) => { let v = null; return () => (v ??= look()); };
+  // The swings that did count as a wave in these two rooms when nothing warned of the movement
+  const HARD = SWINGS.filter(([n]) => /^(galaxy-s23|bh-topspin|lob|bh-drive|fh-topspin)\.json|^right-android(\.json (16|32|48)|-soft\.json (0|48)|-chop.* (0|48|80))$/.test(n));
+  it.each([['a wall with a few things', plain], ['a half dark room', half]])('%s: nothing is pressed or waved, with a gyro or with only the picture to warn of movement', (_name, world) => {
+    expect(HARD.length).toBeGreaterThan(8);
+    expect(fired(world, HARD, none).length).toBeGreaterThan(0);        // so that the next two say something
+    expect(fired(world, HARD, gyro)).toEqual([]);
+    expect(fired(world, HARD, picture)).toEqual([]);
+  });
+  it('a room full of things: nothing in any recording', () => { expect(fired(base, SWINGS, none)).toEqual([]); });
+});
+
+// The camera object itself, with a pretend browser: what the page would do with a real camera, step by step.
+describe('camera: from the browser to the game', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** next(picture, ms) gives the page one picture. count: how an old browser counts pictures (false: it cannot). */
+  async function open(options, { side = 'back', timed = true, old = false, count = true } = {}) {
+    let now = 5000, waiting = null, rgba = null, frames = 0;
+    const tracks = [], video = { videoWidth: 480, videoHeight: 640, currentTime: 0, play: async () => {} };
+    if (!old) Object.assign(video, { requestVideoFrameCallback: fn => { waiting = fn; return 1; }, cancelVideoFrameCallback: () => { waiting = null; } });
+    else if (count) video.getVideoPlaybackQuality = () => ({ totalVideoFrames: frames });
+    vi.stubGlobal('performance', { now: () => now });
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('requestAnimationFrame', fn => { waiting = fn; return 1; });
+    vi.stubGlobal('cancelAnimationFrame', () => { waiting = null; });
+    vi.stubGlobal('document', { createElement: tag => (tag === 'video' ? video : { width: 0, height: 0, getContext: () => ({ drawImage() {}, getImageData: () => ({ data: rgba }) }) }) });
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => { const track = { on: true, stop() { this.on = false; } }; tracks.push(track); return { getTracks: () => [track] }; } } });
+    const cam = kit.make(options);
+    await cam.start(side);
+    const tick = ms => { now = ms; const fn = waiting; waiting = null; fn?.(ms, timed ? { captureTime: ms - 30 } : {}); };
+    return {
+      cam, tracks, tick,
+      next(p, ms) {
+        const W = p.w * 2, out = new Uint8ClampedArray(W * p.h * 2 * 4);
+        for (let y = 0; y < p.h * 2; y++) for (let x = 0; x < W; x++) { const i = (y >> 1) * p.w + (x >> 1); out.set([p.r[i], p.g[i], p.b[i], 255], (y * W + x) * 4); }
+        rgba = out; frames += 1; video.currentTime = ms / 1000; tick(ms);
+      },
+      wait(ms) { video.currentTime = ms / 1000; tick(ms); },
+      turn(ms, alpha, beta) { now = ms; cam.motion({ timeStamp: ms, rotationRate: { alpha, beta, gamma: 0 } }); },
+    };
+  }
+  const world = room(7), red = (light, noise) => { const p = shoot(() => 100, { noise }); return { ...p, r: p.r.map(v => v / 100 * light), g: p.g.map(v => v / 100 * light * 0.13), b: p.b.map(v => v / 100 * light * 0.16) }; };
+  /** A hand from left to right in the picture. */
+  async function wave(side, gyro, x0 = -11, x1 = 71) {
+    const got = [], o = await open({ use: ['wave'], onWave: way => got.push(way) }, { side }), noise = random(8), skin = room(21);
+    for (let t = 0; t < 1900; t += 33) {
+      const x = x0 + (x1 - x0) * Math.max(0, Math.min(1, (t - 400) / 450));
+      if (gyro) o.turn(6000 + t - 1, gyro, 0);
+      o.next(shoot(world, { noise, over: (i, j) => (Math.abs(i - x) < 9 && j > 15 ? 120 + skin((i - x) * 2, j * 2) * 0.4 : undefined) }), 6000 + t);
+    }
+    return got;
+  }
+  it('says the way of a hand as the player sees it, at the front and at the back, also without a gyro', async () => {
+    expect(await wave('front', 1)).toEqual(['left']); expect(await wave('back', 1)).toEqual(['right']);
+    expect(await wave('front', 0)).toEqual(['left']); expect(await wave('front', 0, 71, -11)).toEqual(['right']);
+  });
+  it('sees no wave and no press while the gyro says that the phone turns', async () => {
+    expect(await wave('front', 120)).toEqual([]);
+    const got = [], o = await open({ use: ['cover'], onCover: d => got.push(d) }), noise = random(1);
+    const to = (from, till, p, speed) => { for (let t = from; t < till; t += 40) { o.turn(t - 1, speed, 0); o.next(p(), t); } };
+    to(6000, 7000, () => shoot(world, { noise }), 2); to(7000, 7300, () => shoot(() => 8, { noise }), 150);
+    expect(got).toEqual([]);
+    to(7300, 7600, () => shoot(() => 8, { noise }), 2);
+    expect(got).toEqual([true]);
+  });
+  it('a phone without a gyro that is swung in a plain room does not wave', async () => {
+    const got = [], o = await open({ use: ['wave'], onWave: way => got.push(way) }), wall = (x, y) => (((x % 160) + 160) % 160 < 50 && y > -40 ? 60 : 180 + y * 0.2), noise = random(5);
+    for (let t = 0; t < 2500; t += 40) o.next(shoot(wall, { x: 90 * Math.sin(Math.max(0, Math.min(1, (t - 500) / 1000)) * Math.PI), noise }), 6000 + t);
+    expect(got).toEqual([]);
+  });
+  it('a red thing close by is found and is no finger, but a finger is one after that', async () => {
+    const got = [], o = await open({ use: ['cover', 'colour'], onCover: d => got.push(d ? 'down' : 'up'), onColour: name => got.push(name) }), noise = random(2);
+    let t = 6000;
+    const show = (n, p) => { for (let i = 0; i < n; i++, t += 40) o.next(p(), t); };
+    show(25, () => shoot(world, { noise }));
+    o.cam.want('red');
+    show(4, () => red(190, noise));
+    expect(got).toEqual([]);                                      // not before 200 ms
+    show(20, () => red(190, noise));
+    expect(got).toEqual(['red']);
+    show(10, () => shoot(world, { noise })); show(5, () => shoot(() => 10, { noise })); show(5, () => shoot(world, { noise }));
+    expect(got).toEqual(['red', 'down', 'up']);
+  });
+  it('measures from the held picture, and fits the gyro the right way round', async () => {
+    const o = await open({ use: ['move'] }), noise = random(3), pos = t => [Math.sin(t / 500) * 12, Math.cos(t / 300) * 6];
+    for (let t = 0; t < 5000; t += 10) {
+      const a = pos(t), b = pos(t + 1);                           // half a degree a percent: around y sideways, around x up and down
+      o.turn(6000 + t, (b[1] - a[1]) * 500, (b[0] - a[0]) * 500);
+      if (t % 40 === 0) o.next(shoot(world, { x: a[0], y: a[1], noise }), 6000 + t + 30);
+      if (t === 0) expect(o.cam.hold()).toBe(true);
+    }
+    const g = o.cam.gyro(), end = pos(4960), c = o.cam.now();
+    expect(g.agree).toBeGreaterThan(0.95); expect(g.scale).toBeCloseTo(0.5, 1); expect(Math.abs(g.lag)).toBeLessThanOrEqual(12);
+    expect(c.away.x).toBeCloseTo(end[0], 0); expect(c.away.y).toBeCloseTo(end[1] - 6, 0);
+  });
+  it('knows the age of a picture only when the browser says when it was taken', async () => {
+    const a = await open({ use: ['move'] }); a.next(shoot(world), 6000);
+    expect(a.cam.now()).toMatchObject({ ms: 5970, late: 30 });
+    const b = await open({ use: ['move'] }, { timed: false }); b.next(shoot(world), 6000);
+    expect(b.cam.now()).toMatchObject({ ms: 6000, late: null });
+  });
+  it.each([true, false])('an old browser: every picture once (it counts them: %s)', async count => {
+    const seen = [], o = await open({ use: ['move'], onPicture: c => seen.push(c.ms) }, { old: true, count }), noise = random(4);
+    for (let i = 0; i < 24; i++) { const t = 6000 + i * 48; o.next(shoot(world, { x: i, noise }), t); o.wait(t + 16); o.wait(t + 32); }
+    expect(seen.length).toBe(24);
+  });
+  it('closes the camera at stop, at a new start, and when it opens after stop', async () => {
+    const o = await open({ use: ['move'] });
+    await o.cam.start('front');
+    expect(o.tracks.map(t => t.on)).toEqual([false, true]);
+    const late = o.cam.start('back');
+    o.cam.stop();
+    await expect(late).rejects.toThrow('stopped');
+    expect(o.tracks.map(t => t.on)).toEqual([false, false, false]);
+    expect(o.cam.video()).toBe(null);
   });
 });
 
@@ -238,21 +357,72 @@ describe('camera: where on the TV the phone points (a made-up TV)', () => {
     expect(point(blank)).toBe(null);
     for (let i = 0; i < W * H; i++) stripes.fill((i % W) % 14 < 6 ? 230 : 20, i * 4, i * 4 + 3);
     expect(kit.rings(stripes, W, H)).toEqual([]);
-    const { CODE } = load('./client/lib/test-9-camera.js').parts, code = new Uint8ClampedArray(W * H * 4).fill(240), k = 9;
+    const { CODE } = load('./client/lib/test-09-camera.js').parts, code = new Uint8ClampedArray(W * H * 4).fill(240), k = 9;
     CODE.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') for (let j = 0; j < k; j++) code.fill(15, ((y * k + j + 100) * W + 80 + x * k) * 4, ((y * k + j + 100) * W + 80 + x * k + k) * 4); }));
     expect(kit.rings(code, W, H)).toEqual([]);
   });
 });
 
 describe('camera: the Lab test', () => {
-  const { sum, verdict, parts } = load('./client/lib/test-9-camera.js');
-  const good = { rate: 24, work: 9, late: 70, move: 0.97, cover: 4, covers: 4, wave: 4, waves: 4, falses: 0, off: 1.2, rings: 3, of: 3 };
-  it('judges fairly', () => {
+  const { sum, verdict, parts } = load('./client/lib/test-09-camera.js');
+  const good = { rate: 24, front: 30, work: 9, aimwork: 14, late: 70, move: 0.97, turned: true, cover: 4, covers: 4, covertry: 4, falses: 0, wave: 4, waves: 4, wavetry: 4, wrong: 0, taps: 3, of: 3, rings: 3, seen: 95, off: 1.2, red: true };
+  const say = more => verdict({ ...good, ...more });
+  it('says good only when everything was done and worked', () => {
     expect(verdict(good)).toBe('good');
-    expect(verdict({ ...good, off: null, rings: 0 })).toBe('usable');
-    expect(verdict({ ...good, work: 60 })).toBe('no');
+    expect(say({ red: undefined, cover: 2, covers: 2, covertry: 2, wave: 2, waves: 2, wavetry: 2, taps: 1, of: 1, rings: 1 })).toBe('good');     // the quick test
+    for (const less of [{ aimwork: 200 }, { aimwork: undefined }, { wrong: 1 }, { front: 4 }, { rings: 2 }, { off: 6 }, { off: undefined, rings: 0 }, { taps: 0, rings: 0, off: undefined }, { red: false }, { falses: 1 },
+      { wave: 2 }, { wavetry: 2, wave: 2 }, { covertry: 2, cover: 2 }, { late: 180 }, { late: undefined }, { move: undefined }, { rate: 17 }, { work: 28 }]) expect(say(less), JSON.stringify(less)).toBe('usable');
+  });
+  it('says no when the phone failed, and nothing when the person did not take part', () => {
+    for (const bad of [{ work: 60 }, { rate: 10 }, { rate: 0 }, { move: 0.3, cover: 1 }, { move: 0.3, falses: 5 }, { move: undefined, turned: undefined, cover: 0 }]) expect(say(bad), JSON.stringify(bad)).toBe('no');
     expect(verdict({ error: 'the camera was not allowed' })).toBe('no');
-    expect(sum(good)).toContain('24 pictures a second');
+    const idle = { ...good, move: undefined, turned: false, cover: 0, covertry: 0, wave: 0, wavetry: 0, taps: 0, rings: 0, off: undefined, seen: 0, red: false };
+    expect(verdict(idle)).toBe(null);
+    expect(verdict({ ...idle, cover: 0, covertry: 4 })).toBe(null);
+    expect(sum(idle)).toBe('too little was done to judge, try again · 24 pictures a second, 9 ms work each, 70 ms late · the phone was not turned · no finger seen on this lens · no hand seen · no red seen · nobody aimed at the TV, 14 ms work each');
+    expect(sum({ ...idle, seen: 90 })).toContain('TV seen, but nobody tapped');
+  });
+  it('shows the heavy part and what was not answered', () => {
+    expect(sum(good)).toBe('24 pictures a second, 9 ms work each, 70 ms late · follows the gyro 97% · lens covered 4 of 4 · waves 4 of 4 · red found · TV found at 3 of 3 taps, off by 1.2%, 14 ms work each');
+    expect(sum({ ...good, covertry: 3, cover: 3 })).toContain('lens covered 3 of 3 (1 without a finger)');
+  });
+
+  /** A test of 4 covers and 4 waves: which of them were answered, and what the phone made of it. */
+  function played({ fingers = [0, 1, 2, 3], hands = [0, 1, 2, 3], covered, waved, shots = [], gyro = { agree: 0.96, lag: 55 }, timed = false, rings = true } = {}) {
+    const covers = [0, 1, 2, 3].map(i => 10000 + i * 1850), waves = covers.map(t => t + 20000), frames = [];
+    const add = (step, from, to, more) => { for (let t = from; t < to; t += 40) frames.push({ step, t, work: 8, ready: 9, timed, light: 100, detail: 9, stir: 0, ...more?.(t) }); };
+    const during = (asked, list, t) => list.some(i => t > asked[i] + 400 && t < asked[i] + 800);
+    add('look', 1000, 7000); add('cover', 8700, 17400, t => (during(covers, fingers, t) ? { light: 12, detail: 0.5 } : {}));
+    add('aim', 18000, 27000, () => ({ work: 21, rings })); add('wave', 28700, 37400, t => (during(waves, hands, t) ? { stir: 0.3 } : {}));
+    return parts.measure({
+      frames, covers, waves, gyro, angle: 200, shots, of: 3, red: null,
+      covered: covered || fingers.map(i => ({ ms: covers[i] + 450, step: 'cover' })), waved: waved || hands.map(i => ({ ms: waves[i] + 700, way: i % 2 ? 'left' : 'right' })),
+    }).result;
+  }
+  it('counts only what was answered', () => {
+    expect(played()).toMatchObject({ cover: 4, covertry: 4, falses: 0, wave: 4, wavetry: 4, wrong: 0, rate: 25, work: 8, aimwork: 21, late: 64 });
+    expect(played({ fingers: [0, 2], hands: [1] })).toMatchObject({ cover: 2, covertry: 2, covers: 4, wave: 1, wavetry: 1, waves: 4 });
+    expect(played({ covered: [], waved: [] })).toMatchObject({ cover: 0, covertry: 4, wave: 0, wavetry: 4 });       // done, but not felt: that is the phone
+  });
+  it('a press by the red thing is no fault, a press while looking around is', () => {
+    expect(played({ fingers: [], covered: [{ ms: 17500, step: 'red' }] }).falses).toBe(0);
+    expect(played({ fingers: [], covered: [{ ms: 3000, step: 'look' }] }).falses).toBe(1);
+  });
+  it('a hand that comes back is no wrong wave, but one the wrong way is', () => {
+    expect(played({ hands: [0], waved: [{ ms: 30700, way: 'right' }, { ms: 31400, way: 'left' }] })).toMatchObject({ wave: 1, wrong: 0 });
+    expect(played({ hands: [0], waved: [{ ms: 30700, way: 'left' }] })).toMatchObject({ wave: 0, wavetry: 1, wrong: 1 });
+  });
+  it('the TV was seen, though nobody tapped; a tap without rings is a miss', () => {
+    expect(played()).toMatchObject({ taps: 0, rings: 0, seen: 100 });
+    expect(played({ rings: false, shots: [{ mark: null, code: null }, { mark: 2, code: null }] })).toMatchObject({ taps: 2, rings: 1, seen: 0, off: 2 });
+  });
+  it('tells how late a picture is only when it can be known', () => {
+    expect(played({ gyro: null }).late).toBe(undefined);
+    expect(played({ gyro: { agree: 0.96, lag: -28 } }).late).toBe(9);
+    expect(played({ gyro: null, timed: true }).late).toBe(9);
+  });
+  it('fits in what the server keeps of a result', () => {
+    expect(Object.keys({ ...played({ shots: [{ mark: 2, code: null }] }), red: true, saved: true, phone: '' }).length).toBeLessThanOrEqual(24);
   });
   it('pairs what was asked with what was seen', () => {
     expect(parts.pair([1000, 3000, 5000], [1300, 2100, 5400], 900)).toEqual({ hits: 2, falses: 1, waits: [300, 400] });

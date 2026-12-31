@@ -143,18 +143,21 @@
   var WHY = { silent: 'the microphone gives only silence: look at “Microphone access” in the phone’s quick settings', NotAllowedError: 'the microphone was not allowed', NotFoundError: 'no microphone', none: 'this browser has no microphone for pages' };
   function sum(r) {
     if (!r.mic) return (WHY[r.why] || 'the microphone did not open') + (r.saved === false ? ' · recording not saved' : '');
-    if (!r.heard) return 'the microphone works, but the TV’s chirps were not heard';
+    if (!r.heard) return 'the microphone works, but the TV’s chirps were not heard: turn the TV’s sound up and try again';
+    if (r.heard >= 60 && stood(r)) return (r.back < 0.6 ? 'no two steps back were noticed' : 'no walk back to the spot was noticed') + ': try again · chirps heard ' + r.heard + '% of the time' + (r.saved === false ? ' · recording not saved' : '');
     var parts = [(r.band === 'high' ? 'high' : 'only the audible') + ' chirps heard ' + r.heard + '% of the time'];
     parts.push(r.home == null ? 'no distance' : 'back on the spot off by ' + r.home + ' cm');
     if (r.back != null) parts.push('two steps back were ' + r.back + ' m');
     if (r.sides != null) parts.push(r.sides ? 'left and right correct' : 'left and right not found');
     if (r.turned != null) parts.push('with your back to the TV ' + r.turned + '%');
-    if (r.again != null) parts.push(r.again < 0 ? 'the spot not found at the end' : 'at the end off by ' + r.again + ' cm');
+    if (r.again != null) parts.push(r.again < 0 ? 'the spot not found at the end' : 'at the end off by ' + r.again + ' cm' + (r.again > 40 ? ' (a hiccup in the sound, or not the same spot)' : ''));
     if (r.jumps) parts.push('the sound hiccuped ' + r.jumps + (r.jumps === 1 ? ' time' : ' times'));
     if (r.falsely) parts.push(r.falsely + (r.falsely === 1 ? ' false chirp' : ' false chirps') + ' in the quiet room');
     if (r.saved === false) parts.push('recording not saved');
     return parts.join(' · ');
   }
+  /** They did not walk away, or stayed there. A phone that misses a whole walk looks the same, so nothing is known: do it again. */
+  function stood(r) { return Math.abs(r.back) < 0.6 || r.home > 40 && Math.abs(r.home / 100 - r.back) < 0.3; }
   /**
    * A game would divide the floor into places of one step, about 70 cm. Good: off by 15 cm at most (people themselves come
    * back to a spot within about 10), so the place is nearly always right, with left and right too. Usable: off by 40 cm, half
@@ -162,12 +165,16 @@
    * One counted hiccup (over 1 m) is too many for good. A smaller one, such as a lost block of 128 samples (0.9 m), looks like
    * a step and moves the place for good; the last return to the first spot finds it, whatever moment it came before that. There
    * 40 cm is enough also for good: people come back less exactly after all that walking, and it is still far under one block.
-   * The quick test ends on its only return, so it says nothing about a longer game. Chirps that everybody hears are never good.
+   * The quick test ends on its only return, so it cannot find that one and is never good. Chirps that everybody hears are not either.
+   * null: nothing is known about this phone, because the person said no to the microphone, did not walk, or the TV was silent
+   * (any microphone that works hears the audible chirps of a TV with its sound on).
    */
   function verdict(r) {
-    if (r.error || !r.mic || r.home == null || r.back == null || r.again > 40) return 'no';
-    if (r.again !== -1 && r.band === 'high' && r.heard >= 90 && r.home <= 15 && r.back >= 0.9 && r.back <= 2.6 && r.sides !== false && !r.jumps && !r.falsely) return 'good';
-    return r.heard >= 60 && r.home <= 40 && r.back >= 0.6 && r.back <= 3.2 ? 'usable' : 'no';
+    if (r.why === 'NotAllowedError' || (r.mic && !r.heard)) return null;
+    if (r.error || !r.mic || r.heard < 60 || r.home == null || r.back == null) return 'no';
+    if (stood(r)) return null;
+    if (r.home > 40 || r.again > 40 || r.back < 0.6 || r.back > 3.2) return 'no';
+    return r.band === 'high' && r.heard >= 90 && r.home <= 15 && r.again >= 0 && r.back >= 0.9 && r.back <= 2.6 && r.sides !== false && !r.jumps && !r.falsely ? 'good' : 'usable';
   }
 
   // ---- The TV: plays the chirps while a phone asks for them, and draws the room from above ----
@@ -219,7 +226,7 @@
     + '</style>';
   var ME = 100;                                          // picture points a metre
   function tvHtml() {
-    var rings = [1, 2, 3].map(function (m) { return '<circle cx="320" cy="34" r="' + m * ME + '" fill="none" stroke="#33498a" stroke-width="2"/><text x="326" y="' + (28 + m * ME) + '" fill="#b6c4e6" font-size="22">' + m + ' m</text>'; }).join('');
+    var rings = [1, 2, 3].map(function (m) { return '<circle cx="320" cy="34" r="' + m * ME + '" fill="none" stroke="#33498a" stroke-width="2"/><text x="' + (326 + 0.8 * m * ME) + '" y="' + (34 + 0.6 * m * ME) + '" fill="#b6c4e6" font-size="22">' + m + ' m</text>'; }).join('');
     var bar = function (band, name) { return '<div>' + name + '</div><div class="sl-distance-bar" data-band="' + band + '"><i></i><b></b></div>'; };
     return STYLE + '<div class="sl-distance-tv"><div class="sl-distance-say"></div><div class="sl-distance-row">'
       + '<svg viewBox="0 0 640 370">' + rings + '<rect x="262" y="14" width="116" height="20" rx="5" fill="#fff"/><text x="320" y="30" text-anchor="middle" font-size="17" font-weight="800" fill="#0b1530">TV</text>'

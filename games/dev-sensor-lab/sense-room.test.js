@@ -215,7 +215,7 @@ describe('the camera session (a pretend browser)', () => {
 
 describe('what the test measures', () => {
   /** Real turning, seen `late` ms later by a pretend AR with `rate` places a second. */
-  function late(name, ms, rate) {
+  function late(name, ms, rate, then = behind) {
     const all = read('phone-checks/' + name).rows, rows = [];
     let q = LEVEL, before = null;
     const truth = [];
@@ -231,7 +231,7 @@ describe('what the test measures', () => {
       const [a, b] = [truth[i - 1], truth[i]], k = (t - ms - a[0]) / (b[0] - a[0]), near = a[1].map((x, j) => x + (b[1][j] - x) * k), n = Math.hypot(...near);
       rows.push(['x', t, 0, 0, 0, ...near.map(x => Math.round(x / n * 1e5) / 100)]);
     }
-    return behind(rows.sort((a, b) => a[1] - b[1]));
+    return then(rows.sort((a, b) => a[1] - b[1]));
   }
   it('finds a known delay within 10 ms on real turning, whatever the rate', () => {
     for (const name of ['galaxy-s23', 'cheaper-samsung']) for (const [ms, rate] of [[0, 60], [80, 30], [150, 30], [60, 60], [400, 30], [700, 30]]) {
@@ -239,6 +239,13 @@ describe('what the test measures', () => {
       expect(Math.abs(got.ms - ms), `${name} ${ms} ${rate}: ${got.ms}`).toBeLessThanOrEqual(10);
       expect(got.fit).toBeGreaterThan(0.9);
     }
+  });
+  it('is not put off by two sudden turns of the map, but sees when the turning is not that of the phone', () => {
+    const rows = late('galaxy-s23', 80, 30, r => r), places = rows.filter(r => r[0] === 'x'), spin = [0, Math.sin(R * 20) * 1000, 0, Math.cos(R * 20) * 1000];
+    for (const k of [200, 300]) places[k].splice(5, 4, ...times(places[k].slice(5), spin).map(v => v / 1000));
+    expect(behind(rows).fit).toBeGreaterThan(0.8); expect(Math.abs(behind(rows).ms - 80)).toBeLessThanOrEqual(15);
+    const other = late('cheaper-samsung', 80, 30, r => r).filter(r => r[0] === 'x');
+    expect(behind([...rows.filter(r => r[0] === 'm'), ...other].sort((a, b) => a[1] - b[1])).fit).toBeLessThan(0.7);
   });
   it('gives no delay when nothing turned', () => {
     const rows = [];
@@ -254,6 +261,8 @@ describe('what the test measures', () => {
     expect(measure(rows.filter(r => r[1] < 13000), { first: 1900, back: 11900, covered: 13900 }, 14000)).toMatchObject({ drift: 5, refound: false });
     expect(measure(rows, { first: 1900 }, 14000)).toMatchObject({ losses: 1, lost: 7.1 });
     expect(measure([], {}, 1000)).toMatchObject({ rate: 0, far: 0 });
+    const swung = [...line(0, 3000, () => [0, 0, 0]), ...line(3000, 3500, t => [150 * Math.sin(Math.PI * (t - 3000) / 500), 0, 0]), ...line(3500, 8000, () => [0, 0, 0])];
+    expect(measure(swung, { first: 1900, back: 7900 }, 8000).far).toBeLessThan(0.5);              // a swing at the table is no walk
     expect(mark(rows, 12900)).toBe(null);
     expect(measure(rows, { first: 1900, back: 12900 }, 14000)).toMatchObject({ nowhere: true });
   });
@@ -282,12 +291,13 @@ describe('what the test measures', () => {
   it('judges by every number that would spoil a game', () => {
     expect(lab.verdict(fine)).toBe('good');
     for (const [more, but] of [
-      [{ drift: 20 }, 'usable'], [{ drift: 45 }, 'no'], [{ far: 0.8 }, 'no'], [{ rate: 20 }, 'usable'], [{ rate: 10 }, 'no'],
+      [{ drift: 20 }, 'usable'], [{ drift: 45 }, 'no'], [{ far: 0.8 }, null], [{ far: 0.8, frozen: 40 }, 'no'], [{ far: 0.8, rate: 8 }, 'no'], [{ drift: 45, unsure: 1 }, 'no'], [{ drift: 45, unsure: 30 }, null], [{ rate: 20 }, 'usable'], [{ rate: 10 }, 'no'],
       [{ behind: 200 }, 'usable'], [{ behind: 400 }, 'no'], [{ behind: undefined, fit: undefined }, 'usable'], [{ behind: undefined, fit: 0.3 }, 'no'],
       [{ lost: 8 }, 'usable'], [{ lost: 20 }, 'no'], [{ frozen: 8 }, 'usable'], [{ frozen: 20 }, 'no'], [{ lost: 8, frozen: 8 }, 'no'],
       [{ jumps: 3, jump: 8 }, 'good'], [{ jumps: 1, jump: 20 }, 'usable'], [{ jumps: 1, jump: 60 }, 'no'], [{ jumps: 4, losses: 4, jump: 5 }, 'usable'], [{ jumps: 20, jump: 5 }, 'no'],
       [{ slip: 150 }, 'usable'], [{ refound: false }, 'usable'], [{ slip: undefined, refound: undefined }, 'good'],
-      [{ find: 8 }, 'usable'], [{ right: 3 }, 'usable'], [{ extra: 2 }, 'usable'], [{ right: 1 }, 'no'], [{ left: true }, 'no'], [{ error: 'x' }, 'no'],
+      [{ find: 8 }, 'usable'], [{ right: 3 }, 'usable'], [{ extra: 2 }, 'usable'], [{ right: 0 }, 'usable'], [{ extra: 4 }, 'no'], [{ left: true }, null], [{ error: 'x' }, 'no'], [{ error: 'x', redo: true }, null],
+      [{ drift: undefined }, null], [{ drift: undefined, lost: 40 }, 'no'], [{ drift: undefined, nowhere: true }, 'no'],
     ]) expect(lab.verdict({ ...fine, ...more }), JSON.stringify(more)).toBe(but);
     expect(lab.verdict({})).toBe('no');
   });
@@ -299,15 +309,16 @@ describe('what the test measures', () => {
     for (const words of ['150 cm after the camera was covered', '20 jumps of up to 40 cm', 'lost 3% (9 times)', 'frozen 7%']) expect(bad).toContain(words);
     expect(lab.sum({ ...fine, far: 0.8 })).toContain('no walk seen');
     expect(lab.sum({ ...fine, drift: undefined, nowhere: true, lost: 13.4 })).toBe('the phone did not know its place at the table · lost 13.4%');
-    expect(lab.sum({ ...fine, drift: undefined })).toBe('nobody pressed HERE after the walk back');
-    expect(lab.sum({ left: true })).toBe('closed before the end');
+    expect(lab.sum({ ...fine, drift: undefined })).toBe('nobody pressed HERE after the walk back: try again · lost 0%');
+    expect(lab.sum({ left: true })).toBe('closed before the end: try again');
+    expect(lab.sum({ ...fine, drift: 45, unsure: 30 })).toMatch(/^the phone was not put back on the same spot, try again: /);
     expect(lab.tvHtml()).toContain('sl-room-floor');
   });
 });
 
-describe('the whole test, with a pretend phone and a pretend person', () => {
+describe('the whole test, with a pretend phone and a pretend person', { timeout: 30000 }, () => {
   afterEach(() => vi.useRealTimers());
-  /** how: { stay, stall(ms), lostWhen, closeWhen (the words on the phone), nospace }. Gives what the owner would see. */
+  /** how: { stay, lazy, held, blind, quick, motions, stall(ms), lostWhen, closeWhen, noTap (the words on the phone), nospace }. Gives what the owner would see. */
   async function play(how = {}) {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const out = { said: [], saved: [], result: null }, parts = {}, log = [], me = { p: [0, 0, 0], yaw: 0, goal: [0, 0, 0], swing: -1e9 };
@@ -323,7 +334,7 @@ describe('the whole test, with a pretend phone and a pretend person', () => {
       async end() { if (!out.closed) { out.closed = true; session.dispatchEvent(new Event('end')); } },
     });
     function seen() {                                              // 80 ms old
-      if (now() < 1500 || how.lostWhen?.test(words()) || /cover the camera/.test(words())) return null;
+      if (how.blind || now() < 1500 || how.lostWhen?.test(words()) || /cover the camera/.test(words())) return null;
       const old = log.find(l => l.t >= now() - 80) || log.at(-1), a = old.yaw * R / 2;
       return { emulatedPosition: false, transform: { position: { x: old.p[0], y: old.p[1], z: old.p[2] }, orientation: { x: 0, y: Math.sin(a), z: 0, w: Math.cos(a) } } };
     }
@@ -336,6 +347,7 @@ describe('the whole test, with a pretend phone and a pretend person', () => {
       say(text) {
         out.said.push(text);
         me.goal = how.stay ? [0, 0, 0] : /big steps|Stand/.test(text) ? [0, 0, -1.7] : /Walk back/.test(text) ? [0, 0, 0] : me.goal;
+        if (how.lazy) return;
         if (text === 'Crouch!') me.goal = [0, -0.55, me.goal[2]]; else if (text === 'Stand up') me.goal = [0, 0, me.goal[2]];
         if (/^Swing|^Again/.test(text)) me.swing = now() + 400;
         if (how.closeWhen?.test(text) || /Last: go back/.test(text)) setTimeout(() => session.end(), 500);
@@ -346,13 +358,13 @@ describe('the whole test, with a pretend phone and a pretend person', () => {
       await vi.advanceTimersByTimeAsync(10);
       const t = now(), before = me.yaw;
       me.p = me.p.map((v, j) => v + Math.max(-0.018, Math.min(0.018, (me.goal[j] - v) * 0.04)));
-      me.yaw = 12 * Math.sin(t / 420) + 6 * Math.sin(t / 170);
+      me.yaw = how.held ? 0 : 12 * Math.sin(t / 420) + 6 * Math.sin(t / 170);
       const s = (t - me.swing) / 350;
       log.push({ t, p: [me.p[0] + (s > 0 && s < 1 ? 0.8 * Math.sin(Math.PI * s) ** 2 : 0), me.p[1], me.p[2]], yaw: me.yaw }); if (log.length > 50) log.shift();
-      motion?.({ timeStamp: t, acceleration: { x: 0, y: 0, z: 0 }, rotationRate: { alpha: 0, beta: (me.yaw - before) * 100, gamma: 0 } });
+      for (let k = 0; k < (how.motions || 1); k++) motion?.({ timeStamp: t, acceleration: { x: 0, y: 0, z: 0 }, rotationRate: { alpha: 0, beta: (me.yaw - before) * 100, gamma: 0 } });
       const key = parts['.sl-room-tap'];
       if (!key || key.hidden || !out.said.some(w => /HERE/.test(w))) shown = 0;
-      else if (++shown === 300) key.on.pointerdown({ preventDefault() {}, timeStamp: t });
+      else if (++shown === 300 && !how.noTap?.test(words())) key.on.pointerdown({ preventDefault() {}, timeStamp: t });
     }
     await running;
     return { ...out, verdict: phone.verdict(out.result), line: out.result.error || phone.sum(out.result), motion };
@@ -367,10 +379,10 @@ describe('the whole test, with a pretend phone and a pretend person', () => {
     expect(Object.keys(got.saved[0].result).length).toBeLessThanOrEqual(24);       // the server keeps no more
     expect(got).toMatchObject({ closed: true, removed: true, motion: null });
   });
-  it('never calls it good when nobody walked, or when AR froze', async () => {
+  it('blames the phone when AR froze, and not when nobody walked', async () => {
     const stay = await play({ stay: true });
     expect(stay.said).toContain('Further away from the table!');
-    expect(stay.line).toContain('no walk seen'); expect(stay.verdict).toBe('no');
+    expect(stay.line).toContain('no walk seen'); expect(stay.verdict).toBe(null);
     const stall = await play({ stall: t => t > 2500 && t % 1500 > 500 });
     expect(stall.result.frozen).toBeGreaterThan(40); expect(stall.result.rate).toBeLessThan(15);
     expect(stall.verdict).toBe('no');
@@ -379,9 +391,26 @@ describe('the whole test, with a pretend phone and a pretend person', () => {
     const gone = await play({ lostWhen: /Walk back/ });
     expect(gone.line).toMatch(/^the phone did not know its place at the table · lost [1-9]/); expect(gone.verdict).toBe('no');
     const left = await play({ closeWhen: /Crouch/ });
-    expect(left.line).toBe('closed before the end'); expect(left.saved).toHaveLength(1); expect(left.removed).toBe(true);
+    expect(left.line).toBe('closed before the end: try again'); expect(left.verdict).toBe(null); expect(left.saved).toHaveLength(1); expect(left.removed).toBe(true);
     const none = await play({ nospace: true });
-    expect(none.result).toEqual({ error: 'AR is not allowed or not installed' }); expect(none.saved).toEqual([]);
+    expect(none.result).toEqual({ error: 'AR is not allowed or not installed', redo: true }); expect(none.saved).toEqual([]);
     expect(none).toMatchObject({ closed: true, removed: true });
+  });
+  it('blames nobody\'s phone when the person did not move it, press HERE, crouch or swing', async () => {
+    const dark = await play({ blind: true }), held = await play({ blind: true, held: true });
+    expect(dark.line).toBe('it did not find its place in the room'); expect(dark.verdict).toBe('no');
+    expect(held.line).toContain('held still'); expect(held.verdict).toBe(null);
+    const never = await play({ noTap: /on a table edge/ }), gone = await play({ noTap: /Walk back/ });
+    expect(never.line).toBe('nobody pressed HERE'); expect(never.verdict).toBe(null);
+    expect(gone.line).toContain('nobody pressed HERE after the walk back'); expect(gone.verdict).toBe(null);
+    const lazy = await play({ lazy: true });
+    expect(lazy.result).toMatchObject({ asked: 5, right: 0, extra: 0 }); expect(lazy.verdict, lazy.line).toBe('usable');
+  });
+  it('keeps the places when the motion sensor is very quick, and has a short version', async () => {
+    const quick = await play({ motions: 4 });
+    expect(quick.result.drift).toBeLessThan(2); expect(quick.saved[0].rows.length).toBeLessThan(7900); expect(quick.verdict).toBe('good');
+    const short = await play({ quick: true });
+    expect(short.result.asked).toBeUndefined(); expect(short.verdict, short.line).toBe('good');
+    expect(short.said.join()).not.toMatch(/Crouch|Swing|cover/);
   });
 });

@@ -55,31 +55,65 @@
   function middle(list) { return list.length ? list.slice().sort(function (a, b) { return a - b; })[Math.floor(list.length / 2)] : null; }
   var r1 = function (v) { return v == null ? null : Math.round(v * 10) / 10; }, two = function (v) { return v == null ? null : Math.round(v * 100) / 100; };
 
+  /** At how many cues was this phone moved? rows: [ms, x, y, z] of the acceleration. A calm hand stays under 1.1 m/s2. */
+  function moved(plan, rows) {
+    return plan.filter(function (s) { return s.id === 'bump'; })[0].cues.filter(function (c) {
+      var near = rows.filter(function (r) { return r[0] >= c - EARLY && r[0] < c + LATE; });
+      var mid = [1, 2, 3].map(function (k) { return near.reduce(function (n, r) { return n + r[k]; }, 0) / near.length; });
+      return near.some(function (r) { return Math.hypot(r[1] - mid[0], r[2] - mid[1], r[3] - mid[2]) > 1.5; });
+    }).length;
+  }
+
+  /** Bumps, and when some are missing, which of the two phones did not feel them. */
+  function bumpLine(r) {
+    var line = 'bumps ' + r.bumps + ' of ' + r.bumpsof;
+    if (r.other) return line + ' (the other phone has no motion sensor, this one felt ' + r.felt + ')';
+    if (r.bumps < r.bumpsof && !r.felt && !r.theirs) line += ' (neither phone felt a knock: try a little harder)';
+    else if (r.bumps < r.bumpsof) line += ' (this phone felt ' + r.felt + ', the other ' + r.theirs + ')' + (r.felt < r.theirs && r.moved < r.bumpsof / 2 ? ', this phone was hardly moved' : '');
+    return line + (r.wrongbumps ? ', ' + r.wrongbumps + ' not asked for' : '');
+  }
   function sum(r) {
     if (r.error) return r.error;
     if (r.alone) return 'Needs a second phone: start this test on two phones at once';
-    var out = ['clocks agree within ' + r.clock + ' ms', 'bumps ' + r.bumps + ' of ' + r.bumpsof + (r.wrongbumps ? ', ' + r.wrongbumps + ' not asked for' : '')];
+    var out = r.motion ? [] : [r.why === 'notallowed' ? 'this phone did not allow motion, so no bumps or shaking' : 'this phone gives no motion, so no bumps or shaking'];
+    out.push('clocks agree within ' + r.clock + ' ms' + (r.clock <= 60 ? '' : r.why === 'clock' ? ': this phone’s connection is uneven' : ': the other phone’s connection is uneven'));
+    if (r.motion) out.push(bumpLine(r));
     if (r.apart != null) out.push('felt ' + r.apart + ' ms apart, told after ' + r.told + ' ms');
-    out.push('tapping alike ' + r.beat + '%');
+    out.push(r.beat == null ? 'too few taps to compare' : 'tapping alike ' + r.beat + '%');
     if (r.shake != null) out.push('shaking alike ' + r.shake + '%');
-    out.push('poured ' + r.pours + ' of ' + r.poursof);
+    out.push(r.why === 'noangles' ? 'this phone gives no angles, so no pouring' : 'poured ' + r.pours + ' of ' + r.poursof);
     if (r.swipesof) out.push('swiped over ' + r.swipes + ' of ' + r.swipesof);
-    out.push(r.still ? 'still together' : 'never still together');
+    if (r.motion && !r.other) out.push(r.still ? 'still together' : r.calm ? 'this phone was still, the other was not' : 'this phone was not held still');
     if (r.back) out.push('the phone took a swipe as Back');
-    if (!r.motion) out.push('no motion sensor');
     if (r.saved === false) out.push('not saved');
     return out.join(' · ');
   }
 
-  // The bump is what only two phones can do, so it decides. Good: at most one of four missed, none by itself (a game
-  // gives something away at a bump), clocks within 20 ms, far less than the 70 ms two knocks may be apart, and at most
-  // one of the other things failed. Usable: half of the bumps, or without them at least two of the others: a game then
-  // builds on those and has buttons for the rest. Over 60 ms of clock error nothing that asks "at once?" can be trusted.
+  // The bump is what only two phones can do, so it decides. Good: at most a quarter of them missed (of two: none), none by
+  // itself (a game gives something away at a bump), clocks within 20 ms, far less than the 70 ms two knocks may be apart, no
+  // swipe taken as Back, and at most one of the other things not shown. Usable: half of the bumps, or without them at least
+  // two of the others: a game then builds on those and has buttons for the rest. Over 60 ms of clock error nothing that asks
+  // "at once?" can be trusted, and two bumps nobody was asked for are too many for any game.
+  // null: not known. Nobody else was there, the fault is the other phone's, or the two people did not do it. This phone gets
+  // a 'no' for its own faults only: no motion, an uneven connection, or knocks missed that the other phone felt while this
+  // one was moved as well.
   function verdict(r) {
-    if (r.error || r.alone || !(r.clock <= 60)) return 'no';
-    var others = [r.beat >= 50, r.pours >= r.poursof, !!r.still].concat(r.swipesof ? [r.swipes >= r.swipesof] : []).filter(Boolean).length, most = r.swipesof ? 4 : 3;
-    if (r.bumps >= r.bumpsof - 1 && r.bumps > 0 && !r.wrongbumps && r.clock <= 20 && others >= most - 1) return 'good';
-    return (r.bumps >= r.bumpsof / 2 && r.wrongbumps <= 1) || others >= 2 ? 'usable' : 'no';
+    if (r.error || r.alone) return null;
+    if (!r.motion) return r.why === 'notallowed' ? null : 'no';
+    if (!(r.clock <= 60)) return r.why === 'clock' ? 'no' : null;
+    if (r.wrongbumps > 1) return 'no';
+    var half = r.bumpsof / 2, most = r.swipesof ? 4 : 3;
+    var others = [r.beat >= 50, r.pours >= r.poursof, !!r.still].concat(r.swipesof ? [r.swipes >= r.swipesof] : []).filter(Boolean).length;
+    if (r.bumps >= r.bumpsof - Math.floor(r.bumpsof / 4) && !r.wrongbumps && r.clock <= 20 && others >= most - 1 && !r.back && !r.why) return 'good';
+    if (r.bumps >= half || others >= 2) return 'usable';
+    if (r.theirs < half) return null;
+    return r.felt >= half || r.moved >= half ? 'no' : null;               // both felt them, but never at one time: the stamps do not agree
+  }
+
+  /** No readings: because the person said no to them, or never answered? Without a touch, a browser that still has to ask says no. */
+  async function refused(lab) {
+    if (typeof DeviceMotionEvent === 'undefined' || typeof DeviceMotionEvent.requestPermission !== 'function') return false;
+    return await Promise.race([DeviceMotionEvent.requestPermission().catch(function () { return 'denied'; }), lab.wait(1000)]) !== 'granted';
   }
 
   async function run(lab) {
@@ -89,9 +123,9 @@
     var kit = (await window.SH.sense.load('together')).together;
 
     var from = performance.now(), rows = [], events = [], steps = [], notes = {}, players = [me], heardAt = 0;
-    var bumped = [], told = [], apart = [], pours = 0, swipes = 0, still = 0, alike = {}, motions = 0, side = '';
-    var pair = null, mate = null, begin = 0, step = null, frame = 0, popped = 0, pushed = false;
-    var view = { stage: 'seek', step: -1, cue: '🔎', text: 'Looking for the other phone …', ball: false, hits: 0, crossed: 0, chips: '' };
+    var bumped = [], told = [], apart = [], pours = 0, swipes = 0, still = 0, calm = 0, alike = {}, motions = 0, angles = 0, pushes = [], side = '', facing = false, otherMoves = true;
+    var pair = null, mate = null, begin = 0, step = null, frame = 0, popped = 0, pushed = 0;
+    var view = { stage: 'seek', step: -1, cue: '🔎', text: 'Looking for the other phone …', ball: false, hits: 0, crossed: 0, chips: '', moves: false };
     var at = function (t) { return Math.round((t - from) * 10) / 10; };
     // u cue, p bump, w pour, x swipe, f finger
     var log = function (kind, t, more) { events.push([kind, at(t)].concat(more || [])); };
@@ -130,7 +164,8 @@
         var turn = turnOf(s.t - begin);
         if (s.from !== giver(turn) || crossed[turn]) return;
         crossed[turn] = true; swipes += 1; view.crossed += 1;
-        side = s.from === me ? s.edge : { left: 'right', right: 'left', up: 'down', down: 'up' }[s.edge];
+        facing = s.facing;
+        side = s.from === me || s.facing ? s.edge : { left: 'right', right: 'left', up: 'down', down: 'up' }[s.edge];
         news('👉 It went over. The other phone is ' + ({ left: 'on your left', right: 'on your right', up: 'above yours', down: 'below yours' })[side]);
       },
     });
@@ -146,10 +181,10 @@
       Object.keys(msg.tests || {}).forEach(function (id) { if (id !== me && msg.tests[id].id === 'together') notes[id] = msg.tests[id]; });
       if (mate && notes[mate] && notes[mate].now && notes[mate].now !== heardAt) { heardAt = notes[mate].now; us.hear(mate, notes[mate]); }
     });
-    lab.onOrient(function (e) { us.angle(e); rows.push(['o', at(e.timeStamp), two(e.alpha), two(e.beta), two(e.gamma)]); });
+    lab.onOrient(function (e) { if (e.beta != null) angles += 1; us.angle(e); rows.push(['o', at(e.timeStamp), two(e.alpha), two(e.beta), two(e.gamma)]); });
     lab.onMotion(function (e) {
       var a = e.acceleration || {}, g = e.accelerationIncludingGravity || {}, w = e.rotationRate || {};
-      if (a.x != null || g.x != null) motions += 1;
+      if (a.x != null || g.x != null) { motions += 1; view.moves = motions > 5; var p = a.x != null ? a : g; pushes.push([e.timeStamp, p.x, p.y || 0, p.z || 0]); }
       rows.push(['m', at(e.timeStamp)].concat([a.x, a.y, a.z, g.x, g.y, g.z, w.alpha, w.beta, w.gamma].map(two)));
       us.feed(e);
     });
@@ -160,8 +195,10 @@
       log('f', e.timeStamp, [['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].indexOf(e.type), Math.round(e.clientX), Math.round(e.clientY)]);
     };
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(function (n) { box.addEventListener(n, touch); });
-    var onPop = function () { popped += 1; pushed = false; };
-    window.addEventListener('popstate', onPop);
+    // Android takes a swipe from the side as Back. Entries in the history catch that, so the room stays. Each Back uses one up,
+    // so there are always two: Chrome may skip an entry that was made without a touch since the last one.
+    var catchBack = function () { while (pushed < 2) history.pushState({ togetherTest: pushed += 1 }, ''); };
+    var onPop = function (e) { popped += 1; pushed = (e.state && e.state.togetherTest) || 0; catchBack(); };
 
     /** Waits for another phone that also pressed Start. The first of them in the room's list says who is with whom and when. */
     async function meet() {
@@ -228,7 +265,7 @@
         var now = performance.now(), t = us.now() - begin, s = stepAt(plan, t);
         if (heardAt !== was) { was = heardAt; seen = now; }
         if (now - seen > LOST) { lab.done({ error: 'the other phone stopped' }); return; }
-        if (notes[mate]) lastLimit = Number(notes[mate].limit) || lastLimit;
+        if (notes[mate]) { lastLimit = Number(notes[mate].limit) || lastLimit; if (notes[mate].moves !== undefined) otherMoves = notes[mate].moves; }
         if (s !== step) {
           step = s;
           if (s) {
@@ -240,14 +277,14 @@
             view.ball = s.id === 'pour' && pair.first;
             if (s.id === 'swipe') {
               box.classList.add('is-wide');
-              // Android takes a swipe from the side as Back. One entry in the history catches that, so the room stays.
-              history.pushState({ togetherTest: true }, ''); pushed = true;
+              window.addEventListener('popstate', onPop);
+              catchBack();
             }
           }
         }
         if (s) {
-          if (s.id === 'still') still = Math.max(still, Math.min(us.stillFor(), t - s.from));
-          if (s.id === 'shake' || s.id === 'beat') alike[s.id] = us.alike(me, mate, begin + s.from + s.lead - 300).score;
+          if (s.id === 'still') { still = Math.max(still, Math.min(us.stillFor(), t - s.from)); calm = Math.max(calm, Math.min(us.stillFor(me), t - s.from)); }
+          if (s.id === 'shake' || s.id === 'beat') { var same = us.alike(me, mate, begin + s.from + s.lead - 300); alike[s.id] = same.beats < 4 ? null : same.score; }
           if (s.id === 'pour') {
             say(pours >= s.asked ? 'Well done!' : view.ball ? 'You have the ball. Tip your phone forward, over its top edge, and pour it into the other phone'
               : 'Hold your phone flat like a tray, right under the other one, and catch the ball');
@@ -259,22 +296,26 @@
       }
 
       var b = score(plan, bumped), clock = us.clock.result(), off = us.alike(me, mate, begin).off;
+      var felt = function (id) { return score(plan, us.rows(id, 'knocks').map(function (k) { return k[0] - begin; })).hits; };
       // For tuning, in this phone's own time: k and b my knocks and beats, n and c those of the other phone.
       [[me, 'knocks', 'k'], [me, 'beats', 'b'], [mate, 'knocks', 'n'], [mate, 'beats', 'c']].forEach(function (x) { us.rows(x[0], x[1]).forEach(function (r) { log(x[2], here(r[0]), r.slice(1)); }); });
       result = {
-        clock: r1(both()), trip: r1(clock.trip), bumps: b.hits, bumpsof: b.of, wrongbumps: b.wrong, apart: r1(middle(apart)), told: Math.round(middle(told) || 0),
-        beat: Math.round(100 * (alike.beat || 0)), shake: alike.shake == null ? null : Math.round(100 * alike.shake), pours: pours, poursof: stepOf('pour').asked,
-        swipes: swipes, swipesof: stepOf('swipe') ? stepOf('swipe').cues.length : 0, side: side, back: popped > 0, still: still >= 1000, motion: motions > 5,
+        clock: r1(both()), bumps: b.hits, bumpsof: b.of, wrongbumps: b.wrong, felt: felt(me), theirs: felt(mate),
+        moved: moved(plan, pushes.map(function (p) { return [us.at(p[0]) - begin, p[1], p[2], p[3]]; })), apart: r1(middle(apart)), told: Math.round(middle(told) || 0),
+        beat: alike.beat == null ? null : Math.round(100 * alike.beat), shake: alike.shake == null ? null : Math.round(100 * alike.shake), pours: pours, poursof: stepOf('pour').asked,
+        swipes: swipes, swipesof: stepOf('swipe') ? stepOf('swipe').cues.length : 0, back: popped > 0, still: still >= 1000, calm: calm >= 1000, motion: motions > 5,
       };
-      if (result.shake == null) delete result.shake;
-      if (result.apart == null) delete result.apart;
-      var facts = { first: pair.first, limit: two(clock.limit), drift: two(clock.drift), answers: clock.answers, stillms: Math.round(still), beatoff: r1(off), back: popped, rate: r1(motions / (performance.now() - from) * 1000), width: window.innerWidth, height: window.innerHeight };
+      ['shake', 'apart', 'beat'].forEach(function (k) { if (result[k] == null) delete result[k]; });
+      var why = motions <= 5 ? (await refused(lab) ? 'notallowed' : 'nomotion') : clock.limit > 30 ? 'clock' : angles <= 5 ? 'noangles' : '';
+      if (why) result.why = why;
+      if (!otherMoves) result.other = 'nomotion';
+      var facts = { first: pair.first, limit: two(clock.limit), drift: two(clock.drift), answers: clock.answers, trip: r1(clock.trip), side: side, facing: facing, calmms: Math.round(calm), stillms: Math.round(still), beatoff: r1(off), back: popped, rate: r1(motions / (performance.now() - from) * 1000), width: window.innerWidth, height: window.innerHeight };
     } finally {
       cancelAnimationFrame(frame);
       us.stop();
       lab.onMotion(null); lab.onOrient(null); lab.onState(null);
       window.removeEventListener('popstate', onPop);
-      if (pushed) history.back();
+      if (pushed) history.go(-pushed);
       if (!lab.stopped) lab.area(null);
     }
     lab.say('Saving …');
@@ -315,7 +356,7 @@
   }
 
   // Not marked quick: somebody alone who tests a phone could not do it. `run` still knows lab.quick.
-  var test = { id: 'together', name: TITLE, icon: '🤝', run: run, sum: sum, verdict: verdict, tvHtml: tvHtml, tv: tv, parts: { planOf: planOf, stepAt: stepAt, pairUp: pairUp, mateOf: mateOf, score: score } };
+  var test = { id: 'together', name: TITLE, icon: '🤝', run: run, sum: sum, verdict: verdict, tvHtml: tvHtml, tv: tv, parts: { planOf: planOf, stepAt: stepAt, pairUp: pairUp, mateOf: mateOf, score: score, moved: moved } };
   if (typeof SH !== 'undefined' && SH.controlTests) SH.controlTests.labTest(test);
   if (typeof module !== 'undefined' && module.exports) module.exports = test;
 })();

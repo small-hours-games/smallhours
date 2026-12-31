@@ -86,18 +86,31 @@
   }
 
   /**
-   * A test in a file of its own, client/lib/test-<n>-<id>.js, loaded on the phone and the TV:
+   * A test in a file of its own, client/lib/test-<nn>-<id>.js, loaded on the phone and the TV:
    *   { id, name, icon,       id: a to z only
    *     run: async lab => {}, on the phone; `lab` is made in phone.js (`labFor`): say, big, go, wait, area, audio,
    *                           microphone, onOrient, onMotion, onState, live, save, done
-   *     first: true,          before the others in the list
    *     sum(result),          one line for people
    *     verdict(result),      'good', 'usable' or 'no': may a game build on this on this phone?
+   *                           null: nobody can tell, the person did not do it; shown as 'Try again'
    *     quick: true,          belongs in "Test my phone"; `run` then sees lab.quick and takes at most 20 s
    *     tvHtml(), tv(box, live) }   optional: its own picture on the TV. Without it the TV shows live.text and live.count
    */
   var OWN = {};
-  function labTest(test) { if (!OWN[test.id]) TESTS[test.first ? 'unshift' : 'push'](test); OWN[test.id] = test; }
+  function labTest(test) {
+    if (!OWN[test.id]) TESTS.splice(Object.keys(OWN).length, 0, test);      // before the first simple tests, in the order of the files
+    OWN[test.id] = test;
+  }
+
+  var WORDS = { good: 'Good', usable: 'Usable', no: 'No', again: 'Try again' };
+  /** 'good', 'usable', 'no' or 'again' for a finished test that gives a verdict, otherwise null. */
+  function verdict(id, r) {
+    if (!r || !OWN[id] || !OWN[id].verdict) return null;
+    var v = r.error ? null : OWN[id].verdict(r);
+    return WORDS[v] ? v : 'again';
+  }
+  /** The tests of "Test my phone", in the order of the list. */
+  function quickTests() { return TESTS.filter(function (t) { return t.quick; }).map(function (t) { return t.id; }); }
 
   /** One line for people about a finished test. */
   function sum(id, r) {
@@ -114,7 +127,7 @@
     return '';
   }
 
-  var api = { TESTS: TESTS, OWN: OWN, labTest: labTest, CHECK: CHECK, cutShort: cutShort, phoneName: phoneName, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
+  var api = { TESTS: TESTS, OWN: OWN, labTest: labTest, WORDS: WORDS, verdict: verdict, quickTests: quickTests, CHECK: CHECK, cutShort: cutShort, phoneName: phoneName, TARGETS: TARGETS, aim: aim, spot: spot, missBy: missBy, shakeCounter: shakeCounter, median: median, high: high, sum: sum };
   if (typeof SH !== 'undefined') SH.controlTests = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

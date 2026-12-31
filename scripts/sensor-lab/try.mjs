@@ -1,5 +1,5 @@
 // Runs one Sensor Lab test in headless Chromium, with a TV page and a pretend phone, and prints what the phone says.
-//   node scripts/sensor-lab/try.mjs <test id> [--actor file.mjs] [--out folder] [--seconds 60] [--phones 1]
+//   node scripts/sensor-lab/try.mjs <test id, or all> [--actor file.mjs] [--out folder] [--seconds 60] [--phones 1]
 // The actor plays the person: it may export init(page) (runs in place of the default gentle movement) and
 // tick({ page, cdp, text, box, n, seconds }), called about seven times a second with the words now on the phone.
 // The big button is pressed by itself. --out gets phone.png, tv.png (half-way) and end.png, tv-end.png.
@@ -56,14 +56,14 @@ try {
   if (phones === 1) await people[0].page.evaluate(() => send({ type: 'START_NOW' }));
   for (const { page } of people) await page.waitForSelector('#sensorLabSection .sl-test-btn', { timeout: 20000 });
   await sleep(600);
-  for (const { page } of people) await page.evaluate(t => slTestStart(t), id);
+  for (const { page } of people) await page.evaluate(t => t === 'all' ? slTestAll() : slTestStart(t), id);
   const from = Date.now();
   let shot = false;
   for (;;) {
     const seconds = (Date.now() - from) / 1000;
     let busy = false;
     for (const p of people) {
-      if (!(await p.page.isVisible('#slTest'))) continue;
+      if (!(await p.page.isVisible('#slTest')) && !(await p.page.evaluate(() => !document.getElementById('slTestStop').hidden))) continue;
       busy = true;
       const text = await p.page.textContent('#slTestText');
       if (text !== p.last) { p.last = text; console.log(`${seconds.toFixed(1)}s phone ${people.indexOf(p) + 1}: ${text}`); }
@@ -81,6 +81,6 @@ try {
   if (out) { await people[0].page.screenshot({ path: path.join(out, 'end.png') }); await tv.screenshot({ path: path.join(out, 'tv-end.png') }); }
   const results = await tv.evaluate(() => typeof slState === 'undefined' ? null : slState).catch(() => null);
   if (results) console.log(JSON.stringify(results));
-  for (const p of people) console.log('Result:', await p.page.evaluate(t => [...document.querySelectorAll('#slTests button')].find(b => b.outerHTML.includes(`'${t}'`))?.textContent.trim().replace(/\s+/g, ' ') || 'no button for this test', id));
+  if (id !== 'all') for (const p of people) console.log('Result:', await p.page.evaluate(t => [...document.querySelectorAll('#slTests button')].find(b => b.outerHTML.includes(`'${t}'`))?.textContent.trim().replace(/\s+/g, ' ') || 'no button for this test', id));
 } finally { await browser.close(); await server.stop(); }
 process.exit(failed ? 1 : 0);

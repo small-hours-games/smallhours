@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const load = (f, more = {}) => { const m = { exports: {} }; new Function('module', 'SH', ...Object.keys(more), readFileSync(new URL(f, import.meta.url), 'utf8'))(m, undefined, ...Object.values(more)); return m.exports; };
-const KIT = '../../public/js/sense/pointer.js', TEST = './client/lib/test-5-pointer.js', FIXTURES = new URL('../../tests/frontend/fixtures/', import.meta.url);
+const KIT = '../../public/js/sense/pointer.js', TEST = './client/lib/test-05-pointer.js', FIXTURES = new URL('../../tests/frontend/fixtures/', import.meta.url);
 const kit = load(KIT), lab = load(TEST), RAD = Math.PI / 180;
 
 // ---- Real recordings, as [ms, alpha, beta, gamma] and the gyro as [ms, x, y, z] in degrees a second ----

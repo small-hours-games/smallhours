@@ -152,7 +152,7 @@
       s.squat.depth = Math.max(s.squat.depth, -s.z);
       var ms = t - s.squat.from, up = s.z > -0.4 * s.squat.depth;
       if (ms > SQUAT_MS[1]) { s.squat = null; s.z = s.speed = 0; return; }
-      if (!up || s.speed > 0.25) return;                    // still down, or on the way up: that may become a jump
+      if (!up || s.speed > 0.25 || s.under) return;         // still down, on the way up, or just off the floor: that may become a jump
       if (s.squat.depth >= SQUAT_LEAST && ms >= SQUAT_MS[0]) {
         var from = bendOf(s.squat.path);
         tell('squat', t, from, { depth: Math.round(s.squat.depth * 100) / 100, ms: Math.round(t - from) });

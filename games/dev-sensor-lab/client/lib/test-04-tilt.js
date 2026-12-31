@@ -103,17 +103,26 @@
   // The dial has nothing but the sensor's own north to hold on to, so it is the one that drifts. 8 degrees is a tenth
   // of its path and a quarter of a step on a dial with twelve. A bad dial still leaves a wheel and a tilt: 'usable'.
   // First guesses: real recordings must confirm them.
-  var DIAL_GOOD = 8;
+  var DIAL_GOOD = 8, FOLLOWED = 0.7;
+  /**
+   * Why this run says nothing about the phone, or null. Then there is no verdict: the phone gets no "no" for a mark that
+   * nobody followed. What the phone did wrong itself, few readings or jumps, comes first and does count.
+   */
+  function untold(r) {
+    if (r.silent > 5) return 'the readings stopped halfway: keep this page open and try again';     // more than half a second
+    return r.rate >= 25 && !(r.jumps > 2) && !(r.agree >= FOLLOWED) ? 'the mark was not followed: try again' : null;
+  }
   function verdict(r) {
     if (!r || r.error || !r.rate) return 'no';
-    var good = (r.dial == null || r.dial <= DIAL_GOOD) && r.rate >= 45 && !r.jumps && r.adds <= 20 && r.wheel <= 5 && r.tilt <= 4 && r.lag <= 250 && r.agree >= 0.9;
+    var good = !r.dialmissed && (r.dial == null || r.dial <= DIAL_GOOD) && r.rate >= 45 && !r.jumps && r.adds <= 20 && r.wheel <= 5 && r.tilt <= 4 && r.lag <= 250 && r.agree >= 0.9;
     if (good) return 'good';
-    return r.rate >= 25 && r.jumps <= 2 && r.wheel <= 10 && r.tilt <= 8 && r.lag <= 450 && r.agree >= 0.7 ? 'usable' : 'no';
+    return r.rate >= 25 && r.jumps <= 2 && r.wheel <= 10 && r.tilt <= 8 && r.lag <= 450 && r.agree >= FOLLOWED ? 'usable' : 'no';
   }
   function sum(r) {
-    if (r.agree < 0.7) return 'the mark was not followed: try again · ' + r.rate + ' readings a second';
+    if (r.error) return r.error;
+    if (r.agree < FOLLOWED) return r.rate + ' readings a second · ' + r.jumps + ' jumps · the mark was not followed';
     var out = ['without the delay the wheel is off by ' + r.wheel + '°, the tilt by ' + r.tilt + '°' +
-      (r.dial == null ? '' : ', the dial by ' + r.dial + '°' + (r.dial > DIAL_GOOD ? ' (too much)' : ''))];
+      (r.dialmissed ? ', the dial was not followed' : r.dial == null ? '' : ', the dial by ' + r.dial + '°' + (r.dial > DIAL_GOOD ? ' (too much)' : ''))];
     out.push(r.lag + ' ms behind the mark' + (r.wheeloff == null ? '' : ', and with that the wheel is off by ' + r.wheeloff + '°'));
     out.push(r.jumps ? r.jumps + (r.jumps === 1 ? ' jump' : ' jumps') : 'no jumps');
     if (r.saved === false) out.push('not saved');
@@ -159,7 +168,7 @@
     lab.say(HOLD);
     var sense = await SH.sense.load('tilt'), kit = sense.tilt, P = kit.parts, tilt = kit();
     var from = performance.now(), rows = [], steps = [], events = [], times = [], moves = 0, raws = [], smooths = [];
-    var was = null, jumps = jumpCounter(), flips = 0, wraps = 0, following = false;      // jumps count while a mark is followed, not while the grip changes
+    var was = null, jumps = jumpCounter(), silent = 0, flips = 0, wraps = 0, following = false;      // jumps count while a mark is followed, not while the grip changes
     var step = function (id) { steps.push({ id: id, from: Math.round(performance.now() - from) }); };
     var middleHere = function () { tilt.centre(); jumps.again(); };
 
@@ -210,6 +219,7 @@
           var at = performance.now() - begin;
           if (at >= ms) break;
           var c = tilt.now(), goal = path(part.id, at), two = part.id === 'tilt' || part.id === 'nod';
+          if (!c.live && part.id !== 'nod') silent += 1;
           var hand = two ? [c.right, c.forward] : [c.turn, 0], speed = two ? [c.speed.right, c.speed.forward] : [c.speed.turn, 0];
           seen.push([at, goal[0], goal[1], hand[0], hand[1]]);
           rows.push(['t', begin + at - from, i, goal[0], goal[1], hand[0], hand[1]]);
@@ -231,19 +241,21 @@
     } finally { pose.stop(); gravity.stop(); lab.onOrient(null); lab.onMotion(null); lab.big(null); }
 
     lab.say('Saving …');
-    var f = facts.follow, all = [f.wheel, f.tilt, f.dial].filter(Boolean);
+    var f = facts.follow, dialled = f.dial && f.dial.agree >= FOLLOWED, all = [f.wheel, f.tilt].concat(dialled ? f.dial : []).filter(Boolean);
     var added = [1, 2, 3].map(function (k) { return kit.follow(raws.map(function (r) { return [r[0], r[k]]; }), smooths.map(function (r) { return [r[0], r[k]]; }), -60, 120, 2); }).filter(Boolean);
     Object.assign(facts, { sources: compared, motion: r1(moves / (performance.now() - from) * 1000), flips: flips, wraps: wraps, worst: r1(jumps.worst) });
     var result = {
       rate: rate(times), trembles: facts.rest.smooth, adds: added.length ? Math.max(0, middle(added.map(function (a) { return a.lag; }))) : 0,
       wheel: f.wheel ? f.wheel.error : 99, tilt: f.tilt ? f.tilt.error : 99, lag: all.length ? middle(all.map(function (a) { return a.lag; })) : 999,
-      agree: all.length === (lab.quick ? 2 : 3) ? Math.min.apply(null, all.map(function (a) { return a.agree; })) : 0,
-      flips: flips + wraps, jumps: jumps.count,
+      agree: f.wheel && f.tilt ? Math.min.apply(null, all.map(function (a) { return a.agree; })) : 0,
+      flips: flips + wraps, jumps: jumps.count, silent: silent,
     };
     if (f.wheel) result.wheeloff = f.wheel.off;
-    if (f.dial) result.dial = f.dial.error;
+    // A dial that does not look like the mark's path: the person or the phone, nobody can tell. Never 'good', and no number.
+    if (dialled) result.dial = f.dial.error; else if (!lab.quick) result.dialmissed = true;
     if (compared && compared.behind != null) result.behind = compared.behind;
-    result.verdict = verdict(result);
+    var why = untold(result);
+    if (why) result.error = why; else result.verdict = verdict(result);
     rows.sort(function (a, b) { return a[1] - b[1]; });
     result.saved = await lab.save({ result: result, facts: facts, steps: steps, rows: rows.slice(0, MAX_ROWS) });
     lab.done(result);
@@ -297,7 +309,7 @@
     requestAnimationFrame(function () { draw(box, one, s); });
   }
 
-  var test = { id: 'tilt', name: 'Tilt and turn', icon: '🎡', quick: true, run: run, sum: sum, verdict: verdict, tvHtml: tvHtml, tv: tv, parts: { path: path, followed: followed, jumpCounter: jumpCounter, tremble: tremble, compare: compare, PARTS: PARTS } };
+  var test = { id: 'tilt', name: 'Tilt and turn', icon: '🎡', quick: true, run: run, sum: sum, verdict: verdict, tvHtml: tvHtml, tv: tv, parts: { path: path, followed: followed, jumpCounter: jumpCounter, untold: untold, tremble: tremble, compare: compare, PARTS: PARTS } };
   if (typeof SH !== 'undefined' && SH.controlTests) SH.controlTests.labTest(test);
   if (typeof module !== 'undefined' && module.exports) module.exports = test;
 })();

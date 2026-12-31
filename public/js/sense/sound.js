@@ -8,6 +8,7 @@
 //     onHum:  function (h) {},   // 100 times a second while a tone is held: { at, hz, note, cents, ms }; null when it ends
 //     onFrame: function (f) {},  // 100 times a second: { t, db, loud (0..1), blow (0..1), hz, clear, ... }
 //     onTry:  function (how) {}, // a silent microphone: which other way is tried now, see TRIES
+//     onLost: function (why) {}, // it gave sound and stopped, some 6 s ago: 'ended', 'muted' (a call), 'suspended', 'silent'
 //   });
 //   var r = await ear.start();   // from a tap. { ok: true, how, tries } or { ok: false, error, tries }
 //   ear.stop();                  // always: it closes the microphone
@@ -16,10 +17,12 @@
 // `at` and `t` are on the clock of performance.now(), counted in samples, so a busy page does not move them. They are
 // late by what the phone itself needs to hand the sound over (some 10 to 60 ms), which no page can know. A game that
 // needs the beat measures it once, as the Lab test does: tap the screen and see how much later the tap is heard.
-// A tone counts from 80 to 1000 Hz. Talking also has tones, so a game that wants humming asks for `ms` of 500 or more.
+// A tone counts from 80 to 1000 Hz; a higher one, such as most whistling, is no note. Talking also has tones, so a game
+// that wants humming asks for `ms` of 500 or more.
 // Nothing leaves the phone and no sound is kept: only the last 50 ms are in memory.
 //
-// error: 'NotAllowedError' (they said no), 'NotFoundError', 'silent' (it opens, but gives only zeros), 'none', 'stopped'.
+// error: 'NotAllowedError' (they said no), 'NotFoundError', 'silent' (it opens, but gives only zeros or the last bit of
+// noise, see DEAD), 'none', 'stopped'.
 // "silent" was the answer of the owner's Android phone. The likely causes are the switch "Microphone access" in the
 // phone's quick settings, which gives a page zeros and no error, and phones whose unprocessed input is dead. `start`
 // therefore listens for real samples and tries the other ways in TRIES. Ask people to look at the switch after that.
@@ -35,6 +38,10 @@
 //   humming  98 % of the time within 50 cents of the pitch written down for 40 singers (vocadito), 0.7 % an octave off, 50 ms late;
 //            reading aloud holds a tone for half a second once in two minutes
 //   These are the recordings the limits were chosen on, so a new room will do somewhat worse.
+//   music    five of the repo's own tracks set off 0.7 to 2.7 false blows a minute at -35 dB, up to 5 at -25 dB, none at -45 dB,
+//            and no false claps. A game with blowing needs the TV's music low, or `on` only while it asks for blowing.
+//   A deep noise that starts and stays (a fan, a lorry) is a blow to it, for 8 s at most. In a room that is noisy all the
+//   time (-35 dB) only blowing 14 dB louder than that is found.
 // NOT PROVEN: all of it through a phone's microphone, claps with the TV's music on, every delay, and which of the TRIES
 //   gives sound on a phone that was silent. Not tested on iPhone.
 (function () {
@@ -74,9 +81,10 @@
       d[tau] = sum > 0 ? s * tau / sum : 1;
     }
     // The first clear dip, not the deepest one: the deepest may be two waves long, an octave too low.
-    for (tau = Math.max(2, least); tau <= most; tau++) {
+    // It is looked for above HIGHEST too, or a whistle would come out as a note an octave or two too low.
+    for (tau = 2; tau <= most; tau++) {
       if (d[tau] < 0.15) { while (tau < most && d[tau + 1] < d[tau]) tau++; best = tau; break; }
-      if (!best || d[tau] < d[best]) best = tau;
+      if (tau >= least && (!best || d[tau] < d[best])) best = tau;
     }
     var l = d[best - 1], r = d[best + 1], bend = l + r - 2 * d[best];
     var exact = best + (bend > 0 ? Math.max(-0.5, Math.min(0.5, (l - r) / (2 * bend))) : 0);
@@ -109,8 +117,8 @@
   // CLAP: dB over the room, dB up within 20 ms, loud enough, dB down again within `by` ms, and nothing with a tone in it.
   var CLAP = { over: 15, jump: 14, least: -40, fall: 8, by: 160, again: 120, tone: 0.7, bright: -10 };
   // BLOW: 300 ms of loud sound without a break or a tone, mostly deep. An "s" is only high, a vowel has a tone.
-  // At 200 ms reading aloud set it off four times as often.
-  var BLOW = { over: 14, least: -40, tone: 0.8, middle: 0.55, deep: -12, frames: 30, enough: 27, stop: 12 };
+  // At 200 ms reading aloud set it off four times as often. Nobody blows for `most` ms: then it is a noise that stays.
+  var BLOW = { over: 14, least: -40, tone: 0.8, middle: 0.55, deep: -12, frames: 30, enough: 27, stop: 12, most: 8000 };
   var HUM = { over: 8, least: -62, clear: 0.8, frames: 5, near: 1.5 };           // near: semitones it may glide in 50 ms
 
   /**
@@ -149,7 +157,10 @@
       if (!blowing && loud >= BLOW.enough && tones <= 1 && middle(windy.map(function (o) { return o.clear; })) < BLOW.middle
         && middle(windy.map(function (o) { return o.low - o.db; })) > BLOW.deep) {
         blowing = windy[0].t; if (on.onBlow) on.onBlow({ on: true, at: blowing, strength: strength, known: f.t });
-      } else if (blowing && (loud <= BLOW.stop || tones > 6)) { if (on.onBlow) on.onBlow({ on: false, at: f.t, ms: f.t - blowing }); blowing = 0; blown = f.t; }
+      } else if (blowing && (loud <= BLOW.stop || tones > 6 || f.t - blowing > BLOW.most)) {
+        if (f.t - blowing > BLOW.most) floor = middle(windy.map(function (o) { return o.db; }));
+        if (on.onBlow) on.onBlow({ on: false, at: f.t, ms: f.t - blowing }); blowing = 0; blown = f.t;
+      }
       f.blow = blowing ? strength : 0;
     }
 
@@ -213,7 +224,9 @@
   var TRIES = ['raw', 'context', 'processed', 'other'];
   var RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   var COOKED = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  var LISTEN_MS = 1200;
+  var LISTEN_MS = 1200, LOST_MS = 5000;                  // lost: longer than a pause, some phones turn a quiet room into zeros
+  // A dead input may give the last bit of a 16-bit sample as noise. The quietest real room is far louder than 4 of those.
+  var DEAD = 4 / 32768;
   var WORKLET = 'registerProcessor("sh-ear",class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(512);this.n=0}' +
     'process(i){const c=i[0][0];for(let k=0;k<128;k++){this.b[this.n++]=c?c[k]:0;if(this.n===512){this.port.postMessage({s:currentFrame+k+1,b:this.b});this.n=0}}return true}})';
   var good = null;                                       // the way that worked last on this page
@@ -242,38 +255,52 @@
   function make(on) {
     on = on || {};
     var ctx = null, stream = null, unplug = null, stopped = false, feed = null;
-    var heard = { chunks: 0, peak: 0 };
+    var heard = { chunks: 0, peak: 0, at: 0 }, watch = null;
     var sleep = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
 
     function newContext() { closeContext(); ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); return Promise.race([ctx.resume().catch(function () {}), sleep(500)]); }
     function closeContext() { if (unplug) unplug(); unplug = null; if (ctx) ctx.close().catch(function () {}); ctx = null; }
     function closeStream() { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
-    function stop() { stopped = true; closeStream(); closeContext(); }
+    function stop() { stopped = true; clearInterval(watch); closeStream(); closeContext(); }
     async function open(audio) { closeStream(); stream = await navigator.mediaDevices.getUserMedia({ audio: audio }); if (stopped) closeStream(); }
 
-    /** Plugs the open microphone in and waits for a sample that is not zero. */
+    /** Plugs the open microphone in and waits for a sample that is more than a dead input gives. */
     async function listen(how) {
       if (stopped || !stream) return null;
       var time = clock(ctx.sampleRate), judged = judge(on), began = ctx.currentTime, from = performance.now();
       var frames = measure(ctx.sampleRate, judged);
-      heard = { chunks: 0, peak: 0, zeros: 0 };
+      heard = { chunks: 0, peak: 0, at: from };
       feed = function (chunk, samples) {
         var most = 0;
         for (var i = 0; i < chunk.length; i++) most = Math.max(most, Math.abs(chunk[i]));
         heard.chunks += 1; heard.peak = Math.max(heard.peak, most);
-        if (heard.peak > 0) frames(chunk, time(samples, performance.now()));      // the zeros before the first sound are not the room
+        if (most > DEAD || how === 'processed') heard.at = performance.now();     // its noise filter may give zeros for minutes
+        if (heard.peak > DEAD) frames(chunk, time(samples, performance.now()));      // the zeros before the first sound are not the room
       };
       var plug = await pull(ctx, stream, function (b, s) { if (feed) feed(b, s); });
       if (stopped) { plug(); return null; }
       unplug = plug;
-      while (!stopped && performance.now() - from < LISTEN_MS && !heard.peak) await sleep(40);
+      while (!stopped && performance.now() - from < LISTEN_MS && heard.peak <= DEAD) await sleep(40);
       if (stopped) return null;
       var track = stream.getAudioTracks()[0], set = track.getSettings ? track.getSettings() : {};
       return {
-        how: how, sound: heard.peak > 0, ms: Math.round(performance.now() - from), chunks: heard.chunks, peak: Math.round(dB(heard.peak * heard.peak)),
+        how: how, sound: heard.peak > DEAD, ms: Math.round(performance.now() - from), chunks: heard.chunks, peak: Math.round(dB(heard.peak * heard.peak)),
         state: ctx.state, clock: Math.round((ctx.currentTime - began) * 1000), rate: ctx.sampleRate, muted: !!track.muted, live: track.readyState === 'live',
         echo: !!set.echoCancellation, noise: !!set.noiseSuppression, gain: !!set.autoGainControl, delay: Math.round((set.latency || 0) * 1000),
       };
+    }
+
+    /** Tells once when the sound stops coming. Two looks in a row, because a busy page may get its sound late. */
+    function guard() {
+      var late = 0;
+      watch = setInterval(function () {
+        var track = stream && stream.getAudioTracks()[0];
+        var why = !track || track.readyState === 'ended' ? 'ended' : track.muted ? 'muted' : ctx.state !== 'running' ? 'suspended' : 'silent';
+        late = why === 'ended' || performance.now() - heard.at > LOST_MS ? late + 1 : 0;
+        if (late < 2) return;
+        clearInterval(watch);
+        if (on.onLost) on.onLost(why);
+      }, 400);
     }
 
     async function start() {
@@ -311,7 +338,7 @@
       try {
         var order = good === 'processed' ? ['processed', 'raw', 'context', 'other'] : TRIES;
         for (var i = 0; i < order.length && !stopped; i++) {
-          if (await ways[order[i]]()) { good = order[i]; return { ok: true, how: good, tries: tries }; }
+          if (await ways[order[i]]()) { good = order[i]; guard(); return { ok: true, how: good, tries: tries }; }
         }
       } catch (err) { stop(); return { ok: false, error: err.name || 'error', tries: tries }; }
       if (stopped) return { ok: false, error: 'stopped', tries: tries };

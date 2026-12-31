@@ -18,9 +18,13 @@
 //             TV shows our four rings: camera.RING (an <svg>) with their middles at `spots`. Aim like taking a photo
 //   'code'    the same with one QR code, by the browser's own reader: codes: { TEXT: [its 4 corners on the TV] }.
 //             c.code { x, y, text }. Chrome on Android has the reader; cam.reader says whether this phone does
-// `ms` is when the camera took the picture, on the clock of event.timeStamp. c.work is what one picture cost, c.late how old
-// it was when it was ready, both in ms. Feed cam.motion(event) from devicemotion: a phone that turns then never counts as a
-// wave or a covered lens. The phone is held upright. onPicture(c) is called after every picture.
+// `ms` is when the camera took the picture, on the clock of event.timeStamp, and c.late how old it was when it was ready. Some
+// browsers do not say when a picture was taken: then `ms` is when it reached the page and c.late is null. c.work is what one
+// picture cost, in ms. The phone is held upright. onPicture(c) is called after every picture.
+// Feed cam.motion(event) from devicemotion: a phone that turns then does not count as a wave or a covered lens. Without a gyro
+// the picture itself has to tell that the phone turns, which costs one 'move' more. A hand in front of a bare wall or ceiling then looks like turning, and is no wave.
+// WHAT PRESSES THE LENS WITHOUT A FINGER: the light going out, or anything dark and plain that suddenly fills the picture. A
+// red thing close by looks like a finger with light behind it: it is no press while cam.want() asks for its colour, otherwise it is.
 //
 // FALLBACK, always offer one, because a player may refuse the camera: 'move' -> the gyro alone (SH.sense.tilt, .pointer),
 //   'cover' -> a tap on the screen, 'wave' -> a swipe, 'colour' -> no replacement, 'mark' -> SH.sense.pointer.
@@ -130,6 +134,23 @@
   }
 
   /**
+   * How fast the phone turns, from two pictures and their `flow` f alone: about, in degrees a second (a camera sees some 50
+   * degrees, so half a degree for each percent). A big hand looks like movement too, but then the rest of the picture stands
+   * still. When the phone turns, hardly any point fits the picture before better where it was: that is told apart here.
+   */
+  function turned(a, b, f, ms) {
+    if (!(f.sure > 0.3) || ms <= 0) return 0;
+    var w = a.w, h = a.h, cx = (w - 1) / 2, cy = (h - 1) / 2, c = Math.cos(f.turn * Math.PI / 180), s = Math.sin(f.turn * Math.PI / 180), dx = cx + f.x * w / 100, dy = cy + f.y * w / 100, still = 0, moved = 0;
+    for (var y = 0; y < h; y += 2) for (var x = 0; x < w; x += 2) {
+      var X = Math.round(c * (x - cx) - s * (y - cy) + dx), Y = Math.round(s * (x - cx) + c * (y - cy) + dy);
+      if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+      var v = a.grey[y * w + x], stay = Math.abs(b.grey[y * w + x] - v), go = Math.abs(b.grey[Y * w + X] - v);
+      if (go > stay + 8) still += 1; else if (stay > go + 8) moved += 1;
+    }
+    return moved > 4 * still ? Math.hypot(f.x, f.y) * 500 / ms : 0;
+  }
+
+  /**
    * The picture against the gyro. pictures: [ms, ms of the one before, x, y] with x and y from `flow`; gyro: [ms, x, y] in
    * degrees a second. scale: degrees a percent; lag: the picture shows what the gyro felt this many ms ago; agree 0..1;
    * slide: what the gyro says too much around x and y, degrees a second. Null when there is too little movement.
@@ -169,13 +190,15 @@
 
   // ---- A finger over the lens ----
   /**
-   * feed(looks, ms, degrees a second or 0) gives 'down', 'up' or null. A finger takes away nearly all detail at once, and the
+   * feed(looks, ms, degrees a second or 0, shown) gives 'down', 'up' or null. shown: the picture is full of a colour that the
+   * game asked for, so it is a thing and not a finger. A finger takes away nearly all detail at once, and the
    * light too, or it glows red. A blurred swing keeps its light and a white wall never had detail, so they do not count.
    */
   function coverer() {
     var usual = null, down = false, since = 0, darkFrom = null, clearFrom = null;
     var c = {
-      feed: function (l, t, turning) {
+      feed: function (l, t, turning, shown) {
+        if (shown && !down) { darkFrom = null; return null; }
         if (!usual) { usual = { light: l.light, detail: l.detail }; return null; }
         var red = l.red > 1.8 && l.detail < 3;
         var bare = l.detail < Math.max(1.3, 0.3 * usual.detail);
@@ -409,23 +432,30 @@
     var uses = function (what) { return o.use.indexOf(what) >= 0; };
     var stream = null, video = null, canvas = null, pen = null, side = 'back', run = 0, was = null, wasAt = 0, held = null, c = null, asked = 0;
     var cover = coverer(), wave = waver(), marks = keeper(), wanted = null, wantedFrom = null, reader = null, reading = false, code = null;
-    var pictures = [], gyro = [], turning = 0, turnedAt = 0;
+    var pictures = [], gyro = [], turning = 0, turnedAt = -1e9, shown = null;
 
-    function picture(t) {
+    /** t: when it was taken; timed: the browser said so; maybe: it may be the same picture as the last time. */
+    function picture(t, timed, maybe) {
       var from = performance.now(), wide = uses('mark') ? 360 : 120, w = video.videoWidth, h = video.videoHeight;
       if (!w || !h) return;
       var high = Math.floor(wide * h / w / 24) * 24;
       if (canvas.width !== wide || canvas.height !== high) { canvas.width = wide; canvas.height = high; was = held = null; }
       pen.drawImage(video, 0, 0, wide, high);
       var rgba = pen.getImageData(0, 0, wide, high).data, p = small(rgba, wide, high, wide / STEP);
-      var l = looks(p), speed = from - turnedAt < 300 ? turning : 0;
+      if (maybe && was && t - wasAt < 60 && p.grey.every(function (v, i) { return v === was.grey[i]; })) return;
+      var l = looks(p), felt = from - turnedAt < 300, speed = felt ? turning : 0;
       c = { ms: t, light: l.light, detail: l.detail, red: l.red };
       if (uses('move') && was) {
         Object.assign(c, flow(was, p));
+        if (!felt) speed = turned(was, p, c, t - wasAt);
         if (c.sure > 0.3) { pictures.push([t, wasAt, c.x, c.y]); if (pictures.length > 240) pictures.shift(); }
       }
+      else if (!felt && was && (uses('wave') || uses('cover'))) speed = turned(was, p, flow(was, p), t - wasAt);
       if (uses('move') && held) c.away = flow(held, p);
-      if (uses('cover')) { var press = cover.feed(l, t, speed); c.covered = cover.down(); if (press && o.onCover) o.onCover(press === 'down', t); }
+      if (uses('colour')) c.colours = colours(p);
+      if (wanted) shown = wanted;                                 // and after it was found, until it is taken away
+      else if (shown && !(c.colours && c.colours[shown] >= 0.12)) shown = null;
+      if (uses('cover')) { var press = cover.feed(l, t, speed, !!(shown && c.colours && c.colours[shown] >= 0.5)); c.covered = cover.down(); if (press && o.onCover) o.onCover(press === 'down', t); }
       if (uses('wave') && was) {
         var s = stir(was, p), way = wave.feed(s, t, speed);
         c.stir = s.share; c.stirAt = s.x;
@@ -433,7 +463,6 @@
         if (way && o.onWave) o.onWave((side === 'front' ? -way : way) > 0 ? 'right' : 'left', t);
       }
       if (uses('colour')) {
-        c.colours = colours(p);
         if (!wanted || c.colours[wanted] < 0.12) wantedFrom = null;
         else if (wantedFrom === null) wantedFrom = t;
         else if (t - wantedFrom > 200) { var name = wanted; wanted = wantedFrom = null; if (o.onColour) o.onColour(name, t); }
@@ -445,7 +474,7 @@
       }
       if (uses('code')) { c.code = code && from - code.at < 400 ? code : null; if (reader && !reading) read(t); }
       was = p; wasAt = t;
-      c.work = performance.now() - from; c.late = performance.now() - t;
+      c.work = performance.now() - from; c.late = timed ? performance.now() - t : null;
       if (o.onPicture) o.onPicture(c);
     }
     /** The browser's reader works beside the page, one picture at a time. */
@@ -474,19 +503,21 @@
         video = document.createElement('video');
         video.muted = true; video.playsInline = true; video.srcObject = got;
         canvas = document.createElement('canvas'); pen = canvas.getContext('2d', { willReadFrequently: true });
-        cover = coverer(); wave = waver(); marks = keeper(); was = held = code = c = null; pictures = []; reading = false;
+        cover = coverer(); wave = waver(); marks = keeper(); was = held = code = c = shown = null; pictures = []; reading = false;
         if (uses('code') && cam.reader && !reader) { try { reader = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch { cam.reader = false; } }
         try { await video.play(); } catch (err) { if (id === run) cam.stop(); throw err; }
         if (id !== run) throw new Error('stopped');
         if (video.requestVideoFrameCallback) asked = video.requestVideoFrameCallback(function next(now, about) {
           if (id !== run) return;
           asked = video.requestVideoFrameCallback(next);
-          picture(about.captureTime || now);
+          picture(about.captureTime || now, !!about.captureTime);
         });
-        else asked = requestAnimationFrame(function next(now) {     // older browsers: look whether the video went on
+        else asked = requestAnimationFrame(function next(now) {
+          // Older browsers. The video's clock goes on between two pictures, so count pictures; without a count, compare them.
           if (id !== run) return;
           asked = requestAnimationFrame(next);
-          if (video.currentTime !== next.at) { next.at = video.currentTime; picture(now); }
+          var q = video.getVideoPlaybackQuality && video.getVideoPlaybackQuality(), n = q && q.totalVideoFrames;
+          if (n ? n !== next.n : video.currentTime !== next.at) { next.n = n; next.at = video.currentTime; picture(now, false, !n); }
         });
         return cam;
       },
@@ -521,7 +552,7 @@
   make.RING = RING; make.SPOTS = SPOTS; make.COLOURS = COLOURS;
   if (typeof SH !== 'undefined' && SH.sense) SH.sense.add('camera', make);
   if (typeof module !== 'undefined' && module.exports) module.exports = {
-    make: make, small: small, looks: looks, flow: flow, against: against, coverer: coverer, stir: stir, waver: waver, colourOf: colourOf, colours: colours,
+    make: make, small: small, looks: looks, flow: flow, turned: turned, against: against, coverer: coverer, stir: stir, waver: waver, colourOf: colourOf, colours: colours,
     rings: rings, toTv: toTv, corners: corners, keeper: keeper, COLOURS: COLOURS, SPOTS: SPOTS, RING: RING,
   };
 })();

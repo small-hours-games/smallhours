@@ -1,11 +1,11 @@
 // Distance by sound. No real recording of a TV's chirps exists yet, so EVERY ROOM HERE IS MADE UP: two speakers, echoes
 // from six walls, a tail of echoes, noise, and two clocks that differ. The recordings of real phones that we have hold
 // movement and no sound; they only show here how a real hand trembles. What a real TV and phone do is still to be measured.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-const load = f => { const m = { exports: {} }; new Function('module', 'SH', readFileSync(new URL(f, import.meta.url), 'utf8'))(m, undefined); return m.exports; };
-const kit = load('../../public/js/sense/distance.js'), lab = load('./client/lib/test-8-distance.js');
+const load = (f, SH) => { const m = { exports: {} }; new Function('module', 'SH', readFileSync(new URL(f, import.meta.url), 'utf8'))(m, SH); return m.exports; };
+const kit = load('../../public/js/sense/distance.js'), lab = load('./client/lib/test-08-distance.js');
 const { tracker, finder, pattern, place, line, PERIOD, GAP, SOUND } = kit;
 const RATE = 48000;
 
@@ -64,6 +64,9 @@ describe('what the TV plays', () => {
   });
 });
 
+/** The sound with 128 samples (2.7 ms, one block, 0.9 m) lost at each of these seconds. */
+const lose = (sound, ...at) => { const out = sound.slice(); at.forEach(t => out.copyWithin(t * RATE, t * RATE + 128)); return out; };
+
 describe('distance in a made-up room', { timeout: 30000 }, () => {
   it.each([['a normal room', {}], ['a noisy one', { noise: 0.003 }], ['hard walls and a long echo', { echo: 0.9, tail: 0.02 }], ['a TV that is hardly loud enough', { gain: 0.01 }]])('follows a walk to a few cm and finds the first spot again: %s', (_name, options) => {
     const k = known(), looks = hear(room(18, walk, options), k), { drift } = k.fit()[0];
@@ -95,6 +98,31 @@ describe('distance in a made-up room', { timeout: 30000 }, () => {
     expect(Math.abs(looks.at(-1).metres - 1)).toBeLessThan(0.05);
   });
 
+  it('hold on a known spot puts the distance right after a hiccup too small to count, and the clocks stay as they were', () => {
+    const sound = lose(room(34, t => (t < 20 ? [0, 1] : t < 21 ? [0, 1 + 1.6 * (t - 20)] : t < 26 ? [0, 2.6] : [0, 1])), 9), fits = [];
+    let n = 0;
+    const looks = hear(sound, { at: (t, { high }) => {
+      if (n === 0) { high.hold(1); n = 1; }
+      if (t >= 6 && n === 1) { fits.push(high.go()); n = 2; }
+      if (t >= 12 && n === 2) { high.hold(1); n = 3; }
+      if (t >= 17.5 && n === 3) { fits.push(high.go()); n = 4; }
+    } });
+    expect(looks.at(-1).jumps).toBe(0);
+    expect(Math.abs(between(looks, 11, 12).at(-1).metres - 1)).toBeGreaterThan(0.6);           // wrong until then, and nothing said so
+    expect(fits[0].off).toBeUndefined();
+    expect(fits[1].off).toBeGreaterThan(80);
+    expect(Math.abs(fits[1].drift + 60)).toBeLessThan(10);
+    expect(Math.abs(mean(between(looks, 23, 25).map(h => h.metres)) - 2.6)).toBeLessThan(0.1);
+    expect(Math.abs(looks.at(-1).metres - 1)).toBeLessThan(0.1);
+  });
+
+  it('keeps left and right while somebody walks straight: the change of pitch is taken away', () => {
+    const looks = hear(room(18, walk), known()), off = [...between(looks, 5.6, 6.9), ...between(looks, 10.6, 11.9)].map(h => Math.abs(h.x));
+    expect(off.length).toBeGreaterThan(8);
+    expect(mean(off)).toBeLessThan(0.2);                                          // 0.8 without it
+    expect(Math.max(...between(looks, 5.3, 15).map(h => Math.abs(h.x)))).toBeLessThan(0.75);       // what the header promises
+  });
+
   it('finds somebody again who walked while the sound was blocked', () => {
     const sound = room(12, t => [0, t < 6 ? 1 : 2.6]), quiet = random(3);
     for (let i = 6 * RATE; i < 9 * RATE; i++) sound[i] = quiet() * 0.001;
@@ -123,6 +151,20 @@ describe('what is no chirp', { timeout: 30000 }, () => {
     const sounds = { noise: () => rnd(), silence: () => 0, tone: i => 0.5 * Math.sin(2 * Math.PI * 17500 * i / RATE), half: i => one[i % one.length] + 0.001 * rnd() };
     for (const [name, at] of Object.entries(sounds)) expect(hear(Float32Array.from({ length: n }, (_, i) => at(i))).filter(h => h.heard).length, name).toBe(0);
   });
+  it('needs chirps that stand out five times from the noise, however well they fit', () => {
+    const [l, r] = pattern(RATE, 'high'), rnd = random(23), raw = [];
+    const sound = Float32Array.from({ length: 30 * RATE }, (_, i) => 0.2 * (1 - i / 30 / RATE) * (l[i % l.length] + r[i % r.length]) + rnd());      // fades away in the noise
+    finder(RATE, ['high'], h => raw.push(h))(sound);
+    const five = 20 * Math.log10(5), below = raw.filter(h => h.over < five);
+    expect(below.filter(h => h.over > five - 2.5).length).toBeGreaterThan(5);     // there were some just under it
+    expect(below.filter(h => h.heard)).toHaveLength(0);
+    expect(raw.filter(h => h.heard).length).toBeGreaterThan(5);
+  });
+  it('takes no pair of chirps that no TV is wide enough for', () => {
+    const [l, r] = pattern(RATE, 'high'), rnd = random(29), pair = ms => Float32Array.from({ length: 3 * RATE }, (_, i) => 0.1 * (l[i % l.length] + r[(i + r.length - ms * RATE / 1000) % r.length]) + 0.0005 * rnd());
+    expect(hear(pair(2)).filter(h => h.heard).length).toBeGreaterThan(8);
+    expect(hear(pair(10)).filter(h => h.heard)).toHaveLength(0);
+  });
   it('random clicks do not count: they never come twice at the same moment', () => {
     const rnd = random(5), sound = Float32Array.from({ length: 10 * RATE }, () => rnd() * 0.0002);
     for (let i = 0; i < 50; i++) { const at = Math.floor((rnd() + 0.5) * 9.9 * RATE); for (let k = 0; k < 40; k++) sound[at + k] += rnd(); }
@@ -140,36 +182,94 @@ describe('the small parts', () => {
     const points = Array.from({ length: 25 }, (_, i) => [i * 0.24, 3 + 0.06 * i * 0.24 + (i % 9 === 4 ? 5 : 0)]);
     expect(line(points).up).toBeCloseTo(0.06, 3);
   });
+  it('after a short gap one chirp is enough, after a long one it takes two', () => {
+    const t = tracker(1), look = (at, late = 50) => t.feed({ heard: true, t: at, late, side: 0 }).heard;
+    expect([look(0), look(0.24), look(1.44), look(4), look(4.24)]).toEqual([false, true, true, false, true]);
+  });
   it('go says no when too little was heard', () => { const t = tracker(1); t.hold(1); expect(t.go()).toBe(null); });
 });
 
+describe('Stop closes the microphone at once', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('the Lab test does not wait until the microphone has opened', async () => {
+    const ear = { start: () => new Promise(() => {}), stop: vi.fn() }, stopped = new Error('stopped');
+    const { run } = load('./client/lib/test-08-distance.js', { sense: { load: async () => {}, distance: () => ear } });
+    let presses = 0, leave;
+    const phone = { say() {}, live() {}, big() {}, onState() {}, stopped: false, go: () => (presses++ ? new Promise((_ok, no) => { leave = no; }) : Promise.resolve()) };
+    const ended = run(phone).catch(err => err);
+    await vi.waitFor(() => expect(leave).toBeTypeOf('function'));
+    expect(ear.stop).not.toHaveBeenCalled();
+    phone.stopped = true;
+    leave(stopped);
+    expect(await ended).toBe(stopped);
+    expect(ear.stop).toHaveBeenCalled();
+  });
+  it('and a microphone that is allowed only after that is closed again, and not opened a second time', async () => {
+    const track = { stop: vi.fn() }, asked = [];
+    vi.stubGlobal('window', { AudioContext: class { resume() { return Promise.resolve(); } close() { return Promise.resolve(); } } });
+    vi.stubGlobal('AudioWorkletNode', class {});
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => new Promise(ok => asked.push(ok)) } });
+    const ear = kit(), started = ear.start();
+    ear.stop();
+    asked[0]({ getTracks: () => [track] });
+    expect(await started).toEqual({ ok: false, error: 'stopped' });
+    expect(track.stop).toHaveBeenCalled();
+    expect(asked).toHaveLength(1);
+  });
+});
+
 describe('the test in the Lab', () => {
-  const steps = [['quiet', 0], ['find', 1500], ['hold', 3000], ['back', 9000], ['home', 15000], ['left', 21000], ['right', 26000], ['turned', 32000]];
-  const at = { hold: [1, 0, -40], back: [2.7, 0, -45], home: [1.08, 0, -40], left: [1.3, -0.8, -41], right: [1.3, 0.8, -41], turned: [1, 0, -60] };
+  const steps = [['quiet', 0], ['find', 1500], ['hold', 3000], ['back', 9000], ['home', 15000], ['left', 21000], ['right', 26000], ['turned', 32000], ['again', 37000]];
+  const at = { hold: [1, 0, -40], back: [2.7, 0, -45], home: [1.08, 0, -40], left: [1.3, -0.8, -41], right: [1.3, 0.8, -41], turned: [1, 0, -60], again: [1.2, 0, -40] };
   const looks = [];
-  for (let ms = 3000; ms < 37000; ms += 240) { const id = steps.filter(s => s[1] <= ms).at(-1)[0]; looks.push({ ms, heard: id !== 'turned' || looks.length % 2 === 0, metres: id === 'hold' ? undefined : at[id][0], x: at[id][1], db: at[id][2], clear: 20, age: 160, jumps: 0 }); }
+  for (let ms = 3000; ms < 43000; ms += 240) { const id = steps.filter(s => s[1] <= ms).at(-1)[0]; looks.push({ ms, heard: id !== 'turned' || looks.length % 2 === 0, metres: id === 'hold' ? undefined : at[id][0], x: at[id][1], db: at[id][2], clear: 20, age: 160, jumps: 0 }); }
 
   it('scores a walk', () => {
-    const s = lab.parts.score(looks, steps, 37000);
-    expect(s).toMatchObject({ heard: 100, home: 8, back: 1.7, fade: 5, sides: true, jumps: 0 });
+    const s = lab.parts.score(looks, steps, 43000);
+    expect(s).toMatchObject({ heard: 100, home: 8, back: 1.7, again: 20, fade: 5, sides: true, jumps: 0 });
     expect(s.turned).toBeGreaterThan(40);
     expect(s.turned).toBeLessThan(60);
-    expect(lab.parts.score([], steps, 37000)).toMatchObject({ heard: 0 });
+    expect(lab.parts.score([], steps, 43000)).toMatchObject({ heard: 0 });
   });
+  const good = { mic: true, band: 'high', heard: 97, home: 8, back: 1.7, sides: true, jumps: 0, falsely: 0, turned: 80, again: 20 };
   it('gives a verdict and a line for people for every way it can end', () => {
-    const good = { mic: true, band: 'high', heard: 97, home: 8, back: 1.7, sides: true, jumps: 0, falsely: 0, turned: 80 };
     expect(lab.verdict(good)).toBe('good');
-    for (const less of [{ home: 30 }, { sides: false }, { jumps: 1 }, { band: 'low' }, { heard: 70 }]) expect(lab.verdict({ ...good, ...less })).toBe('usable');
-    for (const bad of [{ home: 60 }, { home: null }, { heard: 40 }, { back: 0.1 }, { mic: false, why: 'silent' }]) expect(lab.verdict({ ...good, ...bad })).toBe('no');
+    for (const less of [{ home: 30 }, { sides: false }, { jumps: 1 }, { falsely: 1 }, { band: 'low' }, { heard: 70 }, { again: -1 }, { again: undefined }]) expect(lab.verdict({ ...good, ...less }), JSON.stringify(less)).toBe('usable');
+    for (const bad of [{ home: 60 }, { home: null }, { again: 92 }, { heard: 40 }, { heard: 40, back: 0.1 }, { back: 5 }, { mic: false, why: 'silent' }]) expect(lab.verdict({ ...good, ...bad }), JSON.stringify(bad)).toBe('no');
     expect(lab.verdict({ error: 'it stopped' })).toBe('no');
     expect(lab.sum(good)).toContain('off by 8 cm');
     expect(lab.sum({ mic: false, why: 'silent' })).toContain('only silence');
-    expect(lab.sum({ mic: true, heard: 0 })).toContain('not heard');
+  });
+  it('does not judge the phone by what the person did not do, and says what to do', () => {
+    for (const [r, words] of [[{ ...good, back: 0.1, home: 3, sides: false }, 'no two steps back'], [{ ...good, home: 165 }, 'no walk back'], [{ mic: true, heard: 0 }, 'turn the TV’s sound up'], [{ mic: false, why: 'NotAllowedError' }, 'not allowed']]) {
+      expect(lab.verdict(r), words).toBe(null);
+      expect(lab.sum(r)).toContain(words);
+    }
+  });
+  it('says why it is not good', () => {
+    const line = lab.sum({ ...good, jumps: 3, falsely: 1, again: 92 });
+    for (const words of ['hiccuped 3 times', '1 false chirp in the quiet room', 'at the end off by 92 cm (a hiccup']) expect(line).toContain(words);
+    expect(lab.sum(good)).not.toMatch(/hiccup|false/);
+  });
+  // The whole Lab walk in the made-up room. One lost block counts as no jump, whenever it comes; the last return finds it.
+  it('is never good when one block of sound was lost', { timeout: 60000 }, () => {
+    const at = {}; let total = 0;
+    for (const s of lab.parts.STEPS) { at[s.id] = total; total += s.s; }
+    const way = [[at.back + 1, 0, 1], [at.back + 3, 0, 2.6], [at.home + 1, 0, 2.6], [at.home + 3, 0, 1], [at.left + 1, 0, 1], [at.left + 2, -0.8, 1], [at.right + 1, -0.8, 1], [at.right + 3, 0.8, 1], [at.turned + 1, 0.8, 1], [at.turned + 2, 0, 1]];
+    const where = t => { const i = way.findIndex(p => t < p[0]); if (i === 0) return [0, 1]; if (i < 0) return [0, 1]; const [a, b] = [way[i - 1], way[i]], f = (t - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; };
+    const sound = room(total, where), plan = lab.parts.STEPS.map(s => [s.id, at[s.id] * 1000]);
+    const end = lost => {
+      let gone = false;
+      const heard = hear(lose(sound, ...lost), { at: (t, { high }) => { if (t === 0) high.hold(1); if (t >= 6 && !gone) { gone = true; high.go(); } } }).map(h => ({ ...h, ms: h.t * 1000 }));
+      return { mic: true, band: 'high', falsely: 0, ...lab.parts.score(heard, plan, total * 1000) };
+    };
+    expect(lab.verdict(end([]))).toBe('good');
+    for (const t of [8, 14, 19.2, 21.5, 30]) { const r = end([t]); expect(r.jumps, 'at ' + t).toBe(0); expect(lab.verdict(r), 'at ' + t + ' ' + JSON.stringify(r)).not.toBe('good'); }
   });
   it('fits the time it may take, and the server keeps its results', () => {
     const total = key => lab.parts.STEPS.reduce((a, s) => a + (s[key] || 0), 0);
     expect(1.5 + 2 + total('s')).toBeLessThanOrEqual(45);
     expect(1 + 4 + total('quick')).toBeLessThanOrEqual(20);
-    for (const key of Object.keys(lab.parts.score(looks, steps, 37000))) expect(key).toMatch(/^[a-z]{1,16}$/);
+    for (const key of Object.keys(lab.parts.score(looks, steps, 43000))) expect(key).toMatch(/^[a-z]{1,16}$/);
   });
 });

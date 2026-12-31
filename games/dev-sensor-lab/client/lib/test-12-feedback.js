@@ -137,16 +137,20 @@
   // but not judged. More than one message in ten late or lost is a line that hitches: not good. `good` also needs the
   // motor, felt from 40 ms: the kit makes its shortest buzz that long, not longer. Only a buzz is felt without looking.
   // Sound alone is lost when several phones play in one room, and nobody looks at the phone.
+  // Null when nobody can tell: the taps said nothing, or only the flashes were noticed. The volume or the phone's own
+  // vibration setting may be off then, and vibrate() says true all the same.
   function verdict(r) {
-    if (!r || r.error) return 'no';
+    if (!r || r.error || !(r.buzz || r.sound)) return null;
     var quick = r.picture != null ? r.picture / 100 : r.whole != null ? r.whole / 60 : null;
     if (r.buzz && r.shortest && r.shortest <= LONG && quick != null && quick <= 1 && steady(r)) return 'good';
-    return (r.buzz || r.sound) && (quick == null || quick <= 2) ? 'usable' : 'no';
+    return quick == null || quick <= 2 ? 'usable' : 'no';
   }
   function sum(r) {
     if (r.error) return r.error;
     var out = [r.motor ? r.felt + ' of ' + r.buzzes + ' buzzes felt' + (r.shortest ? ', from ' + r.shortest + ' ms' : '') : 'cannot vibrate',
       r.heard + ' of ' + r.sounds + ' sounds heard', r.seen + ' of ' + r.lights + ' flashes seen'];
+    var check = [r.motor && !r.buzz ? 'vibration is on in the phone’s settings' : '', r.sound ? '' : 'the volume is up'].filter(Boolean);
+    if (check.length) out.push('check that ' + check.join(' and ') + ', then test again');
     if (r.wrong) out.push(r.wrong + (r.wrong === 1 ? ' false tap' : ' false taps'));
     if (r.pairs) out.push('longer buzz known ' + r.told + ' of ' + r.pairs);
     out.push(r.whole != null ? 'finger to TV page ' + r.whole + ' ms' : 'way to the TV not measured');
@@ -159,18 +163,14 @@
   }
 
   // ---- The messages between the phone and the TV ----
-  // Sensor Lab's own handler only knows sdp and candidates at the top level, so ours travel under one name of their own.
-  function hear(take) {
-    var game = SH.game('sensor-lab'), was = game.onRtcSignal;
-    game.onRtcSignal = function (msg) { if (msg.signal && msg.signal.feedback) take(msg.signal.feedback, msg.fromPlayerId); else was.call(game, msg); };
-    return function () { game.onRtcSignal = was; };
-  }
+  // They travel under a name of their own, `feedback`. The phone gets them with lab.onSignal. The TV's own handler only
+  // knows sdp and candidates at the top level, so tvEnd takes ours out first.
   function shut(pc) { try { if (pc) pc.close(); } catch { /* closed already */ } }
   function read(text) { try { return JSON.parse(text) || {}; } catch { return {}; } }
 
   /** The phone's end. `both` times both lines, and `sent` counts those; `best` sends one message on the fastest
    * line. onPong gets each answer, `timed` when it came from `both`. */
-  function phoneEnd(onPong) {
+  function phoneEnd(lab, onPong) {
     var pc = null, dc = null, sent = {}, timed = { fast: 0, relay: 0 }, n = 0, late = [];
     var pong = function (m) {
       var s = sent[m.n];
@@ -179,7 +179,7 @@
       onPong({ timed: s.timed, line: s.line, at: s.at, total: performance.now() - s.at, held: m.held, drawn: m.drawn });
     };
     var over = function (signal) { send({ type: 'RTC_SIGNAL', signal: { feedback: signal } }); };
-    var unhear = hear(function (m) {
+    lab.onSignal(function (m) {
       if (m.n) { pong(m); return; }
       if (!pc) return;
       if (m.sdp) pc.setRemoteDescription(m.sdp).then(function () { late.splice(0).forEach(add); late = null; }).catch(function () {});
@@ -206,7 +206,7 @@
       sent: timed,
       /** On the fastest line there is. Returns when it left. */
       best: function (more) { return go(open() ? 'fast' : 'relay', more); },
-      close: function () { unhear(); shut(pc); },
+      close: function () { lab.onSignal(null); shut(pc); },
     };
   }
 
@@ -216,7 +216,10 @@
     var game = SH.game('sensor-lab');
     if (!game || game.feedbackEnd) return;
     game.feedbackEnd = true;
-    hear(function (m, id) {
+    var was = game.onRtcSignal;
+    game.onRtcSignal = function (msg) {
+      var m = msg.signal && msg.signal.feedback, id = msg.fromPlayerId;
+      if (!m) return was.call(game, msg);
       if (!id) return;
       if (m.n) { answer(m, function (r) { send({ type: 'RTC_SIGNAL', toPlayerId: id, signal: { feedback: r } }); }); return; }
       if (m.sdp) {
@@ -235,13 +238,13 @@
       } else if (m.candidate && ends[id]) {
         if (ends[id].late) ends[id].late.push(m.candidate); else ends[id].pc.addIceCandidate(m.candidate).catch(function () {});
       }
-    });
+    };
   }
   function answer(m, reply) {
     var from = performance.now(), n = Number(m.n);
     var mine = Array.from(document.querySelectorAll('.sl-feedback-tv')).find(function (b) { return b.dataset.mark && b.dataset.mark === String(m.mark); });
     if (mine) mine.querySelector('.sl-feedback-flash').classList.toggle('sl-feedback-white', !!m.white);
-      // The first frame draws the change. When the second begins, that picture has been handed to the screen.
+    // The first frame draws the change. When the second begins, that picture has been handed to the screen.
     requestAnimationFrame(function () { requestAnimationFrame(function () { var ms = two(performance.now() - from); reply({ n: n, drawn: ms, held: ms }); }); });
   }
 
@@ -309,7 +312,7 @@
     var keep = function (letter, t, more) { if (rows.length < 8000) rows.push([letter, two(t - zero)].concat(more.map(two))); };
     var show = function () { lab.live(Object.assign({}, shown), true); };
     var begin = function (id, text, button) { steps.push({ id: id, from: two(now() - zero) }); shown.step += 1; shown.text = text; lab.say(text, button); show(); };
-    var line = phoneEnd(function (p) {
+    var line = phoneEnd(lab, function (p) {
       keep('p', p.at, [p.line === 'fast' ? 1 : 0, p.total, p.held, p.drawn]);
       if (p.timed) pings.push(p);                  // also one that comes when that step is over: late is what we ask
       var w = way(pings, line.sent);

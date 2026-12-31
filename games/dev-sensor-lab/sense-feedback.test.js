@@ -186,9 +186,16 @@ describe('the verdict', () => {
     expect(test.verdict({ ...fine, buzz: false })).toBe('usable');
     expect(test.verdict({ ...fine, picture: null, whole: null })).toBe('usable');
     expect(test.verdict({ ...fine, picture: null, whole: 200 })).toBe('no');
-    expect(test.verdict({ ...fine, buzz: false, sound: false })).toBe('no');
-    expect(test.verdict({ error: 'x' })).toBe('no');
-    expect(test.verdict(undefined)).toBe('no');
+    expect(test.verdict({ ...fine, buzz: false, picture: 210 })).toBe('no');
+  });
+  it('does not judge a phone that may only be silenced, and says what to check', () => {
+    const mute = judge(tapsFor(c => c.kind === 'light'));
+    expect(mute).toMatchObject({ buzz: false, sound: false, seen: 3 });
+    expect(test.verdict(mute)).toBe(null);
+    expect(test.sum(mute)).toContain('check that vibration is on in the phone’s settings and the volume is up, then test again');
+    expect(test.sum(judge(tapsFor(c => c.kind !== 'sound')))).toContain('check that the volume is up, then');
+    expect(test.sum(fine)).not.toContain('check that');
+    expect(test.verdict(undefined)).toBe(null);
   });
   it('calls a weak motor good only when the kit can make its shortest buzz long enough', () => {
     const from40 = judge(tapsFor(c => c.kind !== 'buzz' || c.ms >= 40)), first40 = cues.find(c => c.ms === 40);
@@ -213,9 +220,10 @@ describe('the verdict', () => {
     expect(score(cues, [cues[0].at + 1000])).toMatchObject({ wrong: 1, buzz: { noticed: 0 } });
   });
   it('says to try again, and not that the phone is bad, when the taps tell nothing', () => {
-    const many = judge([...everything, ...cues.slice(0, 3).map(c => c.at + 700)]);
+    const many = judge([...everything, ...cues.slice(0, 3).map(c => c.at + 700)].sort((a, b) => a - b));
     expect(many.error).toMatch(/3 taps came when nothing happened\. Try it again/);
     expect(test.sum(many)).toBe(many.error);
+    expect(test.verdict(many)).toBe(null);
     expect(judge([cues[0].at + 250]).error).toMatch(/Try it again/);
   });
   it('is not fooled by somebody who just taps along on a phone that gives nothing', () => {
@@ -246,7 +254,7 @@ describe('the verdict', () => {
   });
   it('says it in one line, also without a motor or a camera', () => {
     expect(test.sum(fine)).toContain('8 of 8 buzzes felt, from 10 ms');
-    expect(test.sum({ motor: false, heard: 2, sounds: 2, seen: 2, lights: 2, wrong: 1, relay: 9 })).toBe('cannot vibrate · 2 of 2 sounds heard · 2 of 2 flashes seen · 1 false tap · way to the TV not measured · only over the server');
+    expect(test.sum({ motor: false, sound: true, heard: 2, sounds: 2, seen: 2, lights: 2, wrong: 1, relay: 9 })).toBe('cannot vibrate · 2 of 2 sounds heard · 2 of 2 flashes seen · 1 false tap · way to the TV not measured · only over the server');
   });
   it('fits what the server keeps of a result', () => {
     const keys = [...Object.keys(fine), 'error', 'phone'];

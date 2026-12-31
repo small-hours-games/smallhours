@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const load = f => { const m = { exports: {} }; new Function('module', 'SH', readFileSync(new URL(f, import.meta.url), 'utf8'))(m, undefined); return m.exports; };
@@ -43,16 +43,36 @@ describe('phones together, on recordings of real Android phones', () => {
     expect(hands.length).toBeGreaterThan(10);
     expect(hands.flatMap(knocksIn)).toEqual([]);
     const hit = hands.filter(rows => {
-      const i = Math.floor(rows.length / 2), knocked = rows.map((r, n) => (n === i ? [r[0], 'm', r[2] + 10, ...r.slice(3)] : r));
-      return knocksIn(knocked).some(k => k.t === rows[i][0]);
+      const i = Math.floor(rows.length / 2);
+      // One reading long, two alike, two unlike, and one that rings: a knock falls on the readings as it likes.
+      return [[10], [10, 10], [20, 10], [12, -8, 5, -3]].every(shape => {
+        const knocked = rows.map((r, n) => (shape[n - i] ? [r[0], 'm', r[2] + shape[n - i], ...r.slice(3)] : r));
+        return knocksIn(knocked).some(k => Math.abs(k.t - rows[i][0]) < 40);
+      });
     });
     expect(hit.length).toBeGreaterThanOrEqual(hands.length - 1);           // a few of these hands were moving
+    // Readings that come in twos with one time stamp are two readings.
+    const twos = hands.filter(rows => knocksIn(rows.map((r, n) => [rows[Math.min(rows.length - 1, n | 1)][0], 'm', r[2] + (n === 61 ? 10 : 0), ...r.slice(3)])).length === 1);
+    expect(twos.length).toBeGreaterThanOrEqual(hands.length - 1);
+    // Half the readings, 30 a second: found as well.
+    const slow = hands.filter(rows => knocksIn(rows.filter((_, n) => n % 2 === 0).map((r, n) => (n === 30 ? [r[0], 'm', r[2] + 10, ...r.slice(3)] : r))).length === 1);
+    expect(slow.length).toBeGreaterThanOrEqual(hands.length - 1);
   });
 
   it('sees no pouring in strokes, and no phone still while it is swung', () => {
     let pours = 0;
     recordings.forEach(rows => { const tilt = kit.pouring(() => { pours += 1; }, () => {}); rows.filter(r => r[1] === 'o').forEach(r => tilt(r[0], r[3], r[4])); });
     expect(pours).toBeLessThanOrEqual(2);
+    // Tennis: a lob goes back over the shoulder and looks like pouring, no other stroke does. No knock in any of them.
+    const lobs = readdirSync(new URL('tennis-swings/', FIXTURES)).filter(f => {
+      const events = read('tennis-swings/' + f).events;
+      let poured = 0;
+      const tilt = kit.pouring(() => { poured += 1; }, () => {});
+      events.filter(e => e[1] === 'o').forEach(e => tilt(e[0], e[3], e[4]));
+      expect(knocksIn(events.filter(e => e[1] === 'm' && e[2] != null).map(e => [e[0], 'm', e[2], e[3], e[4], 0, 0, 0, e[5], e[6], e[7]]))).toEqual([]);
+      return poured;
+    });
+    expect(lobs).toEqual(['lob.json']);
     const calm = kit.stillness();
     const swung = checkOf('galaxy-s23.json').filter(r => r[1] === 'm' && Math.hypot(...r.slice(8, 11)) > 200);
     expect(swung.length).toBeGreaterThan(50);
@@ -79,6 +99,15 @@ describe('phones together, with made-up signals: these prove the maths and not t
       expect(c.result().ready).toBe(true);
     }
   });
+  it('keeps that promise when the two clocks do not run equally fast', () => {
+    const roll = dice(9), c = kit.clock(), server = t => 1.7e12 + t * 1.0001;
+    for (let i = 0; i < 200; i++) {
+      const asked = i * 1000, there = 4 + 20 * roll() ** 3, back = 4 + 20 * roll() ** 3, now = asked + there + back;
+      c.add(asked, now, Math.floor(server(asked + there)));
+      expect(Math.abs(c.offset + now - server(now))).toBeLessThanOrEqual(c.limit + 0.01);
+    }
+    expect(c.limit).toBeLessThan(15);
+  });
   it('believes the newest answers when a clock was set', () => {
     const c = kit.clock();
     for (let i = 0; i < 20; i++) c.add(i * 100, i * 100 + 10, i * 100 + 5 + 1000);
@@ -100,6 +129,27 @@ describe('phones together, with made-up signals: these prove the maths and not t
       const beats = [], feel = kit.shakes(t => beats.push(t));
       rows.forEach(r => feel(r[0], r.slice(2, 5)));
       expect(Math.abs(beats.length - 2 * hz * 4)).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('does not take a fast shake for a bump at 30 readings a second', () => {
+    const roll = dice(11), shake = (hz, hard, start) => {
+      const from = roll() * 33;
+      return knocksIn(Array.from({ length: 150 }, (_, i) => {
+        const t = i * 33.3 + from, a = t < start ? 0 : hard * Math.sin((t - start) / 1000 * 2 * Math.PI * hz);
+        return [t, 'm', a + (roll() - 0.5) * 0.4, (roll() - 0.5) * 0.4, 0, 0, 0, 0, 20, 20, 20];
+      }));
+    };
+    let bumps = 0;
+    for (const hz of [2, 3, 4, 4.5, 5]) for (const hard of [15, 25, 40]) for (let n = 0; n < 20; n++) bumps += kit.bumps({ a: shake(hz, hard, 1000), b: shake(hz, hard, 1000 + roll() * 40) }).length;
+    expect(bumps).toBe(0);
+  });
+
+  it('is not still while it is pushed about, also without turning', () => {
+    const calm = kit.stillness(), hand = kit.stillness();
+    for (let t = 0; t < 2000; t += 16) {
+      const pushed = calm(t, [3 * Math.sin(t / 80), 0, 9.8], [0, 0, 0]), held = hand(t, [0.3 * Math.sin(t / 80), 0, 9.8], [2, 2, 2]);
+      if (t > 500) { expect(pushed).toBe(null); expect(held).toBe(0); }
     }
   });
 
@@ -139,7 +189,11 @@ describe('phones together, with made-up signals: these prove the maths and not t
     expect(intos).toMatchObject([{ t: 1300, edge: 'left' }]);
     expect(kit.across(outs[0], intos)).toMatchObject({ from: 'a', to: 'b', edge: 'right', shift: 0 });
     expect(kit.across({ ...outs[0], t: 100 }, intos)).toBe(null);
-    expect(kit.across({ ...outs[0], edge: 'left' }, intos)).toBe(null);
+    expect(kit.across({ ...outs[0], edge: 'up' }, intos)).toBe(null);
+    // Two people opposite each other: the phones lie head to foot, so the finger comes in over the same edge.
+    const facing = kit.across({ id: 'a', t: 1000, edge: 'right', pos: 0.4 }, [{ id: 'b', t: 1200, edge: 'right', pos: 0.6 }]);
+    expect(facing).toMatchObject({ to: 'b', ms: 200, facing: true });
+    expect(facing.shift).toBeCloseTo(0);
   });
 
   it('packs notes that fit through the rules of Sensor Lab, and reads only numbers', async () => {
@@ -157,8 +211,94 @@ describe('phones together, with made-up signals: these prove the maths and not t
   });
 });
 
+describe('phones together, whole phones in one room, with made-up movement', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  /** Kits that hear each other after 20 ms, on one pretend clock. Every phone gets 60 calm readings a second. */
+  function room(names) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearInterval', 'performance'] });
+    vi.stubGlobal('window', { innerWidth: 400, innerHeight: 800, addEventListener() {}, removeEventListener() {} });
+    const told = { bump: [], pour: [], swipe: [] }, phones = {}, push = {}, angle = {}, start = performance.now();
+    const now = () => performance.now() - start;
+    for (const me of names) {
+      phones[me] = kit.together({
+        me, listen: false,
+        ask: n => setTimeout(() => phones[me].answer(n, 5e6 + Math.floor(now())), 6),
+        post: note => setTimeout(() => names.forEach(id => id !== me && phones[id].hear(me, note)), 20),
+        onBump: b => told.bump.push([me, b.a + b.b, now()]), onPour: p => told.pour.push([me, p.from, p.to]), onSwipe: s => told.swipe.push([me, s.from, s.to, s.edge]),
+      });
+      angle[me] = [40, 0];
+    }
+    const run = ms => {
+      for (const end = now() + ms; now() < end;) {
+        vi.advanceTimersByTime(16);
+        for (const id of names) {
+          const timeStamp = performance.now(), x = push[id] || 0;
+          push[id] = 0;
+          phones[id].feed({ timeStamp, acceleration: { x, y: 0, z: 0 }, rotationRate: { alpha: 1, beta: 1, gamma: 1 } });
+          phones[id].angle({ timeStamp, beta: angle[id][0], gamma: angle[id][1] });
+        }
+      }
+    };
+    const finger = (id, x0, x1) => {
+      const e = (type, x) => phones[id].touch({ type, pointerId: 1, timeStamp: performance.now(), clientX: x, clientY: 300 });
+      e('pointerdown', x0);
+      for (let i = 1; i <= 8; i++) { run(16); e('pointermove', x0 + (x1 - x0) * i / 8); }
+      e('pointerup', x1);
+    };
+    run(3000);
+    return { phones, told, push, angle, run, finger, now };
+  }
+
+  it('tells every phone about a bump, once', () => {
+    const r = room(['a', 'b']), at = r.now();
+    r.push.a = r.push.b = 12;
+    r.run(2000);
+    expect(r.told.bump.map(b => b[0]).sort()).toEqual(['a', 'b']);
+    expect(Math.max(...r.told.bump.map(b => b[2])) - at).toBeLessThan(300);
+    r.push.a = 12;                                          // one alone is no bump
+    r.run(1000);
+    expect(r.told.bump).toHaveLength(2);
+  });
+  it('waits for the closest pair when there are more than two', () => {
+    const r = room(['a', 'b', 'c']);
+    // c's note is on its way first: a and c are 48 ms apart, a and b 0.
+    r.push.c = 12; r.run(48);
+    r.push.a = 12; r.push.b = 12;
+    r.run(1500);
+    expect(new Set(r.told.bump.map(b => b[1]))).toEqual(new Set(['ab']));
+    expect(r.told.bump).toHaveLength(3);
+  });
+  it('drops a knock that came with a finger on the glass', () => {
+    const r = room(['a', 'b']);
+    for (const id of ['a', 'b']) { r.phones[id].touch({ type: 'pointerdown', pointerId: 1, timeStamp: performance.now(), clientX: 200, clientY: 300 }); r.push[id] = 12; }
+    r.run(1500);
+    expect(r.told.bump).toEqual([]);
+    for (const id of ['a', 'b']) { r.phones[id].beat(performance.now()); r.push[id] = 12; }
+    r.run(1500);
+    expect(r.told.bump).toEqual([]);
+  });
+  it('knows who poured to whom, and who swiped to whom', () => {
+    const r = room(['a', 'b']);
+    r.angle.b = [2, 0]; r.angle.a = [-60, 0];
+    r.run(1500);
+    expect(r.told.pour).toEqual(expect.arrayContaining([['a', 'a', 'b'], ['b', 'a', 'b']]));
+    expect(r.told.pour).toHaveLength(2);
+    r.finger('a', 150, 390); r.run(100); r.finger('b', 10, 200); r.run(500);
+    expect(r.told.swipe).toEqual(expect.arrayContaining([['a', 'a', 'b', 'right'], ['b', 'a', 'b', 'right']]));
+    expect(r.told.swipe).toHaveLength(2);
+  });
+  it('is still only while everybody is', () => {
+    const r = room(['a', 'b']);
+    expect(r.phones.a.stillFor()).toBeGreaterThan(1000);
+    r.push.b = 5; r.run(100);
+    expect(r.phones.a.stillFor()).toBe(0);
+    expect(r.phones.a.stillFor('a')).toBeGreaterThan(1000);
+    expect(r.phones.a.stillFor('b')).toBe(0);
+  });
+});
+
 describe('phones together, the Lab test', () => {
-  const { planOf, stepAt, pairUp, mateOf, score } = test.parts;
+  const { planOf, stepAt, pairUp, mateOf, score, moved } = test.parts;
   it('takes 45 seconds, about 20 with the search in the short version', () => {
     expect(planOf(false).at(-1).to).toBe(45000);
     expect(planOf(true).at(-1).to + 3500).toBeLessThanOrEqual(20000);
@@ -176,15 +316,57 @@ describe('phones together, the Lab test', () => {
     const plan = planOf(false), c = plan.find(s => s.id === 'bump').cues;
     expect(score(plan, [3000, c[0] + 200, c[0] + 700, c[2] + 100, 25000, 40000])).toEqual({ hits: 2, of: 4, wrong: 2 });
   });
+  it('sees at how many bumps a phone was moved at all', () => {
+    const plan = planOf(false), c = plan.find(s => s.id === 'bump').cues, rows = [];
+    for (let t = 0; t < 45000; t += 16) rows.push([t, Math.abs(t - c[1]) < 200 ? 4 : 0.3 * Math.sin(t), 0, 9.8]);
+    expect(moved(plan, rows)).toBe(1);
+    expect(moved(plan, [])).toBe(0);
+  });
+
+  const r = { clock: 12, bumps: 4, bumpsof: 4, wrongbumps: 0, felt: 4, theirs: 4, moved: 4, apart: 14, told: 150, beat: 80, shake: 70, pours: 2, poursof: 2, swipes: 2, swipesof: 2, back: false, still: true, calm: true, motion: true };
+  const little = { bumps: 0, beat: 0, pours: 0, swipes: 0, still: false };
   it('gives a verdict and one line for every result', () => {
-    const r = { clock: 12, bumps: 4, bumpsof: 4, wrongbumps: 0, apart: 14, told: 150, beat: 80, shake: 70, pours: 2, poursof: 2, swipes: 2, swipesof: 2, still: true, motion: true };
     expect(test.verdict(r)).toBe('good');
+    expect(test.verdict({ ...r, bumps: 3, felt: 3 })).toBe('good');
     expect(test.verdict({ ...r, wrongbumps: 1 })).toBe('usable');
-    expect(test.verdict({ ...r, bumps: 0 })).toBe('usable');
-    expect(test.verdict({ ...r, clock: 90 })).toBe('no');
-    expect(test.verdict({ alone: true })).toBe('no');
+    expect(test.verdict({ ...r, wrongbumps: 6, bumps: 0 })).toBe('no');
+    expect(test.verdict({ ...r, back: true })).toBe('usable');
+    expect(test.verdict({ ...r, why: 'noangles', pours: 0 })).toBe('usable');
     expect(test.sum(r)).toContain('bumps 4 of 4');
     expect(test.sum({ alone: true })).toContain('second phone');
     expect(test.sum({ error: 'x' })).toBe('x');
+  });
+  it('is not good in the short version when one of the two bumps is missed', () => {
+    const short = { ...r, bumpsof: 2, poursof: 1, pours: 1, swipes: 0, swipesof: 0 };
+    expect(test.verdict({ ...short, bumps: 2 })).toBe('good');
+    expect(test.verdict({ ...short, bumps: 1 })).toBe('usable');
+  });
+  it('says which of the two phones missed the bumps, and blames no phone for the other one or for the people', () => {
+    const deaf = { ...r, bumps: 0, felt: 0 }, fine = { ...r, bumps: 0, theirs: 0 };
+    expect(test.sum(deaf)).toContain('this phone felt 0, the other 4');
+    expect(test.sum(fine)).toContain('this phone felt 4, the other 0');
+    expect(test.verdict({ ...deaf, ...little })).toBe('no');
+    expect(test.verdict({ ...deaf, ...little, moved: 0 })).toBe(null);       // it lay on the table
+    expect(test.verdict({ ...fine, ...little })).toBe(null);
+    expect(test.verdict({ ...r, ...little, felt: 0, theirs: 0 })).toBe(null); // nobody knocked, or too gently
+    expect(test.verdict({ ...r, ...little })).toBe('no');                     // both felt all of them, never at one time
+    expect(test.verdict({ alone: true })).toBe(null);
+    expect(test.verdict({ error: 'the other phone stopped' })).toBe(null);
+    expect(test.verdict({ ...r, clock: 90, why: 'clock' })).toBe('no');
+    expect(test.verdict({ ...r, clock: 90 })).toBe(null);
+    expect(test.sum({ ...r, clock: 90 })).toContain('the other phone’s connection');
+  });
+  it('is not usable without motion, and does not call that measured', () => {
+    const none = { ...r, bumps: 0, felt: 0, moved: 0, pours: 0, still: false, calm: false, motion: false, why: 'nomotion', shake: undefined };
+    expect(test.verdict(none)).toBe('no');
+    expect(test.verdict({ ...none, why: 'notallowed' })).toBe(null);
+    expect(test.sum(none)).toContain('no motion');
+    expect(test.sum(none)).not.toMatch(/still|bumps 0|shaking alike/);
+    const partner = { ...r, bumps: 0, theirs: 0, still: false, shake: undefined, other: 'nomotion' };
+    expect(test.sum(partner)).toContain('the other phone has no motion sensor');
+    expect(test.sum(partner)).not.toMatch(/still/);
+  });
+  it('sends no more facts than the rules let through', () => {
+    expect(Object.keys({ ...r, why: 'clock', other: 'nomotion', saved: true, phone: 'x' }).length).toBeLessThanOrEqual(24);
   });
 });

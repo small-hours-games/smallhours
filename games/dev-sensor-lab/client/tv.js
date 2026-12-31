@@ -237,7 +237,7 @@
     const C = SH.controlTests, ids = Object.keys(msg.results || {});
     return ids.map(id => {
       const mine = msg.results[id], phone = Object.values(mine).map(r => r.phone).find(Boolean) || '';
-      return `<div class="sl-result"><b>${who(id, names)}</b> <small>${escapeHtml(phone)}</small><ul>${C.TESTS.filter(t => mine[t.id]).map(t => `<li>${t.icon} ${t.name}: ${escapeHtml(C.sum(t.id, mine[t.id]))}</li>`).join('')}</ul></div>`;
+      return `<div class="sl-result"><b>${who(id, names)}</b> <small>${escapeHtml(phone)}</small><ul>${C.TESTS.filter(t => mine[t.id]).map(t => { const v = C.verdict(t.id, mine[t.id]); return `<li>${t.icon} ${t.name}${v ? ` <i class="sl-mark sl-${v}">${C.WORDS[v]}</i>` : ''}: ${escapeHtml(C.sum(t.id, mine[t.id]))}</li>`; }).join('')}</ul></div>`;
     }).join('');
   }
 

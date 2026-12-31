@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const load = (f, page = {}) => { const m = { exports: {} }; new Function('module', 'SH', ...Object.keys(page), readFileSync(new URL(f, import.meta.url), 'utf8'))(m, undefined, ...Object.values(page)); return m.exports; };
-const kit = load('../../public/js/sense/touch.js'), test = load('./client/lib/test-6-touch.js'), C = load('./client/lib/controls.js');
+const kit = load('../../public/js/sense/touch.js'), test = load('./client/lib/test-06-touch.js'), C = load('./client/lib/controls.js');
 const probe = JSON.parse(readFileSync(new URL('./recordings/probe-android-2026-12-31.json', import.meta.url), 'utf8'));
 
 // Every finger here is MADE UP, at the rate of the measured phone (120 points a second). The recordings of real phones
@@ -320,7 +320,7 @@ describe('the whole test, with a made-up person', () => {
   async function play(quick, person = {}) {
     const p = page(), SH = { sense: { load: async () => {}, touch: p.kit.make } };
     p.env.window.SH = SH; p.env.window.ontouchstart = null; Object.assign(p.kit.make, p.kit);
-    const lab = load('./client/lib/test-6-touch.js', p.env), sleep = ms => new Promise(ok => setTimeout(ok, ms));
+    const lab = load('./client/lib/test-06-touch.js', p.env), sleep = ms => new Promise(ok => setTimeout(ok, ms));
     let v = {}, text = '', result = null, saved = null, asks = [], arrows = 0;
     lab.run({
       quick, stopped: false, say: t => { text = t; asks.push(t); }, go: async () => {}, wait: sleep, area: () => p.box,

@@ -116,7 +116,7 @@
 .sl-tests[hidden], .sl-test[hidden], .sl-pad[hidden], .sl-big[hidden], .sl-go[hidden] { display: none; }
 .sl-test-btn { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 14px; background: #1e2f5c; border: 1px solid #33498a; color: #fff; }
 .sl-test-btn span { grid-row: span 2; font-size: 1.5rem; }
-.sl-test-btn small { color: #b6c4e6; font-size: 0.72rem; }
+.sl-test-btn small { color: #b6c4e6; font-size: 0.72rem; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .sl-done { border-color: #4ade80; }
 .sl-test { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: #13234a; border: 1px solid #33498a; }
 .sl-test-text { font-size: 1.05rem; font-weight: 700; text-align: center; min-height: 3em; }
@@ -126,6 +126,14 @@
 
 .sl-area { height: 44dvh; border-radius: 14px; background: #0b1530; border: 2px dashed #38bdf8; touch-action: none; user-select: none; -webkit-user-select: none; display: grid; place-items: center; font-size: 4rem; font-weight: 800; color: #fff; }
 .sl-area[hidden] { display: none; }
+
+.sl-all { grid-column: 1 / -1; background: #2563eb; border-color: #7dabff; }
+.sl-all small { color: #e3ecff; }
+.sl-mark { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 99px; font-style: normal; font-size: 0.68rem; font-weight: 800; color: #06121f; vertical-align: middle; }
+.sl-good { background: #4ade80; }
+.sl-usable { background: #fbbf24; }
+.sl-no { background: #fb7185; }
+.sl-again { background: #b6c4e6; }
 
 /* Control tests: TV */
 .sl-live { position: relative; display: flex; gap: 24px; justify-content: center; align-items: flex-start; width: 100%; height: 72vh; padding: 16px; }

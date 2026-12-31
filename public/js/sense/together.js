@@ -8,24 +8,29 @@
 //     ask: function (n) {},            // ask the server for its time (ms); give the answer to us.answer(n, serverMs)
 //     onBump: function (b) {},         // { a, b, t, apart, strength }     two phones felt a knock, `apart` ms from each other
 //     onPour: function (p) {},         // { from, to, t, edge, ms }        `to` held its phone flat in time; to is null: spilled
-//     onSwipe: function (s) {},        // { from, to, t, edge, ms, shift } `to` lies on that edge of `from`: 'left' 'right' 'up' 'down'
+//     onSwipe: function (s) {},        // { from, to, t, edge, ms, shift, facing } `to` lies on that edge of `from`: 'left'
+//                                  // 'right' 'up' 'down'. facing: the phones lie head to foot, as between two people at a table
 //     over: ['up'],                    // the edges one can pour over. A phone held on edge pours over 'left' or 'right' all the time
 //     listen: true });                 // false: the game gives it the events itself: feed(devicemotion), angle(deviceorientation)
 //   us.hear(id, note)       another phone's note        us.forget(id)     somebody left
 //   us.touch(e)             pointer events, for swipes from phone to phone. Leave it out if the game has none
 //   us.beat(stamp)          a tap on the beat (event.timeStamp). Shakes count as beats by themselves with shakes: true
 //   us.alike(a, b, from)    { score, off, share }: two phones' beats since a common time. 1 the same, 0 as by chance
-//   us.stillFor()           for how many ms everybody has been still, 0 when somebody moves
+//   us.stillFor()           for how many ms everybody has been still, 0 when somebody moves; stillFor(id): that phone alone
 //   us.rows(id, kind)       the last of one phone's 'knocks' 'beats' 'pours' 'levels' 'outs' 'intos', first the common time
 //   us.now(), us.at(stamp)  the common time in ms: the server's own clock, the same on all phones
-//   us.clock.result()       { ready, limit, drift, trip, answers }: it cannot be further off than `limit` ms
+//   us.clock.result()       { ready, limit, drift, trip, answers }: at most `limit` ms off, see below
 //   us.stop()
 // A finger on the glass shakes the phone too, so a knock waits 60 ms and is dropped when a touch comes with it. Give
-// the kit every tap in the game (us.beat or us.touch), or two people who tap at once look like a bump.
+// the kit every tap in the game (us.beat or us.touch), or two people who tap at once look like a bump. Do not count bumps
+// while people shake together: a jerk both begin at once can pass for one.
+// A knock is one or two readings that stick out. With fewer than about 40 readings a second the push of a fast shake is as
+// short, so the kit waits 0.25 s to see that it was no shake, and a knock over two readings is then missed.
 //
 // The common clock. An answer the server stamped at time s, asked at a and back at b, proves that the server's clock is
 // between s - b and s + 1 - a ahead of the phone's. All answers together leave a small gap; the middle of it is the
-// clock and half of it is the most it can be wrong, however slow or one-sided the connection is. Two phones can
+// clock and half of it is the most it can be wrong, however slow or one-sided the connection is, as long as the phone's
+// clock runs less than 0.1 ms a second (100 parts in a million) faster or slower than the server's. Two phones can
 // differ by the sum of their limits. 20 questions in the first 2 seconds, then one a second.
 //
 // In every room the notes of all phones reach everybody, so all come to the same answer. With more than two phones a
@@ -36,6 +41,7 @@
 // PROVEN with recordings of real Android phones (sense-together.test.js), and only this: 14 minutes with nearly 300 racket
 //   strokes give 9 single knocks and no bump when any two of the recordings play side by side. Two moments looked like
 //   pouring over the top, about 210 over a side, so only the top counts by itself. A calm hand counts as still.
+//   In 33 seconds of tennis one lob, thrown back over the shoulder, looked like pouring twice: no pouring in a racket game.
 // NOT PROVEN: that two bumped phones feel the knock at all (at 60 readings a second it may fall between two), that
 //   their sensors' time stamps agree, and everything about pouring, shared beats and swipes. Android may take a swipe
 //   that starts at the side of the screen as Back. The clock's limit is proven by the maths, its size on Wi-Fi is not.
@@ -44,7 +50,8 @@
   'use strict';
 
   var RAD = Math.PI / 180;
-  var KNOCK = { spike: 4, over: 3.5, turning: 200, rest: 250, gap: 60 };   // m/s2, times the roughness before, degrees/s, ms, ms
+  var DRIFT = 1e-4;                           // how much faster or slower a phone's clock may run than the server's
+  var KNOCK = { spike: 4, over: 3.5, turning: 200, rest: 250, gap: 60, slow: 24, wait: 250, goes: 0.3 };   // m/s2, times the roughness before, degrees/s, ms (four times), share
   var BUMP = 70, BUMP_MOST = 130;             // ms between two phones: one reading each way, the stamps, and the clocks on top
   var STILL = { turning: 20, push: 1.2, ms: 400 };                        // a calm hand trembles up to 15 degrees/s and 1.1 m/s2
   var POUR = { edge: 0.64, again: 0.34, hold: 200, turning: 250 };        // the sine of 40 and 20 degrees under level
@@ -63,16 +70,17 @@
 
   // ---- The common clock ----
   function clock() {
-    var all = [], first = null, me;
-    /** What a number of answers prove together: the smallest and the largest the difference can be. */
+    var all = [], first = null, latest = 0, me;
+    /** What a number of answers prove together: the smallest and the largest the difference can be. An old one proves less. */
     function gap(list) {
-      return list.reduce(function (g, s) { return { low: Math.max(g.low, s.low), high: Math.min(g.high, s.high) }; }, { low: -Infinity, high: Infinity });
+      return list.reduce(function (g, s) { var old = DRIFT * (latest - s.at); return { low: Math.max(g.low, s.low - old), high: Math.min(g.high, s.high + old) }; }, { low: -Infinity, high: Infinity });
     }
     return me = {
       offset: null, limit: null,
       /** Asked at `a`, answer read at `b` (ms on this phone), stamped `server` in between. */
       add: function (a, b, server) {
-        all.push({ low: server - b, high: server + 1 - a, trip: b - a });
+        latest = b;
+        all.push({ at: a, low: server - b, high: server + 1 - a, trip: b - a });
         if (all.length > 60) all.shift();
         var g = gap(all);
         while (g.low > g.high && all.length > 1) { all.splice(0, Math.ceil(all.length / 2)); g = gap(all); }   // a clock was set: believe the newest
@@ -86,25 +94,37 @@
   }
 
   // ---- What one phone feels. move(ms, acceleration, turning speed or null) ----
-  /** A knock: one reading that sticks out between its neighbours, while the phone was not being swung. */
+  /** A knock: one reading, or two alike, that stick out between their neighbours, while the phone was not being swung. */
   function knocks(tell) {
-    var past = [], last = -1e9;
-    function spike(i) {
-      var p = past[i - 1].a, m = past[i].a, q = past[i + 1].a;
-      return size([0, 1, 2].map(function (k) { return m[k] - (p[k] + q[k]) / 2; }));
+    var past = [], last = -1e9, held = null;
+    /** How far the `wide` readings from i on stick out, and how unlike what comes before and after them is. */
+    function spike(i, wide) {
+      var p = past[i - 1].a, q = past[i + wide].a, m = past[i].a, n = past[i + wide - 1].a;
+      return {
+        out: size([0, 1, 2].map(function (k) { return (m[k] + n[k] - p[k] - q[k]) / 2; })),
+        step: size([0, 1, 2].map(function (k) { return q[k] - p[k]; })), apart: size([0, 1, 2].map(function (k) { return m[k] - n[k]; })),
+      };
     }
     /** A knock is over at once: before and after it are alike. When a shake begins, they are not. */
-    function step(i) { return size([0, 1, 2].map(function (k) { return past[i + 1].a[k] - past[i - 1].a[k]; })); }
+    function sharp(i, wide) {
+      var s = spike(i, wide), before = Math.max(spike(i - 5, wide).out, spike(i - 4, wide).out, spike(i - 3, wide).out, 0.5);
+      return s.out >= KNOCK.spike && s.step <= (wide === 1 ? 1.4 : 0.5) * s.out && s.apart <= 0.5 * s.out && s.out >= KNOCK.over * before ? s.out : 0;
+    }
     return function (t, a, w) {
-      if (past.length && t - past[past.length - 1].t < 4) return;           // the same reading again
+      var newest = past[past.length - 1];
+      if (newest && t - newest.t < 4 && size([0, 1, 2].map(function (k) { return a[k] - newest.a[k]; })) < 0.01) return;    // the same reading again
       past.push({ t: t, a: a, w: w ? size(w) : 0 });
-      if (past.length > 8) past.shift();
-      if (past.length < 8 || past[7].t - past[5].t > 2 * KNOCK.gap || t - past[0].t > 8 * KNOCK.gap) return;
-      var now = spike(6), before = Math.max(spike(1), spike(2), spike(3), 0.5);
-      if (now < KNOCK.spike || step(6) > 1.4 * now || now < KNOCK.over * before || past[6].t - last < KNOCK.rest) return;
-      if (Math.max(past[2].w, past[3].w, past[4].w) > KNOCK.turning) return;
-      last = past[6].t;
-      tell({ t: last, strength: Math.round(now * 10) / 10 });
+      if (past.length > 9) past.shift();
+      if (past.length < 9 || past[8].t - past[6].t > 2 * KNOCK.gap || t - past[0].t > 9 * KNOCK.gap) { held = null; return; }
+      // With few readings the push of a fast shake is one reading long as well. A shake goes on, a knock does not: wait for that.
+      if (held && past[7].t - held.t > KNOCK.gap && spike(7, 1).out > KNOCK.goes * held.strength) held = null;
+      if (held && t - held.t >= KNOCK.wait) { tell(held); held = null; }
+      var one = sharp(7, 1), two = one ? 0 : sharp(6, 2), i = one ? 7 : 6;
+      if (!(one || two) || past[i].t - last < KNOCK.rest) return;
+      if (Math.max(past[i - 4].w, past[i - 3].w, past[i - 2].w) > KNOCK.turning) return;
+      last = past[i].t;
+      var knock = { t: last, strength: Math.round((one || two) * 10) / 10 };
+      if ((t - past[0].t) / 8 > KNOCK.slow) held = knock; else tell(knock);
     };
   }
   /** Since when it is still, or null. */
@@ -222,11 +242,15 @@
     });
     return best ? { to: best.to, ms: best.ms } : now > pour.t + CATCH.after + KEEP ? { to: null, ms: 0 } : null;
   }
-  /** The finger that came in where another left: over the opposite edge, soon after. outs and intos: { id, t, edge, pos }. */
+  /**
+   * The finger that came in where another left, soon after: over the opposite edge, or over the same one when the phones lie
+   * head to foot. outs and intos: { id, t, edge, pos }.
+   */
   function across(out, intos) {
-    var fits = intos.filter(function (i) { return i.id !== out.id && i.edge === OTHER[out.edge] && i.t - out.t > -60 && i.t - out.t < SWIPE.most; });
+    var fits = intos.filter(function (i) { return i.id !== out.id && (i.edge === OTHER[out.edge] || i.edge === out.edge) && i.t - out.t > -60 && i.t - out.t < SWIPE.most; });
     var i = fits.sort(function (a, b) { return a.t - b.t; })[0];
-    return i ? { from: out.id, to: i.id, t: out.t, edge: out.edge, ms: Math.max(0, i.t - out.t), shift: i.pos - out.pos } : null;
+    var facing = !!i && i.edge === out.edge;
+    return i ? { from: out.id, to: i.id, t: out.t, edge: out.edge, ms: Math.max(0, i.t - out.t), shift: (facing ? 1 - i.pos : i.pos) - out.pos, facing: facing } : null;
   }
 
   // ---- Notes: what a phone tells the others. Texts, because a game's rules may cut large numbers ----
@@ -351,9 +375,9 @@
       forget: function (id) { delete others[id]; },
       beats: function (id, from) { return rowsOf(id, 'beats').map(function (r) { return r[0]; }).filter(function (t) { return t >= (from || 0); }); },
       alike: function (a, b, from) { return alike(us.beats(a, from), us.beats(b, from)); },
-      stillFor: function () {
-        var since = ids().map(function (id) { return id === me ? (still == null ? null : at(still)) : others[id].still; });
-        return since.length < 2 || since.indexOf(null) >= 0 ? 0 : Math.max(0, now() - Math.max.apply(null, since));
+      stillFor: function (one) {
+        var since = (one == null ? ids() : [one]).map(function (id) { return id === me ? (still == null ? null : at(still)) : (others[id] || { still: null }).still; });
+        return (one == null && since.length < 2) || since.indexOf(null) >= 0 ? 0 : Math.max(0, now() - Math.max.apply(null, since));
       },
       stop: function () {
         clearInterval(timer);

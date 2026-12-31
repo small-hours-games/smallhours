@@ -1,6 +1,6 @@
 {
   "name": "smallhours-web",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "The smallhours.se website: front page, Swedish page and privacy policy.",
   "private": true,
   "type": "module",

@@ -19,6 +19,11 @@
   // What each step should give, and how much later than the beep it may come (part of the time between two beeps).
   var FINDS = { steps: 'step', jumps: 'jump', squats: 'squat', turn: 'turn' };
   var FROM = { jumps: -0.15, squats: -0.15 };
+  var ASKED = { steps: 8, jumps: 3, squats: 3 };
+  var LATE_MS = 1000;                                     // what belongs to the step before may still come this late
+  // Did the person move at all? Taken from the raw readings and not from the kit, so that a kit that fails is still seen.
+  // pull and shake in m/s2. A hand at rest shakes 0.25. No feet land without a push over 16. Guesses until people did it.
+  var LANDING = 16, MOVED = 0.5, LET_GO = 0.2, FLAT = 0.94, TURNED = 45, TREMBLE = 0.2, TILTED = 0.99;
   var ON_FEET = ['still', 'steps', 'jumps', 'squats', 'turn'];
 
   function planFor(quick) {
@@ -34,12 +39,53 @@
   }
   function middle(list) { return list.length ? list.slice().sort(function (a, b) { return a - b; })[Math.floor(list.length / 2)] : null; }
 
+  function pullOf(r) { return Math.hypot(r[5], r[6], r[7]); }
+  /** Which way the pull goes, the mean of a stretch of readings, as a direction. */
+  function wayOf(some) {
+    var m = [5, 6, 7].map(function (k) { return some.reduce(function (a, r) { return a + r[k]; }, 0); }), l = Math.hypot(m[0], m[1], m[2]) || 1;
+    return m.map(function (v) { return v / l; });
+  }
+
+  /** Degrees turned around the pull of the earth, straight from the gyro. */
+  function turnedBy(some) {
+    return Math.abs(some.slice(1).reduce(function (sum, r, i) {
+      var l = pullOf(r) || 1;
+      return sum + (r[5] * (r[8] || 0) + r[6] * (r[9] || 0) + r[7] * (r[10] || 0)) / l * (r[1] - some[i][1]) / 1000;
+    }, 0));
+  }
+
+  /** On how many beeps the person really moved, from the raw rows. */
+  function movedOn(d, rows) {
+    return d.beeps.filter(function (b) {
+      var from = b + d.every * (FROM[d.id] || 0);
+      if (d.id === 'jumps') return rows.some(function (r) { return r[0] === 'm' && r[1] >= from && r[1] < from + d.every && pullOf(r) > LANDING; });
+      var n = noise(rows, from, from + d.every);
+      return n && n.shake > MOVED;
+    }).length;
+  }
+
+  /** Was one of the other steps done? Only asked when nothing was found. True also means: cannot say it was not. */
+  function wasDone(d, rows, last) {
+    var end = noise(rows, d.to - 1000, d.to), some = rows.filter(function (r) { return r[0] === 'm' && r[1] >= d.from && r[1] < d.to; });
+    if (!end || some.length < 20) return true;
+    // A gyro that feels the hand tremble works, so then it was the person who did not turn.
+    if (d.id === 'turn') return turnedBy(some) >= TURNED || noise(rows, d.from, d.to).spin < TREMBLE;
+    var way = wayOf(some.slice(-10));
+    if (d.id === 'faceup' || d.id === 'facedown') {
+      // Lying on the side it already lay on before, or on the wrong one, is not what was asked either.
+      return Math.abs(way[2]) > FLAT && end.shake < LET_GO && !(last && last.what === 'rest' && last.pose !== d.id);
+    }
+    var first = wayOf(some.slice(0, 10));                 // picked up: it lies another way than before
+    return way[0] * first[0] + way[1] * first[1] + way[2] * first[2] < TILTED;
+  }
+
   /**
    * What was found against what was asked.
    * done: [{ id, from, to, beeps: [ms] }], found: [{ what, t, from, ... }], heading: degrees turned in the turn step.
+   * rows: the raw readings. stepsof, jumpsof and squatsof are how many the person did, undone names the steps nobody did.
    */
-  function score(done, found, heading) {
-    var r = { falses: 0 }, wrong = {};
+  function score(done, found, heading, rows) {
+    var r = { falses: 0 }, wrong = {}, undone = [];
     var miss = function (what) { r.falses += 1; wrong[what] = (wrong[what] || 0) + 1; };
     done.forEach(function (d) {
       var mine = found.filter(function (f) { return f.t >= d.from && f.t < d.to; });
@@ -52,57 +98,83 @@
       }
       if (d.id === 'turn') r.turn = Math.abs(Math.round(heading || 0));
       if (d.id === 'faceup' || d.id === 'facedown') r[d.id] = of('rest').some(function (f) { return f.pose === d.id; });
-      if (d.id === 'pickup') r.pickup = of('pickup').length > 0;
+      var lay = found.filter(function (f) { return f.t < d.to && (f.what === 'rest' || f.what === 'pickup'); }).pop();
+      if (d.id === 'pickup') {
+        // Some take it up before they are told to.
+        r.pickup = !!lay && lay.what === 'pickup';
+        if (!lay) undone.push('pickup');                  // it never lay down, so there was nothing to pick up
+      }
+      if (rows && ASKED[d.id]) {
+        r[d.id + 'of'] = Math.min(ASKED[d.id], Math.max(r[d.id], movedOn(d, rows)));
+        if (r[d.id + 'of'] < ASKED[d.id] / 2) undone.push(d.id);
+      }
+      if (rows && (d.id === 'turn' ? r.turn < TURNED : r[d.id] === false && d.id !== 'pocket') && undone.indexOf(d.id) < 0 && !wasDone(d, rows, lay)) undone.push(d.id);
       if (d.id === 'pocket') {
         // Found in this step, or already believed before it (a phone picked up upright) and still so at its end.
         var last = found.filter(function (f) { return f.t < d.to && (f.what === 'pocket' || f.what === 'out'); }).pop();
         r.pocket = of('pocket').length > 0 || !!last && last.what === 'pocket';
       }
       // On their feet people do one thing at a time, so everything else that was found is false. The pocket is
-      // counted apart: a phone against the chest is upright, exactly like one in a pocket.
+      // counted apart: a phone against the chest is upright, exactly like one in a pocket. Nor does a last step or
+      // squat that comes after the change count, or a step in the turn: people turn on their feet.
       if (ON_FEET.indexOf(d.id) >= 0) mine.forEach(function (f) {
-        if (['step', 'jump', 'squat', 'turn', 'rest'].indexOf(f.what) >= 0 && f.what !== FINDS[d.id]) miss(f.what);
+        if (['step', 'jump', 'squat', 'turn', 'rest'].indexOf(f.what) >= 0 && f.what !== FINDS[d.id] && !(d.id === 'turn' && f.what === 'step')
+          && !(f.from < d.from + LATE_MS && f.what === FINDS[before(d)])) miss(f.what);
       });
     });
     var air = found.filter(function (f) { return f.what === 'land'; }).map(function (f) { return f.air; });
     var late = found.filter(function (f) { return f.what === 'jump'; }).map(function (f) { return f.t - f.from; });
     if (air.length) r.air = middle(air);
     if (late.length) r.delay = Math.round(middle(late));
+    if (undone.length) r.undone = undone.join(' ');
     return { result: r, wrong: wrong };
+    function before(d) { var i = done.indexOf(d); return i > 0 ? done[i - 1].id : ''; }
   }
 
-  /** Right or wrong for each thing that was asked. One step and 45 degrees are what people themselves get wrong. */
+  function isUndone(r, k) { return (r.undone || '').split(' ').indexOf(k) >= 0; }
+  /**
+   * For each thing that was asked: 'all' found, 'done' when everything the person did was found, null when nobody did
+   * it, or 'missed'. One step and 45 degrees are what people themselves get wrong.
+   */
   function marks(r) {
     var out = [];
-    if (r.steps != null) out.push(Math.abs(r.steps - 8) <= 1);
-    if (r.jumps != null) out.push(r.jumps === 3);
-    if (r.squats != null) out.push(r.squats === 3);
-    if (r.turn != null) out.push(Math.abs(r.turn - 360) <= 45);
-    ['faceup', 'facedown', 'pickup'].forEach(function (k) { if (r[k] != null) out.push(r[k]); });
+    var add = function (k, all, enough) { if (r[k] != null) out.push(isUndone(r, k) ? null : all ? 'all' : enough ? 'done' : 'missed'); };
+    var did = function (k) { return r[k + 'of'] == null ? ASKED[k] : r[k + 'of']; };
+    add('steps', Math.abs(r.steps - 8) <= 1, r.steps <= 9 && r.steps >= did('steps') - 1);
+    add('jumps', r.jumps === 3, r.jumps >= did('jumps'));
+    add('squats', r.squats === 3, r.squats >= did('squats'));
+    add('turn', Math.abs(r.turn - 360) <= 45);
+    ['faceup', 'facedown', 'pickup'].forEach(function (k) { add(k, r[k]); });
     return out;
   }
-  // Good: nothing missed and nothing made up. With three jumps one miss is already every third, and a game that
-  // does not see a jump feels broken. Usable: three of four right and at most two made up, so that a game may use
-  // what worked and keep a button for the rest. The pocket never counts: it is a guess.
-  // No: a movement that was never found at all, because "usable" would promise a game that nobody can play.
+  // Good: everything done, nothing missed and nothing made up. With three jumps one miss is already every third, and a
+  // game that does not see a jump feels broken. Usable: three of four right and at most two made up, so that a game may
+  // use what worked and keep a button for the rest. The pocket never counts: it is a guess.
+  // No: a movement that was done and never found at all, because "usable" would promise a game that nobody can play.
+  // null: too little was done to tell, so do it again. But what already failed is still "no".
   // Without a gyro never better than usable: arm movements then count as steps and squats, and the quick test has none.
   function verdict(r) {
-    if (!r || r.error) return 'no';
-    var all = marks(r), right = all.filter(Boolean).length;
-    if (!all.length || r.steps === 0 || r.jumps === 0 || r.squats === 0) return 'no';
-    if (right === all.length && !r.falses && r.gyro !== false) return 'good';
-    return right / all.length >= 0.75 && r.falses <= 2 ? 'usable' : 'no';
+    if (!r) return 'no';
+    if (r.error) return r.redo ? null : 'no';
+    var all = marks(r), right = all.filter(Boolean).filter(function (m) { return m !== 'missed'; }).length, open = all.filter(function (m) { return !m; }).length;
+    if (!all.length || r.falses > 2 || ['steps', 'jumps', 'squats'].some(function (k) { return r[k] === 0 && !isUndone(r, k); })) return 'no';
+    if ((right + open) / all.length < 0.75) return 'no';
+    if (['steps', 'jumps'].some(function (k) { return isUndone(r, k); }) || right / all.length < 0.75) return null;
+    return all.every(function (m) { return m === 'all'; }) && !r.falses && r.gyro !== false ? 'good' : 'usable';
   }
+  var NAMES = { steps: 'the steps', jumps: 'the jumps', squats: 'the squats', turn: 'the turn', faceup: 'putting it down', facedown: 'turning it over', pickup: 'picking it up' };
   function sum(r) {
     var out = [], lay = ['faceup', 'facedown', 'pickup'].filter(function (k) { return r[k] != null; });
-    if (r.steps != null) out.push(r.steps + ' of 8 steps');
-    if (r.jumps != null) out.push(r.jumps + ' of 3 jumps' + (r.air ? ' (' + r.air + ' ms in the air)' : ''));
-    if (r.squats != null) out.push(r.squats + ' of 3 squats');
+    var few = function (k) { return !isUndone(r, k) && r[k + 'of'] < ASKED[k] ? ' (' + r[k + 'of'] + ' done)' : ''; };
+    if (r.steps != null) out.push(r.steps + ' of 8 steps' + few('steps'));
+    if (r.jumps != null) out.push(r.jumps + ' of 3 jumps' + few('jumps') + (r.air ? ' (' + r.air + ' ms in the air)' : ''));
+    if (r.squats != null) out.push(r.squats + ' of 3 squats' + few('squats'));
     if (r.turn != null) out.push('turned ' + r.turn + '° of 360');
     if (lay.length) out.push('table ' + lay.filter(function (k) { return r[k]; }).length + ' of ' + lay.length);
     if (r.pocket != null) out.push(r.pocket ? 'pocket found' : 'pocket not found');
     out.push(r.falses + ' false');
     if (r.gyro === false) out.push('no gyro: arm movements may count as steps');
+    if (r.undone) out.push('not seen being done: ' + r.undone.split(' ').map(function (k) { return NAMES[k]; }).join(', ') + (verdict(r) === null ? '. Try again' : ''));
     if (r.saved === false) out.push('not saved');
     return out.join(' · ');
   }
@@ -111,7 +183,7 @@
   function noise(rows, from, to) {
     var some = rows.filter(function (r) { return r[0] === 'm' && r[1] >= from && r[1] < to; });
     if (some.length < 5) return null;
-    var pull = some.map(function (r) { return Math.hypot(r[5], r[6], r[7]); }), avg = function (l) { return l.reduce(function (a, b) { return a + b; }, 0) / l.length; }, m = avg(pull);
+    var pull = some.map(pullOf), avg = function (l) { return l.reduce(function (a, b) { return a + b; }, 0) / l.length; }, m = avg(pull);
     return { pull: m, shake: Math.sqrt(avg(pull.map(function (v) { return (v - m) * (v - m); }))), spin: avg(some.map(function (r) { return Math.hypot(r[8] || 0, r[9] || 0, r[10] || 0); })), readings: some.length };
   }
 
@@ -157,7 +229,7 @@
     } finally { lab.onMotion(null); lab.onOrient(null); lab.area(null); lab.big(null); }
 
     lab.say('Saving …');
-    var out = score(done, found, heading), quiet = {};
+    var out = score(done, found, heading, rows), quiet = {};
     done.forEach(function (d) { quiet[d.id] = noise(rows, d.id === 'turn' ? d.from : d.to - 1500, d.to); });
     var counts = {};
     found.forEach(function (f) { counts[f.what] = (counts[f.what] || 0) + 1; });

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const load = f => { const m = { exports: {} }; new Function('module', 'SH', readFileSync(new URL(f, import.meta.url), 'utf8'))(m, undefined); return m.exports; };
-const { detector, make } = load('../../public/js/sense/gesture.js'), test = load('./client/lib/test-2-gesture.js'), C = load('./client/lib/controls.js');
+const { detector, make } = load('../../public/js/sense/gesture.js'), test = load('./client/lib/test-02-gesture.js'), C = load('./client/lib/controls.js');
 const FIXTURES = new URL('../../tests/frontend/fixtures/', import.meta.url);
 const read = f => JSON.parse(readFileSync(new URL(f, FIXTURES), 'utf8'));
 

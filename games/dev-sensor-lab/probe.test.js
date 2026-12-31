@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import rules from './rules.js';
 
 const load = f => { const m = { exports: {} }; new Function('module', 'SH', readFileSync(new URL(f, import.meta.url), 'utf8'))(m, undefined); return m.exports; };
-const probe = load('./client/lib/test-1-probe.js'), C = load('./client/lib/controls.js');
+const probe = load('./client/lib/test-01-probe.js'), C = load('./client/lib/controls.js');
 
 describe('what a phone can do', () => {
   it('counts readings a second, and says when a finger’s size is only made up', () => {

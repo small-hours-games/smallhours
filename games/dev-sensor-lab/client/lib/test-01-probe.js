@@ -169,6 +169,7 @@
     var stream;
     try { stream = await lab.microphone(); } catch (err) { return { error: err.name || 'error' }; }
     var out = { sampleRate: audio.sampleRate, base: Math.round((audio.baseLatency || 0) * 1000), output: Math.round((audio.outputLatency || 0) * 1000) };
+    out.state = audio.state; out.muted = !!stream.getAudioTracks()[0].muted;      // a silent microphone: was anything running at all?
     var set = stream.getAudioTracks()[0].getSettings ? stream.getAudioTracks()[0].getSettings() : {};
     out.echo = !!set.echoCancellation; out.noise = !!set.noiseSuppression; out.gain = !!set.autoGainControl; out.latency = Math.round((set.latency || 0) * 1000);
     var ear = audio.createAnalyser(), src = audio.createMediaStreamSource(stream), f = new Float32Array(2048);
@@ -217,7 +218,7 @@
     return out;
   }
 
-  var test = { id: 'probe', name: 'What can it do?', icon: '🔎', first: true, run: run, sum: sum, parts: { rate: rate, span: span, levelAt: levelAt, real: real, rough: rough } };
+  var test = { id: 'probe', name: 'What can it do?', icon: '🔎', run: run, sum: sum, parts: { rate: rate, span: span, levelAt: levelAt, real: real, rough: rough } };
   if (typeof SH !== 'undefined' && SH.controlTests) SH.controlTests.labTest(test);
   if (typeof module !== 'undefined' && module.exports) module.exports = test;
 })();

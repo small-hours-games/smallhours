@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 const ROOT = new URL('../../', import.meta.url);
 const load = f => { const m = { exports: {} }; new Function('module', 'SH', readFileSync(new URL(f, ROOT), 'utf8'))(m, undefined); return m.exports; };
 const json = f => JSON.parse(readFileSync(new URL('tests/frontend/fixtures/' + f, ROOT), 'utf8'));
-const makeBody = load('public/js/sense/body.js'), lab = load('games/dev-sensor-lab/client/lib/test-3-body.js'), C = load('games/dev-sensor-lab/client/lib/controls.js');
+const makeBody = load('public/js/sense/body.js'), lab = load('games/dev-sensor-lab/client/lib/test-03-body.js'), C = load('games/dev-sensor-lab/client/lib/controls.js');
 const { upOf, heightOf, poseOf } = makeBody.parts;
 
 const motion = (t, g, w) => ({ timeStamp: t, accelerationIncludingGravity: { x: g[0], y: g[1], z: g[2] }, rotationRate: w && { alpha: w[0], beta: w[1], gamma: w[2] } });
@@ -18,7 +18,7 @@ let seed = 7;
 const noise = () => { seed = (seed * 16807) % 2147483647; return seed / 1073741823.5 - 1; };
 /** Plays [seconds, { a: push up m/s2, yaw, pitch: degrees a second, hand: false on a table }] functions of time, as a phone at 60 readings a second. */
 function act(parts, { beta = 85, angles = true, gyro = true, sign = 1, hz = 60, shakes = 0.25 } = {}) {
-  const l = listener();
+  const l = listener({ rows: [] });
   let t = 1000, alpha = 0;
   for (const [s, move = () => ({})] of parts) {
     for (let i = 0; i < Math.round(s * hz); i++, t += 1000 / hz) {
@@ -26,7 +26,9 @@ function act(parts, { beta = 85, angles = true, gyro = true, sign = 1, hz = 60, 
       alpha += yaw / hz; beta += pitch / hz;
       const up = upOf({ beta, gamma: 0 }), shake = hand ? shakes : 0.02, spin = hand ? 4 : 0.2;
       const tenth = v => Math.round(v * 10) / 10;                         // Chrome gives tenths
-      l.body.move(motion(t, up.map(u => sign * tenth(u * (9.81 + a) + shake * noise())), gyro ? up.map((u, k) => tenth(u * yaw + (k === 0 ? pitch : 0) + spin * noise())) : null));
+      const g = up.map(u => sign * tenth(u * (9.81 + a) + shake * noise())), w = gyro ? up.map((u, k) => tenth(u * yaw + (k === 0 ? pitch : 0) + spin * noise())) : null;
+      l.rows.push(['m', t - 1000, null, null, null, ...g, ...(w || [null, null, null])]);
+      l.body.move(motion(t, g, w));
       if (angles) l.body.orient({ timeStamp: t, alpha, beta, gamma: 0 });
     }
   }
@@ -64,6 +66,17 @@ describe('the body, with made-up movements', () => {
     expect(l.of('squat')[0].depth).toBeGreaterThan(0.2);
     expect(l.of('squat')[0].depth).toBeLessThan(0.42);
     expect(l.of('jump')).toHaveLength(0);
+  });
+
+  it('takes no jump for a squat as well, whatever the drift was', () => {
+    // The dip before a jump looks like a squat that has just come up, until the feet have been off the floor for a while.
+    let jumps = 0, squats = 0;
+    for (const hz of [60, 47, 31]) for (const dip of [3, 4, 5]) for (const shakes of [0.25, 0.5]) for (const s of [0.25, 0.33, 0.4]) {
+      const l = act([still, ...[1, 2, 3].flatMap(() => [[s, () => ({ a: -dip })], [s, () => ({ a: dip + 5 })], ...JUMP.slice(2)])], { hz, shakes });
+      jumps += l.of('jump').length; squats += l.of('squat').length;
+    }
+    expect(jumps).toBeGreaterThan(100);
+    expect(squats).toBe(0);
   });
 
   it('says when the knees began to bend, also when the height had drifted before', () => {
@@ -247,6 +260,80 @@ describe('the test in Sensor Lab', () => {
     expect(lab.sum({ ...quick, gyro: false })).toContain('no gyro');
     for (const k of ['steps', 'jumps', 'squats']) expect(lab.verdict({ ...whole, [k]: 0 })).toBe('no');
     expect(lab.verdict({ ...whole, jumps: 2 })).toBe('usable');
+  });
+
+  // The whole plan, played by a pretend person who may leave things out, through the kit and the sums of the test.
+  const hold = s => [s, () => ({})], lie = s => [s, () => ({ hand: false })], tip = (deg, s = 0.8) => [s, () => ({ pitch: deg / s })];
+  const person = {
+    still: [hold(3)],
+    steps: [hold(1.4), [4.4, t => ({ a: 3 * Math.sin(2 * Math.PI * t / 0.55) })]],
+    jumps: [hold(1.15), ...[0, 1, 2].flatMap(() => [...JUMP.slice(0, 5), hold(1.9 - 1.14)]), hold(0.25)],
+    squats: [hold(1.4), ...[0, 1, 2].flatMap(() => [squat(), hold(0.8)])],
+    turn: [hold(0.5), round(360, 3), hold(2)],
+    faceup: [tip(-85), lie(3.2)], facedown: [tip(180), lie(3.2)], pickup: [tip(-130), hold(1.2)], pocket: [hold(5)],
+  };
+  const quickOnes = ['still', 'steps', 'jumps', 'faceup', 'pickup'];
+  function perform(changes = {}, { deaf = false, only, ...how } = {}) {
+    const plan = planFor(false).filter(p => !only || only.includes(p.id)), acts = { ...person, ...changes };
+    const l = act(plan.flatMap(p => acts[p.id] || [hold(p.s)]), how);
+    let from = 0;
+    const done = plan.map(p => { const d = { id: p.id, from, to: from + p.s * 1000, beeps: [], every: p.beats?.[1] }; for (let i = 0; i < (p.beats?.[0] || 0); i++) d.beeps.push(from + p.beats[2] + i * d.every); from = d.to; return d; });
+    const found = deaf ? [] : l.found.map(f => ({ ...f, t: f.t - 1000, from: f.from - 1000 }));
+    const turn = done.find(d => d.id === 'turn'), way = f => l.of('turn').length * 360 && f;
+    return score(done, found, turn ? (deaf ? 0 : way(360)) : 0, l.rows).result;
+  }
+
+  it('gives a person who does everything full marks', () => {
+    const r = perform();
+    expect(r).toMatchObject({ steps: 8, stepsof: 8, jumps: 3, jumpsof: 3, squats: 3, squatsof: 3, faceup: true, facedown: true, pickup: true, falses: 0 });
+    expect(r.undone).toBeUndefined();
+    expect(lab.verdict(r)).toBe('good');
+  });
+
+  it('never blames the phone for what nobody did', () => {
+    const lazy = perform({ steps: null, jumps: null, squats: null, turn: null, faceup: null, facedown: null, pickup: null });
+    expect(lazy.undone).toBe('steps jumps squats turn faceup facedown pickup');
+    expect(lab.verdict(lazy)).toBe(null);
+    expect(lab.sum(lazy)).toContain('Try again');
+    for (const k of ['steps', 'jumps']) {
+      const r = perform({ [k]: null });
+      expect([r.undone, lab.verdict(r)]).toEqual([k, null]);
+    }
+    expect(lab.verdict(perform({ jumps: null }, { only: quickOnes }))).toBe(null);
+    const upright = perform({ squats: null });                              // all the rest was right: enough to use, not to praise
+    expect([upright.undone, lab.verdict(upright)]).toEqual(['squats', 'usable']);
+    // Two jumps for three beeps: both were found, so the phone missed nothing.
+    const two = perform({ jumps: [hold(1.15), ...[0, 1].flatMap(() => [...JUMP.slice(0, 5), hold(0.76)]), hold(2.15)] }, { only: quickOnes });
+    expect(two).toMatchObject({ jumps: 2, jumpsof: 2 });
+    expect(lab.verdict(two)).toBe('usable');
+    expect(lab.sum(two)).toContain('2 of 3 jumps (2 done)');
+  });
+
+  it('knows a phone that was left lying, or laid on the wrong side', () => {
+    expect(perform({ facedown: [lie(4)], pickup: [tip(50), hold(1.2)] }).undone).toBe('facedown');
+    expect(perform({ faceup: [tip(95), lie(3.2)], facedown: [lie(4)] }).undone).toBe('faceup');
+    expect(perform({ pickup: [lie(2)] }).undone).toBe('pickup');
+  });
+
+  it('does say no when a person did it and the kit found nothing', () => {
+    const r = perform({}, { deaf: true });
+    expect(r).toMatchObject({ steps: 0, stepsof: 8, jumps: 0, jumpsof: 3, squats: 0, squatsof: 3 });
+    expect(r.undone || '').not.toMatch(/steps|jumps|squats|turn|faceup|facedown/);
+    expect(lab.verdict(r)).toBe('no');
+    expect(lab.verdict({ ...perform({ jumps: null }), falses: 3 })).toBe('no');
+  });
+
+  it('takes no late last step, and no feet that step in a turn, for something made up', () => {
+    const done = [{ id: 'steps', from: 0, to: 6000, beeps: [] }, { id: 'jumps', from: 6000, to: 13000, beeps: [], every: 1900 }, { id: 'turn', from: 13000, to: 18000, beeps: [] }];
+    const falses = (what, t) => score(done, [{ what, t: t + 90, from: t, add: 1 }], 360).result.falses;
+    expect([falses('step', 6300), falses('step', 15000)]).toEqual([0, 0]);
+    expect([falses('step', 9000), falses('squat', 6300), falses('squat', 15000)]).toEqual([1, 1, 1]);
+  });
+
+  it('puts no style on the box of the lab, which hands its attributes on to the next test, and can be stopped there', () => {
+    const src = readFileSync(new URL('games/dev-sensor-lab/client/lib/test-03-body.js', ROOT), 'utf8');
+    expect(src).not.toMatch(/cover\.style|cssText|setAttribute/);
+    expect(src).toContain("lab.el('slTestNo').click()");
   });
 
   it('says good, usable or no, also without a sensor', () => {

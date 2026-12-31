@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const load = f => { const m = { exports: {} }; new Function('module', 'SH', readFileSync(new URL(f, import.meta.url), 'utf8'))(m, undefined); return m.exports; };
-const tilt = load('../../public/js/sense/tilt.js'), lab = load('./client/lib/test-4-tilt.js'), C = load('./client/lib/controls.js');
+const tilt = load('../../public/js/sense/tilt.js'), lab = load('./client/lib/test-04-tilt.js'), C = load('./client/lib/controls.js');
 const { poseOf, turned, moved, upOf, near, middleOf, oneEuro } = tilt.parts;
 const read = f => JSON.parse(readFileSync(new URL(`../../tests/frontend/fixtures/${f}.json`, import.meta.url), 'utf8'));
 const checks = { 'Galaxy S23': read('phone-checks/galaxy-s23').rows, 'cheaper Samsung': read('phone-checks/cheaper-samsung').rows };
@@ -166,10 +166,10 @@ describe('the control, with made-up movements', () => {
   });
 
   /** A made-up phone with a gyro: q(seconds) is its pose, each angle comes `late` ms after it was measured. */
-  function withGyro(q, seconds, { late = 0, every = 1, drift = 0, each } = {}) {
+  function withGyro(q, seconds, { late = 0, every = 1, drift = 0, feels = 1, each } = {}) {
     const t = tilt({ ahead: 0 }), queue = [];
     for (let n = 0; n * 16 <= seconds * 1000; n++) {
-      const ms = n * 16, w = n ? turned(q((ms - 16) / 1000), q(ms / 1000)).map(v => v / 0.016) : [0, 0, 0];
+      const ms = n * 16, w = n ? turned(q((ms - 16) / 1000), q(ms / 1000)).map(v => v / 0.016 * feels) : [0, 0, 0];
       t.move({ rotationRate: { alpha: w[0], beta: w[1], gamma: w[2] + drift } }, ms);
       if (n % every === 0) queue.push(ms);
       while (queue.length && queue[0] <= ms - late) { const at = queue.shift(); t.orient(angles(q(at / 1000)), at); }
@@ -191,6 +191,9 @@ describe('the control, with made-up movements', () => {
     const t = withGyro(s => wheel(goal(s)), 8, { late: 20, drift: 10 });
     expect(t.now(8000).turn).toBeGreaterThan(28);
     expect(t.now(8000).turn).toBeLessThan(32);
+    let worst = 0;                           // a gyro that says 0 while the phone turns 20 degrees a second
+    withGyro(s => wheel(goal(s)), 4, { late: 20, feels: 0, each: (now, s) => { if (s > 1) worst = Math.max(worst, Math.abs(now.raw.turn - goal(s))); } });
+    expect(worst).toBeLessThan(1.5);         // 4 when late angles are thrown away
   });
 
   it('pulls `turn` back to what gravity says when leaning in circles has added up to a turn of its own', () => {
@@ -293,6 +296,14 @@ describe('the test in the Lab', () => {
     expect(lab.parts.compare(tilt, events, { problem: 'missing', list: [] }, 16000).RelativeOrientationSensor).toEqual({ problem: 'missing' });
   });
 
+  it('gives no verdict about the phone when the person did not follow, but does when the phone itself fell short', () => {
+    const r = { rate: 60, adds: 0, wheel: 30, tilt: 9, lag: 180, agree: 0.1, jumps: 0, silent: 0 }, { untold } = lab.parts;
+    expect(untold(r)).toContain('try again');
+    expect(untold({ ...r, agree: 0.95 })).toBe(null);
+    expect(untold({ ...r, agree: 0.95, silent: 30 })).toContain('stopped halfway');
+    for (const own of [{ jumps: 9 }, { rate: 10 }]) { expect(untold({ ...r, ...own })).toBe(null); expect(lab.verdict({ ...r, ...own })).toBe('no'); }
+  });
+
   it('judges, and says it in one line, also when nothing came', () => {
     const r = { rate: 60, adds: 0, wheel: 3, tilt: 3, dial: 6, lag: 180, agree: 0.95, jumps: 0, wheeloff: 7, saved: true };
     expect(lab.verdict(r)).toBe('good');
@@ -305,7 +316,8 @@ describe('the test in the Lab', () => {
     C.labTest(lab);
     expect(C.sum('tilt', r)).toBe('without the delay the wheel is off by 3°, the tilt by 3°, the dial by 6° · 180 ms behind the mark, and with that the wheel is off by 7° · no jumps');
     expect(C.sum('tilt', { ...r, dial: 35 })).toContain('the dial by 35° (too much)');
-    expect(C.sum('tilt', { ...r, agree: 0.3 })).toContain('try again');
+    expect(lab.verdict({ ...r, dial: undefined, dialmissed: true })).toBe('usable');
+    expect(C.sum('tilt', { ...r, dial: undefined, dialmissed: true })).toContain('the dial was not followed');
     expect(C.sum('tilt', { error: 'no motion sensor' })).toBe('no motion sensor');
   });
 });

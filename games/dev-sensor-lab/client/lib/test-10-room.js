@@ -6,13 +6,14 @@
 
   var TIME = { long: 40000, quick: 19000 };      // ms from the moment the camera runs; what is not done by then is left out
   var LAST = 9000;                               // kept for the walk back to the table
-  var LIVE = 100, MAX_ROWS = 7900;
+  var LIVE = 100, MAX_ROWS = 7900, MAX_MOTIONS = 4800;      // a quick motion sensor must leave room for the places
   var CROUCHES = 2, SWINGS = 3;
   var TAP = [500, 100];                          // ms before a tap: a finger on its way down already moves the phone
   var AGO = { from: -60, to: 1000, step: 5 };    // ms: how late a place may be against the gyro
   var FIT = 0.7;                                 // under this the turning of the places is not that of the phone
   var HOLE = 250;                                // ms without a new place, though the phone never said it was lost: frozen
-  var AWAY = 1.2, WALKED = 1;                    // metres: how far to go, and how far it must have been to count as a walk
+  var MOVED = 20;                                // degrees in all: a hand that looks around turns the phone far more, one that rests less
+  var AWAY = 1.2, WALKED = 1, STAYED = 600;     // metres: how far to go, and how far it must have been, for STAYED ms, to count as a walk
 
   function r1(n) { return Math.round(n * 10) / 10; }
   function r2(n) { return n == null ? null : Math.round(n * 100) / 100; }
@@ -55,6 +56,17 @@
     return to > from ? ms / (to - from) : 0;
   }
 
+  /** How far (cm, over the floor) the phone went from a spot and stayed for a moment: a swing at the table is no walk. */
+  function farFrom(rows, at) {
+    var p = places(rows).map(function (r) { return [r[1], Math.hypot(r[2] - at[0], r[4] - at[2])]; }), far = 0;
+    for (var i = 0; i < p.length; i++) {
+      var least = p[i][1], j = i;
+      while (j < p.length && p[j][0] - p[i][0] < STAYED && least > far) { least = Math.min(least, p[j][1]); j++; }
+      if (j < p.length && least > far) far = least;
+    }
+    return far;
+  }
+
   /** Steps of more than 3 cm that stand out from the ones around them: the phone corrected its map, nobody moved like that. */
   function jumps(rows) {
     var p = places(rows), found = [], speed = function (i) { return apart(p[i].slice(2, 5), p[i - 1].slice(2, 5)) / Math.max(1, p[i][1] - p[i - 1][1]); };
@@ -90,16 +102,30 @@
       pieces.push([a[1], b[1], 2 * Math.acos(Math.min(1, dot)) * 180 / Math.PI / ms * 1000]);
     }
     if (pieces.length < 30) return null;
-    var mid = mean(pieces.map(function (q) { return q[2]; })), wide = Math.sqrt(mean(pieces.map(function (q) { return Math.pow(q[2] - mid, 2); })));
-    if (wide < 10) return null;
+    function alike(a, b) {                       // 1: the same but for size, 0: nothing to do with each other
+      var ma = mean(a), mb = mean(b), dot = function (x, mx, y, my) { return mean(x.map(function (v, j) { return (v - mx) * (y[j] - my); })); };
+      return dot(a, ma, b, mb) / Math.sqrt(dot(a, ma, a, ma) * dot(b, mb, b, mb) || 1);
+    }
+    var seen = pieces.map(function (q) { return q[2]; }), mid = mean(seen);
+    if (Math.sqrt(mean(seen.map(function (v) { return (v - mid) * (v - mid); }))) < 10) return null;
     var best = { ms: 0, fit: -1 };
     for (var late = AGO.from; late <= AGO.to; late += AGO.step) {
       var other = pieces.map(function (q) { return (until(q[1] - late) - until(q[0] - late)) / (q[1] - q[0]) * 1000; });
-      var m = mean(other), s = Math.sqrt(mean(other.map(function (v) { return (v - m) * (v - m); }))) || 1;
-      var fit = mean(other.map(function (v, j) { return (v - m) * (pieces[j][2] - mid); })) / s / wide;
-      if (fit > best.fit) best = { ms: late, fit: fit };
+      var fit = alike(seen, other);
+      if (fit > best.fit) best = { ms: late, fit: fit, other: other };
     }
+    if (!best.other) return null;
+    // One in fifty may be odd: a single turn of the map weighs more than seconds of real turning.
+    var off = seen.map(function (v, j) { return Math.abs(v - best.other[j]); }), most = off.slice().sort(function (x, y) { return x - y; })[Math.floor(off.length * 0.98)];
+    var kept = function (_v, j) { return off[j] <= most; };
+    best.fit = alike(seen.filter(kept), best.other.filter(kept));
     return { ms: best.ms, fit: r2(best.fit) };
+  }
+
+  /** Degrees the phone turned, from its gyro. Null without one. */
+  function turnedBy(rows) {
+    var g = rows.filter(function (r) { return r[0] === 'm' && r[5] != null; });
+    return g.length < 2 ? null : g.slice(1).reduce(function (sum, r, i) { return sum + Math.hypot(r[5], r[6], r[7]) * (r[1] - g[i][1]) / 1000; }, 0);
   }
 
   /** What was asked [{ kind, from, to }] against what the kit called out [{ kind, t }]. Each call answers one question. */
@@ -116,14 +142,13 @@
   function measure(rows, taps, end) {
     var p = places(rows), out = {}, first = taps.first != null ? mark(rows, taps.first) : null;
     // The cover step at the end loses the place on purpose, so everything before it is counted apart.
-    var from = p.length ? p[0][1] : 0, to = taps.back != null ? taps.back : end, gone = lost(rows, from, to), far = 0;
+    var from = p.length ? p[0][1] : 0, to = taps.back != null ? taps.back : end, gone = lost(rows, from, to);
     var known = p.length ? (to - from) * (1 - gone.share) : 0, skips = jumps(rows).filter(function (j) { return j.t <= to; });
     out.rate = known > 0 ? r1(p.filter(function (r) { return r[1] > from && r[1] <= to; }).length / known * 1000) : 0;
     out.lost = r1(gone.share * 100); out.losses = gone.times;
     out.frozen = p.length ? r1(frozen(rows, from, to) * 100) : 0;
     out.jumps = skips.length; out.jump = Math.max.apply(null, [0].concat(skips.map(function (j) { return j.cm; })));
-    if (first) p.forEach(function (r) { far = Math.max(far, Math.hypot(r[2] - first.at[0], r[4] - first.at[2])); });
-    out.far = r1(far / 100);
+    out.far = first ? r1(farFrom(rows, first.at) / 100) : 0;
     // Somebody pressed HERE, and the phone had no place to give
     out.nowhere = (taps.first != null && !first) || (taps.back != null && !mark(rows, taps.back));
     if (first) {
@@ -217,26 +242,34 @@
       });
       from = performance.now();
       var open = await Promise.race([room.start(), left, lab.wait(40000).then(function () { return null; })]);
-      if (!open) { lab.done({ error: open === null ? 'the phone did not answer' : room.problem }); return; }
+      if (!open) {
+        // Said no, did not answer or closed it: that says nothing about the phone. The browser cannot tell a no from "not installed".
+        lab.done(open === null ? { error: 'the question about the camera was not answered', redo: true } : { error: room.problem, redo: room.problem !== 'AR could not start' });
+        return;
+      }
       facts.ask = Math.round(performance.now() - from);          // with the question to the person in it, the first time
       from = performance.now();
       requestAnimationFrame(function count() { facts.page += 1; if (paging) requestAnimationFrame(count); });
       lab.onMotion(function (e) {
         var a = e.acceleration || {}, w = e.rotationRate || {};
         motions += 1;
-        put(['m', r1(e.timeStamp - from), r2(a.x), r2(a.y), r2(a.z), r2(w.alpha), r2(w.beta), r2(w.gamma)]);
+        if (motions <= MAX_MOTIONS) put(['m', r1(e.timeStamp - from), r2(a.x), r2(a.y), r2(a.z), r2(w.alpha), r2(w.beta), r2(w.gamma)]);
       });
       var end = lab.quick ? TIME.quick : TIME.long, spare = function () { return end - LAST - now(); };
 
       step('find');
       say('Move the phone slowly from side to side. Point it at the floor and the furniture.');
-      if (!await until(function () { return foundAt !== null; }, lab.quick ? 6000 : 9000)) { result.error = 'it did not find its place in the room'; await finish(); lab.done(result); return; }
+      if (!await until(function () { return foundAt !== null; }, lab.quick ? 6000 : 9000)) {
+        var moved = turnedBy(rows);              // without being moved no phone can find its place
+        result.redo = moved !== null && moved < MOVED;
+        result.error = result.redo ? 'the phone was held still while it looked for its place: try again' : 'it did not find its place in the room';
+        await finish(); lab.done(result); return; }
       await wait(1000);                          // the map is still thin
 
       step('first');
       say('Put the bottom edge of the phone on a table edge, with the camera looking into the room. Then press HERE.');
       taps.first = await here(lab.quick ? 6000 : 9000);
-      if (taps.first === null) { result.error = 'nobody pressed HERE'; await finish(); lab.done(result); return; }
+      if (taps.first === null) { result.error = 'nobody pressed HERE'; result.redo = true; await finish(); lab.done(result); return; }
       room.centre();
       if (!lab.quick) {
         step('again');
@@ -254,9 +287,9 @@
         await until(gone, Math.min(4000, spare() + 1000));
       }
 
+      say('Stand still …');                      // a walk only counts when the phone was kept there
+      await wait(1000);
       if (!lab.quick) {
-        say('Stand still …');
-        await wait(1000);
         room.stand();
         for (var c = 0; c < CROUCHES && spare() > 6000; c++) {
           step('crouch', { n: c + 1 });
@@ -314,17 +347,20 @@
     }
   }
 
+  /** Straight after the first touch the hand was already this far off: then a large drift may be the hand's as well. */
+  function sloppy(r) { return r.drift > 30 && r.unsure > 10; }
   function sum(r) {
     var gone = 'lost ' + r.lost + '%' + (r.losses > 1 ? ' (' + r.losses + ' times)' : '') + (r.frozen ? ' · frozen ' + r.frozen + '%' : '');
     if (r.nowhere && !r.left) return 'the phone did not know its place at the table · ' + gone;
-    if (r.drift == null) return r.left ? 'closed before the end' : 'nobody pressed HERE after the walk back';
-    return (r.far >= WALKED ? 'off by ' + r.drift + ' cm after a walk to ' + r.far + ' m away' : 'no walk seen, at most ' + r.far + ' m from the table, so the drift is not known')
+    if (r.left) return 'closed before the end: try again';
+    if (r.drift == null) return 'nobody pressed HERE after the walk back: try again · ' + gone;
+    return (sloppy(r) ? 'the phone was not put back on the same spot, try again: ' : '') + (r.far >= WALKED ? 'off by ' + r.drift + ' cm after a walk to ' + r.far + ' m away' : 'no walk seen, at most ' + r.far + ' m from the table, so the drift is not known: try again')
       + (r.unsure == null ? '' : ' (the hand alone ' + r.unsure + ' cm)') + ' · ' + r.rate + ' places a second'
       + (r.behind != null ? ', ' + r.behind + ' ms late' : r.fit != null ? ', turning unlike the phone itself' : ', delay not known') + ' · ' + gone
       + (r.jumps ? ' · ' + r.jumps + (r.jumps > 1 ? ' jumps' : ' jump') + ' of up to ' + r.jump + ' cm' : '')
       + (r.refound === false ? ' · did not find its place again after the camera was covered' : r.slip == null ? '' : ' · off by ' + r.slip + ' cm after the camera was covered')
       + ' · found in ' + r.find + ' s'
-      + (r.asked ? ' · ' + r.right + ' of ' + r.asked + ' moves, ' + r.extra + ' false' : '') + (r.back ? ' · the back button works' : '') + (r.saved === false ? ' · recording not saved' : '');
+      + (r.asked ? ' · ' + r.right + ' of ' + r.asked + ' moves seen, ' + r.extra + ' false' : '') + (r.back ? ' · the back button works' : '') + (r.saved === false ? ' · recording not saved' : '');
   }
   /**
    * A game would ask people to stand in spots about 60 cm wide, one step apart. Good is a drift of at most 10 cm, so that
@@ -335,14 +371,20 @@
    * usable one in three (12). A jump may be as large as the drift. A delay that is not known, because the phone turned too
    * little, never gives "good"; turning that does not fit the phone's own gyro at any delay up to a second gives "no".
    * A covered camera may cost the place: then a game can ask people to stand in the middle again, but that is not "good".
-   * Without a walk nothing is known about drift: "no", do it again. Crouching and swings: one of five may go wrong.
+   * Crouching and swings: one of five may go wrong. Moves that were not seen may not have been made, so they alone never
+   * give "no"; more than three that nobody asked for do.
+   * null: not known, do it again. The person closed it, did not walk, did not press HERE or put the phone elsewhere. But
+   * what already failed by then (rate, delay, lost, frozen, jumps) is still "no".
    */
   function verdict(r) {
-    if (r.error || r.left || r.drift == null || !(r.far >= WALKED) || (r.behind == null && r.fit != null)) return 'no';
-    var wrong = r.asked ? (r.asked - r.right + r.extra) / r.asked : 0, away = r.lost + r.frozen, breaks = r.losses + r.jumps;
-    var covered = r.refound !== false && !(r.slip > 10);         // not measured in the short version
-    if (r.drift <= 10 && r.jump <= 10 && covered && r.rate >= 25 && r.behind != null && r.behind <= 120 && away <= 2 && breaks <= 4 && r.find <= 5 && wrong <= 0.2) return 'good';
-    return r.drift <= 30 && r.jump <= 30 && r.rate >= 15 && (r.behind == null || r.behind <= 250) && away <= 15 && breaks <= 12 && wrong <= 0.6 ? 'usable' : 'no';
+    if (r.redo || r.left) return null;
+    if (r.error || r.nowhere) return 'no';
+    var away = r.lost + r.frozen, breaks = r.losses + r.jumps, late = r.behind == null ? r.fit == null : r.behind <= 250;
+    if (!(r.rate >= 15 && r.jump <= 30 && late && away <= 15 && breaks <= 12) || r.extra > 3) return 'no';
+    if (r.drift == null || !(r.far >= WALKED) || sloppy(r)) return null;
+    if (r.drift > 30) return 'no';
+    var wrong = r.asked ? (r.asked - r.right + r.extra) / r.asked : 0, covered = r.refound !== false && !(r.slip > 10);     // not measured in the short version
+    return r.drift <= 10 && r.jump <= 10 && covered && r.rate >= 25 && r.behind != null && r.behind <= 120 && away <= 2 && breaks <= 4 && r.find <= 5 && wrong <= 0.2 ? 'good' : 'usable';
   }
 
   // On the TV: the floor from above, one square a metre, with the table at the bottom; beside it how high the phone is.
@@ -381,7 +423,7 @@
   }
 
   // Not in "Test my phone" (quick: true): it opens the camera, needs free floor, and is only ever an extra in a game.
-  var test = { id: 'room', name: 'Place in the room', icon: '🧭', run: run, sum: sum, verdict: verdict, tvHtml: tvHtml, tv: tv, parts: { mark: mark, lost: lost, frozen: frozen, jumps: jumps, behind: behind, score: score, measure: measure } };
+  var test = { id: 'room', name: 'Place in the room', icon: '🧭', run: run, sum: sum, verdict: verdict, tvHtml: tvHtml, tv: tv, parts: { mark: mark, lost: lost, frozen: frozen, jumps: jumps, behind: behind, score: score, measure: measure, turnedBy: turnedBy } };
   if (typeof SH !== 'undefined' && SH.controlTests) SH.controlTests.labTest(test);
   if (typeof module !== 'undefined' && module.exports) module.exports = test;
 })();
