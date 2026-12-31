@@ -2,7 +2,7 @@
 import { esc, num, duration, words, choiceName, factValue, LEVELS, PEOPLE, FEW } from './format.js';
 import * as to from './address.js';
 import { share, shares, spreads, few, why } from './charts.js';
-import { figures, charts, empty, loadSummary } from './page-all.js';
+import { figures, charts, empty, gameTitle, loadSummary } from './page-all.js';
 import { table } from './table.js';
 
 const VERSIONS = 6; // the newest ones; more would not fit side by side
@@ -22,11 +22,11 @@ export function drawFact(fact, groups = []) {
   if (fact.kind === 'number') {
     const body = groups.length ? spreads(same, fact.unit)
       : `<p class="st-typical${fact.count < FEW ? ' is-few' : ''}"><b>${esc(factValue(fact.median, fact.unit))}</b> typical ${why(TYPICAL)} ${few(fact.count)}</p>${spreads([{ fact }], fact.unit)}`;
-    return tile(fact, body, `<p class="st-note">Average ${esc(factValue(fact.average, fact.unit))}, most between ${esc(factValue(fact.p10, fact.unit))} and ${esc(factValue(fact.p90, fact.unit))}. Counted for ${each(fact)}.</p>`);
+    return tile(fact, body, `<p class="st-note">${groups.length ? 'All together: average' : 'Average'} ${esc(factValue(fact.average, fact.unit))}, most between ${esc(factValue(fact.p10, fact.unit))} and ${esc(factValue(fact.p90, fact.unit))}. Counted for ${each(fact)}.</p>`);
   }
   if (fact.kind === 'yesno') {
     const row = (name, f) => `<div class="st-row"><span class="st-name">${esc(name)}</span>${f?.count ? share(f.yes, f.count, { tone: 'sky' }) : '<span class="st-few">no numbers</span>'}</div>`;
-    return tile(fact, `<div class="st-rows st-yesno">${groups.length ? same.map(g => row(g.name, g.fact)).join('') : row('Yes', fact)}</div>`, `<p class="st-note">${num(fact.yes)} of ${num(fact.count)}. Counted for ${each(fact)}.</p>`);
+    return tile(fact, `<div class="st-rows st-yesno">${groups.length ? same.map(g => row(g.name, g.fact)).join('') : row('Yes', fact)}</div>`, `<p class="st-note">${groups.length ? 'All together: ' : ''}${num(fact.yes)} of ${num(fact.count)}. Counted for ${each(fact)}.</p>`);
   }
   const bars = f => f?.count ? shares((f.choices || []).map(c => ({ name: choiceName(c.value), n: c.count })), f.count) : '<p class="st-note">No numbers.</p>';
   return tile(fact, groups.length ? same.map(g => `<h4>${esc(g.name)}</h4>${bars(g.fact)}`).join('') : bars(fact), `<p class="st-note">Counted for ${each(fact)}.</p>`);
@@ -52,12 +52,12 @@ export default {
   },
   sheet({ facts }, state) {
     const by = state.q.by || '', parts = by && facts.groups?.length ? facts.groups.map(g => [groupName(by, g.value), g.facts]) : [['All', facts.facts]];
-    const row = (group, f, choice, count) => [group, f.label, f.of === 'seat' ? 'player' : 'game', choice, count, f.median, f.average, f.p10, f.p90, f.unit];
+    const row = (group, f, choice, count) => [group, f.label, f.of === 'seat' ? 'player' : 'game', choice, count, ...[f.median, f.average, f.p10, f.p90].map(n => n == null ? '' : +n.toFixed(2)), f.unit];
     return [['Group', 'Number', 'Counted for each', 'Choice', 'Count', 'Typical', 'Average', 'Lowest tenth', 'Highest tenth', 'Unit'],
       ...parts.flatMap(([group, list]) => list.flatMap(f => f.kind === 'choice' ? f.choices.map(c => row(group, f, c.value, c.count)) : f.kind === 'yesno' ? [row(group, f, 'yes', f.yes), row(group, f, 'no', f.count - f.yes)] : [row(group, f, '', f.count)]))];
   },
   draw({ sum, week, facts, versions, all }, state, ctx) {
-    const back = `<div class="st-game"><h2 style="--st-game:${/^#[0-9a-f]{3,8}$/i.test(ctx.game(state.id)?.color) ? ctx.game(state.id).color : 'transparent'}">${esc(ctx.name(state.id))}</h2><a href="${esc(to.change(state, { game: '' }))}">All games</a></div>`;
+    const back = `<div class="st-game">${gameTitle(state.id, ctx)}<a href="${esc(to.change(state, { game: '' }))}">All games</a></div>`;
     if (!sum.games) return back + empty(state, ctx);
     const by = state.q.by || '', known = ctx.game(state.id) || {}, options = facts.options || [];
     const choices = [['', 'Nothing'], ['gameVersion', 'Version'], ['level', 'Level of the computer'], ['people', 'Number of people'], ...[...new Set([...Object.keys(known.options || {}), ...options.map(o => o.key)])].map(k => ['option:' + k, words(k)])];

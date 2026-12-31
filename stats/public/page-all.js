@@ -8,6 +8,12 @@ export const empty = (state, ctx) => ctx.status && !ctx.status.records
   ? '<div class="st-empty"><h2>No games yet</h2><p>They show up here when a game ends.</p></div>'
   : `<div class="st-empty"><h2>No games match</h2><p>Try a longer period, or take away a filter.</p><p><a class="st-button" href="${esc(to.href('all', { period: 'all' }))}">Show all games</a></p></div>`;
 
+// The game's own colour is drawn beside its name.
+export const gameTitle = (id, ctx) => {
+  const color = ctx.game(id)?.color;
+  return `<h2${/^#[0-9a-f]{3,8}$/i.test(color) ? ` style="--st-game:${color}"` : ''}>${esc(ctx.name(id))}</h2>`;
+};
+
 // The period before counts only if everything in it was recorded: a half-recorded one would show a rise that never was.
 export function comparable(state, status, now) {
   const r = to.range(state.q, now), n = to.length(r);
@@ -47,7 +53,7 @@ export function charts(sum, week, state, ctx) {
   const ends = `<section class="st-panel"><h2>How games end</h2>${shares(list(sum.ends, ENDS, 'end', state).map(x => ({ ...x, tone: x.name === ENDS.finished ? 'mint' : 'coral' })), sum.games)}<h2 class="st-next">Language</h2>${shares(list(sum.languages, LANGUAGES, 'language', state), Object.values(sum.languages).reduce((a, b) => a + b, 0))}</section>`;
   const hours = () => columns(sum.hours.map((n, h) => ({ name: hourName(h), games: n, href: to.games(state, { hour: h }) })), { label: 'Games by the hour they started, Swedish time', axis: ['00:00', '06:00', '12:00', '18:00', '23:00'] });
   // One day has no weekdays to compare.
-  const when = week ? `<div class="st-wide">${panel('When people play', heat(week, DAYS, (day, hour) => to.games(state, { day, hour })))}</div>`
+  const when = week ? `<div class="st-wide">${panel('When people play', heat(week, DAYS, (day, hour) => to.games(state, { day, ...(hour != null && { hour }) })))}</div>`
     : panel('Time of day', hours()) + (state.q.day ? '' : panel('Day of the week', shares(sum.weekdays.map((n, i) => ({ name: DAYS[i], n, href: to.games(state, { day: i + 1 }) })), sum.games)));
   return `<div class="st-two">${panel(`Games a ${time.unit}`, time.html)}${ends}${when}</div>`;
 }
