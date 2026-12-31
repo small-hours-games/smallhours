@@ -21,6 +21,7 @@ import {
 } from '../games/registry.js';
 import { notifyRoomCreated } from '../notifications/discord.js';
 import { BUILD_INFO } from '../version.js';
+import { listPhoneChecks, readPhoneCheck } from './phone-check-routes.js';
 import { passToStats } from './stats-routes.js';
 import { gameStep, gameEnded } from '../stats/recorder.js';
 
@@ -29,7 +30,7 @@ function withoutSecret({ webhookSecret, ...spec }) {
   return spec;
 }
 
-export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serverUpdater = getServerUpdater() } = {}) {
+export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, phoneChecksDir, serverUpdater = getServerUpdater() } = {}) {
   const router = express.Router();
   router.use(requireApiKey(keysFile));
   router.use(express.json({ limit: '1mb' }));
@@ -129,6 +130,15 @@ export function setupApiV1Routes(app, manager, { keysFile, customGamesDir, serve
     const source = Array.isArray(cards) ? (shuffleFirst ? shuffle(cards) : cards) : createDeck();
     const { hands, rest } = deal(source, players.map(String), Math.max(0, Number(count) || 0));
     res.json({ hands, rest });
+  });
+
+  // --- Recordings from the Phone Check in Sensor Lab (smallhours phone). No names, codes or addresses in them. ---
+  router.get('/phone-checks', requireScope('rooms:write'), async (_req, res) => {
+    res.json({ checks: await listPhoneChecks(phoneChecksDir) });
+  });
+  router.get('/phone-checks/:name', requireScope('rooms:write'), async (req, res) => {
+    const check = await readPhoneCheck(req.params.name, phoneChecksDir);
+    if (check) res.json(check); else res.status(404).json({ error: 'No such phone check' });
   });
 
   // --- Live Room & Game Control ---

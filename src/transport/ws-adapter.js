@@ -477,6 +477,13 @@ export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
     gameHandlers.startGameInRoom(room, gameType, gameConfig, ctx);
   }
 
+  /** Development only: the game's own AI makes the next move for a pretend phone (smallhours bench). */
+  function autoMove(room, playerId) {
+    if (!room.game || !playerId || roundCountdowns.has(room.code)) return;
+    const action = nextBotAction(room.game.definition, room.game.state, [playerId]);
+    if (action) gameHandlers.applyGameAction(room, action, ctx);
+  }
+
   /** Tell one screen, or the whole room, which page it should have (public/js/page-version.js). */
   function sendScreens(room, ws = null) {
     const releases = Object.fromEntries((room.game ? room.screens || [] : []).map(g => [g.id, releaseOf(g)]));
@@ -545,6 +552,9 @@ export function setupWebSocket(server, manager, { live = LIVE_GAMES } = {}) {
         break;
       case 'DEV_RESTART_GAME':
         if (live && meta.role === 'host') restartGame(room);
+        break;
+      case 'DEV_AUTO_MOVE':
+        if (live && meta.role === 'player') autoMove(room, meta.playerId);
         break;
       case 'JOIN_LOBBY':
         lobbyHandlers.handleJoinLobby(ws, meta, room, msg, ctx);

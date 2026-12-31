@@ -18,6 +18,9 @@ Small Hours Games is a real-time multiplayer party game platform. A shared TV or
 npm install                    # install dependencies if needed
 npm start                      # server on port 3001, or PORT from environment
 npm run dev                    # development: a saved game goes live by itself, a change in src/ restarts
+smallhours dev <game>          # the same for one game: opens a room, --phones 3, --tv (CLI in cli/)
+smallhours check <game>        # mistakes, tests, texts, package and version of one game
+smallhours bench <game>        # frames a second on the test TV with local files; stress = many games in a row
 npm test                       # all tests, single run
 npx vitest run tests/engine/quiz.test.js  # one test file
 npm run test:watch             # interactive test watch mode
@@ -64,6 +67,7 @@ Before editing, inspect `git status` and the relevant diff. Preserve existing un
 | `public/player.html` | Phone shell: joining, voting, chat, reconnect |
 | `public/tv.html` | TV room creation and recovery entry point |
 | `public/js/`, `public/css/` | Shared browser helpers, game metadata, audio, styles |
+| `cli/` | The `smallhours` CLI (npm-free, Node 22, own version; a tag `cli-v<version>` publishes it to the AUR). `checkout.js` runs the local server, `bridge.js` shows its pages on the TV through the app's debugger, `bench.js` counts frames, `pilots.js` plays arcade games for pretend phones, `phone.js` saves motion data of real phones |
 | `android-tv/` | Android WebView app; read its README before building |
 | `tests/` | Engine, session, transport, integration, fetcher, and frontend tests |
 | `README.md` | Project overview, game catalog, setup and development guide |
@@ -269,6 +273,7 @@ What works for testing and design here, whichever agent you are. Details and mea
 
 - **Trail Hub workspace:** this repo's workspace is `small-hours`. If your `trail-hub` MCP server defaults to another workspace (Antigravity's is set to `incident-hub` on this machine), pass `workspace: "small-hours"` on every `get_context`, `search_learnings`, `check_diff` and `save_learning` call. Save repo learnings with `trail note` and share them with `trail workspace add`; do not also save them through the hub, which creates duplicates.
 - **Browser checks:** Claude Code uses the Playwright MCP plugin; Antigravity uses its `browse` plugin, or a Node script with `npx playwright`. Patterns that worked: one browser context per player, `?tv=1` plus 4x CPU throttling to approximate a TV, real `DeviceMotionEvent`/`DeviceOrientationEvent` events for phones, Chrome DevTools Protocol `Performance.getMetrics` and tracing with `disabled-by-default-devtools.timeline.invalidationTracking` for performance work. Keep outputs in `.playwright-mcp/` (gitignored). Performance samples of the lobby show swing by up to 20 points; compare several per variant.
+- **Speed on the TV:** `smallhours bench` and `stress` (`smallhours help bench`). They refuse while somebody uses the TV; ask the owner before `--force`. The development messages `DEV_AUTO_MOVE` and `DEV_RESTART_GAME` and the variable `GAMES_SHOW` only work with `--live-games`.
 - **Real phones and the TV app:** use https://dev.smallhours.se (HTTPS, so motion sensors work; own data). See Deployment for updating it.
 - **Figma:** the lobby design lives in the Figma file "Small Hours – TV Lobby" (both agents have a Figma plugin). Captured pages ignore CSS zoom, so TV-mode captures are cropped.
 - **QR checks:** `zbarimg` decodes QR codes from screenshots.

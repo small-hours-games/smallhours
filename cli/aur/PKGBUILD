@@ -11,7 +11,8 @@ arch=('any')
 url="https://github.com/small-hours-games/smallhours/tree/main/cli"
 license=('MIT')
 depends=('nodejs>=22')
-optdepends=('qrencode: QR code for the phone link in smallhours play')
+optdepends=('qrencode: QR codes for the phone links'
+            'android-tools: measure games on a TV with smallhours bench')
 source=("https://github.com/small-hours-games/smallhours/releases/download/cli-v$pkgver/smallhours-cli-$pkgver.tar.gz")
 sha256sums=('976d218c948273615bac87a2e39135a4dbd775e123c94efcf5db7e73ffff93d6')
 

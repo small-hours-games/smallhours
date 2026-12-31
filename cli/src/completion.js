@@ -1,6 +1,15 @@
 // Tab completion for fish, bash and zsh. Commands and flags come from COMPLETE; nothing is asked from a server.
 const SERVER = ['server-login'];
+const TV = ['device', 'force'];
 export const COMPLETE = {
+  new: { flags: ['label'] },
+  dev: { flags: ['phones', 'set', 'tv', 'open', 'port', ...TV] },
+  check: { flags: [] },
+  bench: { flags: ['runs', 'seconds', 'warmup', 'phones', 'set', 'save', 'against', 'min-fps', 'auto', 'pixels', 'no-control', 'json', 'cdp', ...TV] },
+  stress: { flags: ['minutes', 'phones', 'set', 'save', 'auto', 'pixels', 'json', 'cdp', ...TV] },
+  release: { flags: ['dry-run', 'yes'] },
+  tv: { words: ['status', 'open', 'shot', 'restart'], flags: [...TV, 'json', 'yes'] },
+  phone: { flags: [...SERVER, 'save', 'seconds'] },
   connect: { flags: [...SERVER, 'api-key'] },
   disconnect: { flags: SERVER },
   whoami: { flags: [...SERVER, 'json'] },

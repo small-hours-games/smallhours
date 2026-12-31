@@ -9,6 +9,9 @@ import { request } from './api.js';
 import { quizSpec } from './quiz.js';
 import { newestVersion, isNewer, updateSelf } from './self.js';
 import { runPhones, MAX_PHONES } from './phones.js';
+import { bench, stress } from './bench.js';
+import { newGame, dev, check, release, tvCommand } from './gamedev.js';
+import { recordPhones } from './phone.js';
 import { completionFor, COMPLETE } from './completion.js';
 
 const PROD = 'https://smallhours.se';
@@ -17,6 +20,14 @@ const readVersion = () => JSON.parse(readFileSync(`${ROOT}/package.json`, 'utf8'
 const VERSION = readVersion();
 
 const COMMANDS = [
+  ['new', 'Make a new game from the template: smallhours new card-mygame [--label "My Game"]'],
+  ['dev', 'Play a game from your clone, live while you edit: smallhours dev [game] [--phones 3] [--tv]'],
+  ['check', 'What is wrong or missing in a game: smallhours check [game]'],
+  ['bench', 'Frames a second on the TV: smallhours bench <game> [--save before.json] [--against before.json]'],
+  ['stress', 'A long test with full seats on the TV: smallhours stress <game> [--minutes 10]'],
+  ['release', 'Check a game and publish it for dev: smallhours release [game]'],
+  ['tv', 'The test TV: smallhours tv status|open|shot|restart'],
+  ['phone', 'Save the raw motion data of real phones: smallhours phone [--save phones.jsonl]'],
   ['connect', 'Save an API key for a server: smallhours connect --server-login dev.smallhours.se --api-key=sh_live_...'],
   ['disconnect', 'Forget the saved key for a server'],
   ['whoami', 'Show which server and key you use (never the key itself)'],
@@ -38,6 +49,58 @@ const COMMANDS = [
 ];
 
 const HELP = {
+  new: `smallhours new <kind>-<name> [--label "My Game"]
+
+  Copies games/_template to games/<kind>-<name> and changes its names. The kind is card, arcade, quiz,
+  party, board, word, motion or dev. The game works at once and stays hidden in the lobby.`,
+  dev: `smallhours dev [game] [--phones <n>] [--set <key=value,...>] [--tv] [--open] [--port <n>]
+
+  Starts the server of your clone, opens a room and prints the TV and phone links. A saved file in
+  games/ is live within two seconds. A hidden game is shown. Nothing is sent to Discord or the statistics.
+
+  --phones <n>   pretend phones vote for the game and play it again and again
+  --set          lobby settings, such as --set place=stadium,level=hard
+  --tv           show the room on the test TV (see: smallhours help tv)
+  --open         open the TV page in your browser`,
+  check: `smallhours check [game]
+
+  Syntax, whether the server loads it, its tests, the Swedish texts, the size of its package, and whether
+  its version was raised since dev. Without a name: the game whose folder you stand in.`,
+  bench: `smallhours bench <game> [--runs 3] [--seconds 30] [--warmup 10] [--phones <n>] [--set <key=value,...>]
+
+  Plays the game of your clone on the test TV with pretend phones and counts the frames. Nothing is
+  deployed. The dev app must be on the TV. A frame is late after 21 ms.
+
+  --save <file>      keep the result (JSON)      --against <file>   compare with a kept result
+  --min-fps <n>      exit code 1 when slower     --json             print everything
+  --auto             let the game lower its resolution; without it the first one is held
+  --pixels <n>       a 3D game draws this many pixels, such as 2073600 for full HD
+  --no-control       leave out the short Ping Pong run that shows whether the TV itself is slow
+  --device <host>    another TV (or SMALLHOURS_TV)
+  --force            also when somebody is using the TV
+  --cdp <url>        a browser with a debugging port instead of the TV, to try things out`,
+  stress: `smallhours stress <game> [--minutes 10] [--phones <n>] [--set <key=value,...>] [--save <file>]
+
+  Plays the game again and again in one room on the test TV, with as many phones as it takes (at most ${MAX_PHONES}).
+  Finds a game that gets slower, memory that grows, and a next game that does not start.
+  --auto, --pixels, --device, --force, --json and --cdp work as in: smallhours help bench`,
+  release: `smallhours release [game] [--dry-run] [--yes]
+
+  Runs smallhours check, shows the commits, asks, and pushes them to the dev branch. GitHub tests and
+  publishes the game, and dev.smallhours.se installs it. Commit your changes first.`,
+  tv: `smallhours tv [status]            is it on, and is somebody using it
+smallhours tv open [room]         open the dev app, also straight into a room on dev.smallhours.se
+smallhours tv shot [file.png]     a picture of the screen
+smallhours tv restart             restart it; after days without one every 3D game is slow
+
+  --device <host>   the TV (default 10.10.0.57:5555, or SMALLHOURS_TV). Needs adb.
+  --force           also when somebody is using it`,
+  phone: `smallhours phone [--save <file.jsonl>] [--seconds <n>] [--server-login <host>]
+
+  Opens a room for real phones and saves their motion data, one JSON object a line:
+  "live" lines are readings from Sensor Lab, about 15 a second for each phone;
+  "check" lines are full recordings from its Phone Check, with every reading the phone gave.
+  Phones only give motion data over HTTPS, so this runs on dev.smallhours.se and not on your computer.`,
   connect: `smallhours connect [--server-login <host>] --api-key=<key>
 
   Checks the key against the server and saves it in ${'$'}XDG_CONFIG_HOME/smallhours/config.json
@@ -108,13 +171,17 @@ smallhours update server [--server-login <host>] [--check] [--yes] [--force]
   Open the TV link on a screen, join with phones; the game everyone votes for starts by itself.`,
 };
 
+const STRICT = new Set(['new', 'dev', 'check', 'bench', 'stress', 'release', 'tv', 'phone']);
+
 export async function main(argv, io = defaultIo()) {
-  const { positional, flags } = parseArgs(argv, { booleans: ['dry-run', 'help', 'json', 'check', 'yes', 'force', 'questions', 'csv', 'open', 'version'] });
+  const { positional, flags } = parseArgs(argv, { booleans: ['dry-run', 'help', 'json', 'check', 'yes', 'force', 'questions', 'csv', 'open', 'version', 'tv', 'auto', 'control'] });
   if (argv[0] === '-h') { positional.shift(); flags.help = true; }
   if (argv[0] === '-v' || (flags.version && !positional.length)) return main(['version'], io);
   const [cmd, ...rest] = positional;
   if (!cmd || cmd === 'help' || flags.help) return help(rest[0] || (flags.help ? cmd : undefined), io);
   const handler = {
+    new: newGame, dev, check, release, tv: tvCommand, phone,
+    bench: (r, f, i) => bench(r, f, i, printTable), stress: (r, f, i) => stress(r, f, i, printTable),
     connect, disconnect, whoami, status, games, quiz, play, room, update, stats, doctor, completion,
     version: async () => { io.out(`smallhours ${io.version}`); return 0; },
   };
@@ -122,6 +189,11 @@ export async function main(argv, io = defaultIo()) {
     const near = closest(cmd, Object.keys(COMPLETE));
     io.err(`unknown command "${cmd}".${near ? ` Did you mean "${near}"?` : ''} Run "smallhours" to see the commands.`);
     return 2;
+  }
+  // A misspelt option would give a measurement of something else, or a release nobody meant.
+  if (STRICT.has(cmd)) {
+    const known = COMPLETE[cmd].flags.map(f => f.replace(/^no-/, '')), wrong = Object.keys(flags).find(f => !known.includes(f));
+    if (wrong) { io.err(`smallhours ${cmd} has no option --${wrong}. See: smallhours help ${cmd}`); return 2; }
   }
   return handler[cmd](rest, flags, io);
 }
@@ -154,6 +226,14 @@ export function defaultIo() {
     },
     readFile: p => fs.readFile(p, 'utf8'),
     writeNew: (p, text) => fs.writeFile(p, text, { flag: 'wx' }),   // never over a file that is there
+    write: (p, data) => fs.writeFile(p, data),
+    append: (p, text) => fs.appendFile(p, text),
+    cwd: () => process.cwd(),
+    // { code, stdout (Buffer), stderr }; code is null when the program is not installed.
+    exec: (cmd, args, options = {}) => new Promise(resolve => {
+      execFile(cmd, args, { maxBuffer: 64 * 1024 * 1024, encoding: 'buffer', ...options }, (err, stdout, stderr) => (
+        resolve({ code: !err ? 0 : err.code === 'ENOENT' ? null : Number(err.code) || 1, stdout, stderr: String(stderr) })));
+    }),
     // The program's exit code, or null when it is not installed.
     run: (cmd, args) => new Promise((resolve, reject) => {
       const child = spawn(cmd, args, { stdio: 'inherit' });
@@ -165,7 +245,13 @@ export function defaultIo() {
       child.on('error', () => resolve(false));
       child.on('spawn', () => { child.unref(); resolve(true); });
     }),
-    onStop: fn => { process.once('SIGINT', fn); return () => process.off('SIGINT', fn); },
+    // Ctrl+C, or being ended by another program. A second time leaves at once.
+    onStop: fn => {
+      let asked = false;
+      const on = () => { if (asked) process.exit(130); asked = true; fn(); };
+      for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, on);
+      return () => { for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.off(s, on); };
+    },
     root: ROOT,
     installedVersion: async () => readVersion(),
     confirm: async question => {
@@ -436,6 +522,10 @@ function findGame(list, wanted) {
     if (found.length === 1) return found[0];
   }
   return null;
+}
+
+async function phone(_rest, flags, io) {
+  return recordPhones(flags, io, await target(flags, io));
 }
 
 async function play(rest, flags, io) {

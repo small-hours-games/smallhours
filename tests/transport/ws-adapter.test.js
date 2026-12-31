@@ -1270,6 +1270,24 @@ describe('ws-adapter - a game that changes while it is played', () => {
     }
   });
 
+  it('lets the AI move for a pretend phone on a development server, and never otherwise', async () => {
+    vi.useFakeTimers();
+    for (const live of [false, true]) {
+      env = makeEnv({ live });
+      registerDynamicGame(version({ ai: { default: 1, max: 1, choose: (s, id) => (id.startsWith('bot_') ? null : { type: 'move', by: 'auto' }) } }));
+      const ws = connectPlayer(env, 'Alice');
+      const tv = makeFakeWs(env.room.code, 'host');
+      fakeWss.emit('connection', tv, makeFakeReq(`/ws/host/${env.room.code}`));
+      await startByVote(env, [ws], 'changing');
+      await vi.waitFor(() => expect(env.room.game).not.toBeNull());
+      tv.emit('message', JSON.stringify({ type: 'DEV_AUTO_MOVE' }));
+      expect(env.room.game.state.moves).toEqual([]);
+      ws.emit('message', JSON.stringify({ type: 'DEV_AUTO_MOVE' }));
+      expect(env.room.game.state.moves).toHaveLength(live ? 1 : 0);
+      if (!live) env.manager.destroy();
+    }
+  });
+
   it('tells a page its version when it joins, when the catalog changes and before a game starts', async () => {
     vi.useFakeTimers();
     env = makeEnv();

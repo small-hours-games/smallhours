@@ -1,7 +1,7 @@
 // Small Hours - Recordings from the Phone Check in Sensor Lab: how the motion sensors of real phones
 // behave, to tune the motion games with. Only a room that has Sensor Lab open can send one, and that game
 // is hidden until /admin turns it on. A file has no name, room code or address in it.
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -25,6 +25,19 @@ export function cleanPhoneCheck(body) {
   const result = Object.fromEntries(Object.entries(body.result && typeof body.result === 'object' ? body.result : {}).slice(0, 16)
     .filter(([k]) => /^[a-z]{1,16}$/.test(k)).map(([k, v]) => [k, typeof v === 'boolean' ? v : typeof v === 'string' ? words(v) : num(v)]));
   return { phone: words(body.phone), steps, result, rows };
+}
+
+const isCheck = name => /^\d{4}-\d\d-\d\d-[0-9a-f]{8}\.json$/.test(name);
+
+export async function listPhoneChecks(dir = DEFAULT_DIR) {
+  try { return (await readdir(dir)).filter(isCheck).sort(); } catch { return []; }   // nothing recorded yet
+}
+
+/** One recording, or null. */
+export async function readPhoneCheck(name, dir = DEFAULT_DIR) {
+  const file = (await listPhoneChecks(dir)).find(f => f === name);   // the folder's own name, never the one that was sent
+  if (!file) return null;
+  try { return JSON.parse(await readFile(path.join(dir, file), 'utf8')); } catch { return null; }
 }
 
 export function setupPhoneCheckRoutes(app, manager, { dir = DEFAULT_DIR } = {}) {

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LIVE_GAMES } from './paths.js';
 
 const DEFAULT_VISIBILITY_FILE = fileURLToPath(new URL('../../data/admin/lobby-visibility.json', import.meta.url));
 
@@ -49,8 +50,10 @@ export function getVisibilityOverride(game, map = overrides) {
   return undefined;
 }
 
-export function isGameVisibleInLobby(game, map = overrides, env = process.env) {
+export function isGameVisibleInLobby(game, map = overrides, env = process.env, live = LIVE_GAMES) {
   if (!game || !game.id) return false;
+  // The smallhours CLI starts its own server for one game, also one that is hidden so far.
+  if (live && env.GAMES_SHOW && env.GAMES_SHOW === game.id) return true;
   const override = getVisibilityOverride(game, map);
   if (override !== undefined) return override;
   return !isGameDefaultHidden(game, env);

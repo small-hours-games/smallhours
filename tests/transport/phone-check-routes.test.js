@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express from 'express';
-import { setupPhoneCheckRoutes, cleanPhoneCheck } from '../../src/transport/phone-check-routes.js';
+import { setupPhoneCheckRoutes, cleanPhoneCheck, listPhoneChecks, readPhoneCheck } from '../../src/transport/phone-check-routes.js';
 
 const rows = Array.from({ length: 6000 }, (_, i) => (i % 2 ? ['o', i * 8, 359.99, -89.99, 12.34] : ['m', i * 8, 1, 2, 3, 4, 5, 6, null, null, null]));
 const rooms = { LABS: { gameType: 'sensor-lab' }, QUIZ: { gameType: 'quiz' } };
@@ -33,6 +33,16 @@ describe('saving a phone check', () => {
     expect(saved.result).toEqual({ verdict: 'good', share: 1 });
     expect(saved.rows).toHaveLength(6000);
     expect(saved.rows[0].slice(-3)).toEqual([null, null, null]);       // no gyro is not the same as a still one
+  });
+
+  it('gives a recording back by its own name, and no other file', async () => {
+    const [name] = await listPhoneChecks(dir);
+    expect((await readPhoneCheck(name, dir)).rows).toHaveLength(6000);
+    await writeFile(path.join(dir, 'secret.json'), '{}');
+    expect(await listPhoneChecks(dir)).toEqual([name]);
+    for (const other of ['secret.json', `../${path.basename(dir)}/${name}`, '2026-01-01-00000000.json']) expect(await readPhoneCheck(other, dir)).toBeNull();
+    await rm(path.join(dir, 'secret.json'));
+    expect(await listPhoneChecks(path.join(dir, 'none'))).toEqual([]);
   });
 
   it('refuses other rooms and anything that is no recording', async () => {
