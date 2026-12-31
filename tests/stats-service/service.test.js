@@ -129,6 +129,21 @@ describe('CSV', () => {
   });
 });
 
+describe('CSV of the other tables', () => {
+  const table = async at => (await (await s.call(at)).text()).trimEnd().split('\r\n');
+  it('has the games of the summary, the computer, and the facts with their groups', async () => {
+    await s.post([record({ facts: { how: 'ace', points: 3 } }), record({ level: 'easy', facts: { how: 'net', points: 4 } })]);
+    expect(await table('/v1/summary?format=csv')).toEqual(['game,games,ms,people,abandoned', 'tennis,2,1080000,2,0']);
+    expect(await table('/v1/computer?format=csv')).toEqual(['game,level,robot,games,won,lost,gaveUp', 'tennis,easy,,1,0,1,0', 'tennis,hard,,1,0,1,0', 'tennis,,Nova-7,2,0,2,0']);
+    expect(await table('/v1/facts?game=tennis&level=hard&by=people&format=csv')).toEqual([
+      'group,games,key,label,kind,unit,of,count,average,median,p10,p90,yes,choice,choiceCount',
+      'all,1,how,how,choice,,game,1,,,,,,ace,1', 'all,1,points,points,number,,game,1,3,3,3,3,,,',
+      '1,1,how,how,choice,,game,1,,,,,,ace,1', '1,1,points,points,number,,game,1,3,3,3,3,,,']);
+    expect((await table('/v1/facts?game=tennis&by=option:none&format=csv')).at(-1)).toMatch(/^none,2,points/);
+    expect((await s.call('/v1/summary?format=xml')).status).toBe(400);
+  });
+});
+
 describe('the pages', () => {
   it('are served as they are, and nothing beside them', async () => {
     fs.writeFileSync(path.join(dir, 'secret.js'), 'secret');

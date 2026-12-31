@@ -13,12 +13,9 @@ beforeAll(async () => {
   s = await startService({ file: path.join(dir, 'stats.db') });
   s.store.db.exec('PRAGMA synchronous = OFF');
   // Mostly tennis, so that the numbers of one game have much to read
-  let t = performance.now();
   records = [...makeRecords(12_000, { days: 700, end: NOW }), ...makeRecords(8_000, { days: 700, end: NOW, seed: 2, only: 'tennis' })];
-  console.log('gen', performance.now() - t); t = performance.now();
   s.store.saveCatalog(CATALOG);
   for (let i = 0; i < records.length; i += 100) s.store.add(records.slice(i, i + 100));
-  console.log('add', performance.now() - t);
 }, 60_000);
 afterAll(async () => {
   await s.stop();
@@ -31,12 +28,12 @@ it('made-up records follow the agreement and are the same each time', () => {
   expect(makeRecords(50, { end: NOW })).toEqual(makeRecords(50, { end: NOW }));
 });
 
-it.each(['summary', 'games?sort=ms&robot=Turbo', 'questions', 'questions?sort=medianMs', 'questions?nobody=1&language=sv', 'questions/demo_5', 'computer', 'facts?game=tennis', 'facts?game=tennis&by=option:length', 'catalog'])('%s answers fast', async at => {
-  await s.get(`/v1/${at}`);
+it.each(['summary', 'games?sort=ms&robot=Turbo', 'questions', 'questions?sort=medianMs', 'questions?format=csv', 'questions?nobody=1&language=sv', 'questions/demo_5', 'computer', 'facts?game=tennis', 'facts?game=tennis&by=option:length', 'catalog'])('%s answers fast', async at => {
   const start = performance.now();
-  await s.get(`/v1/${at}`);
+  const res = await s.call(`/v1/${at}`);
+  await res.text();
   const ms = performance.now() - start;
-  if (process.env.SHOW_SPEED) console.log(at, Math.round(ms));
+  expect(res.status).toBe(200);
   expect(ms).toBeLessThan(1000);
 });
 

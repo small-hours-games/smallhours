@@ -38,7 +38,9 @@ const FILTERS = {
   hour: { single: true, read: number(0, 23), sql: 'g.hour = ?' },
 };
 
-const LIST = { limit: number(1, 200), offset: number(0, 1e9), dir: oneOf('asc', 'desc'), format: oneOf('json', 'csv') };
+const LIST = { limit: number(1, 200), offset: number(0, 1e9), dir: oneOf('asc', 'desc') };
+/** Every table can be had as a file. */
+export const FORMAT = { format: oneOf('json', 'csv') };
 export const QUESTION_FILTERS = { topic: text(80), q: text(200), min: number(0, 1e9), nobody: oneOf('1') };
 
 /** Reads the address. `filters: false` allows none, `sorts` makes it a list, `extra` adds names of its own.
