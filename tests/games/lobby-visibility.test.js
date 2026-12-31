@@ -39,6 +39,10 @@ describe('Lobby game visibility overrides', () => {
     await setGameLobbyVisibility('quiz', null, visFile);
     expect(publicGames().some(g => g.type === 'quiz')).toBe(true);
     expect(isGameVisibleInLobby({ id: 'hilow', hidden: true })).toBe(false);
+    // smallhours dev and bench show the one game they are about, on a development server only
+    expect(isGameVisibleInLobby({ id: 'hilow', hidden: true }, {}, { GAMES_SHOW: 'hilow' }, true)).toBe(true);
+    expect(isGameVisibleInLobby({ id: 'uno', hidden: true }, {}, { GAMES_SHOW: 'hilow' }, true)).toBe(false);
+    expect(isGameVisibleInLobby({ id: 'hilow', hidden: true }, {}, { GAMES_SHOW: 'hilow' }, false)).toBe(false);
 
     const room = new Room('TEST');
     room.addPlayer('P1');

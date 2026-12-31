@@ -4,14 +4,20 @@ Every folder here is one game. The server finds them at startup, so adding a gam
 
 ## Add a card game
 
-1. Copy `_template/` to `games/<id>/`, and set `id` in `index.js` and `game.json` to that same name. Rename the screen's ids and functions (`ex...`) so they do not clash with another game.
+1. Run `smallhours new card-<name>` (the CLI in `cli/`; `node cli/bin/smallhours.js` from this clone). It copies `_template/` and gives the ids and functions names of their own.
 2. Change the rules in `rules.js`, and keep its test passing.
 3. Change the screens in `client/`. The TV is the shared table `SH.cardTable` (guide at the top of `public/js/card-table.js`), the phone the shared card phone (guide at the top of `public/css/card-phone.css`); cards and gestures come from `public/js/table-cards.js`.
-4. Run `npm run dev`. The game is in the lobby, and every file you save in its folder goes live within a second or two: the rooms stay open, idle screens fetch it by themselves, and "Restart game" on the TV page (or R) starts a running game again on the new version. A file with a mistake is named in the terminal and the last good version stays.
+4. Run `smallhours dev card-<name>` (or `npm run dev`). The game is in the lobby, and every file you save in its folder goes live within a second or two: the rooms stay open, idle screens fetch it by themselves, and "Restart game" on the TV page (or R) starts a running game again on the new version. A file with a mistake is named in the terminal and the last good version stays.
 
 Set `hidden: true` while a game has no screens.
 
+## Measure it on the TV
+
+A computer shows 60 frames a second for everything, so measure on a TV: `smallhours bench <game>`, and `smallhours stress <game>` for many games in a row. Both play the files of your clone, without a deploy. In an arcade game pretend phones need `pilot.js` in its folder to give input (`cli/src/pilots.js` has those of the built-in games).
+
 ## Release a change to one game
+
+`smallhours check <game>` says what is wrong or missing, and `smallhours release <game>` does the steps below after asking.
 
 Raise `version` in its `game.json` and push. Leave `package.json` alone: without other changes the server is then not rebuilt or restarted. After a change in `_sdk/`, do so for every game that imports it: `node scripts/game-package.mjs changed origin/main` lists them. GitHub then publishes the game on its own, and `/admin` > Game Versions installs it without a restart (on dev it installs by itself). See "Game versions" in `AGENTS.md`.
 

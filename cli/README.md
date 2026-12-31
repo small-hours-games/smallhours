@@ -20,6 +20,38 @@ smallhours update                # updates this CLI (yay or paru for the Arch pa
 smallhours update server         # updates a server now (warns if people are playing; needs server:update)
 ```
 
+## Making a game
+
+These work inside a clone of this repo (after `npm ci`), and need no key:
+
+```bash
+smallhours new card-mygame       # a small game that already works, hidden until it is ready
+smallhours dev card-mygame       # play it; every saved change is live. --phones 3, --tv, --set level=hard
+smallhours check card-mygame     # mistakes, tests, Swedish texts, package size, version
+smallhours bench runner          # frames a second on the test TV, with the files of your clone
+smallhours stress runner         # many games in a row with full seats: slowdowns, growing memory
+smallhours release card-mygame   # checks it, asks, pushes to dev; GitHub publishes it
+smallhours tv                    # is the test TV on, and is somebody using it
+```
+
+`bench` and `stress` need `adb` and a TV with the dev app (`--device` or `SMALLHOURS_TV`). The app only opens
+dev.smallhours.se, so its debugger answers every request, and the live connection, with your own server; nothing
+on the real site is used. They stop when somebody is using the TV. Compare a change like this:
+
+```bash
+smallhours bench runner --save before.json
+smallhours bench runner --against before.json --min-fps 58
+```
+
+Pretend phones play card games with the game's own AI (`ai.choose`) and the arcade games with simple input. For a
+new arcade game, add `pilot.js` to its folder; `cli/src/pilots.js` shows how. Without either they only take their seats.
+
+## Motion data of real phones
+
+`smallhours phone` opens a room on dev.smallhours.se for Sensor Lab and saves what the phones that join measure,
+one JSON object a line: `live` readings (about 15 a second) and, when somebody runs the Phone Check on the phone, a
+`check` with every reading. No names are saved. Needs a key that may open rooms.
+
 ## Getting a key
 
 Ask an admin for an API key from `https://dev.smallhours.se/admin` (API keys). Keys are shown
